@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -11,6 +12,8 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.OverridePayload
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -20,6 +23,7 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -708,5 +712,384 @@ class FilamentSharedCoreTest {
             "Fully bound face with no desired UUIDs must not refresh on unrelated upload",
             check(uploaded = setOf(unrelated)),
         )
+    }
+
+    @Test
+    fun poseCoordinatorCachesBomAndInvalidatesOnStructuralReadyAndMaterialVersions() {
+        val scene = SceneStore()
+        val avatarId = UUID.randomUUID()
+        val avatar = SimObject(
+            localId = 100L,
+            fullId = avatarId,
+            pcode = PCode.AVATAR,
+            position = Vec3(128f, 128f, 25f),
+            scale = Vec3(0.45f, 0.6f, 1.8f),
+        )
+        val pbrMatId = UUID.randomUUID()
+        val pbrHead = SimObject(
+            localId = 201L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            attachmentPoint = 2,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(
+                FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                emptyMap(),
+            ),
+            materialIds = listOf(pbrMatId),
+        )
+        scene.putForTest(avatar)
+        scene.putForTest(pbrHead)
+
+        var materialLoaded = false
+        var resolverCalls = 0
+        val baseColorResolver: (SimObject, Int) -> UUID? = { obj, faceIdx ->
+            resolverCalls++
+            val override = scene.overridesFor(obj.localId)?.get(faceIdx)
+            override?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)
+                ?: if (obj.localId == 201L && faceIdx == 0 && materialLoaded) AvatarTextureSlots.BOM_HEAD else null
+        }
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        // Frame 1: attachment not ready yet.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            readyAttachmentIds = emptySet(),
+            readyAttachmentsVersion = 1L,
+            materialVersion = 0L,
+            baseColorResolver = baseColorResolver,
+        )
+        assertFalse(coordinator.isClassicSlotHidden(100L, AvatarTextureSlots.HEAD_BAKED))
+
+        // Frame 2: steady-state tokens unchanged -> baseColorResolver must not be called.
+        resolverCalls = 0
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            readyAttachmentIds = emptySet(),
+            readyAttachmentsVersion = 1L,
+            materialVersion = 0L,
+            baseColorResolver = baseColorResolver,
+        )
+        assertEquals("Steady-state frame must skip BoM resolver", 0, resolverCalls)
+
+        // Frame 3: attachment becomes ready (readyAttachmentsVersion increments), material still pending.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_032_000_000L,
+            readyAttachmentIds = setOf(201L),
+            readyAttachmentsVersion = 2L,
+            materialVersion = 0L,
+            baseColorResolver = baseColorResolver,
+        )
+        assertTrue("readyAttachmentsVersion bump must re-evaluate BoM", resolverCalls > 0)
+        assertFalse(coordinator.isClassicSlotHidden(100L, AvatarTextureSlots.HEAD_BAKED))
+
+        // Frame 4: steady-state with attachment ready -> skip resolver again.
+        resolverCalls = 0
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_048_000_000L,
+            readyAttachmentIds = setOf(201L),
+            readyAttachmentsVersion = 2L,
+            materialVersion = 0L,
+            baseColorResolver = baseColorResolver,
+        )
+        assertEquals(0, resolverCalls)
+
+        // Frame 5: material finishes downloading -> materialVersion increments -> HEAD_BAKED hides immediately.
+        materialLoaded = true
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_064_000_000L,
+            readyAttachmentIds = setOf(201L),
+            readyAttachmentsVersion = 2L,
+            materialVersion = 1L,
+            baseColorResolver = baseColorResolver,
+        )
+        assertTrue(coordinator.isClassicSlotHidden(100L, AvatarTextureSlots.HEAD_BAKED))
+        assertFalse(coordinator.isClassicSlotHidden(100L, AvatarTextureSlots.UPPER_BAKED))
+
+        // Frame 6: structuralVersion increments via applyOverride -> UPPER_BAKED hides immediately.
+        scene.applyOverride(
+            OverridePayload(
+                localId = 201,
+                faces = listOf(1 to MaterialOverride(textures = listOf(AvatarTextureSlots.BOM_UPPER))),
+            ),
+        )
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_080_000_000L,
+            readyAttachmentIds = setOf(201L),
+            readyAttachmentsVersion = 2L,
+            materialVersion = 1L,
+            baseColorResolver = baseColorResolver,
+        )
+        assertTrue(coordinator.isClassicSlotHidden(100L, AvatarTextureSlots.HEAD_BAKED))
+        assertTrue(coordinator.isClassicSlotHidden(100L, AvatarTextureSlots.UPPER_BAKED))
+    }
+
+    @Test
+    fun poseCoordinatorCachesArcAndInvalidatesOnStructuralAndSettingsChanges() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val otherId = UUID.randomUUID()
+        scene.putForTest(
+            SimObject(
+                localId = 100L,
+                fullId = selfId,
+                pcode = PCode.AVATAR,
+                position = Vec3(128f, 128f, 25f),
+                scale = Vec3(0.45f, 0.6f, 1.8f),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 101L,
+                fullId = otherId,
+                pcode = PCode.AVATAR,
+                position = Vec3(130f, 128f, 25f),
+                scale = Vec3(0.45f, 0.6f, 1.8f),
+            ),
+        )
+        // Attach 6 mesh attachments to both avatars (~6 * 4650 + 1500 = 29,400 ARC).
+        for (i in 0 until 6) {
+            scene.putForTest(
+                SimObject(
+                    localId = 300L + i,
+                    fullId = UUID.randomUUID(),
+                    parentId = 100L,
+                    attachmentPoint = 1,
+                    pcode = PCode.PRIM,
+                    sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+                ),
+            )
+            scene.putForTest(
+                SimObject(
+                    localId = 400L + i,
+                    fullId = UUID.randomUUID(),
+                    parentId = 101L,
+                    attachmentPoint = 1,
+                    pcode = PCode.PRIM,
+                    sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+                ),
+            )
+        }
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        assertEquals(0L, coordinator.complexitySettingsVersion)
+        coordinator.maxAvatarComplexity = AvatarComplexity.DEFAULT_MAX_COMPLEXITY
+        assertEquals("No-op setter must not bump complexitySettingsVersion", 0L, coordinator.complexitySettingsVersion)
+
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+            readyAttachmentIds = emptySet(),
+            readyAttachmentsVersion = 1L,
+            materialVersion = 0L,
+        )
+        val firstReport = coordinator.complexityReportFor(otherId)
+        assertNotNull(firstReport)
+        assertFalse(coordinator.isJellyDolled(100L))
+        assertFalse(coordinator.isJellyDolled(101L))
+
+        // Steady-state frame: exact same report instance is reused.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            ownAvatarId = selfId,
+            readyAttachmentIds = emptySet(),
+            readyAttachmentsVersion = 1L,
+            materialVersion = 0L,
+        )
+        assertSame(firstReport, coordinator.complexityReportFor(otherId))
+
+        // Lower maxAvatarComplexity below 29,400 -> other avatar JellyDolls immediately, self never does.
+        coordinator.maxAvatarComplexity = 20_000
+        assertEquals(1L, coordinator.complexitySettingsVersion)
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_032_000_000L,
+            ownAvatarId = selfId,
+            readyAttachmentIds = emptySet(),
+            readyAttachmentsVersion = 1L,
+            materialVersion = 0L,
+        )
+        assertFalse("Self must never be JellyDolled", coordinator.isJellyDolled(100L))
+        assertTrue("Other avatar exceeding maxAvatarComplexity must JellyDoll immediately", coordinator.isJellyDolled(101L))
+
+        // ALWAYS_RENDER override clears JellyDoll immediately.
+        coordinator.avatarOverrides = mapOf(otherId to AvatarRenderOverride.ALWAYS_RENDER)
+        assertEquals(2L, coordinator.complexitySettingsVersion)
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_048_000_000L,
+            ownAvatarId = selfId,
+            readyAttachmentIds = emptySet(),
+            readyAttachmentsVersion = 1L,
+            materialVersion = 0L,
+        )
+        assertFalse(coordinator.isJellyDolled(101L))
+
+        // ALWAYS_JELLYDOLL override forces JellyDoll even with high ceiling.
+        coordinator.maxAvatarComplexity = 300_000
+        coordinator.avatarOverrides = mapOf(otherId to AvatarRenderOverride.ALWAYS_JELLYDOLL)
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_064_000_000L,
+            ownAvatarId = selfId,
+            readyAttachmentIds = emptySet(),
+            readyAttachmentsVersion = 1L,
+            materialVersion = 0L,
+        )
+        assertTrue(coordinator.isJellyDolled(101L))
+
+        // AUTO override + structural attachment addition recomputes score immediately.
+        coordinator.avatarOverrides = mapOf(otherId to AvatarRenderOverride.AUTO)
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_080_000_000L,
+            ownAvatarId = selfId,
+            readyAttachmentIds = emptySet(),
+            readyAttachmentsVersion = 1L,
+            materialVersion = 0L,
+        )
+        val scoreBefore = coordinator.complexityReportFor(otherId)!!.score
+        assertFalse(coordinator.isJellyDolled(101L))
+
+        scene.putForTest(
+            SimObject(
+                localId = 499L,
+                fullId = UUID.randomUUID(),
+                parentId = 101L,
+                attachmentPoint = 1,
+                pcode = PCode.PRIM,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+            ),
+        )
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_096_000_000L,
+            ownAvatarId = selfId,
+            readyAttachmentIds = emptySet(),
+            readyAttachmentsVersion = 1L,
+            materialVersion = 0L,
+        )
+        val scoreAfter = coordinator.complexityReportFor(otherId)!!.score
+        assertTrue("Adding attachment must immediately increase ARC score", scoreAfter > scoreBefore)
+    }
+
+    @Test
+    fun poseCoordinatorUpdatesShapeMorphOnNewVisualParamsAndSkipsWhenReferenceUnchanged() {
+        val scene = SceneStore()
+        val avatarId = UUID.randomUUID()
+        scene.putForTest(
+            SimObject(
+                localId = 100L,
+                fullId = avatarId,
+                pcode = PCode.AVATAR,
+                position = Vec3(128f, 128f, 25f),
+                scale = Vec3(0.45f, 0.6f, 1.8f),
+            ),
+        )
+        val vp1 = ByteArray(VisualParams.STANDARD_PARAM_COUNT) { 128.toByte() }
+        scene.applyAvatarAppearance(
+            avatarId = avatarId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = vp1,
+            appearanceVersion = 1,
+            cofVersion = 1,
+            hoverHeight = Vec3.ZERO,
+        )
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            readyAttachmentIds = emptySet(),
+            readyAttachmentsVersion = 1L,
+            materialVersion = 0L,
+        )
+        val st = coordinator.stateFor(100L)!!
+        val initialMorph = st.shapeMorph
+        val initialVpRef = st.cachedVisualParams
+        val initialPoseRev = st.poseRevision
+        assertSame(scene.avatarAppearance(avatarId)!!.visualParams, initialVpRef)
+
+        // Next frame within idle skin cadence: reference unchanged -> keeps exact morph and poseRevision.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            readyAttachmentIds = emptySet(),
+            readyAttachmentsVersion = 1L,
+            materialVersion = 0L,
+        )
+        assertSame(initialMorph, st.shapeMorph)
+        assertSame(initialVpRef, st.cachedVisualParams)
+        assertEquals(initialPoseRev, st.poseRevision)
+
+        // Apply new visualParams bytes -> morph and poseRevision update immediately on the next frame.
+        val vp2 = vp1.copyOf()
+        vp2[VisualParams.IDX_HEIGHT] = 240.toByte()
+        vp2[VisualParams.IDX_HOVER] = 160.toByte()
+        scene.applyAvatarAppearance(
+            avatarId = avatarId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = vp2,
+            appearanceVersion = 2,
+            cofVersion = 2,
+            hoverHeight = Vec3.ZERO,
+        )
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_032_000_000L,
+            readyAttachmentIds = emptySet(),
+            readyAttachmentsVersion = 1L,
+            materialVersion = 0L,
+        )
+        assertNotEquals(initialMorph, st.shapeMorph)
+        assertSame(scene.avatarAppearance(avatarId)!!.visualParams, st.cachedVisualParams)
+        assertEquals(initialPoseRev + 1L, st.poseRevision)
+
+        // Apply identical bytes (fresh array copy) -> updates cached reference without re-skinning.
+        val morphAfterVp2 = st.shapeMorph
+        val revAfterVp2 = st.poseRevision
+        scene.applyAvatarAppearance(
+            avatarId = avatarId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = vp2.copyOf(),
+            appearanceVersion = 3,
+            cofVersion = 3,
+            hoverHeight = Vec3.ZERO,
+        )
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_048_000_000L,
+            readyAttachmentIds = emptySet(),
+            readyAttachmentsVersion = 1L,
+            materialVersion = 0L,
+        )
+        assertSame(morphAfterVp2, st.shapeMorph)
+        assertSame(scene.avatarAppearance(avatarId)!!.visualParams, st.cachedVisualParams)
+        assertEquals(revAfterVp2, st.poseRevision)
     }
 }

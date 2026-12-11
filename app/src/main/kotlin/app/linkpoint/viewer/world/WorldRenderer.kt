@@ -262,6 +262,7 @@ class WorldRenderer(
     }
 
     private val drawn = HashMap<Long, Drawn>()
+    private var readyAttachmentsVersion: Long = 0L
     private val scratchTx = FloatArray(16)
     private val animatedDrawnIds = HashSet<Long>()
     private val flexDrawnIds = HashSet<Long>()
@@ -1634,6 +1635,7 @@ class WorldRenderer(
         syncWaterPrims()
 
         val camVec = Vec3(camPos[0], camPos[1], camPos[2])
+        val readyVersionBeforeSync = readyAttachmentsVersion
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         avatarRenderer.updatePoses(
             scene = session.scene,
@@ -1642,7 +1644,9 @@ class WorldRenderer(
             ownAvatarId = me,
             cameraPos = camVec,
             readyAttachmentIds = drawn.keys,
-            pbrResolver = ::resolvePbrNoFetch,
+            readyAttachmentsVersion = readyAttachmentsVersion,
+            materialVersion = materialFetcher.completionVersion,
+            baseColorResolver = ::resolveBaseColorNoFetch,
         )
         val keep = HashSet<Long>()
         var pending = 0; var failed = 0; var skippedSculpts = 0
@@ -1707,7 +1711,7 @@ class WorldRenderer(
             val castShadows = WorldRenderOptimization.shouldCastShadows(o, hud = false, dist, effectiveRadius, drawDist)
             val sig = signature(o, meshLod, ownerKey)
             var d = drawn[o.localId]
-            if (d != null && d.signature != sig) { destroyDrawn(d); drawn.remove(o.localId); d = null }
+            if (d != null && d.signature != sig) { destroyDrawn(d); drawn.remove(o.localId); readyAttachmentsVersion++; d = null }
             val attPointName = c.attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
             val isSelfAv = o.isAvatar && o.localId == selfLocalId
             val isBodyAtt = c.attachRoot != null
@@ -1785,6 +1789,7 @@ class WorldRenderer(
                     ) ?: continue
                 }
                 drawn[o.localId] = d
+                readyAttachmentsVersion++
                 created++
             } else if (d.appliedCastShadows != castShadows) {
                 val inst = rm.getInstance(d.entity)
@@ -1827,7 +1832,7 @@ class WorldRenderer(
         val it = drawn.entries.iterator()
         while (it.hasNext()) {
             val e = it.next()
-            if (e.key !in keep) { destroyDrawn(e.value); it.remove() }
+            if (e.key !in keep) { destroyDrawn(e.value); it.remove(); readyAttachmentsVersion++ }
         }
         // Issue #51: hide all-alpha-blend objects whose bounds contain the
         // camera (glass sheet = full-screen tint overlay); restore on exit.
@@ -1857,17 +1862,22 @@ class WorldRenderer(
         }
         cpuSkinRequiredIds.retainAll(keep)
         syncAvatarJointOverrides()
-        // Re-evaluate progressive BoM classic-slot hiding immediately after new attachment meshes appear,
-        // so the replaced classic head/body hides on the exact frame the BoM mesh becomes visible.
-        val hiddenChangedAvatars = avatarRenderer.refreshHiddenClassicSlots(
-            session.scene,
-            drawn.keys,
-            pbrResolver = ::resolvePbrNoFetch,
-        )
-        for (avId in hiddenChangedAvatars) {
-            val avDrawn = drawn[avId] ?: continue
-            val avObj = session.scene.get(avId) ?: continue
-            if (avObj.isAvatar) refreshTextures(avDrawn, avObj)
+        // Re-evaluate progressive BoM classic-slot hiding only when drawn attachments changed during sync,
+        // avoiding duplicate BoM scans on steady-state sync frames while still hiding replaced classic slots
+        // on the exact frame a BoM mesh becomes visible.
+        if (readyAttachmentsVersion != readyVersionBeforeSync) {
+            val hiddenChangedAvatars = avatarRenderer.refreshHiddenClassicSlots(
+                session.scene,
+                drawn.keys,
+                readyAttachmentsVersion = readyAttachmentsVersion,
+                materialVersion = materialFetcher.completionVersion,
+                baseColorResolver = ::resolveBaseColorNoFetch,
+            )
+            for (avId in hiddenChangedAvatars) {
+                val avDrawn = drawn[avId] ?: continue
+                val avObj = session.scene.get(avId) ?: continue
+                if (avObj.isAvatar) refreshTextures(avDrawn, avObj)
+            }
         }
         // Schedule off-thread predictive mipmap preloading and warm ready preview mipmaps on the UI thread.
         if (budget.predictivePreloadsAllowed) {
@@ -2333,7 +2343,9 @@ class WorldRenderer(
                 ownAvatarId = session.selfId,
                 cameraPos = Vec3(camPos[0], camPos[1], camPos[2]),
                 readyAttachmentIds = drawn.keys,
-                pbrResolver = ::resolvePbrNoFetch,
+                readyAttachmentsVersion = readyAttachmentsVersion,
+                materialVersion = materialFetcher.completionVersion,
+                baseColorResolver = ::resolveBaseColorNoFetch,
             )
         }
         val maxSkinD2 = AVATAR_SKIN_DISTANCE * AVATAR_SKIN_DISTANCE
@@ -3080,6 +3092,13 @@ class WorldRenderer(
         val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
         if (id == null && override == null) return null
         return ResolvedPbr.resolve(id?.let { materialFetcher.peek(it) }, override)
+    }
+
+    private fun resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? {
+        val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        override?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)?.let { return it }
+        val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
+        return materialFetcher.peek(id)?.textures?.get(TextureSlot.BASE_COLOR)
     }
 
     internal fun buildDrawn(
@@ -4471,6 +4490,7 @@ class WorldRenderer(
         engine.flushAndWait() // let in-flight frames finish before resources go away
         for (d in drawn.values) destroyDrawn(d)
         drawn.clear()
+        readyAttachmentsVersion++
         animatedDrawnIds.clear()
         flexDrawnIds.clear()
         texAnimDrawnIds.clear()

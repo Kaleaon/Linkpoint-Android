@@ -4,6 +4,7 @@ import app.linkpoint.core.cache.DiskByteCache
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineScope
@@ -58,9 +59,13 @@ internal class CapabilityAssetCache<T>(
     private val gate = Semaphore(maxConcurrent)
     private val priorityGate = Semaphore((maxConcurrent / 2).coerceAtLeast(2))
     private val cache = ConcurrentHashMap<UUID, Deferred<Result<T>>>()
+    private val completionCounter = AtomicLong(0L)
     private val lruLock = Any()
     private val lruBytes = LinkedHashMap<UUID, Long>(64, 0.75f, true)
     private var totalCachedBytes = 0L
+
+    /** Monotonic counter incremented after each asset completes or is evicted/cleared. */
+    val completionVersion: Long get() = completionCounter.get()
 
     fun peek(id: UUID): T? {
         val value = cache[id]?.completedValueOrNull() ?: return null
@@ -84,7 +89,9 @@ internal class CapabilityAssetCache<T>(
     fun release(id: UUID) {
         val d = cache[id] ?: return
         if (d.isCompletedSuccess()) {
-            cache.remove(id, d)
+            if (cache.remove(id, d)) {
+                completionCounter.incrementAndGet()
+            }
             synchronized(lruLock) {
                 lruBytes.remove(id)?.let { totalCachedBytes = (totalCachedBytes - it).coerceAtLeast(0L) }
             }
@@ -94,9 +101,13 @@ internal class CapabilityAssetCache<T>(
     /** Drop completed in-memory entries under OS memory pressure (disk cache retains raw payloads). */
     fun trimMemory() {
         val snapshot = cache.entries.toList()
+        var removedAny = false
         for ((id, d) in snapshot) {
-            if (d.isCompletedSuccess()) cache.remove(id, d)
+            if (d.isCompletedSuccess() && cache.remove(id, d)) {
+                removedAny = true
+            }
         }
+        if (removedAny) completionCounter.incrementAndGet()
         synchronized(lruLock) {
             lruBytes.clear()
             totalCachedBytes = 0L
@@ -145,6 +156,11 @@ internal class CapabilityAssetCache<T>(
             prior.start()
             return prior
         }
+        job.invokeOnCompletion { cause ->
+            if (cause == null && job.isCompletedSuccess()) {
+                completionCounter.incrementAndGet()
+            }
+        }
         job.start()
         return job
     }
@@ -175,7 +191,9 @@ internal class CapabilityAssetCache<T>(
     }
 
     fun clear() {
+        val hadEntries = cache.isNotEmpty()
         cache.clear()
+        if (hadEntries) completionCounter.incrementAndGet()
         synchronized(lruLock) {
             lruBytes.clear()
             totalCachedBytes = 0L

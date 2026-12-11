@@ -86,6 +86,7 @@ class GlesWorldRenderer(
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
 
     private val drawn = HashMap<Long, GlesDrawnObject>()
+    private var readyAttachmentsVersion: Long = 0L
     private val primCache = HashMap<PrimCacheKey, List<GlesMeshBuffer>>()
     private val meshCache = HashMap<MeshCacheKey, List<GlesMeshBuffer>>()
     private val sculptCache = HashMap<String, List<GlesMeshBuffer>>()
@@ -672,7 +673,9 @@ class GlesWorldRenderer(
             ownAvatarId = selfId,
             cameraPos = pose.eye,
             readyAttachmentIds = drawn.keys,
-            pbrResolver = ::resolvePbrNoFetch,
+            readyAttachmentsVersion = readyAttachmentsVersion,
+            materialVersion = materialFetcher?.completionVersion ?: 0L,
+            baseColorResolver = ::resolveBaseColorNoFetch,
         )
 
         val structuralVer = session.scene.structuralVersion
@@ -812,6 +815,7 @@ class GlesWorldRenderer(
             if (d != null && d.signature != sig) {
                 d.destroy()
                 drawn.remove(o.localId)
+                readyAttachmentsVersion++
                 d = null
                 drawSetMutated = true
             }
@@ -831,6 +835,7 @@ class GlesWorldRenderer(
                     continue
                 }
                 drawn[o.localId] = d
+                readyAttachmentsVersion++
                 created++
                 drawSetMutated = true
             }
@@ -843,6 +848,7 @@ class GlesWorldRenderer(
         val toRemove = drawn.keys.filter { it !in keep }
         for (id in toRemove) {
             drawn.remove(id)?.destroy()
+            readyAttachmentsVersion++
             drawSetMutated = true
         }
         if (drawSetMutated) retainedDrawCache.invalidate()
@@ -859,7 +865,15 @@ class GlesWorldRenderer(
             }
         }
         avatarTracker.updateJointOverrides(avatarSkins, animeshSkins)
-        avatarTracker.refreshHiddenClassicSlots(session.scene, drawn.keys, pbrResolver = ::resolvePbrNoFetch)
+        if (drawSetMutated) {
+            avatarTracker.refreshHiddenClassicSlots(
+                session.scene,
+                drawn.keys,
+                readyAttachmentsVersion = readyAttachmentsVersion,
+                materialVersion = materialFetcher?.completionVersion ?: 0L,
+                baseColorResolver = ::resolveBaseColorNoFetch,
+            )
+        }
 
         if (budget.predictivePreloadsAllowed) {
             textures?.let { runPredictiveTexturePreload(it, nowNanos) }
@@ -903,11 +917,11 @@ class GlesWorldRenderer(
         )
     }
 
-    private fun resolvePbrNoFetch(o: SimObject, faceIndex: Int): ResolvedPbr? {
-        val matId = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+    private fun resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? {
         val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
-        if (matId == null && matOverride == null) return null
-        return ResolvedPbr.resolve(matId?.let { materialFetcher?.peek(it) }, matOverride)
+        matOverride?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)?.let { return it }
+        val matId = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
+        return materialFetcher?.peek(matId)?.textures?.get(TextureSlot.BASE_COLOR)
     }
 
     private fun buildDrawnObject(
@@ -2469,6 +2483,7 @@ class GlesWorldRenderer(
         if (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()) {
             for (d in drawn.values) d.destroy()
             drawn.clear()
+            readyAttachmentsVersion++
             retainedDrawCache.clear()
             particleBatches.clear()
             for (list in primCache.values) for (b in list) b.destroy()

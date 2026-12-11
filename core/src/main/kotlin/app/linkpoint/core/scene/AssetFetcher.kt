@@ -235,6 +235,9 @@ class MaterialFetcher(
         decode = GltfMaterial::parseAsset,
     )
 
+    /** Monotonic version incremented whenever a material finishes downloading or is cleared. */
+    val completionVersion: Long get() = cache.completionVersion
+
     /** The parsed material if it has arrived, null while pending, failed or unavailable. */
     fun peek(id: UUID): GltfMaterial? = cache.peek(id)
 
