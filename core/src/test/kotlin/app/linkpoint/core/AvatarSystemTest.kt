@@ -199,6 +199,123 @@ class AvatarSystemTest {
     }
 
     @Test
+    fun avatarTextureSlotsMatchOfficialETextureIndexAndResolveExtendedBomSlots() {
+        // Verify all 11 baked BoM slot indices match Second Life's LLAvatarAppearanceDefines::ETextureIndex.
+        assertEquals(8, AvatarTextureSlots.HEAD_BAKED)
+        assertEquals(9, AvatarTextureSlots.UPPER_BAKED)
+        assertEquals(10, AvatarTextureSlots.LOWER_BAKED)
+        assertEquals(11, AvatarTextureSlots.EYES_BAKED)
+        assertEquals(19, AvatarTextureSlots.SKIRT_BAKED)
+        assertEquals(20, AvatarTextureSlots.HAIR_BAKED)
+        assertEquals(40, AvatarTextureSlots.LEFTARM_BAKED)
+        assertEquals(41, AvatarTextureSlots.LEFTLEG_BAKED)
+        assertEquals(42, AvatarTextureSlots.AUX1_BAKED)
+        assertEquals(43, AvatarTextureSlots.AUX2_BAKED)
+        assertEquals(44, AvatarTextureSlots.AUX3_BAKED)
+
+        // Verify classic fallback slot indices (including the 4 clothing/bodypaint slots).
+        assertEquals(0, AvatarTextureSlots.HEAD_BODYPAINT)
+        assertEquals(1, AvatarTextureSlots.UPPER_SHIRT)
+        assertEquals(2, AvatarTextureSlots.LOWER_PANTS)
+        assertEquals(3, AvatarTextureSlots.EYES_IRIS)
+        assertEquals(4, AvatarTextureSlots.HAIR)
+        assertEquals(5, AvatarTextureSlots.UPPER_BODYPAINT)
+        assertEquals(6, AvatarTextureSlots.LOWER_BODYPAINT)
+        assertEquals(18, AvatarTextureSlots.SKIRT)
+
+        // Verify AvatarAppearanceResolver resolves extended baked slots 19, 20, and 40..44.
+        val avatarId = UUID.randomUUID()
+        val extendedBomCases = listOf(
+            Triple(AvatarTextureSlots.BOM_SKIRT, AvatarTextureSlots.SKIRT_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_HAIR, AvatarTextureSlots.HAIR_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_LEFTARM, AvatarTextureSlots.LEFTARM_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_LEFTLEG, AvatarTextureSlots.LEFTLEG_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_AUX1, AvatarTextureSlots.AUX1_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_AUX2, AvatarTextureSlots.AUX2_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_AUX3, AvatarTextureSlots.AUX3_BAKED, UUID.randomUUID()),
+        )
+        val extendedTe = TextureEntry(
+            face(FaceAppearance.BLANK_ID),
+            extendedBomCases.associate { (_, slot, texId) -> slot to face(texId) },
+        )
+        val state = AvatarAppearanceState(avatarId, textures = extendedTe)
+        for ((bomUuid, expectedSlot, expectedTex) in extendedBomCases) {
+            assertEquals(expectedTex, AvatarAppearanceResolver.bakedTextureFor(expectedSlot, state, null))
+            val resolved = AvatarAppearanceResolver.resolveTexture(bomUuid, state, null)
+            assertTrue("Expected isBom for slot $expectedSlot", resolved.isBom)
+            assertFalse("Expected visible for slot $expectedSlot", resolved.isInvisible)
+            assertEquals(expectedSlot, resolved.bomSlot)
+            assertEquals(expectedTex, resolved.textureId)
+        }
+
+        // Verify classic fallback checks clothing (UPPER_SHIRT=1, LOWER_PANTS=2) before bodypaint (5, 6).
+        val shirtTex = UUID.randomUUID()
+        val upperPaintTex = UUID.randomUUID()
+        val pantsTex = UUID.randomUUID()
+        val lowerPaintTex = UUID.randomUUID()
+        val bothLayersState = AvatarAppearanceState(
+            avatarId,
+            textures = TextureEntry(
+                face(FaceAppearance.BLANK_ID),
+                mapOf(
+                    1 to face(shirtTex),
+                    5 to face(upperPaintTex),
+                    2 to face(pantsTex),
+                    6 to face(lowerPaintTex),
+                ),
+            ),
+        )
+        assertEquals(shirtTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, bothLayersState, null))
+        assertEquals(pantsTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.LOWER_BAKED, bothLayersState, null))
+
+        val bodypaintOnlyState = AvatarAppearanceState(
+            avatarId,
+            textures = TextureEntry(
+                face(FaceAppearance.BLANK_ID),
+                mapOf(
+                    5 to face(upperPaintTex),
+                    6 to face(lowerPaintTex),
+                ),
+            ),
+        )
+        assertEquals(upperPaintTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, bodypaintOnlyState, null))
+        assertEquals(lowerPaintTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.LOWER_BAKED, bodypaintOnlyState, null))
+    }
+
+    @Test
+    fun textureEntryRoundTripsExtendedBakedSlotsAndClamps64BitFaceMask() {
+        val defaultTex = FaceAppearance.BLANK_ID
+        val validFaces = mapOf(
+            AvatarTextureSlots.SKIRT_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.HAIR_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.LEFTARM_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.LEFTLEG_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.AUX1_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.AUX2_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.AUX3_BAKED to UUID.randomUUID(),
+            63 to UUID.randomUUID(),
+        )
+        val withOutOfRange = validFaces.mapValues { (_, id) -> face(id) } + mapOf(
+            -1 to face(UUID.randomUUID()),
+            64 to face(UUID.randomUUID()),
+        )
+        val original = TextureEntry(face(defaultTex), withOutOfRange)
+        val encoded = original.serialize()
+        val parsed = TextureEntry.parse(encoded)
+        assertNotNull(parsed)
+
+        for ((slot, expectedId) in validFaces) {
+            assertTrue("Expected slot $slot in explicitFaces after round-trip", slot in parsed!!.explicitFaces)
+            assertEquals("Slot $slot texture mismatch after round-trip", expectedId, parsed.face(slot).textureId)
+        }
+        // Bit 63 must not wrap `1L shl 64` onto face 0, and out-of-range faces must be dropped.
+        assertFalse("Bit 63 must not wrap into face 0", 0 in parsed!!.explicitFaces)
+        assertEquals(defaultTex, parsed.face(0).textureId)
+        assertFalse(-1 in parsed.explicitFaces)
+        assertFalse(64 in parsed.explicitFaces)
+    }
+
+    @Test
     fun rigCoversAllBodyAttachmentPointsAndDistinctMotionPoses() {
         val stand = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, motion = AvatarMotionPose.STAND, phaseSeconds = 0f)
         val walk = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, motion = AvatarMotionPose.WALK, phaseSeconds = 0.35f)

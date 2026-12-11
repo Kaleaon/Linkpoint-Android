@@ -16,6 +16,8 @@ import app.linkpoint.core.model.GroupNoticeSummary
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.MeanCollisionEntry
+import app.linkpoint.core.model.MeanCollisionType
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelDirectoryInfo
@@ -161,6 +163,14 @@ sealed class Incoming {
     ) : Incoming()
     data class TeleportStart(val flags: Long) : Incoming()
     data class TeleportProgress(val flags: Long, val message: String) : Incoming()
+    data class TeleportFinish(
+        val ip: String,
+        val port: Int,
+        val regionHandle: Long,
+        val seedCap: String,
+        val simAccess: Int,
+        val flags: Long,
+    ) : Incoming()
     data class TeleportFailed(val reason: String) : Incoming()
     data class TeleportLocal(val position: FloatArray, val lookAt: FloatArray, val flags: Long) : Incoming()
     data class CrossedRegion(val ip: String, val port: Int, val regionHandle: Long, val seedCap: String, val position: FloatArray, val lookAt: FloatArray) : Incoming()
@@ -205,6 +215,10 @@ sealed class Incoming {
         val agentId: UUID,
         val modal: Boolean,
         val message: String,
+    ) : Incoming()
+    /** MeanCollisionAlert (Low 136): bump, llPushObject, or object collision reports from the simulator. */
+    data class MeanCollisionAlert(
+        val collisions: List<MeanCollisionEntry>,
     ) : Incoming()
     /** LoadURL (Low 194): an object script's `llLoadURL` web page request. */
     data class LoadURL(
@@ -1928,6 +1942,12 @@ object Messages {
         true,
     )
 
+    fun parcelBuyPass(agentId: UUID, sessionId: UUID, localId: Int): Outgoing = Outgoing(
+        Msg.ParcelBuyPass,
+        agentData(agentId, sessionId).s32(localId).toByteArray(),
+        true,
+    )
+
     fun parcelReclaim(agentId: UUID, sessionId: UUID, localId: Int): Outgoing = Outgoing(
         Msg.ParcelReclaim,
         agentData(agentId, sessionId).s32(localId).toByteArray(),
@@ -2072,12 +2092,20 @@ object Messages {
                 val groups = ArrayList<GroupInfo>(n)
                 repeat(n) {
                     val gid = r.uuid()
-                    r.u64() // GroupPowers
+                    val powers = r.u64()
                     val acceptNotices = r.bool()
                     r.uuid() // GroupInsigniaID
-                    r.s32() // Contribution
+                    val contribution = r.s32()
                     val name = r.str1()
-                    if (gid != NULL_UUID) groups += GroupInfo(gid, name, acceptNotices)
+                    if (gid != NULL_UUID) {
+                        groups += GroupInfo(
+                            id = gid,
+                            name = name,
+                            acceptNotices = acceptNotices,
+                            powers = powers,
+                            contribution = contribution,
+                        )
+                    }
                 }
                 Incoming.AgentGroupData(agent, groups)
             }
@@ -2152,6 +2180,17 @@ object Messages {
             }
             Msg.TeleportStart -> Incoming.TeleportStart(r.u32())
             Msg.TeleportProgress -> { r.uuid(); Incoming.TeleportProgress(r.u32(), r.str1()) }
+            Msg.TeleportFinish -> {
+                r.uuid() // AgentID
+                r.u32()  // LocationID
+                val ip = r.ipv4()
+                val port = r.port()
+                val handle = r.u64()
+                val seed = r.str2()
+                val simAccess = r.u8()
+                val flags = r.u32()
+                Incoming.TeleportFinish(ip, port, handle, seed, simAccess, flags)
+            }
             Msg.TeleportFailed -> { r.uuid(); Incoming.TeleportFailed(r.str1()) }
             Msg.TeleportLocal -> { r.uuid(); r.u32(); Incoming.TeleportLocal(r.vec3(), r.vec3(), r.u32()) }
             Msg.CrossedRegion -> {
@@ -2828,6 +2867,30 @@ object Messages {
                 modal = r.bool(),
                 message = r.str1(),
             )
+            Msg.MeanCollisionAlert -> {
+                if (r.remaining < 1) {
+                    Incoming.MeanCollisionAlert(emptyList())
+                } else {
+                    val count = r.u8()
+                    val entries = ArrayList<MeanCollisionEntry>(minOf(count, r.remaining / 25))
+                    for (i in 0 until count) {
+                        if (r.remaining < 25) break
+                        val perpetratorId = r.uuid()
+                        val timeSeconds = r.u32()
+                        val rawMag = r.f32()
+                        val magnitude = if (rawMag.isFinite()) rawMag else 0f
+                        val rawType = r.u8()
+                        entries += MeanCollisionEntry(
+                            perpetratorId = perpetratorId,
+                            timeSeconds = timeSeconds,
+                            magnitude = magnitude,
+                            type = MeanCollisionType.fromCode(rawType),
+                            rawType = rawType,
+                        )
+                    }
+                    Incoming.MeanCollisionAlert(entries)
+                }
+            }
             Msg.LoadURL -> Incoming.LoadURL(
                 objectName = r.str1(),
                 objectId = r.uuid(),
