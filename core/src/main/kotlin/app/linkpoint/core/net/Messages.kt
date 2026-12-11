@@ -161,6 +161,14 @@ sealed class Incoming {
     ) : Incoming()
     data class TeleportStart(val flags: Long) : Incoming()
     data class TeleportProgress(val flags: Long, val message: String) : Incoming()
+    data class TeleportFinish(
+        val ip: String,
+        val port: Int,
+        val regionHandle: Long,
+        val seedCap: String,
+        val simAccess: Int,
+        val flags: Long,
+    ) : Incoming()
     data class TeleportFailed(val reason: String) : Incoming()
     data class TeleportLocal(val position: FloatArray, val lookAt: FloatArray, val flags: Long) : Incoming()
     data class CrossedRegion(val ip: String, val port: Int, val regionHandle: Long, val seedCap: String, val position: FloatArray, val lookAt: FloatArray) : Incoming()
@@ -2126,6 +2134,17 @@ object Messages {
             }
             Msg.TeleportStart -> Incoming.TeleportStart(r.u32())
             Msg.TeleportProgress -> { r.uuid(); Incoming.TeleportProgress(r.u32(), r.str1()) }
+            Msg.TeleportFinish -> {
+                r.uuid() // AgentID
+                r.u32()  // LocationID
+                val ip = r.ipv4()
+                val port = r.port()
+                val handle = r.u64()
+                val seed = r.str2()
+                val simAccess = r.u8()
+                val flags = r.u32()
+                Incoming.TeleportFinish(ip, port, handle, seed, simAccess, flags)
+            }
             Msg.TeleportFailed -> { r.uuid(); Incoming.TeleportFailed(r.str1()) }
             Msg.TeleportLocal -> { r.uuid(); r.u32(); Incoming.TeleportLocal(r.vec3(), r.vec3(), r.u32()) }
             Msg.CrossedRegion -> {
