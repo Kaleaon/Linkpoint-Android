@@ -148,6 +148,10 @@ android {
         checkReleaseBuilds = true
         informational += "LintBaseline"
         error += "LintBaselineFixed"
+        // AGP 9.5.3 updated Kotlin UAST APIs that androidx.lifecycle:lifecycle-runtime:2.9.1's
+        // bundled lint.jar still references (KtLightModifierList#getKotlinOrigin), emitting
+        // ObsoleteLintCustomCheck as a warning (promoted to error by warningsAsErrors = true).
+        disable += "ObsoleteLintCustomCheck"
         baseline = file("lint-baseline.xml")
     }
 }
