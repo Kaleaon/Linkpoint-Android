@@ -1220,7 +1220,8 @@ fun LoginScreen(host: ViewerHost) {
                     ) {
                         CrystalLoader(modifier = Modifier.size(18.dp), variant = CrystalLoaderVariant.Inline)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (layout.uppercaseHeaders) "CONNECTING…" else "Connecting…")
+                        val connectingLabel = stringResource(R.string.shell_login_connecting)
+                        Text(if (layout.uppercaseHeaders) connectingLabel.uppercase() else connectingLabel)
                     }
                     OutlinedButton(
                         onClick = { host.cancelLogin() },

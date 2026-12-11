@@ -113,6 +113,7 @@
     <string name="shell_grid_splash_endpoint_sign_up">Sign Up</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reset Password</string>
     <string name="shell_login_grid_authentication_terminal">// GRID AUTHENTICATION TERMINAL</string>
+    <string name="shell_login_connecting">Connecting…</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL COCKPIT LINK</string>
     <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // SIGN IN ]</string>
     <string name="shell_login_sgc_dialing_console_grid_link">SGC DIALING CONSOLE // GRID LINK</string>
