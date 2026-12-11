@@ -59,10 +59,5 @@
     <string name="phototools_action_hide_hud">Hide HUD</string>
     <string name="phototools_action_full_eep_studio">Full EEP Studio</string>
     <string name="phototools_action_locked_rlva">Locked (RLVa)</string>
-    <string name="social_info_search_loaded_folders_items">Search loaded folders &amp; items…</string>
-    <string name="social_info_outfit_items_in_folder">Outfit items in folder</string>
-    <string name="social_info_inside_parent">Inside: %1$s</string>
-    <string name="social_info_move_target_title">Move \"%1$s\"</string>
-    <string name="social_info_no_matching_destination_folders">No matching destination folders.</string>
 </resources>
 
