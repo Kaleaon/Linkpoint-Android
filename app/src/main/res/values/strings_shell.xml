@@ -186,6 +186,7 @@
     <string name="shell_notification_center_open_link">Open Link</string>
     <string name="shell_notification_center_ok">OK</string>
     <string name="shell_notification_center_notifications">Notifications</string>
+    <string name="shell_notification_center_mark_all_read">Mark All Read</string>
     <string name="shell_notification_center_clear_read">Clear Read</string>
     <string name="shell_notification_center_do_not_disturb">Do Not Disturb</string>
     <string name="shell_notification_center_no_notifications_in">No notifications in %1$s</string>

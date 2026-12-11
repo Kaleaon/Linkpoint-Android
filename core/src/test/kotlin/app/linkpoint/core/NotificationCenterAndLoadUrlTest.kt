@@ -658,6 +658,81 @@ class NotificationCenterAndLoadUrlTest {
         }
     }
 
+    // ---- 9. Read-state transitions: markNotificationRead, markAllNotificationsRead, Clear Read -
+
+    @Test
+    fun markNotificationReadAndMarkAllReadUpdateUnreadCountPersistAndEnableClearRead() = runBlocking {
+        val store = InMemoryNotificationStore()
+        FakeSim().use { sim ->
+            val sc1 = scope()
+            val session1 = ViewerSession(noHttp, sc1, notificationStore = store)
+            session1.connect(login(sim))
+
+            sim.inject(Outgoing(Msg.AlertMessage, alertMessageBody("Alert one"), true))
+            sim.inject(Outgoing(Msg.AlertMessage, alertMessageBody("Alert two"), true))
+            sim.inject(
+                Outgoing(
+                    Msg.LoadURL,
+                    loadUrlBody("Event Host", UUID.randomUUID(), UUID.randomUUID(), false, "Schedule", "https://events.example.org/schedule"),
+                    true,
+                ),
+            )
+
+            eventually { session1.notifications.value.takeIf { it.size == 3 } }
+            assertEquals(3, session1.unreadNotificationCount.value)
+            assertTrue(session1.notifications.value.all { it.status == NotificationStatus.UNREAD })
+
+            // Marking a single notification read decrements unreadNotificationCount and keeps it active.
+            val linkItem = session1.notifications.value.first { it.kind == NotificationKind.WEB_LINK }
+            session1.markNotificationRead(linkItem.id)
+            assertEquals(2, session1.unreadNotificationCount.value)
+            val updatedLink = session1.notifications.value.first { it.id == linkItem.id }
+            assertEquals(NotificationStatus.READ, updatedLink.status)
+            assertTrue("READ notifications must remain active and actionable", updatedLink.isActive)
+
+            // Reconnecting with the same store preserves READ status and unread count.
+            session1.logout()
+            sc1.cancel()
+
+            val sc2 = scope()
+            val session2 = ViewerSession(noHttp, sc2, notificationStore = store)
+            session2.connect(login(sim))
+
+            assertEquals(3, session2.notifications.value.size)
+            assertEquals(2, session2.unreadNotificationCount.value)
+            assertEquals(NotificationStatus.READ, session2.notifications.value.first { it.id == linkItem.id }.status)
+
+            // Clear Read removes the READ item while retaining remaining UNREAD alerts.
+            session2.clearReadNotifications()
+            assertEquals(2, session2.notifications.value.size)
+            assertEquals(2, session2.unreadNotificationCount.value)
+            assertTrue(session2.notifications.value.none { it.id == linkItem.id })
+
+            // Dismissing one item and calling markAllNotificationsRead leaves DISMISSED status intact
+            // and marks the remaining UNREAD alert as READ, clearing unreadNotificationCount to 0.
+            val firstAlert = session2.notifications.value.first()
+            val secondAlert = session2.notifications.value.last()
+            session2.dismissNotification(firstAlert.id)
+            assertEquals(1, session2.unreadNotificationCount.value)
+
+            session2.markAllNotificationsRead()
+            assertEquals(0, session2.unreadNotificationCount.value)
+            assertEquals(NotificationStatus.DISMISSED, session2.notifications.value.first { it.id == firstAlert.id }.status)
+            val readAlert = session2.notifications.value.first { it.id == secondAlert.id }
+            assertEquals(NotificationStatus.READ, readAlert.status)
+            assertTrue(readAlert.isActive)
+
+            // Clear Read now removes both the READ alert and the DISMISSED alert.
+            session2.clearReadNotifications()
+            assertTrue(session2.notifications.value.isEmpty())
+            assertEquals(0, session2.unreadNotificationCount.value)
+            assertTrue(store.load(sim.agent)?.items?.isEmpty() == true)
+
+            session2.logout()
+            sc2.cancel()
+        }
+    }
+
     @Test
     fun liveNotificationsEmitForLiveAlertsAndLoadUrlWithoutReplayingRestoredHistory() = runBlocking {
         FakeSim().use { sim ->

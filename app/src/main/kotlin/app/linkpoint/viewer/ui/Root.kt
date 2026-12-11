@@ -56,6 +56,7 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import kotlinx.coroutines.launch
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -66,6 +67,7 @@ import app.linkpoint.viewer.update.UpdateGate
 import app.linkpoint.viewer.ui.components.BadgedTabIcon
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
+import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -196,6 +198,10 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
     var showBalanceDialog by rememberSaveable { mutableStateOf(false) }
 
+    var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
+    var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
+    var splitCockpitAvailable by remember { mutableStateOf(false) }
+
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
     val paymentTarget by host.paymentTarget.collectAsState()
@@ -204,15 +210,25 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val imTarget by host.imTarget.collectAsState()
     LaunchedEffect(imTarget) {
         if (imTarget != null) {
-            tab = Tab.CHAT
             zenMode = false
+            if (shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable)) {
+                splitCockpitEnabled = true
+                splitPaneTab = SplitCockpitPane.CHAT
+            } else {
+                tab = Tab.CHAT
+            }
         }
     }
     val groupTarget by host.groupTarget.collectAsState()
     LaunchedEffect(groupTarget) {
         if (groupTarget != null) {
-            tab = Tab.CHAT
             zenMode = false
+            if (shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable)) {
+                splitCockpitEnabled = true
+                splitPaneTab = SplitCockpitPane.CHAT
+            } else {
+                tab = Tab.CHAT
+            }
         }
     }
     val debugTab by host.debugTab.collectAsState()
@@ -295,8 +311,6 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val residentSubtitle = session.selfName.orEmpty()
     val balanceText = balance?.let { "L$ $it" } ?: "L$ —"
 
-    var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
-    var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
     var worldVisited by rememberSaveable { mutableStateOf(tab == Tab.WORLD) }
     LaunchedEffect(tab) {
@@ -309,6 +323,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     // pose, flight state, HUD layout, and open tools survive backend switches.
     val worldViewport = remember(host) {
         movableContentOf { isWorldVisible: Boolean, isZen: Boolean, toggleZen: () -> Unit, focusChat: () -> Unit ->
+            val isSplitCockpitDocked = isWorldVisible && !isZen && splitCockpitAvailable && splitCockpitEnabled
             WorldScreen(
                 host = host,
                 isActive = isWorldVisible,
@@ -319,6 +334,12 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     returnTab = Tab.WORLD
                     host.openSettingsRequested.value = true
                     tab = Tab.MORE
+                },
+                isSplitCockpitDocked = isSplitCockpitDocked,
+                onOpenDockedPane = { pane ->
+                    zenMode = false
+                    splitCockpitEnabled = true
+                    splitPaneTab = pane
                 },
             )
         }
@@ -349,7 +370,9 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     }
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val availWidth = maxWidth
-                        val useSplitCockpit = currentTab == Tab.WORLD && !isZen && availWidth >= 840.dp && splitCockpitEnabled
+                        val canSplit = availWidth >= 840.dp
+                        SideEffect { splitCockpitAvailable = canSplit }
+                        val useSplitCockpit = currentTab == Tab.WORLD && !isZen && canSplit && splitCockpitEnabled
                         val keepWorldReady = keepWorldInBackground && worldVisited
                         if (useSplitCockpit) {
                             Row(Modifier.fillMaxSize()) {
@@ -771,6 +794,9 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         )
     }
     ExternalTeleportConfirmDialog(host)
+    UriChatCommandConfirmDialog(host)
+    UriGroupInspectorDialog(host)
+    UriParcelInspectorDialog(host)
     val showNotificationDrawer by host.notificationDrawerOpen.collectAsState()
     if (showNotificationDrawer) {
         NotificationCenterDrawer(
@@ -780,6 +806,326 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     }
     SimulatorAlertModalDialog(host)
     LoadUrlCautionModal(host)
+}
+
+@Composable
+private fun UriChatCommandConfirmDialog(host: ViewerHost) {
+    val pending by host.pendingChatCommandPrompt.collectAsState()
+    val cmd = pending ?: return
+    val cs = MaterialTheme.colorScheme
+
+    Dialog(onDismissRequest = host::dismissPendingChatCommand) {
+        ThemedToolPanel(
+            title = stringResource(R.string.uri_chat_confirm_title),
+            subtitle = stringResource(R.string.uri_chat_confirm_subtitle, cmd.channel),
+            accentColor = cs.primary,
+            onClose = host::dismissPendingChatCommand,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .testTag("uri_chat_command_confirm_dialog"),
+        ) {
+            Text(
+                text = stringResource(R.string.uri_chat_confirm_body, cmd.channel),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = cs.surfaceContainerLowest,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = cmd.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                OutlinedButton(
+                    onClick = host::dismissPendingChatCommand,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_cancel"),
+                ) {
+                    Text(stringResource(R.string.shell_login_cancel))
+                }
+                Button(
+                    onClick = host::confirmPendingChatCommand,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_confirm"),
+                ) {
+                    Text(stringResource(R.string.uri_chat_confirm_send))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UriGroupInspectorDialog(host: ViewerHost) {
+    val state by host.groupInspectorState.collectAsState()
+    val current = state ?: return
+    val myGroups by host.session.groups.collectAsState()
+    val scope = rememberCoroutineScope()
+    val cs = MaterialTheme.colorScheme
+    var joining by remember(current) { mutableStateOf(false) }
+
+    Dialog(onDismissRequest = host::dismissGroupInspector) {
+        when (current) {
+            is app.linkpoint.viewer.UriGroupInspectorState.Loading -> {
+                ThemedToolPanel(
+                    title = stringResource(R.string.uri_group_inspector_title),
+                    subtitle = current.groupId.toString(),
+                    accentColor = cs.primary,
+                    onClose = host::dismissGroupInspector,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_group_inspector_dialog"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.uri_group_inspector_loading),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+            is app.linkpoint.viewer.UriGroupInspectorState.Error -> {
+                ThemedToolPanel(
+                    title = stringResource(R.string.uri_group_inspector_title),
+                    subtitle = current.groupId.toString(),
+                    accentColor = cs.error,
+                    onClose = host::dismissGroupInspector,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_group_inspector_dialog"),
+                ) {
+                    Text(
+                        text = current.message.ifBlank { stringResource(R.string.uri_group_inspector_unavailable) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.error,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        OutlinedButton(
+                            onClick = host::dismissGroupInspector,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Text(stringResource(R.string.uri_dialog_close))
+                        }
+                    }
+                }
+            }
+            is app.linkpoint.viewer.UriGroupInspectorState.Loaded -> {
+                val profile = current.profile
+                val isMember = myGroups.any { it.id == profile.groupId }
+                ThemedToolPanel(
+                    title = profile.name.ifBlank { stringResource(R.string.uri_group_inspector_title) },
+                    subtitle = buildString {
+                        append("${profile.memberCount} members · ${profile.roleCount} roles · ")
+                        append(if (profile.openEnrollment) "Open enrollment" else "Invite only")
+                        append(if (profile.membershipFee > 0) " · Fee: L$${profile.membershipFee}" else " · Free")
+                    },
+                    accentColor = cs.primary,
+                    onClose = host::dismissGroupInspector,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_group_inspector_dialog"),
+                ) {
+                    Text(
+                        text = profile.charter.ifBlank { stringResource(R.string.uri_group_inspector_no_charter) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    ) {
+                        if (isMember) {
+                            Button(
+                                onClick = {
+                                    host.groupTarget.value = profile.groupId to profile.name
+                                    host.dismissGroupInspector()
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("uri_group_inspector_chat"),
+                            ) {
+                                Text(stringResource(R.string.commerce_grid_search_group_chat))
+                            }
+                        } else if (profile.openEnrollment) {
+                            Button(
+                                enabled = !joining,
+                                onClick = {
+                                    scope.launch {
+                                        joining = true
+                                        val result = runCatching { host.session.joinGroup(profile.groupId) }
+                                        val failure = result.exceptionOrNull()
+                                        if (failure is kotlinx.coroutines.CancellationException) throw failure
+                                        joining = false
+                                        if (result.getOrDefault(false)) {
+                                            host.dismissGroupInspector()
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("uri_group_inspector_join"),
+                            ) {
+                                Text(
+                                    if (profile.membershipFee > 0) {
+                                        stringResource(R.string.uri_group_inspector_join_fee, profile.membershipFee)
+                                    } else {
+                                        stringResource(R.string.uri_group_inspector_join)
+                                    },
+                                )
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {},
+                                enabled = false,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) {
+                                Text(stringResource(R.string.uri_group_inspector_invite_only))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UriParcelInspectorDialog(host: ViewerHost) {
+    val state by host.parcelInspectorState.collectAsState()
+    val current = state ?: return
+    val cs = MaterialTheme.colorScheme
+
+    Dialog(onDismissRequest = host::dismissParcelInspector) {
+        when (current) {
+            is app.linkpoint.viewer.UriParcelInspectorState.Loading -> {
+                ThemedToolPanel(
+                    title = stringResource(R.string.uri_parcel_inspector_title),
+                    subtitle = current.parcelId.toString(),
+                    accentColor = cs.primary,
+                    onClose = host::dismissParcelInspector,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_parcel_inspector_dialog"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.uri_parcel_inspector_loading),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+            is app.linkpoint.viewer.UriParcelInspectorState.Error -> {
+                ThemedToolPanel(
+                    title = stringResource(R.string.uri_parcel_inspector_title),
+                    subtitle = current.parcelId.toString(),
+                    accentColor = cs.error,
+                    onClose = host::dismissParcelInspector,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_parcel_inspector_dialog"),
+                ) {
+                    Text(
+                        text = current.message.ifBlank { stringResource(R.string.uri_parcel_inspector_unavailable) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.error,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        OutlinedButton(
+                            onClick = host::dismissParcelInspector,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Text(stringResource(R.string.uri_dialog_close))
+                        }
+                    }
+                }
+            }
+            is app.linkpoint.viewer.UriParcelInspectorState.Loaded -> {
+                val info = current.info
+                ThemedToolPanel(
+                    title = info.name.ifBlank { stringResource(R.string.uri_parcel_inspector_title) },
+                    subtitle = buildString {
+                        append(info.simName.ifBlank { "Region ${info.gridX}, ${info.gridY}" })
+                        append(" (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})")
+                        append(" · ${info.maturityLabel}")
+                    },
+                    accentColor = cs.primary,
+                    onClose = host::dismissParcelInspector,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_parcel_inspector_dialog"),
+                ) {
+                    Text(
+                        text = info.description.ifBlank { stringResource(R.string.uri_parcel_inspector_no_description) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    ) {
+                        if (info.ownerId != app.linkpoint.core.net.Messages.NULL_UUID) {
+                            OutlinedButton(
+                                onClick = {
+                                    val ownerId = info.ownerId
+                                    val ownerName = host.session.knownName(ownerId).orEmpty()
+                                    host.dismissParcelInspector()
+                                    host.openProfile(ownerId, ownerName)
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("uri_parcel_inspector_owner"),
+                            ) {
+                                Text(stringResource(R.string.commerce_grid_search_owner_profile))
+                            }
+                        }
+                        if (info.simName.isNotBlank()) {
+                            Button(
+                                onClick = {
+                                    val dest = app.linkpoint.core.tools.SlurlDestination(
+                                        region = info.simName,
+                                        x = info.localX.toInt().coerceIn(0, 255),
+                                        y = info.localY.toInt().coerceIn(0, 255),
+                                        z = info.localZ.toInt().coerceIn(0, 4095),
+                                    )
+                                    host.dismissParcelInspector()
+                                    host.pendingTeleportPrompt.value = dest
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("uri_parcel_inspector_teleport"),
+                            ) {
+                                Text(stringResource(R.string.shell_root_teleport))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -856,6 +1202,18 @@ internal fun HeaderActionIcons(
     var showAccountHub by rememberSaveable { mutableStateOf(false) }
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
+
+    // Anchor 0: Global Master Audio Mute toggle (first header action across all NavChrome shells)
+    if (host != null) {
+        val audioSettings by host.audioSettings.collectAsState()
+        MasterAudioMuteButton(
+            muted = audioSettings.masterMuted,
+            onToggle = host::toggleMasterMute,
+            modifier = Modifier
+                .padding(end = 2.dp)
+                .testTag("topbar_master_mute_button"),
+        )
+    }
 
     // Anchor 1: Compact L$ Balance pill
     Surface(
@@ -1691,7 +2049,7 @@ private fun LcarsSplitFrameShell(
     val lcarsCodes = listOf("01-CHT", "02-PPL", "03-MAP", "04-WRL", "05-SYS")
 
     Scaffold(
-        containerColor = Color.Black,
+        containerColor = cs.background,
         snackbarHost = { SnackbarHost(snack) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { pad ->
@@ -1700,7 +2058,7 @@ private fun LcarsSplitFrameShell(
                 .padding(pad)
                 .consumeWindowInsets(pad)
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(cs.background)
                 .statusBarsPadding()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .testTag("shell_lcars_frame"),
@@ -1846,7 +2204,7 @@ private fun LcarsSplitFrameShell(
                     Tab.entries.forEachIndexed { idx, t ->
                         val active = selectedTab == t
                         val bg = if (active) cs.onBackground else blockColors[idx % blockColors.size]
-                        val fg = if (active) Color.Black else blockOnColors[idx % blockOnColors.size]
+                        val fg = if (active) cs.background else blockOnColors[idx % blockOnColors.size]
                         val code = lcarsCodes.getOrElse(idx) { "0${idx + 1}-LP" }
                         val shape = RoundedCornerShape(
                             topStart = 2.dp,
