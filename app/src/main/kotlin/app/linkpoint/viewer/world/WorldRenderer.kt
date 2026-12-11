@@ -1739,105 +1739,21 @@ class WorldRenderer(
                         avatarRenderer.uploadInitialAvatarBodyBones(o.localId, o.scale.z, d, rm)
                     }
                     d.appliedPoseRevision = avatarRenderer.stateFor(o.localId)?.poseRevision ?: -1L
-                } else if (c.ownerAvatar != null && o.sculpt?.kind == SculptKind.MESH) {
-                    val assetId = o.sculpt!!.assetId
-                    val lod = meshLod!!
-                    val prioritize = auroraSettings.progressiveAvatarStreaming &&
-                        (c.ownerAvatar.localId == selfLocalId || dist < AVATAR_SKIN_DISTANCE)
-                    meshes.request(assetId, preferredLod = lod, highPriority = prioritize)
-                    val decoded = if (auroraSettings.progressiveAvatarStreaming) {
-                        meshes.peekNonBlocking(assetId, lod)
-                    } else {
-                        meshes.peek(assetId, lod)
-                    }
-                    if (decoded == null) {
-                        if (meshes.failure(assetId) != null) failed++ else pending++
-                        continue
-                    }
-                    val isRigged = decoded.skin != null && decoded.faces.any { it.isRigged }
-                    if (isRigged) {
-                        val useGpu = canUseGpuSkinning(o, decoded, c.ownerAvatar)
-                        val faces = if (useGpu) {
-                            avatarRenderer.buildGpuSkinnedFaces(decoded, assetId, lod)
-                        } else {
-                            avatarRenderer.buildRiggedAttachmentFaces(c.ownerAvatar.localId, decoded, c.ownerAvatar.scale.z)
-                        } ?: continue
-                        val boneCount = if (useGpu) decoded.skin!!.jointNames.size else 0
-                        d = buildDrawn(
-                            o, sig, faces,
-                            ownsFaces = true,
-                            isRiggedAttachment = true,
-                            ownerAvatarLocalId = c.ownerAvatar.localId,
-                            riggedDecoded = decoded,
-                            isGpuSkinned = useGpu,
-                            boneCount = boneCount,
-                            castShadows = castShadows,
-                            isBodyAttachment = true,
-                            isSelfAttachment = isSelfAtt,
-                            attachmentPointName = attPointName,
-                            meshAssetId = assetStr,
-                            meshLod = lod,
-                            geometryKind = geomKind,
-                        ) ?: continue
-                        if (useGpu) {
-                            avatarRenderer.uploadInitialBones(c.ownerAvatar.localId, o.localId, isAnimesh = false, c.ownerAvatar.scale.z, d, rm)
-                        }
-                        d.appliedPoseRevision = avatarRenderer.stateFor(c.ownerAvatar.localId)?.poseRevision ?: -1L
-                    } else {
-                        val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
-                        val faces = uploadCachedMeshFaces(assetId, lod, mask, decoded.faces)
-                        d = buildDrawn(
-                            o, sig, faces, ownerAvatarLocalId = c.ownerAvatar.localId, castShadows = castShadows,
-                            isBodyAttachment = true, isSelfAttachment = isSelfAtt, attachmentPointName = attPointName,
-                            meshAssetId = assetStr, meshLod = lod, geometryKind = geomKind,
-                        ) ?: continue
-                    }
-                } else if (o.isAnimesh && o.sculpt?.kind == SculptKind.MESH) {
-                    val assetId = o.sculpt!!.assetId
-                    val lod = meshLod!!
-                    val prioritize = auroraSettings.progressiveAvatarStreaming && dist < AVATAR_SKIN_DISTANCE
-                    meshes.request(assetId, preferredLod = lod, highPriority = prioritize)
-                    val decoded = if (auroraSettings.progressiveAvatarStreaming) {
-                        meshes.peekNonBlocking(assetId, lod)
-                    } else {
-                        meshes.peek(assetId, lod)
-                    }
-                    if (decoded == null) {
-                        if (meshes.failure(assetId) != null) failed++ else pending++
-                        continue
-                    }
-                    if (decoded.skin != null && decoded.faces.any { it.isRigged }) {
-                        val useGpu = canUseGpuSkinning(o, decoded, ownerAvatar = null)
-                        val faces = if (useGpu) {
-                            avatarRenderer.buildGpuSkinnedFaces(decoded, assetId, lod)
-                        } else {
-                            avatarRenderer.buildAnimeshFaces(o.localId, decoded, o.scale.z)
-                        } ?: continue
-                        val boneCount = if (useGpu) decoded.skin!!.jointNames.size else 0
-                        d = buildDrawn(
-                            o, sig, faces,
-                            ownsFaces = true,
-                            isAnimesh = true,
-                            riggedDecoded = decoded,
-                            isGpuSkinned = useGpu,
-                            boneCount = boneCount,
-                            castShadows = castShadows,
-                            meshAssetId = assetStr,
-                            meshLod = lod,
-                            geometryKind = geomKind,
-                        ) ?: continue
-                        if (useGpu) {
-                            avatarRenderer.uploadInitialBones(null, o.localId, isAnimesh = true, o.scale.z, d, rm)
-                        }
-                        d.appliedPoseRevision = avatarRenderer.animeshPoseRevision(o.localId)
-                    } else {
-                        val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
-                        val faces = uploadCachedMeshFaces(assetId, lod, mask, decoded.faces)
-                        d = buildDrawn(
-                            o, sig, faces, castShadows = castShadows,
-                            meshAssetId = assetStr, meshLod = lod, geometryKind = geomKind,
-                        ) ?: continue
-                    }
+                } else if ((c.ownerAvatar != null || o.isAnimesh) && o.sculpt?.kind == SculptKind.MESH) {
+                    d = buildRiggedOrStaticMeshDrawn(
+                        o = o,
+                        ownerAvatar = c.ownerAvatar,
+                        sig = sig,
+                        lod = meshLod!!,
+                        dist = dist,
+                        selfLocalId = selfLocalId,
+                        castShadows = castShadows,
+                        isSelfAttachment = isSelfAtt,
+                        attachmentPointName = attPointName,
+                        assetStr = assetStr,
+                        geomKind = geomKind,
+                        onMissingAsset = { assetId -> if (meshes.failure(assetId) != null) failed++ else pending++ },
+                    ) ?: continue
                 } else if (o.flexible != null && o.sculpt == null && o.pcode == PCode.PRIM) {
                     val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
                     val primKey = SharedGeometryKey.Prim(o.params, mask)
@@ -2451,11 +2367,7 @@ class WorldRenderer(
             if (d.isAnimesh && d.riggedDecoded != null) {
                 val o = session.scene.get(localId) ?: continue
                 val wt = session.scene.worldTransform(o) ?: continue
-                val dx = wt.first.x - camPos[0]; val dy = wt.first.y - camPos[1]; val dz = wt.first.z - camPos[2]
-                val limitD2 = if (d.isGpuSkinned) maxGpuSkinD2 else maxSkinD2
-                if (dx * dx + dy * dy + dz * dz <= limitD2) {
-                    avatarRenderer.reskinAnimeshIfNeeded(localId, d.riggedDecoded, d, rm)
-                }
+                reskinRiggedIfWithinDistance(localId, isAnimesh = true, wt.first, d, maxSkinD2, maxGpuSkinD2)
                 continue
             }
             val ownerId = d.ownerAvatarLocalId ?: continue
@@ -2472,17 +2384,114 @@ class WorldRenderer(
                 val owner = session.scene.get(ownerId)?.takeIf { it.isAvatar } ?: continue
                 val avatarWt = session.scene.worldTransform(owner) ?: continue
                 if (d.isRiggedAttachment && d.riggedDecoded != null) {
-                    val dx = avatarWt.first.x - camPos[0]; val dy = avatarWt.first.y - camPos[1]; val dz = avatarWt.first.z - camPos[2]
-                    val limitD2 = if (d.isGpuSkinned) maxGpuSkinD2 else maxSkinD2
-                    if (dx * dx + dy * dy + dz * dz <= limitD2) {
-                        avatarRenderer.reskinAttachmentIfNeeded(owner.localId, d.riggedDecoded, d, rm)
-                    }
+                    reskinRiggedIfWithinDistance(owner.localId, isAnimesh = false, avatarWt.first, d, maxSkinD2, maxGpuSkinD2)
                 }
                 val tr = avatarRenderer.attachmentWorldTransform(
                     owner, avatarWt.first, avatarWt.second, attachRoot, o, session.scene, d.isRiggedAttachment,
                 ) ?: continue
                 applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
             }
+        }
+    }
+
+    /** Unified setup for rigged mesh attachments and Animesh objects (with static mesh fallback). */
+    private fun buildRiggedOrStaticMeshDrawn(
+        o: SimObject,
+        ownerAvatar: SimObject?,
+        sig: Int,
+        lod: String,
+        dist: Float,
+        selfLocalId: Long?,
+        castShadows: Boolean,
+        isSelfAttachment: Boolean,
+        attachmentPointName: String?,
+        assetStr: String?,
+        geomKind: String,
+        onMissingAsset: (UUID) -> Unit,
+    ): Drawn? {
+        val isAnimesh = ownerAvatar == null
+        val assetId = o.sculpt!!.assetId
+        val prioritize = auroraSettings.progressiveAvatarStreaming &&
+            (ownerAvatar?.localId == selfLocalId || dist < AVATAR_SKIN_DISTANCE)
+        meshes.request(assetId, preferredLod = lod, highPriority = prioritize)
+        val decoded = if (auroraSettings.progressiveAvatarStreaming) {
+            meshes.peekNonBlocking(assetId, lod)
+        } else {
+            meshes.peek(assetId, lod)
+        }
+        if (decoded == null) {
+            onMissingAsset(assetId)
+            return null
+        }
+        val isRigged = decoded.skin != null && decoded.faces.any { it.isRigged }
+        if (isRigged) {
+            val useGpu = canUseGpuSkinning(o, decoded, ownerAvatar)
+            val poseOwnerId = if (isAnimesh) o.localId else ownerAvatar!!.localId
+            val fallbackScaleZ = if (isAnimesh) o.scale.z else ownerAvatar!!.scale.z
+            val faces = if (useGpu) {
+                avatarRenderer.buildGpuSkinnedFaces(decoded, assetId, lod)
+            } else {
+                avatarRenderer.buildRiggedFaces(poseOwnerId, isAnimesh, decoded, fallbackScaleZ)
+            } ?: return null
+            val boneCount = if (useGpu) decoded.skin!!.jointNames.size else 0
+            val built = buildDrawn(
+                o, sig, faces,
+                ownsFaces = true,
+                isRiggedAttachment = !isAnimesh,
+                isAnimesh = isAnimesh,
+                ownerAvatarLocalId = ownerAvatar?.localId,
+                riggedDecoded = decoded,
+                isGpuSkinned = useGpu,
+                boneCount = boneCount,
+                castShadows = castShadows,
+                isBodyAttachment = !isAnimesh,
+                isSelfAttachment = if (isAnimesh) false else isSelfAttachment,
+                attachmentPointName = if (isAnimesh) null else attachmentPointName,
+                meshAssetId = assetStr,
+                meshLod = lod,
+                geometryKind = geomKind,
+            ) ?: return null
+            if (useGpu) {
+                avatarRenderer.uploadInitialBones(ownerAvatar?.localId, o.localId, isAnimesh = isAnimesh, fallbackScaleZ, built, rm)
+            }
+            built.appliedPoseRevision = if (isAnimesh) {
+                avatarRenderer.animeshPoseRevision(o.localId)
+            } else {
+                avatarRenderer.stateFor(ownerAvatar!!.localId)?.poseRevision ?: -1L
+            }
+            return built
+        }
+        val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
+        val faces = uploadCachedMeshFaces(assetId, lod, mask, decoded.faces)
+        return buildDrawn(
+            o, sig, faces,
+            ownerAvatarLocalId = ownerAvatar?.localId,
+            castShadows = castShadows,
+            isBodyAttachment = !isAnimesh,
+            isSelfAttachment = if (isAnimesh) false else isSelfAttachment,
+            attachmentPointName = if (isAnimesh) null else attachmentPointName,
+            meshAssetId = assetStr,
+            meshLod = lod,
+            geometryKind = geomKind,
+        )
+    }
+
+    /** Distance-gated per-frame reskin dispatch shared by rigged attachments and Animesh objects. */
+    private fun reskinRiggedIfWithinDistance(
+        ownerLocalId: Long,
+        isAnimesh: Boolean,
+        worldPos: Vec3,
+        d: Drawn,
+        maxSkinD2: Float,
+        maxGpuSkinD2: Float,
+    ) {
+        val decoded = d.riggedDecoded ?: return
+        val dx = worldPos.x - camPos[0]
+        val dy = worldPos.y - camPos[1]
+        val dz = worldPos.z - camPos[2]
+        val limitD2 = if (d.isGpuSkinned) maxGpuSkinD2 else maxSkinD2
+        if (dx * dx + dy * dy + dz * dz <= limitD2) {
+            avatarRenderer.reskinRiggedIfNeeded(ownerLocalId, isAnimesh, decoded, d, rm)
         }
     }
 
