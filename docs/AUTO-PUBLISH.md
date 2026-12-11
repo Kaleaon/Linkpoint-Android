@@ -79,10 +79,15 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
      installs as an update over the previous one.
    - Runs `:core:test`, `:app:testDebugUnitTest`, `:mockgrid:classes`,
      `:app:lintDebug`, `:app:assembleRelease` (which also runs
-     `checkReleaseAarMetadata` and release lint checks), and `:mockgrid:runOar`
-     (verifying a non-empty `.oar` archive output), signed with the
-     shared `debug.keystore` at the repo root.
-   - Emits both `Linkpoint-<versionName>.apk` and
+     `checkReleaseAarMetadata` and release lint checks) with
+     `-PrequireReleaseSigning=true` using an ephemeral keystore decoded from
+     GitHub Actions secrets into `$RUNNER_TEMP` (shredded immediately after
+     the build), and `:mockgrid:runOar` (verifying a non-empty `.oar` archive
+     output).
+   - Verifies the release APK signature with
+     `apksigner verify --min-sdk-version 26 --print-certs` (rejecting
+     `CN=Android Debug` and the retired `debug.keystore` certificate), then
+     emits both `Linkpoint-<versionName>.apk` and
      `Linkpoint-<versionName>.apk.sha256` as a versioned workflow artifact
      (`linkpoint-release-apk-<run number>`) after verifying `sha256sum -c`.
 3. **`release` job (`needs: build`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
@@ -120,25 +125,42 @@ gh attestation verify Linkpoint-<versionName>.apk --repo Kaleaon/Linkpoint-Andro
    your phone or Quest.
 2. Open it and tap **Install** (or **Update** if Linkpoint is already
    installed — Android preserves your saved login, settings, and cache
-   because the signing key matches and `versionCode` is higher).
+   because the signing key matches and `versionCode` is higher). If you are
+   upgrading from an older build signed with the retired `debug.keystore`,
+   uninstall the old app once before installing the new release APK; the
+   in-app updater (`UpdateSigner`) will also reject the mismatched key until
+   that one-time reinstall is completed.
 3. On Quest (Horizon OS), sideload with `adb install -r Linkpoint-*.apk`
    or SideQuest.
 
 ## Signing key
 
-Every published APK is signed with `debug.keystore` at the repository
-root (standard Android debug credentials, committed intentionally with a
-`!debug.keystore` exception in `.gitignore`). Keep that file intact so
-future releases continue to install in place over older ones without
-requiring an uninstall.
+Published releases are signed exclusively with a private release keystore held
+in GitHub Actions secrets — no `.keystore` or `.jks` file is committed to the
+repository. Configure the following repository secrets for
+`.github/workflows/publish.yml`:
 
-If Linkpoint is ever distributed through Google Play or the Meta Horizon
-Store, generate a private upload keystore, store it in GitHub Actions
-secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`,
-`KEY_PASSWORD`), and wire `signingConfigs.release` in
-`app/build.gradle.kts` to read them — users on the debug-signed side-load
-track will need a one-time uninstall when switching tracks, and never
-again after.
+- `RELEASE_KEYSTORE_BASE64`: Base64-encoded release keystore file (decoded into
+  `$RUNNER_TEMP` with mode `600` before `:app:assembleRelease` and shredded in
+  an `if: always()` cleanup step).
+- `RELEASE_STORE_PASSWORD`: Keystore password.
+- `RELEASE_KEY_ALIAS`: Signing key alias.
+- `RELEASE_KEY_PASSWORD`: Signing key password.
+
+In `app/build.gradle.kts`, `signingConfigs.release` is created only when
+`RELEASE_KEYSTORE_PATH`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, and
+`RELEASE_KEY_PASSWORD` are all non-blank. Local `:app:assembleRelease` builds
+without those variables remain unsigned (`app-release-unsigned.apk`), while
+passing `-PrequireReleaseSigning=true` (as `publish.yml` does) fails the build
+closed if any signing variable or the keystore file is missing. Debug builds
+(`:app:assembleDebug`, `:app:testDebugUnitTest`) continue to use Android's
+standard local debug keystore without requiring any secrets.
+
+**Migrating from `debug.keystore` builds:** Users who previously installed an
+APK signed with the retired `debug.keystore` certificate must perform a
+one-time uninstall before installing a release signed with the private release
+key. Every subsequent release signed with the private release key updates in
+place.
 
 ## If a publish fails
 
