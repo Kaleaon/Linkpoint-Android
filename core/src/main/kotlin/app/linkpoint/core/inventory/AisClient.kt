@@ -99,6 +99,10 @@ interface AisOperations {
     ): String {
         throw AisCapabilityUnavailableException(501, "createLink not implemented by ${this::class.simpleName}")
     }
+
+    suspend fun getItem(itemId: String): String {
+        throw AisCapabilityUnavailableException(501, "getItem not implemented by ${this::class.simpleName}")
+    }
 }
 
 interface AisTransport {
@@ -303,6 +307,15 @@ class AisClient(
             url = "$baseUrl/item/$itemId"
         )
         return response.statusCode in 200..299
+    }
+
+    override suspend fun getItem(itemId: String): String {
+        val response = transport.execute(
+            method = "GET",
+            url = "$baseUrl/item/$itemId",
+            headers = mapOf("Accept" to "application/llsd+xml")
+        )
+        return response.body
     }
 
     override suspend fun postInventory(folderId: String, jsonPayload: String): String {

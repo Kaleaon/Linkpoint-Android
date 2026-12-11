@@ -34,6 +34,7 @@ object Caps {
         "ViewerAsset",
         "GetMesh",
         "GetMesh2",
+        "FetchInventory2",
         "FetchInventoryDescendents2",
         "InventoryAPIv3",
         "ExtEnvironment",
