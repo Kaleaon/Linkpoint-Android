@@ -361,22 +361,42 @@ class OutfitWearablesAndAttachmentTest {
                     afterTakeOff.map { it.second }.toSet(),
                 )
 
-                // Saving current outfit unwraps AT_LINKs so new LinkInventoryItem never creates link-to-link chains.
+                // Saving current outfit creates an FT_OUTFIT (47) folder, unwraps AT_LINKs so new
+                // LinkInventoryItem never creates link-to-link chains, and updates the COF AT_LINK_FOLDER link.
                 val linkCountBeforeSave = sim.packets.count { it.first == Msg.LinkInventoryItem }
                 val savedId = session.saveCurrentOutfitAs("Clean Saved Outfit")
                 assertNotNull(savedId)
-                val createdLinkTargets = eventually {
+                assertEquals(47, session.inventory.value.folders[savedId]?.typeDefault)
+                val createdLinks = eventually {
                     sim.packets.filter { it.first == Msg.LinkInventoryItem }
                         .drop(linkCountBeforeSave)
-                        .takeIf { it.size >= 3 }
+                        .takeIf { it.size >= 4 }
                         ?.map {
                             val r = WireReader(it.second)
-                            r.uuid(); r.uuid(); r.u32(); r.uuid(); r.uuid()
-                            r.uuid() // OldItemID
+                            r.uuid(); r.uuid(); r.u32()
+                            val folderId = r.uuid()
+                            r.uuid()
+                            val oldItemId = r.uuid()
+                            val assetType = r.s8()
+                            Triple(folderId, oldItemId, assetType)
                         }
                 }
-                assertTrue("Save outfit must link target IDs rather than COF link IDs", shapeTargetId in createdLinkTargets)
-                assertFalse("COF link ID must be unwrapped before linking", cofShapeLinkId in createdLinkTargets)
+                val outfitItemTargets = createdLinks.filter { it.first == savedId }.map { it.second }
+                assertTrue("Save outfit must link target IDs rather than COF link IDs", shapeTargetId in outfitItemTargets)
+                assertFalse("COF link ID must be unwrapped before linking", cofShapeLinkId in outfitItemTargets)
+                assertEquals(
+                    "Save outfit must not emit duplicate item links",
+                    outfitItemTargets.toSet().size,
+                    outfitItemTargets.size,
+                )
+                assertTrue(
+                    "Save outfit must link the new outfit folder into COF as AT_LINK_FOLDER (25)",
+                    Triple(cofId, savedId!!, 25) in createdLinks,
+                )
+                val cofFolderLinks = session.inventory.value.items[cofId].orEmpty().filter { it.assetType == 25 }
+                assertEquals(1, cofFolderLinks.size)
+                assertEquals(savedId, cofFolderLinks.single().assetId)
+                assertEquals("Clean Saved Outfit", cofFolderLinks.single().name)
             } finally {
                 scope.cancel()
             }

@@ -3451,17 +3451,17 @@ class ViewerSession(
     private fun isProtectedSystemFolder(id: UUID, inv: InventoryState = _inventory.value): Boolean =
         id == UUID(0, 0) || inv.isProtectedFolder(id)
 
-    suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID {
+    suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int = -1): UUID {
         requireConnected()
         val clean = name.trim().ifBlank { "New Folder" }.take(63)
         val fallbackId = UUID.randomUUID()
         val returnedIdStr = buildInventoryRepository(pendingFolderId = fallbackId)
-            .createFolder(parentId.toString(), clean, folderType = -1)
+            .createFolder(parentId.toString(), clean, folderType = folderType)
         val newId = UUID.fromString(returnedIdStr)
         require(newId != parentId) { "Inventory service returned the parent as the new folder ID." }
         _inventory.update { st ->
             st.copy(
-                folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, -1, 0)),
+                folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, folderType, 0)),
                 items = st.items + (newId to st.items[newId].orEmpty()),
                 loaded = st.loaded + newId,
             )
@@ -6709,7 +6709,8 @@ class ViewerSession(
 
     /**
      * Save all currently worn items in the Current Outfit Folder (`typeDefault == 46`) as a new
-     * outfit folder under My Outfits (`typeDefault == 48`) using inventory links (`LinkInventoryItem`).
+     * outfit folder (`FT_OUTFIT = 47`) under My Outfits (`typeDefault == 48`) using inventory links
+     * via [InventoryRepository.createLink] (AISv3 with UDP fallback) and update the COF base-outfit link.
      */
     suspend fun saveCurrentOutfitAs(outfitName: String): UUID? {
         requireConnected()
@@ -6725,10 +6726,9 @@ class ViewerSession(
                 // Best-effort COF sync before saving outfit.
             }
         }
-        val newFolderId = createInventoryFolderAsync(parentId, cleanName)
+        val newFolderId = createInventoryFolderAsync(parentId, cleanName, folderType = 47)
         val inv = _inventory.value
         val wornItems = if (cofId != null) inv.items[cofId].orEmpty() else emptyList()
-        val c = circuit!!
         val linkedTargetIds = HashSet<UUID>()
         var sentCount = 0
         for (item in wornItems) {
@@ -6738,17 +6738,13 @@ class ViewerSession(
             if (!linkedTargetIds.add(targetId)) continue
             val effType = inv.effectiveAssetType(item)
             val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
-            c.send(
-                Messages.linkInventoryItem(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    folderId = newFolderId,
-                    oldItemId = targetId,
-                    assetType = AT_LINK,
-                    invType = linkInvType,
-                    name = resolved.name.ifBlank { item.name },
-                    description = resolved.description,
-                ),
+            createInventoryLink(
+                folderId = newFolderId,
+                targetId = targetId,
+                assetType = AT_LINK,
+                invType = linkInvType,
+                name = resolved.name.ifBlank { item.name },
+                description = resolved.description,
             )
             sentCount++
         }
@@ -6756,38 +6752,22 @@ class ViewerSession(
             if (worn.itemId == Messages.NULL_UUID || !linkedTargetIds.add(worn.itemId)) continue
             val resolved = inv.findItem(worn.itemId)
             val label = worn.name.ifBlank { resolved?.name ?: slot.label }
-            c.send(
-                Messages.linkInventoryItem(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    folderId = newFolderId,
-                    oldItemId = worn.itemId,
-                    assetType = AT_LINK,
-                    invType = 18,
-                    name = label,
-                    description = resolved?.description ?: "",
-                ),
+            createInventoryLink(
+                folderId = newFolderId,
+                targetId = worn.itemId,
+                assetType = AT_LINK,
+                invType = 18,
+                name = label,
+                description = resolved?.description ?: "",
             )
             sentCount++
-        }
-        for (worn in _wornWearables.value.values) {
-            if (worn.itemId == Messages.NULL_UUID || !linkedTargetIds.add(worn.itemId)) continue
-            c.send(
-                Messages.linkInventoryItem(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    folderId = newFolderId,
-                    oldItemId = worn.itemId,
-                    assetType = 24, // AT_LINK
-                    invType = 18,
-                    name = worn.name.ifBlank { worn.wearableType.label },
-                    description = "",
-                ),
-            )
         }
         _inventory.update { st ->
             st.copy(items = st.items - newFolderId, loaded = st.loaded - newFolderId)
         }
+        val savedFolder = _inventory.value.folders[newFolderId]
+            ?: InventoryFolder(newFolderId, parentId, cleanName, 47, 0)
+        syncCofAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
         system("Saved outfit \"$cleanName\" ($sentCount linked items)")
         return newFolderId
     }
