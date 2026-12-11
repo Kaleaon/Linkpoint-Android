@@ -402,6 +402,19 @@ class Prefs(private val sp: SharedPreferences) {
         }
     }
 
+    /** Saved Phototools camera bookmarks (versioned JSON, bounded to 50 entries). */
+    fun loadCameraBookmarks(): List<app.linkpoint.core.scene.CameraBookmark> {
+        val rawV1 = sp.getString("camera_bookmarks_v1", null)
+        if (!rawV1.isNullOrBlank()) return CameraBookmarkCodec.decode(rawV1)
+        return CameraBookmarkCodec.decode(sp.getString("phototools_camera_bookmarks_json", null))
+    }
+
+    fun saveCameraBookmarks(bookmarks: List<app.linkpoint.core.scene.CameraBookmark>) {
+        sp.edit {
+            putString("camera_bookmarks_v1", CameraBookmarkCodec.encode(bookmarks))
+        }
+    }
+
     /** Per-resident JellyDoll / Always-Render overrides (versioned LRU JSON, bounded to 500 entries). */
     fun loadAvatarOverrides(): Map<UUID, app.linkpoint.core.scene.AvatarRenderOverride> =
         AvatarOverrideCodec.decode(sp.getString("avatar_overrides_v1", null))
@@ -469,12 +482,12 @@ class Prefs(private val sp: SharedPreferences) {
     /** When the last GitHub update check ran; automatic checks throttle to one per 6 h. */
     var updateLastCheckMs: Long
         get() = sp.getLong("update_last_check_ms", 0L)
-        set(v) = sp.edit().putLong("update_last_check_ms", v).apply()
+        set(v) = sp.edit { putLong("update_last_check_ms", v) }
 
     /** Timestamp of the most recent Android ApplicationExitInfo already recorded. */
     var bugLastExitTimestampMs: Long
         get() = sp.getLong("bug_last_exit_ts", 0L)
-        set(v) = sp.edit().putLong("bug_last_exit_ts", v).apply()
+        set(v) = sp.edit { putLong("bug_last_exit_ts", v) }
 
     /** Quick-touch mode: tapping an in-world object immediately sends face Touch without opening the context sheet first. */
     var quickTouchEnabled: Boolean
@@ -858,13 +871,6 @@ class Prefs(private val sp: SharedPreferences) {
     var savedLookPresetsJson: String
         get() = sp.getString("phototools_saved_look_presets_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("phototools_saved_look_presets_json", v) }
-
-    fun loadCameraBookmarks(): List<app.linkpoint.core.scene.CameraBookmark> =
-        app.linkpoint.core.scene.CameraBookmarkCodec.decode(cameraBookmarksJson)
-
-    fun saveCameraBookmarks(bookmarks: List<app.linkpoint.core.scene.CameraBookmark>) {
-        cameraBookmarksJson = app.linkpoint.core.scene.CameraBookmarkCodec.encode(bookmarks)
-    }
 
     fun loadCinematicLook(): app.linkpoint.core.scene.CinematicLookSettings =
         app.linkpoint.core.scene.CinematicLookCodec.decodeSettings(cinematicLookJson)
