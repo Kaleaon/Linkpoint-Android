@@ -153,6 +153,7 @@ fun InventoryScreen(host: ViewerHost) {
             message = "Inventory is locked by an active RLVa restriction (@showinv).",
             onEmergencyClear = { host.session.clearRlvaRestrictions() },
             onDisableRlva = { host.setRlvaEnabled(false) },
+            modifier = Modifier.testTag("inventory_rlva_locked"),
         )
         return
     }
