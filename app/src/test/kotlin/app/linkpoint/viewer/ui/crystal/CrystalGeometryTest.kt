@@ -167,8 +167,8 @@ class CrystalGeometryTest {
 
         // Adaptive launcher icon wires ic_launcher_foreground vector
         val adaptiveIconFile = listOf(
-            File("src/main/res/mipmap-anydpi-v26/ic_launcher.xml"),
-            File("app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"),
+            File("src/main/res/mipmap-anydpi/ic_launcher.xml"),
+            File("app/src/main/res/mipmap-anydpi/ic_launcher.xml"),
         ).first { it.exists() }
         val adaptiveIconXml = adaptiveIconFile.readText()
         assertTrue(adaptiveIconXml.contains("@drawable/ic_launcher_foreground"))
