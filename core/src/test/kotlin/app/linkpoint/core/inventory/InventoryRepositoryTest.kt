@@ -209,4 +209,77 @@ class InventoryRepositoryTest {
             // The request is rejected before a UDP packet can be sent.
         }
     }
+
+    @Test
+    fun createLinkReturnsNullForUdpAndTargetEchoResponsesAndReturnsDistinctAisLinkId() = runBlocking {
+        val cofUuid = "00000000-0000-4000-8000-000000000046"
+        val targetUuid = "10000000-0000-4000-8000-000000000099"
+        val serverLinkUuid = "30000000-0000-4000-8000-000000000099"
+        val sentLinks = mutableListOf<Triple<java.util.UUID, java.util.UUID, String>>()
+
+        val sender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: java.util.UUID, targetFolderId: java.util.UUID) = Unit
+            override fun removeFolder(folderId: java.util.UUID) = Unit
+            override fun purgeFolder(folderId: java.util.UUID) = Unit
+            override fun moveItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) = Unit
+            override fun removeItem(itemId: java.util.UUID) = Unit
+            override fun linkItem(
+                folderId: java.util.UUID,
+                targetId: java.util.UUID,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ) {
+                sentLinks += Triple(folderId, targetId, name)
+            }
+        }
+        val liveUdp = UdpInventoryDataSource(packetSender = sender)
+        val udpRepo = InventoryRepository(null, liveUdp)
+
+        val udpLinkId = udpRepo.createLink(
+            folderId = cofUuid,
+            targetId = targetUuid,
+            name = "Leather Jacket",
+        )
+        assertNull("UDP LinkInventoryItem must return null instead of targetId", udpLinkId)
+        assertEquals(1, sentLinks.size)
+        assertEquals(java.util.UUID.fromString(cofUuid), sentLinks[0].first)
+        assertEquals(java.util.UUID.fromString(targetUuid), sentLinks[0].second)
+        assertEquals("Leather Jacket", sentLinks[0].third)
+        assertTrue(liveUdp.operationLog.single().contains("UDP:LinkInventoryItem"))
+
+        val aisResponses = ArrayDeque(
+            listOf(
+                AisHttpResponse(201, """{"_embedded":{"links":[{"item_id":"$serverLinkUuid","target_id":"$targetUuid"}]}}"""),
+                AisHttpResponse(201, ""),
+                AisHttpResponse(201, """{"item_id":"$targetUuid"}"""),
+                AisHttpResponse(201, """{"category_id":"$cofUuid"}"""),
+            ),
+        )
+        val aisClient = AisClient(
+            OkHttpAisTransport { _, _, _, _ -> aisResponses.removeFirst() },
+            "http://grid.example/ais",
+        )
+        val aisRepo = InventoryRepository(aisClient, liveUdp)
+
+        assertEquals(
+            serverLinkUuid,
+            aisRepo.createLink(folderId = cofUuid, targetId = targetUuid, name = "Leather Jacket"),
+        )
+        assertNull(
+            "AIS createLink must return null when response body omits a link ID",
+            aisRepo.createLink(folderId = cofUuid, targetId = targetUuid, name = "Leather Jacket"),
+        )
+        assertNull(
+            "AIS createLink must return null when response echoes targetId",
+            aisRepo.createLink(folderId = cofUuid, targetId = targetUuid, name = "Leather Jacket"),
+        )
+        assertNull(
+            "AIS createLink must return null when response echoes folderId",
+            aisRepo.createLink(folderId = cofUuid, targetId = targetUuid, name = "Leather Jacket"),
+        )
+    }
 }

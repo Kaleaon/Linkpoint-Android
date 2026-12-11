@@ -383,6 +383,304 @@ class OutfitWearablesAndAttachmentTest {
         }
     }
 
+    private fun decodeRemoveInventoryItem(body: ByteArray): List<UUID> {
+        val r = WireReader(body)
+        r.uuid() // agentId
+        r.uuid() // sessionId
+        val count = r.u8()
+        return List(count) { r.uuid() }
+    }
+
+    @Test
+    fun udpLinkCreationRefreshesCofAndTakeOffDeletesServerLinkIdNotOriginalItem(): Unit = runBlocking {
+        val jacketTargetId = UUID.fromString("10000000-0000-4000-8000-000000000055")
+        val jacketAssetId = UUID.fromString("20000000-0000-4000-8000-000000000055")
+        val serverJacketLinkId = UUID.fromString("30000000-0000-4000-8000-000000000055")
+        var cofFetchCount = 0
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
+                request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
+                request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                )
+                "http://sim.test/inv" -> {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                    val items = when (folderId) {
+                        cofId -> {
+                            cofFetchCount++
+                            if (cofFetchCount == 1) {
+                                listOf(
+                                    mapOf(
+                                        "item_id" to cofShapeLinkId,
+                                        "parent_id" to cofId,
+                                        "name" to "Classic Shape",
+                                        "type" to 24,
+                                        "inv_type" to 18,
+                                        "flags" to 0,
+                                        "asset_id" to shapeTargetId,
+                                    ),
+                                )
+                            } else {
+                                listOf(
+                                    mapOf(
+                                        "item_id" to cofShapeLinkId,
+                                        "parent_id" to cofId,
+                                        "name" to "Classic Shape",
+                                        "type" to 24,
+                                        "inv_type" to 18,
+                                        "flags" to 0,
+                                        "asset_id" to shapeTargetId,
+                                    ),
+                                    mapOf(
+                                        "item_id" to serverJacketLinkId,
+                                        "parent_id" to cofId,
+                                        "name" to "Denim Jacket",
+                                        "type" to 24,
+                                        "inv_type" to 18,
+                                        "flags" to WearableType.JACKET.code,
+                                        "asset_id" to jacketTargetId,
+                                    ),
+                                )
+                            }
+                        }
+                        clothingFolderId -> listOf(
+                            mapOf(
+                                "item_id" to jacketTargetId,
+                                "parent_id" to clothingFolderId,
+                                "name" to "Denim Jacket",
+                                "type" to 5,
+                                "inv_type" to 18,
+                                "flags" to WearableType.JACKET.code,
+                                "asset_id" to jacketAssetId,
+                            ),
+                        )
+                        else -> emptyList()
+                    }
+                    val resp = mapOf(
+                        "folders" to listOf(
+                            mapOf(
+                                "folder_id" to folderId,
+                                "owner_id" to UUID(0, 1),
+                                "version" to cofFetchCount.coerceAtLeast(1),
+                                "descendents" to items.size,
+                                "categories" to emptyList<Any>(),
+                                "items" to items,
+                            ),
+                        ),
+                    )
+                    HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                }
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = ViewerSession(http, scope)
+                session.connect(buildLogin(sim))
+                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                session.fetchInventoryFolder(cofId)
+                session.fetchInventoryFolder(clothingFolderId)
+                assertEquals(1, cofFetchCount)
+
+                val jacket = session.inventory.value.items[clothingFolderId]!!.single()
+                assertTrue(session.wearItem(jacket))
+
+                // UDP link creation returns null and triggers a COF refresh that learns serverJacketLinkId.
+                eventually {
+                    session.inventory.value.items[cofId]
+                        ?.firstOrNull { it.id == serverJacketLinkId && it.assetId == jacketTargetId }
+                }
+                assertTrue("COF refresh should have run after UDP link creation", cofFetchCount >= 2)
+                assertFalse(
+                    "COF must never store the original item UUID as a link ID",
+                    session.inventory.value.items[cofId].orEmpty().any { it.id == jacketTargetId },
+                )
+
+                assertTrue(session.takeOffWearable(WearableType.JACKET))
+                val removedIds = eventually {
+                    sim.packets
+                        .filter { it.first == Msg.RemoveInventoryItem }
+                        .takeIf { it.isNotEmpty() }
+                        ?.flatMap { decodeRemoveInventoryItem(it.second) }
+                }
+                assertEquals(listOf(serverJacketLinkId), removedIds)
+                assertFalse(
+                    "Taking off a wearable must never delete the original inventory item",
+                    jacketTargetId in removedIds,
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun failedCofRefreshAndNonLinkEntriesNeverSendRemoveInventoryItemForOriginalItem(): Unit = runBlocking {
+        val jacketTargetId = UUID.fromString("10000000-0000-4000-8000-000000000066")
+        val jacketAssetId = UUID.fromString("20000000-0000-4000-8000-000000000066")
+        val realHudTargetId = UUID.fromString("10000000-0000-4000-8000-000000000067")
+        val bogusSelfLinkTargetId = UUID.fromString("10000000-0000-4000-8000-000000000068")
+        var failCofRefresh = false
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
+                request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
+                request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                )
+                "http://sim.test/inv" -> {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                    if (folderId == cofId && failCofRefresh) {
+                        HttpResponse(500, ByteArray(0))
+                    } else {
+                        val items = when (folderId) {
+                            cofId -> listOf(
+                                // Non-link item mistakenly present in COF
+                                mapOf(
+                                    "item_id" to realHudTargetId,
+                                    "parent_id" to cofId,
+                                    "name" to "Original HUD Object",
+                                    "type" to 6,
+                                    "inv_type" to 6,
+                                    "flags" to 0,
+                                    "asset_id" to UUID.fromString("20000000-0000-4000-8000-000000000067"),
+                                ),
+                                // Bogus self-referencing link where id == assetId
+                                mapOf(
+                                    "item_id" to bogusSelfLinkTargetId,
+                                    "parent_id" to cofId,
+                                    "name" to "Bogus Self Link",
+                                    "type" to 24,
+                                    "inv_type" to 6,
+                                    "flags" to 0,
+                                    "asset_id" to bogusSelfLinkTargetId,
+                                ),
+                                // Valid link entry that IS safe to delete
+                                mapOf(
+                                    "item_id" to cofOldHudLinkId,
+                                    "parent_id" to cofId,
+                                    "name" to "Valid HUD Link",
+                                    "type" to 24,
+                                    "inv_type" to 6,
+                                    "flags" to 0,
+                                    "asset_id" to oldHudTargetId,
+                                ),
+                            )
+                            clothingFolderId -> listOf(
+                                mapOf(
+                                    "item_id" to jacketTargetId,
+                                    "parent_id" to clothingFolderId,
+                                    "name" to "Leather Jacket",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.JACKET.code,
+                                    "asset_id" to jacketAssetId,
+                                ),
+                            )
+                            else -> emptyList()
+                        }
+                        val resp = mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to folderId,
+                                    "owner_id" to UUID(0, 1),
+                                    "version" to 1,
+                                    "descendents" to items.size,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to items,
+                                ),
+                            ),
+                        )
+                        HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                    }
+                }
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = ViewerSession(http, scope)
+                session.connect(buildLogin(sim))
+                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                session.fetchInventoryFolder(cofId)
+                session.fetchInventoryFolder(clothingFolderId)
+
+                // Wear jacket while COF refresh fails: no fake targetId link is stored, so takeOff deletes nothing.
+                failCofRefresh = true
+                val jacket = session.inventory.value.items[clothingFolderId]!!.single()
+                assertTrue(session.wearItem(jacket))
+                eventually {
+                    sim.packets.firstOrNull { it.first == Msg.LinkInventoryItem }
+                }
+                delay(150)
+                assertFalse(
+                    "Failed COF refresh must not fabricate a COF entry using targetId",
+                    session.inventory.value.items[cofId].orEmpty().any { it.id == jacketTargetId },
+                )
+
+                assertTrue(session.takeOffWearable(WearableType.JACKET))
+                assertTrue(session.detachInventoryItem(realHudTargetId))
+                assertTrue(session.detachInventoryItem(bogusSelfLinkTargetId))
+                assertTrue(session.detachInventoryItem(oldHudTargetId))
+
+                val removedIds = eventually {
+                    sim.packets
+                        .filter { it.first == Msg.RemoveInventoryItem }
+                        .takeIf { it.isNotEmpty() }
+                        ?.flatMap { decodeRemoveInventoryItem(it.second) }
+                }
+                delay(150)
+                val allRemovedIds = sim.packets
+                    .filter { it.first == Msg.RemoveInventoryItem }
+                    .flatMap { decodeRemoveInventoryItem(it.second) }
+
+                assertEquals(listOf(cofOldHudLinkId), allRemovedIds)
+                assertEquals(listOf(cofOldHudLinkId), removedIds)
+                assertFalse(jacketTargetId in allRemovedIds)
+                assertFalse(realHudTargetId in allRemovedIds)
+                assertFalse(bogusSelfLinkTargetId in allRemovedIds)
+                assertFalse(oldHudTargetId in allRemovedIds)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     @Test
     fun meshDecoderDropsOnlyCorruptTriangleAndNormalizesNormalsAndRetainsBrokenAltInverseBind() {
         // Two triangles: triangle 0 is corrupt (references vertex 99), triangle 1 is valid (0, 1, 2).

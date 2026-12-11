@@ -4541,6 +4541,9 @@ class ViewerSession(
         c.send(Messages.agentIsNowWearing(agentId, sessionId, list.map { it.itemId to it.wearableType.code }))
     }
 
+    private fun InventoryItem.isDeletableCofLink(): Boolean =
+        isLink && assetId != null && assetId != id
+
     private suspend fun createInventoryLink(
         folderId: UUID,
         targetId: UUID,
@@ -4548,9 +4551,9 @@ class ViewerSession(
         invType: Int,
         name: String,
         description: String = "",
-    ): UUID {
+    ): UUID? {
         val repo = buildInventoryRepository()
-        val returned = runCatching {
+        val returned = try {
             repo.createLink(
                 folderId = folderId.toString(),
                 targetId = targetId.toString(),
@@ -4559,8 +4562,14 @@ class ViewerSession(
                 name = name,
                 description = description,
             )
-        }.getOrNull()
-        return returned?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: UUID.randomUUID()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+        return returned
+            ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?.takeUnless { it == targetId || it == folderId || it == Messages.NULL_UUID }
     }
 
     private suspend fun removeCofLinkItems(cofId: UUID, linkItemIds: List<UUID>) {
@@ -4572,11 +4581,21 @@ class ViewerSession(
 
     private suspend fun removeCofLinkItemsLocked(cofId: UUID, linkItemIds: List<UUID>) {
         if (linkItemIds.isEmpty()) return
+        val cofEntriesById = _inventory.value.items[cofId].orEmpty().associateBy { it.id }
+        val deletableIds = linkItemIds
+            .distinct()
+            .filter { id -> cofEntriesById[id]?.isDeletableCofLink() == true }
+        if (deletableIds.isEmpty()) return
         val repo = buildInventoryRepository()
-        for (linkId in linkItemIds) {
-            runCatching { repo.deleteItem(linkId.toString()) }
+        for (linkId in deletableIds) {
+            try {
+                repo.deleteItem(linkId.toString())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+            }
         }
-        val removeSet = linkItemIds.toSet()
+        val removeSet = deletableIds.toSet()
         _inventory.update { st ->
             val current = st.items[cofId].orEmpty()
             st.copy(items = st.items + (cofId to current.filterNot { it.id in removeSet }))
@@ -4593,16 +4612,19 @@ class ViewerSession(
         val existingCof = inv.items[cofId].orEmpty()
         if (replacedItemIds.isNotEmpty()) {
             val staleLinks = existingCof.filter { cofEntry ->
-                cofEntry.id in replacedItemIds || (cofEntry.assetType == AT_LINK && cofEntry.assetId in replacedItemIds)
+                cofEntry.assetType == AT_LINK &&
+                    cofEntry.isDeletableCofLink() &&
+                    (cofEntry.id in replacedItemIds || cofEntry.assetId in replacedItemIds)
             }.map { it.id }
             removeCofLinkItemsLocked(cofId, staleLinks)
         }
         val currentCof = _inventory.value.items[cofId].orEmpty()
         val addedEntries = mutableListOf<InventoryItem>()
+        var needsCofRefresh = false
         for (rawItem in itemsToLink) {
             val resolved = inv.resolveItem(rawItem)
             val targetId = inv.linkTargetId(rawItem)
-            val alreadyLinked = currentCof.any { it.id == targetId || (it.assetType == AT_LINK && it.assetId == targetId) }
+            val alreadyLinked = currentCof.any { it.assetType == AT_LINK && it.isDeletableCofLink() && it.assetId == targetId }
             if (alreadyLinked) continue
             val effType = inv.effectiveAssetType(rawItem)
             val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
@@ -4614,19 +4636,25 @@ class ViewerSession(
                 name = resolved.name,
                 description = resolved.description,
             )
-            addedEntries += InventoryItem(
-                id = linkId,
-                parentId = cofId,
-                name = resolved.name,
-                assetType = AT_LINK,
-                invType = linkInvType,
-                description = resolved.description,
-                assetId = targetId,
-                flags = resolved.flags,
-            )
+            if (linkId != null) {
+                addedEntries += InventoryItem(
+                    id = linkId,
+                    parentId = cofId,
+                    name = resolved.name,
+                    assetType = AT_LINK,
+                    invType = linkInvType,
+                    description = resolved.description,
+                    assetId = targetId,
+                    flags = resolved.flags,
+                )
+            } else {
+                needsCofRefresh = true
+            }
         }
         if (baseOutfitFolder != null) {
-            val oldFolderLinks = currentCof.filter { it.assetType == AT_LINK_FOLDER }.map { it.id }
+            val oldFolderLinks = currentCof
+                .filter { it.assetType == AT_LINK_FOLDER && it.isDeletableCofLink() }
+                .map { it.id }
             removeCofLinkItemsLocked(cofId, oldFolderLinks)
             val linkId = createInventoryLink(
                 folderId = cofId,
@@ -4635,21 +4663,33 @@ class ViewerSession(
                 invType = 8,
                 name = baseOutfitFolder.name,
             )
-            addedEntries += InventoryItem(
-                id = linkId,
-                parentId = cofId,
-                name = baseOutfitFolder.name,
-                assetType = AT_LINK_FOLDER,
-                invType = 8,
-                description = "",
-                assetId = baseOutfitFolder.id,
-                flags = 0,
-            )
+            if (linkId != null) {
+                addedEntries += InventoryItem(
+                    id = linkId,
+                    parentId = cofId,
+                    name = baseOutfitFolder.name,
+                    assetType = AT_LINK_FOLDER,
+                    invType = 8,
+                    description = "",
+                    assetId = baseOutfitFolder.id,
+                    flags = 0,
+                )
+            } else {
+                needsCofRefresh = true
+            }
         }
         if (addedEntries.isNotEmpty()) {
             _inventory.update { st ->
                 val cur = st.items[cofId].orEmpty()
                 st.copy(items = st.items + (cofId to (cur + addedEntries)))
+            }
+        }
+        if (needsCofRefresh) {
+            try {
+                fetchInventoryFolder(cofId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
             }
         }
     }
@@ -4724,7 +4764,11 @@ class ViewerSession(
                 runCatching {
                     cofSyncMutex.withLock {
                         val staleLinks = _inventory.value.items[cofId].orEmpty()
-                            .filter { it.id == existing.itemId || (it.assetType == AT_LINK && it.assetId == existing.itemId) }
+                            .filter {
+                                it.assetType == AT_LINK &&
+                                    it.isDeletableCofLink() &&
+                                    (it.id == existing.itemId || it.assetId == existing.itemId)
+                            }
                             .map { it.id }
                         removeCofLinkItemsLocked(cofId, staleLinks)
                     }
@@ -4753,7 +4797,9 @@ class ViewerSession(
         }
         val cofId = currentOutfitFolderId()
         val cofItem = cofId?.let { inv.items[it] }?.firstOrNull {
-            it.id == itemId || (it.assetType == AT_LINK && (it.assetId == itemId || it.assetId == unwrappedId))
+            it.assetType == AT_LINK &&
+                it.isDeletableCofLink() &&
+                (it.id == itemId || it.assetId == itemId || it.assetId == unwrappedId)
         }
         if (cofItem != null) {
             if (isBodyPartItem(cofItem, inv)) {
@@ -4849,13 +4895,17 @@ class ViewerSession(
                     val cofIsBodyPart = isBodyPartItem(cofEntry, inv)
                     val cofSlot = resolveWearableSlot(cofEntry, inv)
                     when {
-                        cofEntry.assetType == AT_LINK_FOLDER -> staleLinkIds += cofEntry.id
+                        cofEntry.assetType == AT_LINK_FOLDER -> {
+                            if (cofEntry.isDeletableCofLink()) staleLinkIds += cofEntry.id
+                        }
                         cofIsBodyPart -> Unit // Never remove mandatory base body parts without explicit replacement.
                         cofTargetId in incomingTargetIds -> Unit // Keep active link IDs intact when carried over.
-                        cofSlot != null || cofEffType == 5 -> staleLinkIds += cofEntry.id
+                        cofSlot != null || cofEffType == 5 -> {
+                            if (cofEntry.isDeletableCofLink()) staleLinkIds += cofEntry.id
+                        }
                         cofEffType == 6 || cofEffType == 49 -> {
                             detachInventoryItem(cofTargetId)
-                            staleLinkIds += cofEntry.id
+                            if (cofEntry.isDeletableCofLink()) staleLinkIds += cofEntry.id
                         }
                     }
                 }
@@ -5099,7 +5149,11 @@ class ViewerSession(
         attachedItemIds.remove(itemId)
         if (cofId != null) {
             val staleLinks = _inventory.value.items[cofId].orEmpty()
-                .filter { it.id == itemId || it.id == targetId || (it.assetType == AT_LINK && it.assetId == targetId) }
+                .filter {
+                    it.assetType == AT_LINK &&
+                        it.isDeletableCofLink() &&
+                        (it.id == itemId || it.id == targetId || it.assetId == targetId)
+                }
                 .map { it.id }
             if (staleLinks.isNotEmpty()) {
                 scope.launch { runCatching { removeCofLinkItems(cofId, staleLinks) } }
@@ -7636,7 +7690,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y

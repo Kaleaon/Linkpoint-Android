@@ -96,7 +96,7 @@ interface AisOperations {
         invType: Int = 18,
         name: String,
         description: String = "",
-    ): String {
+    ): String? {
         throw AisCapabilityUnavailableException(501, "createLink not implemented by ${this::class.simpleName}")
     }
 }
@@ -322,7 +322,7 @@ class AisClient(
         invType: Int,
         name: String,
         description: String,
-    ): String {
+    ): String? {
         val linkEntry = buildJsonObject {
             put("linked_id", targetId)
             put("type", assetType)
@@ -339,7 +339,12 @@ class AisClient(
             body = bodyPayload,
             headers = mapOf("Content-Type" to "application/json")
         )
-        return extractIdFromResponse(response.body, targetId)
+        val createdId = extractIdFromResponse(response.body, "")
+        return createdId.takeIf {
+            it.isNotBlank() &&
+                !it.equals(targetId, ignoreCase = true) &&
+                !it.equals(folderId, ignoreCase = true)
+        }
     }
 
     fun parseEmbeddedPayload(responseBody: String): AisEmbeddedResponse {

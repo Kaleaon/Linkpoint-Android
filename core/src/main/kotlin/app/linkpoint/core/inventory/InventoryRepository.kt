@@ -71,7 +71,7 @@ class InventoryRepository(
         invType: Int = 18,
         name: String,
         description: String = "",
-    ): String =
+    ): String? =
         withFallback(
             aisCall = { it.createLink(folderId, targetId, assetType, invType, name, description) },
             udpCall = { udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description) },

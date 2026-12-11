@@ -126,7 +126,7 @@ class UdpInventoryDataSource(
         invType: Int = 18,
         name: String,
         description: String = "",
-    ): String {
+    ): String? {
         operationLog.add("UDP:LinkInventoryItem(folderId=$folderId, targetId=$targetId, assetType=$assetType, invType=$invType, name=$name)")
         if (packetSender != null) {
             packetSender.linkItem(
@@ -138,7 +138,7 @@ class UdpInventoryDataSource(
                 description = description,
             )
         }
-        return targetId
+        return null
     }
 
     private fun parseUuid(raw: String): UUID = try {
