@@ -650,7 +650,7 @@ fun ObjectBuySheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("object_buy_cancel"),
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
                 Button(
                     onClick = {
