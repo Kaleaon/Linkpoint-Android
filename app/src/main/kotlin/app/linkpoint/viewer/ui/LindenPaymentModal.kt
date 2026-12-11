@@ -682,37 +682,41 @@ fun LindenPaymentModal(
                                 when (target) {
                                     is PaymentTarget.AssetUploadFee -> {
                                         ConfirmationDetailRow(
-                                            label = "Asset",
+                                            label = stringResource(R.string.commerce_linden_payment_modal_asset),
                                             value = recipientName,
                                         )
                                         ConfirmationDetailRow(
-                                            label = "Asset Type",
+                                            label = stringResource(R.string.commerce_linden_payment_modal_asset_type),
                                             value = target.assetTypeLabel,
                                         )
                                         target.targetFolderName?.takeIf { it.isNotBlank() }?.let { folder ->
                                             ConfirmationDetailRow(
-                                                label = "Target Folder",
+                                                label = stringResource(R.string.commerce_linden_payment_modal_target_folder),
                                                 value = folder,
                                             )
                                         }
                                         ConfirmationDetailRow(
-                                            label = "Upload Fee",
+                                            label = stringResource(R.string.commerce_linden_payment_modal_upload_fee),
                                             value = "L$ $confirmedAmount",
                                             emphasize = true,
                                         )
                                         ConfirmationDetailRow(
-                                            label = "Balance After",
+                                            label = stringResource(R.string.commerce_linden_payment_modal_balance_after),
                                             value = balance?.let { "L$ ${it - confirmedAmount}" } ?: "L$ —",
                                         )
                                     }
                                     else -> {
                                         ConfirmationDetailRow(
-                                            label = if (target.isResident) "Recipient" else "Object",
+                                            label = if (target.isResident) {
+                                                stringResource(R.string.commerce_linden_payment_modal_recipient)
+                                            } else {
+                                                stringResource(R.string.commerce_linden_payment_modal_object)
+                                            },
                                             value = recipientName,
                                         )
                                         if (target is PaymentTarget.InWorldObject) {
                                             ConfirmationDetailRow(
-                                                label = "Owner",
+                                                label = stringResource(R.string.commerce_linden_payment_modal_owner),
                                                 value = ownerDisplayName ?: "—",
                                             )
                                         }
@@ -722,7 +726,7 @@ fun LindenPaymentModal(
                                             emphasize = true,
                                         )
                                         ConfirmationDetailRow(
-                                            label = "Balance After",
+                                            label = stringResource(R.string.commerce_linden_payment_modal_balance_after),
                                             value = balance?.let { "L$ ${it - confirmedAmount}" } ?: "L$ —",
                                         )
                                         if (target.isResident && cleanNote.isNotEmpty()) {

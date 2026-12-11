@@ -48,6 +48,10 @@
     <string name="commerce_inventory_shopping_too_saving">Saving…</string>
     <string name="commerce_linden_payment_modal_your_balance">Your Balance</string>
     <string name="commerce_linden_payment_modal_asset">Asset</string>
+    <string name="commerce_linden_payment_modal_asset_type">Asset Type</string>
+    <string name="commerce_linden_payment_modal_target_folder">Target Folder</string>
+    <string name="commerce_linden_payment_modal_upload_fee">Upload Fee</string>
+    <string name="commerce_linden_payment_modal_balance_after">Balance After</string>
     <string name="commerce_linden_payment_modal_recipient">Recipient</string>
     <string name="commerce_linden_payment_modal_object">Object</string>
     <string name="commerce_linden_payment_modal_owner">Owner</string>
