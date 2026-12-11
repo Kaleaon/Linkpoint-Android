@@ -99,6 +99,7 @@ class EventQueue(
     private val baseBackoffMs: Long = 1_000L,
     private val initialAck: Int? = null,
     private val onAckUpdated: (Int) -> Unit = {},
+    private val pollTimeoutMs: Int = 45_000,
 ) {
     suspend fun run(
         scope: CoroutineScope,
@@ -106,6 +107,9 @@ class EventQueue(
         onError: (String) -> Unit = {},
         onPollSuccess: () -> Unit = {},
         onTransientFailure: (failures: Int, message: String?) -> Unit = { _, _ -> },
+        onAck: (Int) -> Unit = {},
+        onStatus: (Int) -> Unit = {},
+        onEventError: (messageName: String, error: Throwable) -> Unit = { _, _ -> },
     ): EventQueueExit {
         var ack: Int? = initialAck
         var failures = 0
@@ -122,9 +126,10 @@ class EventQueue(
                     req.toByteArray(),
                     "application/llsd+xml",
                     mapOf("Accept" to "application/llsd+xml"),
-                    100_000,
+                    pollTimeoutMs,
                     maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
                 )
+                onStatus(r.status)
                 when {
                     r.status == 404 || r.status == 410 -> {
                         onError("The event queue is gone (HTTP ${r.status})")
@@ -144,11 +149,18 @@ class EventQueue(
                 (root["id"] as? Number)?.toInt()?.let {
                     ack = it
                     onAckUpdated(it)
+                    onAck(it)
                 }
                 for (e in root["events"].asLlsdList().orEmpty()) {
                     val m = e.asLlsdMap() ?: continue
                     val name = m["message"] as? String ?: continue
-                    onEvent(SimEvent(name, m["body"].asLlsdMap() ?: emptyMap()))
+                    try {
+                        onEvent(SimEvent(name, m["body"].asLlsdMap() ?: emptyMap()))
+                    } catch (ce: kotlinx.coroutines.CancellationException) {
+                        throw ce
+                    } catch (err: Exception) {
+                        onEventError(name, err)
+                    }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
