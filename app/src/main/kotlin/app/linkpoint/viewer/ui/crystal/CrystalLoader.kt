@@ -23,7 +23,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.theme.LocalLinkpoint
 import kotlin.math.min
 
 enum class CrystalLoaderVariant {
@@ -72,7 +71,6 @@ fun CrystalLoader(
     val reducedMotion = CrystalLoaderDefaults.isReducedMotion(animatorScale)
 
     val colorScheme = MaterialTheme.colorScheme
-    val localColors = LocalLinkpoint.current
 
     val pri = colorScheme.primary
     val priC = colorScheme.primaryContainer
@@ -102,7 +100,7 @@ fun CrystalLoader(
                 0.55f to pri.copy(alpha = 0.8f),
                 1.0f to pri.copy(alpha = 0f)
             ),
-            center = Offset(256f, 256f),
+            center = Offset(CrystalGeometry.CORE_CX, CrystalGeometry.CORE_CY),
             radius = CrystalGeometry.LOADER_R
         )
     }
@@ -167,7 +165,7 @@ fun CrystalLoader(
             drawCircle(
                 color = pri,
                 radius = ringRadius,
-                center = Offset(256f, 256f),
+                center = Offset(CrystalGeometry.CORE_CX, CrystalGeometry.CORE_CY),
                 style = ringStroke,
                 alpha = ringOpacity
             )
@@ -192,6 +190,9 @@ fun CrystalLoader(
                 // Face 3: gradA, opacity 0.6
                 drawPath(paths.botFaces[3], brush = gradA, alpha = 0.6f)
                 drawPath(paths.botFaces[3], color = outv, style = outlineStroke)
+
+                // Ridge
+                drawPath(paths.botRidge, color = sec.copy(alpha = 0.45f), style = ridgeStroke)
             }
 
             // ---- Top Pyramid (Converging) ----
@@ -221,12 +222,12 @@ fun CrystalLoader(
 
             // ---- Pulsing Core Node ----
             withTransform({
-                scale(coreScale, coreScale, Offset(256f, 256f))
+                scale(coreScale, coreScale, Offset(CrystalGeometry.CORE_CX, CrystalGeometry.CORE_CY))
             }) {
                 drawCircle(
                     brush = gradCore,
                     radius = CrystalGeometry.LOADER_R,
-                    center = Offset(256f, 256f),
+                    center = Offset(CrystalGeometry.CORE_CX, CrystalGeometry.CORE_CY),
                     alpha = coreOpacity
                 )
             }
