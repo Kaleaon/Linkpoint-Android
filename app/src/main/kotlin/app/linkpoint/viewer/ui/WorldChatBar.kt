@@ -84,8 +84,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
-import app.linkpoint.viewer.ui.components.ChatLinkText
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -519,8 +519,10 @@ fun WorldChatBar(
                     focusManager.clearFocus()
                     onOpenFullChat()
                 },
-                onSlurlClick = { url -> host.handleExternalSlurl(url) },
-                onWebLinkClick = { url, sender, body -> host.openWebLinkCaution(url, senderName = sender, body = body) },
+                onLinkClick = { uri, sender ->
+                    focusManager.clearFocus()
+                    host.handleViewerUri(uri, sourceLabel = sender)
+                },
             )
         }
 
@@ -584,7 +586,7 @@ fun WorldChatBar(
                 Box(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .clickable(role = Role.Button) {
                             performHaptic(HapticEffect.CHIP_TAP)
                             range = range.next()
@@ -597,7 +599,7 @@ fun WorldChatBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = rangeAccent,
                         contentColor = rangeOnAccent,
                     ) {
@@ -694,8 +696,7 @@ private fun WorldChatMiniFeed(
     border: BorderStroke,
     shape: Shape,
     onOpenFullChat: () -> Unit,
-    onSlurlClick: (String) -> Unit,
-    onWebLinkClick: (url: String, senderName: String, body: String) -> Unit,
+    onLinkClick: (uri: String, sender: String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
@@ -775,15 +776,15 @@ private fun WorldChatMiniFeed(
                                 color = if (entry.outgoing) cs.primary else cs.tertiary,
                                 maxLines = 1,
                             )
-                            ChatLinkText(
-                                text = body,
-                                onSlurlClick = onSlurlClick,
-                                onWebLinkClick = { url -> onWebLinkClick(url, entry.fromName, body) },
+                            LinkifiedMessageText(
+                                messageId = entry.id,
+                                rawText = body,
+                                onLinkClick = { uri -> onLinkClick(uri, sender) },
+                                modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
                             )
                         }
                     }

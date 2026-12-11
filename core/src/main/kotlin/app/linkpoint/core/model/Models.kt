@@ -53,6 +53,10 @@ data class RegionInfo(
     /** Region water level in metres, from the region handshake. */
     val waterHeight: Float? = null,
     val terrain: TerrainInfo? = null,
+    /** Region owner UUID from RegionHandshake `SimOwner`, when provided. */
+    val simOwner: UUID? = null,
+    /** Whether the local agent is an estate manager in this region (`RegionHandshake.IsEstateManager`). */
+    val isEstateManager: Boolean = false,
 ) {
     /** Region grid coordinates (region index, not metres) from the region handle. */
     val gridX: Int get() = ((handle ushr 32) / 256).toInt()
@@ -264,18 +268,46 @@ data class InventoryState(
     /** Folders whose contents have been fetched. */
     val loaded: Set<UUID> = emptySet(),
 ) {
-    fun children(folder: UUID): List<InventoryFolder> =
-        folders.values.filter { it.parentId == folder }.sortedBy { it.name.lowercase() }
-
-    /** Find an item anywhere in the currently loaded folders by its [itemId]. */
-    fun findItem(itemId: UUID): InventoryItem? {
+    private val itemById: Map<UUID, InventoryItem> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (items.isEmpty()) return@lazy emptyMap()
+        var total = 0
         for (list in items.values) {
-            for (it in list) {
-                if (it.id == itemId) return it
+            total += list.size
+        }
+        if (total == 0) return@lazy emptyMap()
+        val index = HashMap<UUID, InventoryItem>((total * 4) / 3 + 1)
+        for (list in items.values) {
+            for (item in list) {
+                index.putIfAbsent(item.id, item)
             }
         }
-        return null
+        index
     }
+
+    private val childrenByParent: Map<UUID, List<InventoryFolder>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (folders.isEmpty()) return@lazy emptyMap()
+        val grouped = HashMap<UUID, ArrayList<InventoryFolder>>()
+        for (folder in folders.values) {
+            val parentId = folder.parentId ?: continue
+            grouped.getOrPut(parentId) { ArrayList() }.add(folder)
+        }
+        for (list in grouped.values) {
+            if (list.size > 1) {
+                list.sortBy { it.name.lowercase() }
+            }
+        }
+        grouped
+    }
+
+    private val trashFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        folders.values.firstOrNull { it.typeDefault == 14 }?.id
+    }
+
+    fun children(folder: UUID): List<InventoryFolder> =
+        childrenByParent[folder].orEmpty()
+
+    /** Find an item anywhere in the currently loaded folders by its [itemId]. */
+    fun findItem(itemId: UUID): InventoryItem? = itemById[itemId]
 
     /**
      * Follow `AT_LINK` (`assetType == 24`) targets when the linked target item is loaded in
@@ -343,7 +375,7 @@ data class InventoryState(
     }
 
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
-    fun trashFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 14 }?.id
+    fun trashFolderId(): UUID? = trashFolderIdCached
 
     /** True when [folderId] is the root folder or carries a protected system `typeDefault != -1` (excluding `FT_OUTFIT = 47`). */
     fun isProtectedFolder(folderId: UUID): Boolean {
@@ -386,9 +418,9 @@ data class InventoryState(
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
             if (!result.add(current)) continue
-            for (f in folders.values) {
-                if (f.parentId == current && f.id !in result) {
-                    queue.add(f.id)
+            for (child in childrenByParent[current].orEmpty()) {
+                if (child.id !in result) {
+                    queue.add(child.id)
                 }
             }
         }
@@ -499,11 +531,11 @@ object GroupPowers {
     /** Deed land and buy land for group (`GP_LAND_DEED = 0x1 << 11`). */
     const val GP_LAND_DEED: Long = 1L shl 11
 }
-
 data class GroupInfo(
     val id: UUID,
     val name: String,
     val acceptNotices: Boolean,
+    /** Group ability bitmask (`GroupPowers` U64 from `AgentGroupDataUpdate`). */
     val powers: Long = 0L,
     val contribution: Int = 0,
 ) {
@@ -527,6 +559,8 @@ data class ParcelInfo(
     val authBuyerId: UUID? = null,
     /** True when the parcel is currently owned by a group rather than an individual resident. */
     val ownerIsGroup: Boolean = false,
+    /** Whether this parcel is deeded to a group (`ParcelProperties.IsGroupOwned` / `OwnerIsGroup`). */
+    val isGroupOwned: Boolean = ownerIsGroup,
 )
 
 /** Official Second Life ParcelFlags bits (llparcel.h). */
@@ -1312,6 +1346,9 @@ sealed class PaymentSubmissionResult {
     data class Rejected(val reason: PaymentValidationResult) : PaymentSubmissionResult()
     data object Disconnected : PaymentSubmissionResult()
 }
+
+/** Raised when a one-time simulator `uploader` capability URL has expired and a fresh quote is required. */
+class UploadQuoteExpiredException(message: String) : java.io.IOException(message)
 
 /** Quick pre-modal availability check for enabling/disabling the Buy Land entry button. */
 sealed class ParcelBuyAvailability {

@@ -568,4 +568,83 @@ class WorldInputTest {
         assertFalse(hudId1 == hudId2)
         assertFalse("HUD and 3D scene virtual IDs for the same numeric localId must not collide", hudId1 == sceneId1)
     }
+
+    @Test
+    fun toggleMasterMuteDefaultsToAltMAndWorksGloballyWithoutDoubleTriggering() {
+        val cfg = InputConfig.DEFAULT
+        assertTrue(
+            "TOGGLE_MASTER_MUTE must default to Alt+M",
+            cfg.keyBindings[WorldAction.TOGGLE_MASTER_MUTE]?.contains(KeyChord(KeyEvent.KEYCODE_M, alt = true)) == true,
+        )
+
+        // Round-trip serialization preserves TOGGLE_MASTER_MUTE binding
+        val parsed = InputConfig.parse(cfg.serialize())
+        assertTrue(
+            parsed.keyBindings[WorldAction.TOGGLE_MASTER_MUTE]?.contains(KeyChord(KeyEvent.KEYCODE_M, alt = true)) == true,
+        )
+
+        val controller = WorldInputController(cfg)
+
+        // Off WorldScreen (e.g. LoginScreen / Chat tab / overlay open): onKeyEvent returns false, global fallback fires once on ACTION_DOWN.
+        controller.worldActive = false
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_M, down = true, alt = true))
+        var globalToggles = 0
+        assertTrue(
+            controller.dispatchGlobalActionDirect(
+                keyCode = KeyEvent.KEYCODE_M,
+                down = true,
+                alt = true,
+                targetAction = WorldAction.TOGGLE_MASTER_MUTE,
+                onTriggered = { globalToggles++ },
+            ),
+        )
+        assertEquals(1, globalToggles)
+
+        // Key repeat and ACTION_UP consume the chord without toggling again
+        assertTrue(
+            controller.dispatchGlobalActionDirect(
+                keyCode = KeyEvent.KEYCODE_M,
+                down = true,
+                repeatCount = 1,
+                alt = true,
+                targetAction = WorldAction.TOGGLE_MASTER_MUTE,
+                onTriggered = { globalToggles++ },
+            ),
+        )
+        assertTrue(
+            controller.dispatchGlobalActionDirect(
+                keyCode = KeyEvent.KEYCODE_M,
+                down = false,
+                alt = true,
+                targetAction = WorldAction.TOGGLE_MASTER_MUTE,
+                onTriggered = { globalToggles++ },
+            ),
+        )
+        assertEquals(1, globalToggles)
+
+        // Plain M is TOGGLE_MOUSELOOK, not TOGGLE_MASTER_MUTE
+        assertFalse(
+            controller.dispatchGlobalActionDirect(
+                keyCode = KeyEvent.KEYCODE_M,
+                down = true,
+                alt = false,
+                targetAction = WorldAction.TOGGLE_MASTER_MUTE,
+                onTriggered = { globalToggles++ },
+            ),
+        )
+        assertEquals(1, globalToggles)
+
+        // On WorldScreen with viewport focused, dispatchKeyDirect consumes Alt+M and emits TOGGLE_MASTER_MUTE
+        controller.worldActive = true
+        controller.viewportFocused = true
+        val emitted = ArrayList<WorldAction>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val job = scope.launch { controller.actions.collect { emitted += it } }
+        try {
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_M, down = true, alt = true))
+            assertEquals(listOf(WorldAction.TOGGLE_MASTER_MUTE), emitted)
+        } finally {
+            job.cancel()
+        }
+    }
 }

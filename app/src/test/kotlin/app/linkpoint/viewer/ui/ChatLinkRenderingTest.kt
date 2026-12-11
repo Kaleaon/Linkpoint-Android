@@ -73,15 +73,13 @@ class ChatLinkRenderingTest {
         val rootSrc = File(viewerDir(), "ui/Root.kt").readText()
         val hostSrc = File(viewerDir(), "ViewerHost.kt").readText()
 
-        assertTrue(chatSrc.contains("ChatLinkText("))
-        assertTrue(chatSrc.contains("host.handleExternalSlurl"))
-        assertTrue(chatSrc.contains("host.openWebLinkCaution"))
+        assertTrue(chatSrc.contains("LinkifiedMessageText("))
+        assertTrue(chatSrc.contains("host.handleViewerUri"))
         assertTrue(chatSrc.contains("host.session.chatUnreadState.collectAsState()"))
         assertTrue(chatSrc.contains("semantics(mergeDescendants = true)"))
 
-        assertTrue(worldChatSrc.contains("ChatLinkText("))
-        assertTrue(worldChatSrc.contains("host.handleExternalSlurl"))
-        assertTrue(worldChatSrc.contains("host.openWebLinkCaution"))
+        assertTrue(worldChatSrc.contains("LinkifiedMessageText("))
+        assertTrue(worldChatSrc.contains("host.handleViewerUri"))
 
         assertTrue(rootSrc.contains("session.chatUnreadState.collectAsState()"))
         assertTrue(rootSrc.contains("Tab.CHAT to chatUnread.totalCount"))

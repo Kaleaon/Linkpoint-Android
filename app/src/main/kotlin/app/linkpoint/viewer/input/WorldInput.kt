@@ -54,6 +54,7 @@ enum class WorldAction(
     FOCUS_CHAT("Focus Local Chat", ActionCategory.INTERFACE),
     TOGGLE_ZEN_HUD("Hide / Show HUD", ActionCategory.INTERFACE),
     OPEN_QUICK_MENU("Open Quick Menu", ActionCategory.INTERFACE),
+    TOGGLE_MASTER_MUTE("Mute / Unmute All Audio", ActionCategory.INTERFACE),
 }
 
 /** A keyboard chord: Android KeyEvent keyCode + modifier flags. */
@@ -406,6 +407,7 @@ data class InputConfig(
             WorldAction.FOCUS_CHAT to listOf(KeyChord(KeyEvent.KEYCODE_ENTER)),
             WorldAction.TOGGLE_ZEN_HUD to listOf(KeyChord(KeyEvent.KEYCODE_H, ctrl = true, alt = true)),
             WorldAction.OPEN_QUICK_MENU to listOf(KeyChord(KeyEvent.KEYCODE_F, ctrl = true)),
+            WorldAction.TOGGLE_MASTER_MUTE to listOf(KeyChord(KeyEvent.KEYCODE_M, alt = true)),
         )
 
         /** Standard twin-stick Bluetooth/USB gamepad defaults matching Second Life controls. */
@@ -732,6 +734,54 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             alt = event.isAltPressed,
             isGamepad = isGamepadKey,
         )
+    }
+
+    /**
+     * Global keyboard shortcut fallback invoked by `MainActivity` when [onKeyEvent] did not consume
+     * the event (for example on `LoginScreen`, non-World tabs, overlays, or unfocused 3D viewport).
+     * Never fires while key rebind capture is active or when a bare key is typed inside a text field.
+     */
+    fun tryConsumeGlobalAction(
+        event: KeyEvent,
+        targetAction: WorldAction,
+        onTriggered: () -> Unit,
+    ): Boolean {
+        val keyCode = event.keyCode
+        if (isGamepadSource(event.source) || isGamepadButtonCode(keyCode)) return false
+        return dispatchGlobalActionDirect(
+            keyCode = keyCode,
+            down = event.action == KeyEvent.ACTION_DOWN,
+            repeatCount = event.repeatCount,
+            shift = event.isShiftPressed,
+            ctrl = event.isCtrlPressed,
+            alt = event.isAltPressed,
+            targetAction = targetAction,
+            onTriggered = onTriggered,
+        )
+    }
+
+    /** Pure-Kotlin global shortcut helper shared with JVM unit tests. */
+    fun dispatchGlobalActionDirect(
+        keyCode: Int,
+        down: Boolean,
+        repeatCount: Int = 0,
+        shift: Boolean = false,
+        ctrl: Boolean = false,
+        alt: Boolean = false,
+        targetAction: WorldAction,
+        onTriggered: () -> Unit,
+    ): Boolean {
+        if (captureListener != null) return false
+        val cfg = _config.value
+        if (!cfg.keyboardEnabled) return false
+        // Avoid hijacking unmodified typing inside text fields if the user rebounds a global action to a bare key.
+        if (_textInputFocused && !alt && !ctrl) return false
+        val matched = resolveKeyboardBinding(cfg, keyCode, shift, ctrl, alt)?.first
+        if (matched != targetAction) return false
+        if (down && repeatCount == 0) {
+            onTriggered()
+        }
+        return true
     }
 
     /** Called by MainActivity.dispatchGenericMotionEvent for analog sticks, triggers, & D-pad HAT axes. */
