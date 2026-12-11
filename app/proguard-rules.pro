@@ -7,3 +7,4 @@
 -keepclassmembers class app.linkpoint.viewer.** { *** Companion; }
 -keepclasseswithmembers class app.linkpoint.viewer.** { kotlinx.serialization.KSerializer serializer(...); }
 -keep class com.google.android.filament.filamat.** { *; }
+-keep class app.linkpoint.viewer.voice.NativeVoiceApmBridge { *; }

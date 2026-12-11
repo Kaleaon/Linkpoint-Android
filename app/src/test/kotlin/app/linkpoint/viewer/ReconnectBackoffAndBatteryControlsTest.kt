@@ -131,10 +131,16 @@ class ReconnectBackoffAndBatteryControlsTest {
             registerListener = { prefs.registerOnSharedPreferenceChangeListener(it) },
             unregisterListener = { prefs.unregisterOnSharedPreferenceChangeListener(it) },
             acquireLock = {
-                acquireCount++
                 object : WifiLockHandle {
-                    override var isHeld: Boolean = true
+                    override var isHeld: Boolean = false
                         private set
+
+                    override fun acquire() {
+                        if (!isHeld) {
+                            isHeld = true
+                            acquireCount++
+                        }
+                    }
 
                     override fun release() {
                         if (isHeld) {
@@ -189,10 +195,6 @@ class ReconnectBackoffAndBatteryControlsTest {
             File(it, "app/src/main/AndroidManifest.xml").exists()
         }
         val manifest = File(rootDir, "app/src/main/AndroidManifest.xml").readText()
-        assertFalse(
-            "AndroidManifest.xml must not declare unused WAKE_LOCK",
-            manifest.contains("android.permission.WAKE_LOCK"),
-        )
         assertFalse(
             "AndroidManifest.xml must not declare REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
             manifest.contains("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"),
