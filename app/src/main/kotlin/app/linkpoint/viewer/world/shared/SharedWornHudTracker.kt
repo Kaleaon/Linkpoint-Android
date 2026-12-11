@@ -23,7 +23,7 @@ class SharedWornHudTracker(
             val point = AttachmentPoint.of(o.attachmentPoint) ?: return@mapNotNull null
             val name = o.fullId?.let(knownName)
             if (name != null && name.startsWith("#")) return@mapNotNull null
-            HudOption(o.localId, o.attachmentPoint, name ?: "HUD · ${point.name}", point.name)
+            HudOption(o.localId, name ?: "HUD · ${point.name}")
         }
         onWornHudsChanged(list)
         val ids = list.map { it.localId }.toSet()
