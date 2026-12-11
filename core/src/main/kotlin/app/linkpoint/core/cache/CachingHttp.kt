@@ -2,6 +2,7 @@ package app.linkpoint.core.cache
 
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import java.io.IOException
 
 /**
  * Caching [Http] wrapper backed by a [DiskByteCache] for idempotent `GET` downloads.
@@ -21,15 +22,20 @@ class CachingHttp(
         url: String,
         headers: Map<String, String>,
         timeoutMs: Int,
+        maxResponseBytes: Int,
     ): HttpResponse {
+        require(maxResponseBytes >= 0) { "maxResponseBytes must be non-negative: $maxResponseBytes" }
         val cacheable = isCacheableGet(url, headers)
         val cacheKey = "$keyPrefix$url"
         if (cacheable) {
             diskCache.get(cacheKey)?.let { cached ->
+                if (cached.size > maxResponseBytes) {
+                    throw IOException("Cached HTTP response body (${cached.size} bytes) exceeds limit of $maxResponseBytes bytes")
+                }
                 return HttpResponse(200, cached)
             }
         }
-        val response = delegate.get(url, headers, timeoutMs)
+        val response = delegate.get(url, headers, timeoutMs, maxResponseBytes)
         if (cacheable && response.ok && response.body.isNotEmpty() && response.body.size <= maxCacheableEntryBytes) {
             diskCache.put(cacheKey, response.body)
         }
@@ -42,7 +48,8 @@ class CachingHttp(
         contentType: String,
         headers: Map<String, String>,
         timeoutMs: Int,
-    ): HttpResponse = delegate.post(url, body, contentType, headers, timeoutMs)
+        maxResponseBytes: Int,
+    ): HttpResponse = delegate.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
     override suspend fun put(
         url: String,
@@ -50,13 +57,15 @@ class CachingHttp(
         contentType: String,
         headers: Map<String, String>,
         timeoutMs: Int,
-    ): HttpResponse = delegate.put(url, body, contentType, headers, timeoutMs)
+        maxResponseBytes: Int,
+    ): HttpResponse = delegate.put(url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
     override suspend fun delete(
         url: String,
         headers: Map<String, String>,
         timeoutMs: Int,
-    ): HttpResponse = delegate.delete(url, headers, timeoutMs)
+        maxResponseBytes: Int,
+    ): HttpResponse = delegate.delete(url, headers, timeoutMs, maxResponseBytes)
 
     override suspend fun request(
         method: String,
@@ -65,12 +74,13 @@ class CachingHttp(
         contentType: String?,
         headers: Map<String, String>,
         timeoutMs: Int,
+        maxResponseBytes: Int,
     ): HttpResponse = when (method.uppercase()) {
-        "GET" -> get(url, headers, timeoutMs)
-        "POST" -> post(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs)
-        "PUT" -> put(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs)
-        "DELETE" -> delete(url, headers, timeoutMs)
-        else -> delegate.request(method, url, body, contentType, headers, timeoutMs)
+        "GET" -> get(url, headers, timeoutMs, maxResponseBytes)
+        "POST" -> post(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs, maxResponseBytes)
+        "PUT" -> put(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs, maxResponseBytes)
+        "DELETE" -> delete(url, headers, timeoutMs, maxResponseBytes)
+        else -> delegate.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
     }
 
     companion object {

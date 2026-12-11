@@ -89,7 +89,7 @@ class AgentWearablesAndCofSyncTest {
         includeAis: Boolean,
         calls: MutableList<HttpCall>,
     ): Http = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
             request("GET", url, null, null, headers, timeoutMs)
 
         override suspend fun post(
@@ -98,6 +98,7 @@ class AgentWearablesAndCofSyncTest {
             contentType: String,
             headers: Map<String, String>,
             timeoutMs: Int,
+            maxResponseBytes: Int,
         ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs)
 
         override suspend fun request(
@@ -107,6 +108,7 @@ class AgentWearablesAndCofSyncTest {
             contentType: String?,
             headers: Map<String, String>,
             timeoutMs: Int,
+            maxResponseBytes: Int,
         ): HttpResponse {
             calls += HttpCall(method, url, body?.toString(Charsets.UTF_8))
             return when {

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -140,7 +143,7 @@ internal fun PipBoyConsoleShell(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "[ PIP-OS ]",
+                        text = stringResource(R.string.shell_design_pack_pip_os),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = cs.primary,
@@ -403,7 +406,7 @@ private fun PipBoyLinkGaugeCell(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "LINK",
+                text = stringResource(R.string.shell_design_pack_link),
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 8.sp,
                 color = cs.onSurfaceVariant,
@@ -482,7 +485,7 @@ internal fun StargateCommandShell(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = "SGC",
+                    text = stringResource(R.string.shell_design_pack_sgc),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 2.sp,
@@ -558,7 +561,7 @@ internal fun StargateCommandShell(
                                 .height(10.dp),
                         )
                         Text(
-                            text = "CHV-0${activeChevronIndex + 1} // LOCKED",
+                            text = stringResource(R.string.shell_design_pack_chv_0_locked, activeChevronIndex + 1),
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
@@ -585,7 +588,7 @@ internal fun StargateCommandShell(
                             )
                             if (subtitle.isNotBlank()) {
                                 Text(
-                                    text = "CHEVRON ${activeChevronIndex + 1} · ${subtitle.uppercase()}",
+                                    text = stringResource(R.string.shell_design_pack_chevron, activeChevronIndex + 1, subtitle.uppercase()),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,

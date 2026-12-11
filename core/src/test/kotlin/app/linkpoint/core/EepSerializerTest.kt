@@ -83,12 +83,12 @@ class EepSerializerTest {
     @Test fun httpPutDefaultCompilesForExtEnvironment() = runBlocking {
         val fake = object : Http {
             var lastMethod = ""
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int) = HttpResponse(200, ByteArray(0))
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(200, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                 lastMethod = "POST_FALLBACK"
                 return HttpResponse(200, ByteArray(0))
             }
-            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                 lastMethod = "PUT"
                 return HttpResponse(200, ByteArray(0))
             }

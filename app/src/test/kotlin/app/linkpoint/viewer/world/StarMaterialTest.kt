@@ -52,7 +52,7 @@ class StarMaterialTest {
         assertTrue("unlit shading model", src.contains("shadingModel : unlit"))
         assertTrue("additive blending", src.contains("blending : add"))
         assertTrue("no depth write", src.contains("depthWrite : false"))
-        assertTrue("device vertex domain", src.contains("vertexDomain : device"))
+        assertTrue("world vertex domain", src.contains("vertexDomain : world"))
         assertTrue("no culling", src.contains("culling : none"))
         assertTrue("vertex colour required", src.contains("requires : [ color, uv0 ]"))
     }
@@ -92,7 +92,7 @@ class StarMaterialTest {
         assertTrue("vertex colour multiply", src.contains("col.rgb *= getColor().rgb;"))
         // starsF.glsl:57-60 — the alpha ramp and the twinkle.
         assertTrue("smoothstep ramp", src.contains("float factor = smoothstep(0.0, 0.9, materialParams.uCustomAlpha);"))
-        assertTrue("times 32", src.contains("col.a = (col.a * factor) * 32.0;"))
+        assertTrue("times 32 clamped", src.contains("col.a = clamp((col.a * factor) * 32.0, 0.0, 1.0);"))
         assertTrue("twinkle fract", src.contains("float d = fract(variable_starScreenPos.x + variable_starScreenPos.y);"))
         assertTrue("twinkle abs", src.contains("col.a *= abs(d);"))
     }

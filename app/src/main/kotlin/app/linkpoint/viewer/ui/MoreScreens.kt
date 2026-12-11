@@ -52,7 +52,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.annotation.StringRes
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -65,6 +67,7 @@ import app.linkpoint.core.tools.*
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridService
 import app.linkpoint.viewer.LocalGridStatus
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.KeyChord
@@ -94,128 +97,128 @@ import java.io.File
 import java.time.*
 import java.time.format.DateTimeParseException
 
-private enum class MoreSection(val title: String) {
-    AVATAR_CREATION("Avatar & Creation"),
-    WORLD_SOCIAL("World & Social"),
-    VIEWER_SYSTEM("Viewer & System"),
+private enum class MoreSection(@param:StringRes val titleRes: Int) {
+    AVATAR_CREATION(R.string.more_section_avatar_creation),
+    WORLD_SOCIAL(R.string.more_section_world_social),
+    VIEWER_SYSTEM(R.string.more_section_viewer_system),
 }
 
 private enum class MoreScreen(
-    val label: String,
-    val shortTitle: String = label,
-    val subtitle: String = "",
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val shortTitleRes: Int = labelRes,
+    @param:StringRes val subtitleRes: Int = R.string.more_empty_subtitle,
     val icon: ImageVector = Icons.Filled.Settings,
     val section: MoreSection? = null,
     val isQuickTile: Boolean = false,
 ) {
     INVENTORY(
-        label = "Inventory",
-        shortTitle = "Inventory",
-        subtitle = "Folders, wearables & items",
+        labelRes = R.string.more_inventory_label,
+        shortTitleRes = R.string.more_inventory_label,
+        subtitleRes = R.string.more_inventory_subtitle,
         icon = Icons.Filled.Inventory2,
         isQuickTile = true,
     ),
     OUTFITS(
-        label = "Outfits, wear & shape",
-        shortTitle = "Outfits",
-        subtitle = "Looks, attachments & shape",
+        labelRes = R.string.more_outfits_label,
+        shortTitleRes = R.string.more_outfits_short,
+        subtitleRes = R.string.more_outfits_subtitle,
         icon = Icons.Filled.Checkroom,
         isQuickTile = true,
     ),
     GROUPS(
-        label = "Groups",
-        shortTitle = "Groups",
-        subtitle = "Notices, roles & tags",
+        labelRes = R.string.more_groups_label,
+        shortTitleRes = R.string.more_groups_label,
+        subtitleRes = R.string.more_groups_subtitle,
         icon = Icons.Filled.Groups,
         isQuickTile = true,
     ),
     GRID_SEARCH(
-        label = "Grid search",
-        shortTitle = "Grid Search",
-        subtitle = "Places, people & events",
+        labelRes = R.string.more_grid_search_label,
+        shortTitleRes = R.string.more_grid_search_short,
+        subtitleRes = R.string.more_grid_search_subtitle,
         icon = Icons.Filled.Search,
         isQuickTile = true,
     ),
     GESTURES(
-        label = "Gestures",
-        subtitle = "Trigger animations, sounds & text",
+        labelRes = R.string.more_gestures_label,
+        subtitleRes = R.string.more_gestures_subtitle,
         icon = Icons.Filled.RecordVoiceOver,
         section = MoreSection.AVATAR_CREATION,
     ),
     ASSET_UPLOAD(
-        label = "Upload local assets",
-        subtitle = "Import textures, sounds & animations",
+        labelRes = R.string.more_asset_upload_label,
+        subtitleRes = R.string.more_asset_upload_subtitle,
         icon = Icons.Filled.CloudUpload,
         section = MoreSection.AVATAR_CREATION,
     ),
     CONTROLS(
-        label = "Controls & keybindings",
-        subtitle = "Movement pad, camera & shortcuts",
+        labelRes = R.string.more_controls_label,
+        subtitleRes = R.string.more_controls_subtitle,
         icon = Icons.Filled.Gamepad,
         section = MoreSection.AVATAR_CREATION,
     ),
     AREA_SEARCH(
-        label = "Area search",
-        subtitle = "Find objects across the region",
+        labelRes = R.string.more_area_search_label,
+        subtitleRes = R.string.more_area_search_subtitle,
         icon = Icons.Filled.Radar,
         section = MoreSection.WORLD_SOCIAL,
     ),
     OBJECTS(
-        label = "Nearby objects",
-        subtitle = "Inspect, touch, sit or edit prims",
+        labelRes = R.string.more_objects_label,
+        subtitleRes = R.string.more_objects_subtitle,
         icon = Icons.Filled.ViewInAr,
         section = MoreSection.WORLD_SOCIAL,
     ),
     PARCEL(
-        label = "Land & parcel admin",
-        subtitle = "Parcel info, media & access tools",
+        labelRes = R.string.more_parcel_label,
+        subtitleRes = R.string.more_parcel_subtitle,
         icon = Icons.Filled.Landscape,
         section = MoreSection.WORLD_SOCIAL,
     ),
     SOUND(
-        label = "Sound, voice & media",
-        subtitle = "Audio mix, parcel stream & WebRTC",
+        labelRes = R.string.more_sound_label,
+        subtitleRes = R.string.more_sound_subtitle,
         icon = Icons.AutoMirrored.Filled.VolumeUp,
         section = MoreSection.WORLD_SOCIAL,
     ),
     CONTACTS(
-        label = "Contacts",
-        subtitle = "Saved resident notes & links",
+        labelRes = R.string.more_contacts_label,
+        subtitleRes = R.string.more_contacts_subtitle,
         icon = Icons.Filled.Contacts,
         section = MoreSection.WORLD_SOCIAL,
     ),
     BLOCKED(
-        label = "Blocked & muted",
-        subtitle = "Manage muted residents & objects",
+        labelRes = R.string.more_blocked_label,
+        subtitleRes = R.string.more_blocked_subtitle,
         icon = Icons.Filled.Block,
         section = MoreSection.WORLD_SOCIAL,
     ),
     CALENDAR(
-        label = "Calendar event (.ics)",
-        subtitle = "Create & export in-world invites",
+        labelRes = R.string.more_calendar_label,
+        subtitleRes = R.string.more_calendar_subtitle,
         icon = Icons.Filled.Event,
         section = MoreSection.WORLD_SOCIAL,
     ),
     MCP_AGENT(
-        label = "MCP Agent Server",
-        subtitle = "Local AI bridge, permissions & kill switch",
+        labelRes = R.string.more_mcp_agent_label,
+        subtitleRes = R.string.more_mcp_agent_subtitle,
         icon = Icons.Filled.SmartToy,
         section = MoreSection.VIEWER_SYSTEM,
     ),
     SETTINGS(
-        label = "Settings & appearance",
-        subtitle = "Themes, layout packs & graphics",
+        labelRes = R.string.more_settings_label,
+        subtitleRes = R.string.more_settings_subtitle,
         icon = Icons.Filled.Settings,
         section = MoreSection.VIEWER_SYSTEM,
     ),
     DIAGNOSTICS(
-        label = "Diagnostics & bug reports",
-        subtitle = "Connection health, logs & reports",
+        labelRes = R.string.more_diagnostics_label,
+        subtitleRes = R.string.more_diagnostics_subtitle,
         icon = Icons.Filled.BugReport,
         section = MoreSection.VIEWER_SYSTEM,
     ),
     DEVELOPER_SETTINGS(
-        label = "Developer settings",
+        labelRes = R.string.more_developer_settings_label,
         icon = Icons.Filled.Build,
         section = null,
     ),
@@ -424,7 +427,7 @@ fun MoreScreen(host: ViewerHost) {
                                 )
                             }
                             Text(
-                                text = "My profile · Bio, picks, classifieds & notes",
+                                text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
@@ -481,7 +484,7 @@ fun MoreScreen(host: ViewerHost) {
                                                 .align(Alignment.Center),
                                         )
                                         Text(
-                                            text = tile.shortTitle.lowercase(),
+                                            text = stringResource(tile.shortTitleRes).lowercase(),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = liveFg,
@@ -541,14 +544,14 @@ fun MoreScreen(host: ViewerHost) {
                                             }
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = SettingsThemeStyle.formatTitle(tile.shortTitle, layout),
+                                                    text = SettingsThemeStyle.formatTitle(stringResource(tile.shortTitleRes), layout),
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.SemiBold,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                                 Text(
-                                                    text = tile.subtitle,
+                                                    text = stringResource(tile.subtitleRes),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = cs.onSurfaceVariant,
                                                     maxLines = 1,
@@ -571,7 +574,7 @@ fun MoreScreen(host: ViewerHost) {
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        ThemedSectionTitle(section.title)
+                        ThemedSectionTitle(stringResource(section.titleRes))
                         Surface(
                             shape = sectionShape,
                             color = sectionSurfaceColor,
@@ -598,14 +601,15 @@ fun MoreScreen(host: ViewerHost) {
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = m.label,
+                                                text = stringResource(m.labelRes),
                                                 style = MaterialTheme.typography.bodyLarge,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            if (m.subtitle.isNotBlank()) {
+                                            val sub = stringResource(m.subtitleRes)
+                                            if (sub.isNotBlank()) {
                                                 Text(
-                                                    text = m.subtitle,
+                                                    text = sub,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = cs.onSurfaceVariant,
                                                     maxLines = 1,
@@ -643,7 +647,7 @@ fun MoreScreen(host: ViewerHost) {
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("more_back_button"),
             ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text(s.label, style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         when (s) {
@@ -748,11 +752,11 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(c.name, style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(note, { note = it.take(Contacts.MAX_NOTE) }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
-        Text("Links", style = MaterialTheme.typography.labelLarge)
+        OutlinedTextField(note, { note = it.take(Contacts.MAX_NOTE) }, label = { Text(stringResource(R.string.shell_more_note)) }, modifier = Modifier.fillMaxWidth())
+        Text(stringResource(R.string.shell_more_links), style = MaterialTheme.typography.labelLarge)
         for (l in links) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${l.service.name.lowercase()}: ${l.label}", Modifier.weight(1f))
-            TextButton({ links = links - l }) { Text("Remove") }
+            TextButton({ links = links - l }) { Text(stringResource(R.string.shell_more_remove)) }
         }
         Row(
             modifier = Modifier.selectableGroup(),
@@ -763,7 +767,7 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
         OutlinedTextField(
             value = input,
             onValueChange = { input = it; error = null },
-            label = { Text("Username, id or address") },
+            label = { Text(stringResource(R.string.shell_more_username_id_or_address)) },
             singleLine = true,
             isError = error != null,
             supportingText = {
@@ -778,10 +782,10 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
                 is LinkResult.Ok -> { links = links.filter { it.service != service } + r.link; input = "" }
                 is LinkResult.Error -> error = r.message
             }
-        }) { Text("Add link") }
+        }) { Text(stringResource(R.string.shell_more_add_link)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ onSave(c.copy(note = note, links = links, updatedAt = System.currentTimeMillis())) }) { Text("Save") }
-            TextButton(onCancel) { Text("Cancel") }
+            Button({ onSave(c.copy(note = note, links = links, updatedAt = System.currentTimeMillis())) }) { Text(stringResource(R.string.shell_bug_report_save)) }
+            TextButton(onCancel) { Text(stringResource(R.string.shell_login_cancel)) }
         }
     }
 }
@@ -796,12 +800,12 @@ private fun CalendarScreen() {
     var minutes by remember { mutableStateOf("60") }
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Turn an event you read in a group notice into a calendar file for any calendar app.", style = MaterialTheme.typography.bodyMedium)
-        OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(start, { start = it; error = null }, label = { Text("Start (local, e.g. 2026-11-05 19:30)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, label = { Text("Length in minutes") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(where, { where = it }, label = { Text("Where (region / SLurl)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(details, { details = it }, label = { Text("Details") }, modifier = Modifier.fillMaxWidth())
+        Text(stringResource(R.string.shell_more_turn_an_event_you_read), style = MaterialTheme.typography.bodyMedium)
+        OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.shell_more_title)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(start, { start = it; error = null }, label = { Text(stringResource(R.string.shell_more_start_local_e_g_2026)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, label = { Text(stringResource(R.string.shell_more_length_in_minutes)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(where, { where = it }, label = { Text(stringResource(R.string.shell_more_where_region_slurl)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(details, { details = it }, label = { Text(stringResource(R.string.shell_bug_report_details)) }, modifier = Modifier.fillMaxWidth())
         error?.let {
             Text(
                 text = it,
@@ -817,7 +821,7 @@ private fun CalendarScreen() {
                 shareCalendarIcs(ctx, Ics.fileName(title), ics)
             } catch (e: DateTimeParseException) { error = "Use the form 2026-11-05 19:30."
             } catch (e: IllegalArgumentException) { error = e.message }
-        }) { Text("Create and share .ics") }
+        }) { Text(stringResource(R.string.shell_more_create_and_share_ics)) }
     }
 }
 
@@ -993,7 +997,7 @@ internal fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = "Controller: L-Stick Move · R-Stick Camera · Jump $jumpPad · Fly $flyPad",
+                            text = stringResource(R.string.shell_more_controller_l_stick_move_r, jumpPad, flyPad),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1009,7 +1013,7 @@ internal fun SettingsScreen(
                     ) {
                         Icon(Icons.Filled.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Visual Game Controller & Key Mapping (SL Defaults)")
+                        Text(stringResource(R.string.shell_more_visual_game_controller_key_mapping))
                     }
                 }
             }
@@ -1062,7 +1066,7 @@ internal fun SettingsScreen(
                         Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "Developer Settings (3D HUD: ${if (developerMode) "On" else "Off"} · Log Export: ${if (autoSaveDownloads) "On" else "Off"} · Perf: ${if (performanceMonitor) "On" else "Off"})",
+                            stringResource(R.string.shell_more_developer_settings_3d_hud_log, if (developerMode) "On" else "Off", if (autoSaveDownloads) "On" else "Off", if (performanceMonitor) "On" else "Off"),
                         )
                     }
                     ThemedSwitchRow(
@@ -1097,7 +1101,7 @@ internal fun SettingsScreen(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("settings_open_bug_reports"),
                     ) {
-                        Text("Open Bug Reports & Mobile .filamat Shader Diagnostics (${reportCount.size})")
+                        Text(stringResource(R.string.shell_more_open_bug_reports_mobile_filamat, reportCount.size))
                     }
                 }
             }
@@ -1149,7 +1153,7 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
         accentColor = accentColor,
     ) {
         Text(
-            "A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.",
+            stringResource(R.string.shell_more_a_compact_single_region_opensim),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1161,7 +1165,7 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
             onCheckedChange = { applySettings(it, shareable) },
             modifier = Modifier.testTag("settings_local_region_toggle"),
         )
-        Text("Access", style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.shell_more_access), style = MaterialTheme.typography.labelLarge)
         Column(Modifier.selectableGroup()) {
             listOf(false to "Device only", true to "Share on Wi-Fi/LAN").forEach { (lan, label) ->
                 ThemedRadioRow(
@@ -1178,18 +1182,18 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(loginUrl, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { clipboard.setText(AnnotatedString(loginUrl)) }) {
-                    Text("Copy")
+                    Text(stringResource(R.string.shell_more_copy))
                 }
             }
             if (shareable && inviteCode != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Invite code: $inviteCode", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.shell_more_invite_code, inviteCode), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = { clipboard.setText(AnnotatedString(inviteCode)) }) {
-                        Text("Copy")
+                        Text(stringResource(R.string.shell_more_copy))
                     }
                 }
                 Text(
-                    "Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.",
+                    stringResource(R.string.shell_more_add_this_login_url_as),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1202,7 +1206,7 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
             )
         } else if (shareable && effectiveEnabled) {
             Text(
-                "The share address appears after the server starts. Visitors enter it as a custom grid login URL.",
+                stringResource(R.string.shell_more_the_share_address_appears_after),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1270,12 +1274,12 @@ internal fun BlockedListScreen(host: ViewerHost) {
                 OutlinedButton(
                     onClick = { showAddDialog = true },
                     modifier = Modifier.testTag("blocked_add_button"),
-                ) { Text("Add block") }
+                ) { Text(stringResource(R.string.shell_more_add_block)) }
             }
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                label = { Text("Filter blocked residents & objects") },
+                label = { Text(stringResource(R.string.shell_more_filter_blocked_residents_objects)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("blocked_search_input"),
             )
@@ -1313,7 +1317,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
                             OutlinedButton(
                                 onClick = { host.session.unmuteEntry(entry) },
                                 modifier = Modifier.testTag("blocked_unblock_${entry.id}_${entry.name}"),
-                            ) { Text("Unblock") }
+                            ) { Text(stringResource(R.string.shell_more_unblock)) }
                         },
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -1349,7 +1353,7 @@ private fun AddBlockDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add to block list") },
+        title = { Text(stringResource(R.string.shell_more_add_to_block_list)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1411,10 +1415,10 @@ private fun AddBlockDialog(
                         }
                     }
                 },
-            ) { Text("Block") }
+            ) { Text(stringResource(R.string.shell_more_block)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.shell_login_cancel)) }
         },
     )
 }

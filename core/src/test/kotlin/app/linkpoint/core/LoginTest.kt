@@ -11,8 +11,8 @@ import org.junit.Test
 
 class FakeHttp(private val reply: (String, String) -> HttpResponse) : Http {
     val requests = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
-    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse { requests += url to ""; return reply(url, "") }
-    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse { requests += url to ""; return reply(url, "") }
+    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
         val text = body.toString(Charsets.UTF_8)
         requests += url to text
         return reply(url, text)
@@ -315,7 +315,186 @@ class LoginTest {
     }
 
     @Test fun llsdRejectsDoctype() {
-        assertThrows(Exception::class.java) { Llsd.parseXml("""<!DOCTYPE llsd [<!ENTITY x "y">]><llsd><string>&x;</string></llsd>""") }
+        val doctypeXml = """<!DOCTYPE llsd [<!ENTITY x "y">]><llsd><string>&x;</string></llsd>"""
+        assertThrows(Exception::class.java) { Llsd.parseXml(doctypeXml) }
+        assertThrows(Exception::class.java) { Llsd.parseXml(doctypeXml.toByteArray(Charsets.UTF_8)) }
+    }
+
+    @Test fun llsdParsesNestedContainersEntitiesAndLeafTypes() {
+        val validUuid = UUID.fromString("12345678-1234-5678-9abc-def012345678")
+        val longChunked = "a&b<c>".repeat(4000)
+        val escapedLong = longChunked.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        val xml = """<?xml version="1.0" encoding="UTF-8"?>
+            <llsd>
+              <map>
+                <key>z_first</key><string>  keep &amp; &lt;spaces&gt;  </string>
+                <key>  padded key  </key><uri> https://example.org/a?x=1&amp;y=2 </uri>
+                <key>a_types</key>
+                <array>
+                  <undef />
+                  <boolean>true</boolean>
+                  <boolean>1</boolean>
+                  <boolean>0</boolean>
+                  <boolean />
+                  <integer>42</integer>
+                  <integer />
+                  <real>3.25</real>
+                  <real />
+                  <uuid>$validUuid</uuid>
+                  <uuid />
+                  <date>2026-04-01T12:34:56Z</date>
+                  <binary encoding="base64">AQID
+                  BAU=</binary>
+                  <map>
+                    <key>long</key><string>$escapedLong</string>
+                    <key>empty_arr</key><array />
+                    <key>empty_map</key><map />
+                  </map>
+                </array>
+              </map>
+            </llsd>
+        """.trimIndent()
+
+        for (parsed in listOf(Llsd.parseXml(xml), Llsd.parseXml(xml.toByteArray(Charsets.UTF_8)))) {
+            val map = parsed.asLlsdMap()!!
+            assertEquals(listOf("z_first", "  padded key  ", "a_types"), map.keys.toList())
+            assertEquals("  keep & <spaces>  ", map["z_first"])
+            assertEquals(" https://example.org/a?x=1&y=2 ", map["  padded key  "])
+            val arr = map["a_types"].asLlsdList()!!
+            assertNull(arr[0])
+            assertEquals(true, arr[1])
+            assertEquals(true, arr[2])
+            assertEquals(false, arr[3])
+            assertEquals(false, arr[4])
+            assertEquals(42, arr[5])
+            assertEquals(0, arr[6])
+            assertEquals(3.25, arr[7])
+            assertEquals(0.0, arr[8])
+            assertEquals(validUuid, arr[9])
+            assertEquals(Llsd.NIL_UUID, arr[10])
+            assertEquals(LlsdDate("2026-04-01T12:34:56Z"), arr[11])
+            assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5), arr[12] as ByteArray)
+            val nested = arr[13].asLlsdMap()!!
+            assertEquals(longChunked, nested["long"])
+            assertEquals(emptyList<Any?>(), nested["empty_arr"])
+            assertEquals(emptyMap<String, Any?>(), nested["empty_map"])
+        }
+
+        assertNull(Llsd.parseXml("<llsd/>"))
+        assertNull(Llsd.parseXml("<llsd></llsd>"))
+    }
+
+    @Test fun llsdRejectsMalformedAndInvalidDocuments() {
+        assertThrows(Exception::class.java) { Llsd.parseXml("<llsd><string>unclosed") }
+        assertThrows(IllegalArgumentException::class.java) { Llsd.parseXml("<notllsd><string>x</string></notllsd>") }
+        assertThrows(IllegalArgumentException::class.java) { Llsd.parseXml("<llsd><bogus>x</bogus></llsd>") }
+        assertThrows(IllegalArgumentException::class.java) { Llsd.parseXml("<llsd><map><string>missing-key</string></map></llsd>") }
+    }
+
+    @Test fun xmlRpcParsesNestedContainersUntypedValuesAndTypes() {
+        val longChunked = "x&y<z>".repeat(4000)
+        val escapedLong = longChunked.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        val responseXml = """<?xml version="1.0"?>
+            <methodResponse>
+              <params>
+                <param>
+                  <value>
+                    <struct>
+                      <member><name>z_bare</name><value>bare &amp; text</value></member>
+                      <member><name>  padded name  </name><value>  spaced  </value></member>
+                      <member><name>empty_bare</name><value/></member>
+                      <member><name>str</name><value><string>  hi &lt;world&gt;  </string></value></member>
+                      <member><name>long</name><value><string>$escapedLong</string></value></member>
+                      <member><name>i4</name><value><i4>-7</i4></value></member>
+                      <member><name>i8</name><value><i8>3000000000</i8></value></member>
+                      <member><name>flag_t</name><value><boolean>true</boolean></value></member>
+                      <member><name>flag_f</name><value><boolean>0</boolean></value></member>
+                      <member><name>dbl</name><value><double>1.5</double></value></member>
+                      <member><name>bin</name><value><base64>AQID</base64></value></member>
+                      <member><name>dt</name><value><dateTime.iso8601>20260401T12:00:00</dateTime.iso8601></value></member>
+                      <member><name>nil</name><value><nil/></value></member>
+                      <member><value><int>99</int></value><name>reordered</name></member>
+                      <member>
+                        <name>nested</name>
+                        <value>
+                          <array>
+                            <data>
+                              <value>item0</value>
+                              <value><struct><member><name>inner</name><value><array><data/></array></value></member></struct></value>
+                              <value><struct/></value>
+                            </data>
+                          </array>
+                        </value>
+                      </member>
+                    </struct>
+                  </value>
+                </param>
+              </params>
+            </methodResponse>
+        """.trimIndent()
+
+        @Suppress("UNCHECKED_CAST")
+        val map = XmlRpc.parseResponse(responseXml) as Map<String, Any?>
+        assertEquals(
+            listOf(
+                "z_bare", "  padded name  ", "empty_bare", "str", "long",
+                "i4", "i8", "flag_t", "flag_f", "dbl", "bin", "dt", "nil", "reordered", "nested",
+            ),
+            map.keys.toList(),
+        )
+        assertEquals("bare & text", map["z_bare"])
+        assertEquals("  spaced  ", map["  padded name  "])
+        assertEquals("", map["empty_bare"])
+        assertEquals("  hi <world>  ", map["str"])
+        assertEquals(longChunked, map["long"])
+        assertEquals(-7, map["i4"])
+        assertEquals(3_000_000_000L, map["i8"])
+        assertEquals(true, map["flag_t"])
+        assertEquals(false, map["flag_f"])
+        assertEquals(1.5, map["dbl"])
+        assertArrayEquals(byteArrayOf(1, 2, 3), map["bin"] as ByteArray)
+        assertEquals("20260401T12:00:00", map["dt"])
+        assertNull(map["nil"])
+        assertEquals(99, map["reordered"])
+        val nested = map["nested"] as List<*>
+        assertEquals("item0", nested[0])
+        assertEquals(mapOf("inner" to emptyList<Any?>()), nested[1])
+        assertEquals(emptyMap<String, Any?>(), nested[2])
+
+        val callXml = """<?xml version="1.0"?>
+            <methodCall>
+              <methodName>multi_param</methodName>
+              <params>
+                <param><value>bare-arg</value></param>
+                <param><value><struct><member><name>k</name><value><int>5</int></value></member></struct></value></param>
+              </params>
+            </methodCall>
+        """.trimIndent()
+        val call = XmlRpc.parseMethodCall(callXml)
+        assertEquals("multi_param", call.method)
+        assertEquals(listOf("bare-arg", mapOf("k" to 5)), call.parameters)
+    }
+
+    @Test fun xmlRpcThrowsFaultAndRejectsMalformedOrUnsafeXml() {
+        val faultXml = """<methodResponse><fault><value><struct>
+            <member><name>faultCode</name><value><i4>42</i4></value></member>
+            <member><name>faultString</name><value><string>denied &amp; rejected</string></value></member>
+        </struct></value></fault></methodResponse>"""
+        val fault = assertThrows(XmlRpc.Fault::class.java) { XmlRpc.parseResponse(faultXml) }
+        assertEquals(42, fault.code)
+        assertEquals("denied & rejected", fault.text)
+
+        val doctypeResponse = """<!DOCTYPE methodResponse [<!ENTITY x "y">]><methodResponse><params><param><value><string>&x;</string></value></param></params></methodResponse>"""
+        assertThrows(IllegalArgumentException::class.java) { XmlRpc.parseResponse(doctypeResponse) }
+
+        val doctypeCall = """<!DOCTYPE methodCall [<!ENTITY x "y">]><methodCall><methodName>&x;</methodName></methodCall>"""
+        assertThrows(IllegalArgumentException::class.java) { XmlRpc.parseMethodCall(doctypeCall) }
+
+        assertThrows(IllegalArgumentException::class.java) { XmlRpc.parseResponse("<methodResponse><params><param><value><string>unclosed") }
+        assertThrows(IllegalArgumentException::class.java) { XmlRpc.parseMethodCall("<methodCall><methodName>broken") }
+        assertThrows(IllegalArgumentException::class.java) { XmlRpc.parseResponse("<wrongRoot/>") }
+        assertThrows(IllegalArgumentException::class.java) { XmlRpc.parseMethodCall("<wrongRoot/>") }
+        assertThrows(IllegalArgumentException::class.java) { XmlRpc.parseResponse("<methodResponse><params><param><value><unknown>1</unknown></value></param></params></methodResponse>") }
     }
 
     @Test fun gridInfoXmlParsesAndResolvesCustomGrid() = runBlocking {

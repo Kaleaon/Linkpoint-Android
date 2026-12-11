@@ -255,10 +255,10 @@ object McpAppTestRunner {
                     McpTestStatus.SKIP to "Session disconnected (${host.savedAccounts.value.size} saved account(s) ready)"
                 } else {
                     val region = host.session.region.value
-                    val pos = region?.position
+                    val pos = host.session.agentPosition.value
                     val meshSummary = host.scanLoaded3DMeshes(includePrimsAndAvatar = true)
-                    val x = pos?.getOrNull(0) ?: Float.NaN
-                    val y = pos?.getOrNull(1) ?: Float.NaN
+                    val x = pos?.x ?: Float.NaN
+                    val y = pos?.y ?: Float.NaN
                     if (region != null && x.isFinite() && y.isFinite() && x in 0f..256f && y in 0f..256f) {
                         McpTestStatus.PASS to "Region='${region.name}' pos=(${x.toInt()},${y.toInt()}), scene=${host.session.scene.snapshot().size}, meshes=${meshSummary.totalAssetsScanned} (${meshSummary.flaggedCount} flagged)"
                     } else {

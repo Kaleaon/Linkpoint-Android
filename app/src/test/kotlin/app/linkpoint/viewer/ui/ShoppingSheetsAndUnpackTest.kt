@@ -1,0 +1,108 @@
+package app.linkpoint.viewer.ui
+
+import app.linkpoint.viewer.UnpackProgressState
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ShoppingSheetsAndUnpackTest {
+
+    private fun readAppSource(relativePath: String): String {
+        val candidates = listOf(
+            File("src/main/kotlin/$relativePath"),
+            File("app/src/main/kotlin/$relativePath"),
+        )
+        val file = candidates.firstOrNull { it.exists() }
+            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
+        return file.readText()
+    }
+
+    @Test
+    fun objectBuySheetLogicComputesAffordabilityAndRemainingBalance() {
+        assertEquals("1,420", ObjectBuySheetLogic.formatLinden(1420))
+        assertEquals("250", ObjectBuySheetLogic.formatLinden(250))
+
+        assertEquals(1170, ObjectBuySheetLogic.remainingBalance(1420, 250))
+        assertFalse(ObjectBuySheetLogic.isUnaffordable(1420, 250))
+        assertFalse(ObjectBuySheetLogic.isUnaffordable(250, 250))
+
+        assertEquals(-50, ObjectBuySheetLogic.remainingBalance(200, 250))
+        assertTrue(ObjectBuySheetLogic.isUnaffordable(200, 250))
+
+        // Free items and unknown balance are not blocked locally.
+        assertFalse(ObjectBuySheetLogic.isUnaffordable(0, 0))
+        assertFalse(ObjectBuySheetLogic.isUnaffordable(null, 250))
+        assertNull(ObjectBuySheetLogic.remainingBalance(null, 250))
+    }
+
+    @Test
+    fun objectBuySheetLogicFormatsNextOwnerPermissionsAndDeliverySummary() {
+        assertEquals("Copy · Modify", ObjectBuySheetLogic.formatNextOwnerPerms(0x0000C000L))
+        assertEquals("Copy", ObjectBuySheetLogic.formatNextOwnerPerms(0x00008000L))
+        assertEquals("Copy · Transfer", ObjectBuySheetLogic.formatNextOwnerPerms(0x0000A000L))
+        assertEquals("Copy · Modify · Transfer", ObjectBuySheetLogic.formatNextOwnerPerms(0x0000E000L))
+        assertEquals("No transfer", ObjectBuySheetLogic.formatNextOwnerPerms(0L))
+
+        assertTrue(ObjectBuySheetLogic.deliverySummary(1, "Vase").contains("original", ignoreCase = true))
+        assertTrue(ObjectBuySheetLogic.deliverySummary(2, "Jacket").contains("Received Items"))
+        assertTrue(ObjectBuySheetLogic.deliverySummary(3, "Cyberpunk Vendor").contains("Cyberpunk Vendor"))
+    }
+
+    @Test
+    fun unpackProgressStateUnconfirmedRetainsBoxLocalIdForManualCleanup() {
+        val state = UnpackProgressState.Unconfirmed(
+            itemName = "Starter Box",
+            reason = "Kept in-world",
+            boxLocalId = 12345L,
+        )
+        assertEquals("Starter Box", state.itemName)
+        assertEquals(12345L, state.boxLocalId)
+    }
+
+    @Test
+    fun shoppingAndInventoryScreensEnforceThemeAndParityContracts() {
+        val buySheetSrc = readAppSource("app/linkpoint/viewer/ui/ObjectBuySheet.kt")
+        val worldActionSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
+        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+
+        val hexColorRegex = Regex("""Color\s*\(\s*0x[0-9A-Fa-f]+""")
+        for ((name, src) in listOf(
+            "ObjectBuySheet.kt" to buySheetSrc,
+            "BuildStudioSheet.kt" to buildSrc,
+        )) {
+            assertFalse("$name must not hardcode hex colors", hexColorRegex.containsMatchIn(src))
+            assertFalse("$name must not use CircularProgressIndicator", "CircularProgressIndicator" in src)
+        }
+
+        // ObjectBuySheet wired from both WorldActionSheet and ObjectDetailsDialog
+        assertTrue(buySheetSrc.contains("requestTaskInventory"))
+        assertTrue(buySheetSrc.contains("refreshBalance"))
+        assertTrue(buySheetSrc.contains("linkpointPoliteStatus"))
+        assertTrue(worldActionSrc.contains("ObjectBuySheet("))
+        assertTrue(worldActionSrc.contains("object_dialog_buy"))
+        assertTrue(worldActionSrc.contains("object_dialog_pay"))
+
+        // InventoryScreen refresh bypasses loaded guard & Rez in World exists
+        assertTrue(infoSrc.contains("inventory_refresh"))
+        assertTrue(infoSrc.contains("forceRefreshNonce"))
+        assertTrue(infoSrc.contains("inventory_sheet_rez_in_world"))
+        assertTrue(infoSrc.contains("rezInventoryItem"))
+
+        // unpackBoxItem verifies live inventoryDeliveries before deleting rezzed box
+        assertTrue(hostSrc.contains("inventoryDeliveries"))
+        assertTrue(hostSrc.contains("UnpackProgressState.Unconfirmed"))
+
+        // BuildStudioTab.CONTENTS provides Copy to Inventory, Copy & Wear, per-item Copy, and delete confirm
+        assertTrue(buildSrc.contains("contents_copy_to_inventory"))
+        assertTrue(buildSrc.contains("contents_copy_and_wear"))
+        assertTrue(buildSrc.contains("contents_copy_item"))
+        assertTrue(buildSrc.contains("contents_delete_confirm"))
+        assertTrue(buildSrc.contains("wearFolderOutfitItems"))
+        assertTrue(buildSrc.contains("linkpointPoliteStatus"))
+    }
+}

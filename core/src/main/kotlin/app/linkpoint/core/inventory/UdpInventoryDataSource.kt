@@ -12,6 +12,7 @@ interface UdpInventoryPacketSender {
     fun removeFolder(folderId: UUID)
     fun purgeFolder(folderId: UUID)
     fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String = "")
+    fun copyItem(itemId: UUID, targetFolderId: UUID, newName: String = "") {}
     fun removeItem(itemId: UUID)
     fun linkItem(
         folderId: UUID,
@@ -59,6 +60,17 @@ class UdpInventoryDataSource(
             packetSender.moveItem(parseUuid(itemId), parseUuid(targetFolderId), newName)
         }
         return itemId
+    }
+
+    fun copyItem(itemId: String, targetFolderId: String, newName: String = ""): String {
+        val suffix = if (newName.isNotEmpty()) ", newName=$newName" else ""
+        operationLog.add("UDP:CopyInventoryItem(itemId=$itemId, targetFolderId=$targetFolderId$suffix)")
+        if (packetSender != null) {
+            val copiedId = folderIdGenerator()
+            packetSender.copyItem(parseUuid(itemId), parseUuid(targetFolderId), newName)
+            return copiedId.toString()
+        }
+        return "udp-copy-$itemId-$targetFolderId"
     }
 
     fun renameItem(itemId: String, currentFolderId: String, newName: String): String {

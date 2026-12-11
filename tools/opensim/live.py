@@ -154,7 +154,7 @@ def main():
     gen = os.path.join(WORK, "linkpoint-test.oar")
     if gradle("-q", ":mockgrid:runOar", f"--args={gen}") != 0: sys.exit("could not build the test OAR")
     sim = OpenSim(); sim.configure(); rc = 1
-    env = {"OPENSIM_LOGIN_URL": f"http://127.0.0.1:{LOGIN_PORT}/", "OPENSIM_USER": USER, "OPENSIM_PASSWORD": PASSWORD, "OPENSIM_NEIGHBOUR": NEIGHBOUR, "OPENSIM_PROFILES": "1", "OPENSIM_HOME": "1", "OPENSIM_USER2": USER2, "OPENSIM_PASSWORD2": PASSWORD2}
+    env = {"OPENSIM_LOGIN_URL": f"http://127.0.0.1:{LOGIN_PORT}/", "OPENSIM_USER": USER, "OPENSIM_PASSWORD": PASSWORD, "OPENSIM_REGION": REGION, "OPENSIM_NEIGHBOUR": NEIGHBOUR, "OPENSIM_PROFILES": "1", "OPENSIM_HOME": "1", "OPENSIM_USER2": USER2, "OPENSIM_PASSWORD2": PASSWORD2}
     try:
         sim.boot(); sim.load_oar(gen, merge=True)
         rc = 0 if a.no_tests else gradle(":core:test", *[x for t in (a.tests or ["*OpenSimLive*"]) for x in ("--tests", t)], "--rerun-tasks", "-i", env=env)  # prints LIVE lines

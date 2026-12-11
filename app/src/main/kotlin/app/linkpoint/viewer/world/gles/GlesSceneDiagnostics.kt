@@ -54,6 +54,7 @@ internal class GlesDrawnObject(
     val appliedIsBom = BooleanArray(faces.size)
     val appliedFaceAlpha = FloatArray(faces.size) { 1f }
     val appliedTextureIds = arrayOfNulls<UUID>(faces.size)
+    val appliedPbrAlphaMode = arrayOfNulls<String>(faces.size)
     var hasTransparentFace: Boolean = false
 
     fun destroy() {
@@ -98,7 +99,7 @@ internal object GlesSceneDiagnostics {
                     alpha = d.appliedFaceAlpha.getOrElse(i) { 1f },
                     textureId = d.appliedTextureIds.getOrNull(i),
                     isBom = d.appliedIsBom.getOrElse(i) { false },
-                    pbrAlphaMode = null,
+                    pbrAlphaMode = d.appliedPbrAlphaMode.getOrNull(i),
                 )
             }
             out[localId] = DiagnosticDrawnRecord(

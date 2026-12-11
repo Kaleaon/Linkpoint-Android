@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -256,7 +260,7 @@ fun AutoPilotStatusBanner(
             ) {
                 Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Stop")
+                Text(stringResource(R.string.social_people_stop))
             }
         }
     }
@@ -273,9 +277,9 @@ fun FriendsScreen(host: ViewerHost) {
     confirmRemoveFriend?.let { friend ->
         AlertDialog(
             onDismissRequest = { confirmRemoveFriend = null },
-            title = { Text("Remove Friend") },
+            title = { Text(stringResource(R.string.social_people_remove_friend)) },
             text = {
-                Text("Remove ${friend.name ?: "this resident"} from your Friends list?")
+                Text(stringResource(R.string.social_people_remove_from_your_friends_list, friend.name ?: "this resident"))
             },
             confirmButton = {
                 Button(
@@ -288,7 +292,7 @@ fun FriendsScreen(host: ViewerHost) {
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("friend_remove_confirm_button"),
                 ) {
-                    Text("Remove")
+                    Text(stringResource(R.string.social_people_remove))
                 }
             },
             dismissButton = {
@@ -296,7 +300,7 @@ fun FriendsScreen(host: ViewerHost) {
                     onClick = { confirmRemoveFriend = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.social_info_cancel))
                 }
             },
         )
@@ -324,7 +328,7 @@ fun FriendsScreen(host: ViewerHost) {
             ) {
                 Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("My Profile")
+                Text(stringResource(R.string.social_people_my_profile))
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -440,7 +444,7 @@ fun FriendsScreen(host: ViewerHost) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Permissions:",
+                                text = stringResource(R.string.social_people_permissions),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -452,7 +456,7 @@ fun FriendsScreen(host: ViewerHost) {
                                 onClick = {
                                     host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.ONLINE)
                                 },
-                                label = { Text("See Online") },
+                                label = { Text(stringResource(R.string.social_people_see_online)) },
                                 modifier = Modifier.testTag("friend_right_online_${f.id}"),
                             )
                             FilterChip(
@@ -460,7 +464,7 @@ fun FriendsScreen(host: ViewerHost) {
                                 onClick = {
                                     host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.MAP)
                                 },
-                                label = { Text("Map Location") },
+                                label = { Text(stringResource(R.string.social_people_map_location)) },
                                 modifier = Modifier.testTag("friend_right_map_${f.id}"),
                             )
                             FilterChip(
@@ -468,7 +472,7 @@ fun FriendsScreen(host: ViewerHost) {
                                 onClick = {
                                     host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.MODIFY)
                                 },
-                                label = { Text("Modify Objects") },
+                                label = { Text(stringResource(R.string.social_people_modify_objects)) },
                                 modifier = Modifier.testTag("friend_right_modify_${f.id}"),
                             )
                         }
@@ -487,6 +491,14 @@ fun RadarScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
     val autoPilot by host.session.autoPilot.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowNames()
+    }
+    val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowLocation()
+    }
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val navChrome = layout.navChrome
@@ -500,7 +512,6 @@ fun RadarScreen(host: ViewerHost) {
     val okColor = LocalLinkpoint.current.ok
     val selfFill = cs.onBackground
     val selfHalo = cs.background
-    val me = region?.position
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val terrainVersion by host.session.terrainVersion.collectAsState()
 
@@ -514,8 +525,8 @@ fun RadarScreen(host: ViewerHost) {
     confirmRemoveFriendId?.let { (fid, fname) ->
         AlertDialog(
             onDismissRequest = { confirmRemoveFriendId = null },
-            title = { Text("Remove Friend") },
-            text = { Text("Remove $fname from your Friends list?") },
+            title = { Text(stringResource(R.string.social_people_remove_friend)) },
+            text = { Text(stringResource(R.string.social_people_remove_from_your_friends_list, fname)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -524,13 +535,13 @@ fun RadarScreen(host: ViewerHost) {
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = cs.error),
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) { Text("Remove") }
+                ) { Text(stringResource(R.string.social_people_remove)) }
             },
             dismissButton = {
                 TextButton(
                     onClick = { confirmRemoveFriendId = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) { Text("Cancel") }
+                ) { Text(stringResource(R.string.social_info_cancel)) }
             },
         )
     }
@@ -538,9 +549,17 @@ fun RadarScreen(host: ViewerHost) {
     val selectedAvatar = remember(nearby, selectedAvatarId) {
         nearby.firstOrNull { it.id == selectedAvatarId } ?: nearby.firstOrNull()
     }
-    val radarSummary = RadarAccessibility.summarizeRadar(nearby, me)
 
     val radarPlot: @Composable (Modifier) -> Unit = { mod ->
+        val agentPosState = host.session.agentPosition.collectAsState()
+        val radarSummary by remember(nearby) {
+            derivedStateOf {
+                RadarAccessibility.summarizeRadar(
+                    nearby,
+                    agentPosState.value?.let { floatArrayOf(it.x, it.y, it.z) },
+                )
+            }
+        }
         Column(mod.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -550,7 +569,7 @@ fun RadarScreen(host: ViewerHost) {
                 FilterChip(
                     selected = showMapBackdrop,
                     onClick = { showMapBackdrop = !showMapBackdrop },
-                    label = { Text("Map Backdrop") },
+                    label = { Text(stringResource(R.string.social_people_map_backdrop)) },
                     modifier = Modifier.testTag("radar_toggle_map_backdrop"),
                 )
                 FilterChip(
@@ -636,7 +655,7 @@ fun RadarScreen(host: ViewerHost) {
                         Modifier
                             .fillMaxSize()
                             .testTag("radar_canvas")
-                            .pointerInput(nearby, tapToTeleportMode, me) {
+                            .pointerInput(nearby, tapToTeleportMode) {
                                 detectTapGestures { offset ->
                                     val w = size.width.toFloat()
                                     val h = size.height.toFloat()
@@ -657,7 +676,7 @@ fun RadarScreen(host: ViewerHost) {
                                             canvasWidth = w,
                                             canvasHeight = h,
                                         )
-                                        val safeZ = me?.getOrNull(2) ?: 30f
+                                        val safeZ = host.session.agentPosition.value?.z ?: 30f
                                         if (tapToTeleportMode) {
                                             host.session.teleportLocal(rx, ry, safeZ)
                                         } else {
@@ -826,10 +845,11 @@ fun RadarScreen(host: ViewerHost) {
                             else -> Unit
                         }
 
+                        val me = agentPosState.value
                         me?.let { selfPos ->
                             val center = RadarAccessibility.regionCoordsToCanvasOffset(
-                                selfPos[0],
-                                selfPos[1],
+                                selfPos.x,
+                                selfPos.y,
                                 size.width,
                                 size.height,
                             )
@@ -937,8 +957,8 @@ fun RadarScreen(host: ViewerHost) {
 
                         me?.let { selfPos ->
                             val center = RadarAccessibility.regionCoordsToCanvasOffset(
-                                selfPos[0],
-                                selfPos[1],
+                                selfPos.x,
+                                selfPos.y,
                                 size.width,
                                 size.height,
                             )
@@ -983,7 +1003,7 @@ fun RadarScreen(host: ViewerHost) {
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    text = target.name ?: "—",
+                                    text = if (hideNames) "A resident" else (target.name ?: "—"),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -995,8 +1015,9 @@ fun RadarScreen(host: ViewerHost) {
                                     isFriend -> " · Friend"
                                     else -> ""
                                 }
+                                val coordsText = if (hideLocation) "(—, —, —)" else "(${target.x}, ${target.y}, ${target.z})"
                                 Text(
-                                    text = "(${target.x}, ${target.y}, ${target.z}) · $distLabel$relBadge",
+                                    text = "$coordsText · $distLabel$relBadge",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                 )
@@ -1016,7 +1037,7 @@ fun RadarScreen(host: ViewerHost) {
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("radar_action_teleport"),
                             ) {
-                                Text("Teleport", maxLines = 1)
+                                Text(stringResource(R.string.social_info_teleport), maxLines = 1)
                             }
                             FilledTonalButton(
                                 onClick = { host.session.offerTeleport(target.id) },
@@ -1026,7 +1047,7 @@ fun RadarScreen(host: ViewerHost) {
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("radar_action_offer"),
                             ) {
-                                Text("Offer", maxLines = 1)
+                                Text(stringResource(R.string.social_people_offer), maxLines = 1)
                             }
                             FilledTonalButton(
                                 onClick = { host.session.requestTeleport(target.id) },
@@ -1036,7 +1057,7 @@ fun RadarScreen(host: ViewerHost) {
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("radar_action_request"),
                             ) {
-                                Text("Request", maxLines = 1)
+                                Text(stringResource(R.string.social_people_request), maxLines = 1)
                             }
                             FilledTonalButton(
                                 onClick = {
@@ -1085,7 +1106,7 @@ fun RadarScreen(host: ViewerHost) {
                                 leadingIcon = {
                                     Icon(Icons.Filled.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
-                                label = { Text("Look At") },
+                                label = { Text(stringResource(R.string.social_people_look_at)) },
                                 modifier = Modifier.testTag("radar_action_lookat"),
                             )
                             AssistChip(
@@ -1100,7 +1121,7 @@ fun RadarScreen(host: ViewerHost) {
                                 leadingIcon = {
                                     Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
-                                label = { Text("Walk To") },
+                                label = { Text(stringResource(R.string.social_people_walk_to)) },
                                 modifier = Modifier.testTag("radar_action_walk"),
                             )
                             AssistChip(
@@ -1137,7 +1158,7 @@ fun RadarScreen(host: ViewerHost) {
                                 leadingIcon = {
                                     Icon(Icons.Filled.AttachMoney, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
-                                label = { Text("Pay L$") },
+                                label = { Text(stringResource(R.string.social_people_pay_l)) },
                                 modifier = Modifier.testTag("radar_action_pay"),
                             )
                             AssistChip(
@@ -1145,7 +1166,7 @@ fun RadarScreen(host: ViewerHost) {
                                 leadingIcon = {
                                     Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
-                                label = { Text("Profile") },
+                                label = { Text(stringResource(R.string.social_people_profile)) },
                                 modifier = Modifier.testTag("radar_action_profile"),
                             )
                             AssistChip(
@@ -1166,7 +1187,7 @@ fun RadarScreen(host: ViewerHost) {
             }
 
             Text(
-                "${nearby.size} nearby (this region) · 20m say / 96m shout rings",
+                pluralStringResource(R.plurals.radar_nearby_count_header, nearby.size, nearby.size),
                 Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelLarge,
             )
@@ -1175,14 +1196,15 @@ fun RadarScreen(host: ViewerHost) {
                     val blocked = a.id in mutedIds
                     val isFriend = friends.any { it.id == a.id }
                     val isSelected = selectedAvatar?.id == a.id
-                    val detail = "x ${a.x}  y ${a.y}  z ≈ ${a.z}  ·  " +
+                    val coordsDetail = if (hideLocation) "x —  y —  z —" else "x ${a.x}  y ${a.y}  z ≈ ${a.z}"
+                    val detail = "$coordsDetail  ·  " +
                         (a.distance?.let { "%.0f m".format(it) } ?: "— m") +
                         (if (isFriend) "  ·  Friend" else "") +
                         (if (blocked) "  ·  Blocked" else "")
                     SafeListItem(
                         headlineContent = {
                             Text(
-                                text = a.name ?: "—",
+                                text = if (hideNames) "A resident" else (a.name ?: "—"),
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,

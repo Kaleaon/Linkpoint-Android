@@ -73,9 +73,9 @@ class DynamicCubemapTest {
         // 6-bit mantissa quantizes to ~0.8%, 5-bit to ~1.6%: 2% relative covers both.
         for (v in floatArrayOf(0.25f, 0.5f, 1.0f, 2.0f, 10.0f, 100.0f)) {
             val r = DynamicCubemap.unpackChannel(DynamicCubemap.packChannel(v, 6), 6)
-            assertEquals("R11 $v", v.toDouble(), r.toDouble(), (v * 0.02).toDouble())
+            assertEquals("R11 $v", v.toDouble(), r.toDouble(), v * 0.02)
             val b = DynamicCubemap.unpackChannel(DynamicCubemap.packChannel(v, 5), 5)
-            assertEquals("B10 $v", v.toDouble(), b.toDouble(), (v * 0.02).toDouble())
+            assertEquals("B10 $v", v.toDouble(), b.toDouble(), v * 0.02)
         }
         assertEquals(0, DynamicCubemap.packChannel(0f, 6))
         assertEquals(0, DynamicCubemap.packChannel(-1f, 6))
@@ -209,7 +209,7 @@ class DynamicCubemapTest {
                     val t = cube.unpackTexel(0, face, x, y)
                     val lum = 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2]
                     if (lum > best) {
-                        best = lum.toDouble()
+                        best = lum
                         bestDir = cube.texelDirection(face, x, y)
                     }
                 }

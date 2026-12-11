@@ -853,6 +853,7 @@ class AutoBugReporter(
                 if (r.id == reportId) {
                     r.copy(
                         status = status,
+                        lastUploadedAtMs = if (status == BugReportStatus.SENT) System.currentTimeMillis() else r.lastUploadedAtMs,
                         lastUploadError = error,
                         uploadRejectedAppVersion = rejectedAppVersion,
                         reviewed = if (status == BugReportStatus.SENT || status == BugReportStatus.DISMISSED) true else r.reviewed,
@@ -1359,13 +1360,21 @@ class AutoBugReporter(
             saved = if (matchIdx >= 0 && incoming.severity != BugReportSeverity.USER_FEEDBACK) {
                 val prev = existingList[matchIdx]
                 val hasIncomingSnap = incoming.snapshotFileName != null || incoming.snapshotThumbnailDataUri != null
+                // Per-incident dedupe: a repeat of an already-uploaded fingerprint
+                // inside the window stays SENT (count rides the next upload)
+                // instead of re-uploading per occurrence — one caps incident
+                // filed 9 reports / 5 issues. Crashes always re-queue.
+                val withinDedupeWindow = prev.status == BugReportStatus.SENT &&
+                    prev.lastUploadedAtMs > 0L &&
+                    incoming.timestampMs - prev.lastUploadedAtMs < REPEAT_UPLOAD_WINDOW_MS &&
+                    !isCrashSeverity(incoming.severity)
                 prev.copy(
                     timestampMs = incoming.timestampMs,
                     occurrenceCount = prev.occurrenceCount + 1,
                     breadcrumbs = incoming.breadcrumbs,
                     materialStatuses = incoming.materialStatuses,
                     telemetryLines = incoming.telemetryLines,
-                    status = BugReportStatus.PENDING,
+                    status = if (withinDedupeWindow) BugReportStatus.SENT else BugReportStatus.PENDING,
                     uploadRejectedAppVersion = null,
                     reviewed = if (isCrashSeverity(incoming.severity)) false else prev.reviewed,
                     sceneReportMarkdown = incoming.sceneReportMarkdown.ifBlank { prev.sceneReportMarkdown },
@@ -1485,6 +1494,9 @@ class AutoBugReporter(
         private const val TAG = "AutoBugReporter"
         private const val MAX_BREADCRUMBS = 60
         private const val MAX_STORED_REPORTS = 50
+
+        /** Repeats of an uploaded fingerprint inside this window do not re-upload. */
+        private const val REPEAT_UPLOAD_WINDOW_MS = 6L * 60L * 60L * 1000L
         private const val TEST_UPLOAD_BLOCKED_MESSAGE =
             "Remote bug report upload disabled in test environment."
         const val DEFAULT_ENDPOINT = BugReportFormatter.DEFAULT_ENDPOINT

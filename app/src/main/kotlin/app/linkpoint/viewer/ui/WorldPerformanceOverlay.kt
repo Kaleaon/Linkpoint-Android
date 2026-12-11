@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -95,7 +98,7 @@ internal fun WorldPerformanceMonitorOverlay(
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = "PERF [${stats.engineLabel}] · $fpsText/${stats.targetFps} FPS · $frameTimeText",
+                    text = stringResource(R.string.world_world_performance_perf_fps, stats.engineLabel, fpsText, stats.targetFps, frameTimeText),
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -123,22 +126,22 @@ internal fun WorldPerformanceMonitorOverlay(
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Text(
-                text = "Scene: ${stats.drawn}/${stats.objectsInRegion} drawn (${stats.culled} culled) · ${stats.lights} lights · ${stats.waterPrims} water",
+                text = stringResource(R.string.world_world_performance_scene_drawn_culled_lights_water, stats.drawn, stats.objectsInRegion, stats.culled, stats.lights, stats.waterPrims),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 color = cs.onSurface,
             )
             Text(
-                text = "Avatars: ${stats.avatars} · Att: ${stats.attachments} · GPU-Skin: ${stats.gpuSkinned} · Jelly: ${stats.jellyDolls}",
+                text = stringResource(R.string.world_world_performance_avatars_att_gpu_skin_jelly, stats.avatars, stats.attachments, stats.gpuSkinned, stats.jellyDolls),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 color = cs.onSurface,
             )
             Text(
-                text = "VRAM: ${stats.vramUsedMb}/${vramBudgetMb}MB · Sync: $syncLabel · CSM=${if (stats.sunShadowsActive) "On" else "Off"} · IBL=${if (stats.dynamicSkyIbl) "On" else "Off"}",
+                text = stringResource(R.string.world_world_performance_vram_mb_sync_csm_ibl, stats.vramUsedMb, vramBudgetMb, syncLabel, if (stats.sunShadowsActive) "On" else "Off", if (stats.dynamicSkyIbl) "On" else "Off"),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 color = cs.onSurfaceVariant,
             )
             Text(
-                text = "Queue: ${stats.meshesPending}m/${stats.texturesPending}t (${stats.meshesFailed} fail) · Ptcl: ${stats.particles} · Preload: ${preloadTelemetry.totalMipsDecoded}/${preloadTelemetry.totalMipsUpgraded} · 3D HUD=${if (diagnosticHudEnabled) "On" else "Off"}",
+                text = stringResource(R.string.world_world_performance_queue_m_t_fail_ptcl, stats.meshesPending, stats.texturesPending, stats.meshesFailed, stats.particles, preloadTelemetry.totalMipsDecoded, preloadTelemetry.totalMipsUpgraded, if (diagnosticHudEnabled) "On" else "Off"),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 color = cs.onSurfaceVariant,
             )

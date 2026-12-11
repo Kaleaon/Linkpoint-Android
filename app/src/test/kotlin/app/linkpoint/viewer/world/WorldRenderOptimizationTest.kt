@@ -558,15 +558,20 @@ class WorldRenderOptimizationTest {
 
     @Test
     fun `skinned Filament materials parse cleanly and dynamic vertex packing reuses direct buffers`() {
-        val assetsDir = java.io.File("src/main/assets/materials").takeIf { it.exists() }
-            ?: java.io.File("app/src/main/assets/materials")
-        val maskMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(assetsDir, "prim_lit_skinned_mask.mat").readText())
+        val materialsDir = listOfNotNull(
+            System.getProperty("linkpoint.materials.dir")?.let { java.io.File(it) },
+            java.io.File("materials"),
+            java.io.File("../materials"),
+        ).firstOrNull { it.isDirectory }
+            ?: throw AssertionError("materials dir not found")
+        val maskMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(materialsDir, "prim_lit_skinned_mask.mat").readText())
         assertEquals("prim_lit_skinned_mask", maskMat.name)
         assertEquals("lit", maskMat.shadingModel)
         assertEquals("masked", maskMat.blending)
-        assertTrue("boneIndices" in maskMat.requires && "boneWeights" in maskMat.requires)
+        assertEquals("object", maskMat.vertexDomain)
+        assertTrue("uv0" in maskMat.requires && "tangents" in maskMat.requires)
 
-        val unlitMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(assetsDir, "prim_unlit_skinned.mat").readText())
+        val unlitMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(materialsDir, "prim_unlit_skinned.mat").readText())
         assertEquals("prim_unlit_skinned", unlitMat.name)
         assertEquals("unlit", unlitMat.shadingModel)
         assertEquals("transparent", unlitMat.blending)

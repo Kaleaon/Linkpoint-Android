@@ -47,7 +47,7 @@ class MockGridSoundTest {
 
             // The speaker object carries its sound in the object update.
             val speaker = eventually(what = "the speaker object") { s.scene.get(50)?.takeIf { it.sound != null } }
-            assertEquals(MockGrid.SOUND_TONE, speaker.sound!!.soundId); assertTrue(speaker.sound!!.loops); assertEquals(0.8f, speaker.sound!!.gain, 1e-6f)
+            assertEquals(MockGrid.SOUND_TONE, speaker.sound!!.soundId); assertTrue(speaker.sound.loops); assertEquals(0.8f, speaker.sound.gain, 1e-6f)
             // ...and a chime is triggered at the region centre.
             val chime = eventually(what = "the sound trigger") { events.filterIsInstance<SoundEvent.Trigger>().firstOrNull() }
             assertEquals(MockGrid.SOUND_TONE, chime.soundId)
@@ -64,8 +64,8 @@ class MockGridSoundTest {
             val backend = Recorder()
             val scene = SoundScene(backend, fetcher)
             events.forEach(scene::onEvent)
-            val me = s.region.value!!.position!!
-            val listener = Listener.atYaw(Vec3(me[0], me[1], me[2]), 0f)
+            val me = s.agentPosition.value!!
+            val listener = Listener.atYaw(me, 0f)
             scene.tick(listener, s.scene)
             val loop = backend.plays.single { it.loop }
             assertEquals(MockGrid.SOUND_TONE, loop.soundId)

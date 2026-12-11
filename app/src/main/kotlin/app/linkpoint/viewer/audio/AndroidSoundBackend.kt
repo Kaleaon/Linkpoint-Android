@@ -5,12 +5,15 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.SoundPool
 import android.os.Handler
-import android.os.Looper
+import android.os.HandlerThread
 import android.util.Log
 import app.linkpoint.core.audio.SoundBackend
 import app.linkpoint.core.audio.SoundFetcher
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 /**
  * Hybrid 3D spatial sound backend for Second Life Ogg Vorbis sound assets:
@@ -20,32 +23,131 @@ import java.util.UUID
  * - **Long sounds (> 4.5s or > 900 KB decoded PCM — up to SL's 30s sound cap)**: Automatically
  *   played via pooled per-channel [MediaPlayer] instances with true left/right stereo panning and
  *   seamless looping, completely avoiding Android SoundPool's 1 MB decoded PCM truncation limit.
+ *
+ * Concurrency & threading contract:
+ * - [lock] guards ONLY in-memory state (channel maps, LRU sample table, staging sets, release flag).
+ * - All [SoundPool] and [MediaPlayer] creation and callbacks run on a dedicated [HandlerThread],
+ *   never on the Android main looper.
+ * - All disk writes (atomic `.tmp` -> `.ogg`), file deletions, and [MediaPlayer] teardowns run on
+ *   a dedicated single-thread I/O executor outside [lock].
  */
-class AndroidSoundBackend(context: Context, private val sounds: SoundFetcher) : SoundBackend {
-    private val dir = File(context.cacheDir, "sounds").apply { mkdirs() }
-    private val main = Handler(Looper.getMainLooper())
-    private val lock = Any()
-    private val audioAttrs: AudioAttributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_GAME)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-        .build()
+class AndroidSoundBackend internal constructor(
+    private val dir: File,
+    private val sounds: SoundFetcher,
+    private val poolFactory: () -> PoolHandle,
+    private val playerFactory: () -> PlayerHandle,
+    private val callbackScheduler: CallbackScheduler,
+    private val ioExecutor: ExecutorService,
+    private val shutdownIoExecutorOnRelease: Boolean = true,
+) : SoundBackend {
 
-    private val pool: SoundPool = SoundPool.Builder()
-        .setMaxStreams(MAX_STREAMS)
-        .setAudioAttributes(audioAttrs)
-        .build()
+    internal interface PoolHandle {
+        fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit)
+        fun load(path: String): Int
+        fun unload(sampleId: Int)
+        fun play(sampleId: Int, left: Float, right: Float, loop: Boolean): Int
+        fun setVolume(streamId: Int, left: Float, right: Float)
+        fun stop(streamId: Int)
+        fun release()
+    }
+
+    internal interface PlayerHandle {
+        fun setDataSource(path: String)
+        fun setLooping(loop: Boolean)
+        fun setVolume(left: Float, right: Float)
+        fun setOnPreparedListener(listener: () -> Unit)
+        fun setOnCompletionListener(listener: () -> Unit)
+        fun setOnErrorListener(listener: (what: Int, extra: Int) -> Unit)
+        fun prepareAsync()
+        fun start()
+        fun stopResetRelease()
+    }
+
+    internal interface CallbackScheduler {
+        fun post(action: Runnable)
+        fun postDelayed(action: Runnable, delayMs: Long)
+        fun removeCallbacks(action: Runnable)
+        fun shutdown()
+    }
+
+    constructor(context: Context, sounds: SoundFetcher) : this(
+        dir = File(context.cacheDir, "sounds"),
+        sounds = sounds,
+        audioAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build(),
+    )
+
+    private constructor(
+        dir: File,
+        sounds: SoundFetcher,
+        audioAttrs: AudioAttributes,
+    ) : this(
+        dir = dir,
+        sounds = sounds,
+        poolFactory = {
+            AndroidPoolHandle(
+                SoundPool.Builder()
+                    .setMaxStreams(MAX_STREAMS)
+                    .setAudioAttributes(audioAttrs)
+                    .build(),
+            )
+        },
+        playerFactory = { AndroidPlayerHandle(audioAttrs) },
+        callbackScheduler = HandlerThreadCallbackScheduler(),
+        ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "SoundBackendIO").apply { isDaemon = true }
+        },
+        shutdownIoExecutorOnRelease = true,
+    )
+
+    private val lock = Any()
+    @Volatile private var pool: PoolHandle? = null
+    private var released = false
 
     /** Short sounds handed to SoundPool, LRU ordered. */
     private val samples = LinkedHashMap<UUID, Int>(32, 0.75f, true)
     private val readySamples = HashSet<Int>()
+    /** Short sound IDs currently staging to disk or awaiting SoundPool.load on the callback thread. */
+    private val stagingSamples = HashSet<UUID>()
+    /** Sample IDs whose load-complete failure fired synchronously before load() returned. */
+    private val failedLoadSamples = HashSet<Int>()
     /** Sounds that failed SoundPool load (e.g. exceeded PCM limit) and should route to MediaPlayer. */
     private val longSoundOverrides = HashSet<UUID>()
 
     private class Chan(val soundId: UUID, val loop: Boolean, var left: Float, var right: Float) {
         var stream = 0
         var finish: Runnable? = null
-        var mediaPlayer: MediaPlayer? = null
+        var mediaPlayer: PlayerHandle? = null
+        var longReserved = false
     }
+
+    private class DetachedResources {
+        val finishes = ArrayList<Runnable>()
+        val streams = ArrayList<Int>()
+        val players = ArrayList<PlayerHandle>()
+        val unloads = ArrayList<Int>()
+        val deleteSoundIds = ArrayList<UUID>()
+    }
+
+    private class PoolPlayRequest(
+        val channel: Int,
+        val chan: Chan,
+        val sampleId: Int,
+    )
+
+    private class ShortStageRequest(
+        val soundId: UUID,
+        val bytes: ByteArray?,
+    )
+
+    private class LongStageRequest(
+        val channel: Int,
+        val chan: Chan,
+        val soundId: UUID,
+        val bytes: ByteArray?,
+    )
 
     private val channels = HashMap<Int, Chan>()
 
@@ -53,99 +155,148 @@ class AndroidSoundBackend(context: Context, private val sounds: SoundFetcher) : 
     @Volatile var onFinished: (Int) -> Unit = {}
 
     init {
-        pool.setOnLoadCompleteListener { _, sampleId, status ->
-            val finishedChannels = ArrayList<Int>(2)
-            synchronized(lock) {
-                if (status != 0) {
-                    Log.w(TAG, "SoundPool could not load sample $sampleId (status $status); falling back to MediaPlayer")
-                    val failedSoundId = samples.entries.firstOrNull { it.value == sampleId }?.key
-                    if (failedSoundId != null) {
-                        samples.remove(failedSoundId)
-                        longSoundOverrides += failedSoundId
-                        for ((channel, c) in channels.toMap()) {
-                            if (c.stream == 0 && c.mediaPlayer == null && c.soundId == failedSoundId) {
-                                startLongChannelLocked(channel, c, finishedChannels)
-                            }
-                        }
-                    }
+        callbackScheduler.post {
+            if (synchronized(lock) { released }) return@post
+            val created = runCatching { poolFactory() }.getOrElse { e ->
+                Log.w(TAG, "Could not initialize SoundPool: ${e.message}")
+                return@post
+            }
+            created.setOnLoadCompleteListener(::onPoolLoadComplete)
+            val releaseImmediately = synchronized(lock) {
+                if (released) {
+                    true
                 } else {
-                    readySamples += sampleId
-                    for ((channel, c) in channels.toMap()) {
-                        if (c.stream == 0 && c.mediaPlayer == null && samples[c.soundId] == sampleId) {
-                            startPoolChannelLocked(channel, c, finishedChannels)
-                        }
-                    }
+                    pool = created
+                    false
                 }
             }
-            for (ch in finishedChannels) onFinished(ch)
+            if (releaseImmediately) {
+                runCatching { created.release() }
+            }
         }
     }
 
     override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
         val finishedChannels = ArrayList<Int>(1)
+        val detached = DetachedResources()
+        var poolPlayRequest: PoolPlayRequest? = null
+        var shortStageRequest: ShortStageRequest? = null
+        var longStageRequest: LongStageRequest? = null
+
         synchronized(lock) {
+            if (released) return
+            channels[channel]?.let { previous ->
+                stopChannelLocked(previous, detached)
+            }
             val c = Chan(soundId, loop, left, right)
             channels[channel] = c
-            if (shouldUseLongPlayer(soundId)) {
-                startLongChannelLocked(channel, c, finishedChannels)
+            if (shouldUseLongPlayerLocked(soundId)) {
+                longStageRequest = reserveLongChannelLocked(channel, c, finishedChannels, detached)
             } else {
-                val sample = sampleFor(soundId)
-                if (sample == null) finishNowLocked(channel, c, finishedChannels)
-                else if (sample in readySamples) startPoolChannelLocked(channel, c, finishedChannels)
+                val existingSample = samples[soundId]
+                if (existingSample != null) {
+                    if (existingSample in readySamples) {
+                        poolPlayRequest = PoolPlayRequest(channel, c, existingSample)
+                    }
+                } else if (soundId !in stagingSamples) {
+                    stagingSamples += soundId
+                    shortStageRequest = ShortStageRequest(soundId, sounds.peek(soundId)?.bytes)
+                }
             }
         }
+
+        cleanupDetached(detached)
         for (ch in finishedChannels) onFinished(ch)
+        poolPlayRequest?.let { startPoolChannelUnlocked(it) }
+        shortStageRequest?.let { scheduleShortStage(it) }
+        longStageRequest?.let { scheduleLongStage(it) }
     }
 
     override fun setVolume(channel: Int, left: Float, right: Float) {
+        var stream = 0
+        var player: PlayerHandle? = null
         synchronized(lock) {
+            if (released) return
             val c = channels[channel] ?: return
             c.left = left
             c.right = right
-            if (c.stream != 0) {
-                pool.setVolume(c.stream, left, right)
-            }
-            c.mediaPlayer?.let { mp ->
-                runCatching { mp.setVolume(left, right) }
-            }
+            stream = c.stream
+            player = c.mediaPlayer
+        }
+        if (stream != 0) {
+            pool?.let { activePool -> runCatching { activePool.setVolume(stream, left, right) } }
+        }
+        player?.let { mp ->
+            runCatching { mp.setVolume(left, right) }
         }
     }
 
     override fun stop(channel: Int) {
+        val detached = DetachedResources()
         synchronized(lock) {
             val c = channels.remove(channel) ?: return
-            stopChannelLocked(c)
+            stopChannelLocked(c, detached)
         }
+        cleanupDetached(detached)
     }
 
     /** Stops everything and gives all native audio memory back; the backend cannot be used afterwards. */
     fun release() {
+        val detached = DetachedResources()
+        val activePool: PoolHandle?
         synchronized(lock) {
-            for (c in channels.values) stopChannelLocked(c)
+            if (released) return
+            released = true
+            for (c in channels.values) stopChannelLocked(c, detached)
             channels.clear()
             samples.clear()
             readySamples.clear()
+            stagingSamples.clear()
+            failedLoadSamples.clear()
             longSoundOverrides.clear()
-            pool.release()
+            activePool = pool
+            pool = null
+        }
+
+        for (finish in detached.finishes) {
+            callbackScheduler.removeCallbacks(finish)
+        }
+        if (activePool != null) {
+            for (stream in detached.streams) {
+                runCatching { activePool.stop(stream) }
+            }
+        }
+        if (detached.players.isNotEmpty()) {
+            releasePlayersAsync(detached.players)
+        }
+        if (activePool != null) {
+            callbackScheduler.post {
+                runCatching { activePool.release() }
+            }
+        }
+        callbackScheduler.shutdown()
+        if (shutdownIoExecutorOnRelease) {
+            ioExecutor.shutdown()
         }
     }
 
-    private fun stopChannelLocked(c: Chan) {
-        c.finish?.let { main.removeCallbacks(it) }
-        c.finish = null
+    private fun stopChannelLocked(c: Chan, detached: DetachedResources) {
+        c.finish?.let {
+            detached.finishes += it
+            c.finish = null
+        }
         if (c.stream != 0) {
-            pool.stop(c.stream)
+            detached.streams += c.stream
             c.stream = 0
         }
-        c.mediaPlayer?.let { mp ->
-            runCatching { if (mp.isPlaying) mp.stop() }
-            runCatching { mp.reset() }
-            runCatching { mp.release() }
+        c.mediaPlayer?.let {
+            detached.players += it
+            c.mediaPlayer = null
         }
-        c.mediaPlayer = null
+        c.longReserved = false
     }
 
-    private fun shouldUseLongPlayer(soundId: UUID): Boolean {
+    private fun shouldUseLongPlayerLocked(soundId: UUID): Boolean {
         if (soundId in longSoundOverrides) return true
         val data = sounds.peek(soundId) ?: return false
         val info = data.info
@@ -153,152 +304,620 @@ class AndroidSoundBackend(context: Context, private val sounds: SoundFetcher) : 
         return info.durationMs > SOUNDPOOL_MAX_DURATION_MS || estPcmBytes > SOUNDPOOL_MAX_PCM_BYTES
     }
 
-    private fun startPoolChannelLocked(channel: Int, c: Chan, finishedOut: MutableList<Int>) {
-        val sample = samples[c.soundId] ?: return
-        c.stream = pool.play(sample, c.left, c.right, 1, if (c.loop) -1 else 0, 1f)
-        if (c.stream == 0) {
-            Log.w(TAG, "SoundPool refused to play ${c.soundId}; retrying via MediaPlayer")
-            startLongChannelLocked(channel, c, finishedOut)
+    private fun reserveLongChannelLocked(
+        channel: Int,
+        c: Chan,
+        finishedOut: MutableList<Int>,
+        detached: DetachedResources,
+    ): LongStageRequest? {
+        if (c.longReserved || c.mediaPlayer != null) return null
+        // Cap concurrent MediaPlayer long-channels (staging + active) to avoid exhausting hardware codecs.
+        val activeLongCount = channels.values.count { it.longReserved || it.mediaPlayer != null }
+        if (activeLongCount >= MAX_LONG_PLAYERS) {
+            finishNowLocked(channel, c, finishedOut, detached)
+            return null
+        }
+        c.longReserved = true
+        return LongStageRequest(channel, c, c.soundId, sounds.peek(c.soundId)?.bytes)
+    }
+
+    private fun onPoolLoadComplete(sampleId: Int, status: Int) {
+        val finishedChannels = ArrayList<Int>(2)
+        val detached = DetachedResources()
+        val playRequests = ArrayList<PoolPlayRequest>(2)
+        val longRequests = ArrayList<LongStageRequest>(2)
+
+        synchronized(lock) {
+            if (released) return
+            if (status != 0) {
+                Log.w(TAG, "SoundPool could not load sample $sampleId (status $status); falling back to MediaPlayer")
+                val failedSoundId = samples.entries.firstOrNull { it.value == sampleId }?.key
+                if (failedSoundId != null) {
+                    samples.remove(failedSoundId)
+                    readySamples.remove(sampleId)
+                    longSoundOverrides += failedSoundId
+                    for ((channel, c) in channels.toMap()) {
+                        if (c.stream == 0 && !c.longReserved && c.mediaPlayer == null && c.soundId == failedSoundId) {
+                            reserveLongChannelLocked(channel, c, finishedChannels, detached)?.let { longRequests += it }
+                        }
+                    }
+                } else {
+                    failedLoadSamples += sampleId
+                }
+            } else {
+                readySamples += sampleId
+                for ((channel, c) in channels.toMap()) {
+                    if (c.stream == 0 && !c.longReserved && c.mediaPlayer == null && samples[c.soundId] == sampleId) {
+                        playRequests += PoolPlayRequest(channel, c, sampleId)
+                    }
+                }
+            }
+        }
+
+        cleanupDetached(detached)
+        for (ch in finishedChannels) onFinished(ch)
+        for (req in playRequests) startPoolChannelUnlocked(req)
+        for (req in longRequests) scheduleLongStage(req)
+    }
+
+    private fun startPoolChannelUnlocked(req: PoolPlayRequest) {
+        val left: Float
+        val right: Float
+        synchronized(lock) {
+            if (released || channels[req.channel] !== req.chan) return
+            if (req.chan.stream != 0 || req.chan.longReserved || req.chan.mediaPlayer != null) return
+            left = req.chan.left
+            right = req.chan.right
+        }
+
+        val activePool = pool
+        val stream = if (activePool != null) {
+            runCatching { activePool.play(req.sampleId, left, right, req.chan.loop) }.getOrDefault(0)
+        } else {
+            0
+        }
+
+        if (stream == 0) {
+            Log.w(TAG, "SoundPool refused to play ${req.chan.soundId}; retrying via MediaPlayer")
+            val finishedChannels = ArrayList<Int>(1)
+            val detached = DetachedResources()
+            var longRequest: LongStageRequest? = null
+            synchronized(lock) {
+                if (!released && channels[req.channel] === req.chan &&
+                    req.chan.stream == 0 && !req.chan.longReserved && req.chan.mediaPlayer == null
+                ) {
+                    longRequest = reserveLongChannelLocked(req.channel, req.chan, finishedChannels, detached)
+                }
+            }
+            cleanupDetached(detached)
+            for (ch in finishedChannels) onFinished(ch)
+            longRequest?.let { scheduleLongStage(it) }
             return
         }
-        if (!c.loop) {
-            val ms = (sounds.peek(c.soundId)?.info?.durationMs?.takeIf { it > 0L } ?: 3_000L) + 150L
-            val r = Runnable {
+
+        val finishDelayMs = if (!req.chan.loop) {
+            (sounds.peek(req.chan.soundId)?.info?.durationMs?.takeIf { it > 0L } ?: 3_000L) + 150L
+        } else {
+            0L
+        }
+        val finishRunnable = if (!req.chan.loop) {
+            Runnable {
                 val finished = synchronized(lock) {
-                    if (channels[channel] === c) {
-                        channels.remove(channel)
+                    if (channels[req.channel] === req.chan) {
+                        channels.remove(req.channel)
+                        req.chan.finish = null
+                        req.chan.stream = 0
                         true
                     } else {
                         false
                     }
                 }
-                if (finished) onFinished(channel)
+                if (finished) onFinished(req.channel)
             }
-            c.finish = r
-            main.postDelayed(r, ms)
+        } else {
+            null
+        }
+
+        var stopOrphanStream = false
+        var updatedLeft = left
+        var updatedRight = right
+        var volumeChanged = false
+        synchronized(lock) {
+            if (released || channels[req.channel] !== req.chan) {
+                stopOrphanStream = true
+            } else {
+                req.chan.stream = stream
+                if (req.chan.left != left || req.chan.right != right) {
+                    updatedLeft = req.chan.left
+                    updatedRight = req.chan.right
+                    volumeChanged = true
+                }
+                if (finishRunnable != null) {
+                    req.chan.finish = finishRunnable
+                }
+            }
+        }
+
+        if (stopOrphanStream) {
+            activePool?.let { runCatching { it.stop(stream) } }
+            return
+        }
+        if (volumeChanged) {
+            activePool?.let { runCatching { it.setVolume(stream, updatedLeft, updatedRight) } }
+        }
+        if (finishRunnable != null) {
+            callbackScheduler.postDelayed(finishRunnable, finishDelayMs)
         }
     }
 
-    private fun startLongChannelLocked(channel: Int, c: Chan, finishedOut: MutableList<Int>) {
-        val file = ensureDiskFile(c.soundId)
-        if (file == null) {
-            finishNowLocked(channel, c, finishedOut)
-            return
+    private fun scheduleShortStage(req: ShortStageRequest) {
+        submitIo {
+            val shouldContinue = synchronized(lock) {
+                !released && req.soundId in stagingSamples
+            }
+            if (!shouldContinue) return@submitIo
+
+            val file = ensureDiskFile(req.soundId, req.bytes)
+            if (file == null) {
+                val finishedChannels = ArrayList<Int>(2)
+                val detached = DetachedResources()
+                synchronized(lock) {
+                    stagingSamples.remove(req.soundId)
+                    for ((channel, c) in channels.toMap()) {
+                        if (c.soundId == req.soundId && c.stream == 0 && !c.longReserved && c.mediaPlayer == null) {
+                            finishNowLocked(channel, c, finishedChannels, detached)
+                        }
+                    }
+                }
+                cleanupDetached(detached)
+                for (ch in finishedChannels) onFinished(ch)
+                return@submitIo
+            }
+
+            callbackScheduler.post {
+                loadStagedSampleOnCallbackThread(req.soundId, file)
+            }
         }
-        // Cap concurrent MediaPlayer long-channels to avoid exhausting Android hardware audio codecs.
-        val activeLongCount = channels.values.count { it.mediaPlayer != null }
-        if (activeLongCount >= MAX_LONG_PLAYERS) {
-            finishNowLocked(channel, c, finishedOut)
-            return
+    }
+
+    private fun loadStagedSampleOnCallbackThread(soundId: UUID, file: File) {
+        val trimDetached = DetachedResources()
+        val shouldLoad = synchronized(lock) {
+            if (released || soundId !in stagingSamples) {
+                false
+            } else if (soundId in samples || soundId in longSoundOverrides) {
+                stagingSamples.remove(soundId)
+                false
+            } else {
+                trimLocked(trimDetached)
+                true
+            }
         }
+        if (!shouldLoad) return
+
+        // Execute evicted unloads directly on the callback thread before loading the new sample.
+        val activePool = pool
+        if (activePool != null) {
+            for (evictedSample in trimDetached.unloads) {
+                runCatching { activePool.unload(evictedSample) }
+            }
+        }
+        if (trimDetached.deleteSoundIds.isNotEmpty()) {
+            scheduleConditionalDeletes(trimDetached.deleteSoundIds)
+        }
+
+        val sampleId = if (activePool != null) {
+            try {
+                activePool.load(file.absolutePath)
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not load sound $soundId: ${e.message}")
+                0
+            }
+        } else {
+            0
+        }
+
+        val finishedChannels = ArrayList<Int>(2)
+        val detached = DetachedResources()
+        val playRequests = ArrayList<PoolPlayRequest>(2)
+        val longRequests = ArrayList<LongStageRequest>(2)
+        var unloadOrphanSample = 0
+
+        synchronized(lock) {
+            stagingSamples.remove(soundId)
+            if (released) {
+                if (sampleId > 0) unloadOrphanSample = sampleId
+            } else if (sampleId <= 0) {
+                for ((channel, c) in channels.toMap()) {
+                    if (c.soundId == soundId && c.stream == 0 && !c.longReserved && c.mediaPlayer == null) {
+                        finishNowLocked(channel, c, finishedChannels, detached)
+                    }
+                }
+            } else if (failedLoadSamples.remove(sampleId)) {
+                readySamples.remove(sampleId)
+                longSoundOverrides += soundId
+                for ((channel, c) in channels.toMap()) {
+                    if (c.soundId == soundId && c.stream == 0 && !c.longReserved && c.mediaPlayer == null) {
+                        reserveLongChannelLocked(channel, c, finishedChannels, detached)?.let { longRequests += it }
+                    }
+                }
+            } else {
+                samples[soundId] = sampleId
+                if (sampleId in readySamples) {
+                    for ((channel, c) in channels.toMap()) {
+                        if (c.soundId == soundId && c.stream == 0 && !c.longReserved && c.mediaPlayer == null) {
+                            playRequests += PoolPlayRequest(channel, c, sampleId)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (unloadOrphanSample > 0) {
+            activePool?.let { runCatching { it.unload(unloadOrphanSample) } }
+        }
+        cleanupDetached(detached)
+        for (ch in finishedChannels) onFinished(ch)
+        for (req in playRequests) startPoolChannelUnlocked(req)
+        for (req in longRequests) scheduleLongStage(req)
+    }
+
+    private fun scheduleLongStage(req: LongStageRequest) {
+        submitIo {
+            val stillActive = synchronized(lock) {
+                !released && channels[req.channel] === req.chan
+            }
+            if (!stillActive) return@submitIo
+
+            val file = ensureDiskFile(req.soundId, req.bytes)
+            if (file == null) {
+                val finishedChannels = ArrayList<Int>(1)
+                val detached = DetachedResources()
+                synchronized(lock) {
+                    finishNowLocked(req.channel, req.chan, finishedChannels, detached)
+                }
+                cleanupDetached(detached)
+                for (ch in finishedChannels) onFinished(ch)
+                return@submitIo
+            }
+
+            callbackScheduler.post {
+                startLongPlayerOnCallbackThread(req.channel, req.chan, file)
+            }
+        }
+    }
+
+    private fun startLongPlayerOnCallbackThread(channel: Int, c: Chan, file: File) {
+        val left: Float
+        val right: Float
+        synchronized(lock) {
+            if (released || channels[channel] !== c) return
+            left = c.left
+            right = c.right
+        }
+
+        var mp: PlayerHandle? = null
         try {
-            val mp = MediaPlayer().apply {
-                setAudioAttributes(audioAttrs)
-                setDataSource(file.absolutePath)
-                isLooping = c.loop
-                setVolume(c.left, c.right)
-                setOnPreparedListener { readyPlayer ->
-                    var failedChannel = false
+            val player = playerFactory()
+            mp = player
+            player.setDataSource(file.absolutePath)
+            player.setLooping(c.loop)
+            player.setVolume(left, right)
+            player.setOnPreparedListener {
+                var curLeft = 0f
+                var curRight = 0f
+                val detached = DetachedResources()
+                val shouldStart = synchronized(lock) {
+                    if (released || channels[channel] !== c || c.mediaPlayer !== player) {
+                        detached.players += player
+                        false
+                    } else {
+                        curLeft = c.left
+                        curRight = c.right
+                        true
+                    }
+                }
+                if (!shouldStart) {
+                    cleanupDetached(detached)
+                    return@setOnPreparedListener
+                }
+                runCatching {
+                    player.setVolume(curLeft, curRight)
+                    player.start()
+                }.onFailure {
+                    val finishedChannels = ArrayList<Int>(1)
+                    val failDetached = DetachedResources()
                     synchronized(lock) {
-                        if (channels[channel] !== c) {
-                            runCatching { readyPlayer.release() }
-                            return@synchronized
-                        }
-                        runCatching {
-                            readyPlayer.setVolume(c.left, c.right)
-                            readyPlayer.start()
-                        }.onFailure {
-                            channels.remove(channel)
-                            stopChannelLocked(c)
-                            failedChannel = true
-                        }
+                        finishNowLocked(channel, c, finishedChannels, failDetached)
                     }
-                    if (failedChannel) onFinished(channel)
+                    cleanupDetached(failDetached)
+                    for (ch in finishedChannels) onFinished(ch)
                 }
-                setOnCompletionListener {
-                    if (!c.loop) {
-                        val finished = synchronized(lock) {
-                            if (channels[channel] === c) {
-                                channels.remove(channel)
-                                stopChannelLocked(c)
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                        if (finished) onFinished(channel)
+            }
+            player.setOnCompletionListener {
+                if (!c.loop) {
+                    val finishedChannels = ArrayList<Int>(1)
+                    val detached = DetachedResources()
+                    synchronized(lock) {
+                        finishNowLocked(channel, c, finishedChannels, detached)
                     }
+                    cleanupDetached(detached)
+                    for (ch in finishedChannels) onFinished(ch)
                 }
-                setOnErrorListener { _, what, extra ->
-                    Log.w(TAG, "Long-sound MediaPlayer error $what/$extra for ${c.soundId}")
-                    val finished = synchronized(lock) {
-                        if (channels[channel] === c) {
-                            channels.remove(channel)
-                            stopChannelLocked(c)
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                    if (finished) onFinished(channel)
+            }
+            player.setOnErrorListener { what, extra ->
+                Log.w(TAG, "Long-sound MediaPlayer error $what/$extra for ${c.soundId}")
+                val finishedChannels = ArrayList<Int>(1)
+                val detached = DetachedResources()
+                synchronized(lock) {
+                    finishNowLocked(channel, c, finishedChannels, detached)
+                }
+                cleanupDetached(detached)
+                for (ch in finishedChannels) onFinished(ch)
+            }
+
+            val attachDetached = DetachedResources()
+            val attached = synchronized(lock) {
+                if (released || channels[channel] !== c) {
+                    attachDetached.players += player
+                    false
+                } else {
+                    c.mediaPlayer = player
                     true
                 }
-                prepareAsync()
             }
-            c.mediaPlayer = mp
+            if (!attached) {
+                cleanupDetached(attachDetached)
+                return
+            }
+
+            player.prepareAsync()
         } catch (e: Exception) {
             Log.w(TAG, "Could not start long sound ${c.soundId}: ${e.message}")
-            finishNowLocked(channel, c, finishedOut)
+            val finishedChannels = ArrayList<Int>(1)
+            val detached = DetachedResources()
+            synchronized(lock) {
+                if (mp != null && c.mediaPlayer !== mp) {
+                    detached.players += mp
+                }
+                finishNowLocked(channel, c, finishedChannels, detached)
+            }
+            cleanupDetached(detached)
+            for (ch in finishedChannels) onFinished(ch)
         }
     }
 
-    private fun finishNowLocked(channel: Int, expected: Chan, finishedOut: MutableList<Int>) {
+    private fun finishNowLocked(
+        channel: Int,
+        expected: Chan,
+        finishedOut: MutableList<Int>,
+        detached: DetachedResources,
+    ) {
         if (channels[channel] === expected) {
             channels.remove(channel)
-            stopChannelLocked(expected)
+            stopChannelLocked(expected, detached)
             finishedOut += channel
         }
     }
 
-    private fun ensureDiskFile(soundId: UUID): File? {
-        val data = sounds.peek(soundId) ?: return null
+    /**
+     * Ensures [soundId].ogg exists on disk using atomic `.tmp` -> `.ogg` rename.
+     * If [bytes] is null (e.g. after [SoundFetcher.trimMemory]), reuses an existing non-empty `.ogg` file.
+     */
+    private fun ensureDiskFile(soundId: UUID, bytes: ByteArray?): File? {
         val file = File(dir, "$soundId.ogg")
         return try {
-            if (!file.exists() || file.length() != data.bytes.size.toLong()) {
-                file.writeBytes(data.bytes)
+            if (bytes == null) {
+                return if (file.isFile && file.length() > 0L) file else null
             }
-            file
+            if (!dir.exists()) {
+                dir.mkdirs()
+            }
+            if (file.isFile && file.length() == bytes.size.toLong()) {
+                return file
+            }
+            val tmp = File(dir, "$soundId.${System.nanoTime()}.tmp")
+            try {
+                tmp.writeBytes(bytes)
+                if (!tmp.renameTo(file)) {
+                    file.delete()
+                    if (!tmp.renameTo(file)) {
+                        tmp.delete()
+                        return null
+                    }
+                }
+                file
+            } catch (e: Exception) {
+                tmp.delete()
+                throw e
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Could not cache sound $soundId to disk: ${e.message}")
             null
         }
     }
 
-    /** The pool's id for [soundId], writing the file and starting the load the first time; null if the data is not available. */
-    private fun sampleFor(soundId: UUID): Int? {
-        samples[soundId]?.let { return it }
-        val file = ensureDiskFile(soundId) ?: return null
-        trim()
-        return try {
-            pool.load(file.absolutePath, 1).also { samples[soundId] = it }
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not load sound $soundId: ${e.message}")
-            null
-        }
-    }
-
-    /** Keep the number of loaded samples bounded: unload the least recently used ones that are not playing. */
-    private fun trim() {
+    /** Keep the number of loaded samples bounded: evict LRU entries that are not playing or staging. */
+    private fun trimLocked(detached: DetachedResources) {
         if (samples.size < MAX_SAMPLES) return
-        val busy = channels.values.map { it.soundId }.toSet()
+        val busy = HashSet<UUID>(channels.size + stagingSamples.size)
+        for (c in channels.values) busy += c.soundId
+        busy.addAll(stagingSamples)
         val it = samples.entries.iterator()
         while (samples.size >= MAX_SAMPLES && it.hasNext()) {
             val (id, sample) = it.next()
             if (id in busy) continue
-            pool.unload(sample)
+            detached.unloads += sample
             readySamples.remove(sample)
             it.remove()
-            File(dir, "$id.ogg").delete()
+            detached.deleteSoundIds += id
+        }
+    }
+
+    private fun cleanupDetached(detached: DetachedResources) {
+        for (finish in detached.finishes) {
+            callbackScheduler.removeCallbacks(finish)
+        }
+        if (detached.streams.isNotEmpty()) {
+            val activePool = pool
+            if (activePool != null) {
+                for (stream in detached.streams) {
+                    runCatching { activePool.stop(stream) }
+                }
+            }
+        }
+        if (detached.unloads.isNotEmpty()) {
+            val unloads = detached.unloads.toList()
+            callbackScheduler.post {
+                val activePool = pool ?: return@post
+                for (sampleId in unloads) {
+                    runCatching { activePool.unload(sampleId) }
+                }
+            }
+        }
+        if (detached.players.isNotEmpty()) {
+            releasePlayersAsync(detached.players)
+        }
+        if (detached.deleteSoundIds.isNotEmpty()) {
+            scheduleConditionalDeletes(detached.deleteSoundIds)
+        }
+    }
+
+    private fun releasePlayersAsync(players: List<PlayerHandle>) {
+        val snapshot = players.toList()
+        submitIo(
+            task = {
+                for (mp in snapshot) {
+                    mp.stopResetRelease()
+                }
+            },
+            onRejected = {
+                for (mp in snapshot) {
+                    mp.stopResetRelease()
+                }
+            },
+        )
+    }
+
+    private fun scheduleConditionalDeletes(soundIds: List<UUID>) {
+        val snapshot = soundIds.toList()
+        submitIo {
+            for (id in snapshot) {
+                val canDelete = synchronized(lock) {
+                    id !in samples &&
+                        id !in stagingSamples &&
+                        channels.values.none { it.soundId == id }
+                }
+                if (canDelete) {
+                    runCatching { File(dir, "$id.ogg").delete() }
+                }
+            }
+        }
+    }
+
+    private fun submitIo(onRejected: (() -> Unit)? = null, task: () -> Unit) {
+        try {
+            ioExecutor.execute(task)
+        } catch (_: RejectedExecutionException) {
+            onRejected?.invoke()
+        }
+    }
+
+    private class AndroidPoolHandle(private val delegate: SoundPool) : PoolHandle {
+        override fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit) {
+            delegate.setOnLoadCompleteListener { _, sampleId, status -> listener(sampleId, status) }
+        }
+
+        override fun load(path: String): Int = delegate.load(path, 1)
+
+        override fun unload(sampleId: Int) {
+            delegate.unload(sampleId)
+        }
+
+        override fun play(sampleId: Int, left: Float, right: Float, loop: Boolean): Int =
+            delegate.play(sampleId, left, right, 1, if (loop) -1 else 0, 1f)
+
+        override fun setVolume(streamId: Int, left: Float, right: Float) {
+            delegate.setVolume(streamId, left, right)
+        }
+
+        override fun stop(streamId: Int) {
+            delegate.stop(streamId)
+        }
+
+        override fun release() {
+            delegate.release()
+        }
+    }
+
+    private class AndroidPlayerHandle(audioAttrs: AudioAttributes) : PlayerHandle {
+        private val delegate = MediaPlayer().apply {
+            setAudioAttributes(audioAttrs)
+        }
+
+        override fun setDataSource(path: String) {
+            delegate.setDataSource(path)
+        }
+
+        override fun setLooping(loop: Boolean) {
+            delegate.isLooping = loop
+        }
+
+        override fun setVolume(left: Float, right: Float) {
+            delegate.setVolume(left, right)
+        }
+
+        override fun setOnPreparedListener(listener: () -> Unit) {
+            delegate.setOnPreparedListener { listener() }
+        }
+
+        override fun setOnCompletionListener(listener: () -> Unit) {
+            delegate.setOnCompletionListener { listener() }
+        }
+
+        override fun setOnErrorListener(listener: (what: Int, extra: Int) -> Unit) {
+            delegate.setOnErrorListener { _, what, extra ->
+                listener(what, extra)
+                true
+            }
+        }
+
+        override fun prepareAsync() {
+            delegate.prepareAsync()
+        }
+
+        override fun start() {
+            delegate.start()
+        }
+
+        override fun stopResetRelease() {
+            runCatching { if (delegate.isPlaying) delegate.stop() }
+            runCatching { delegate.reset() }
+            runCatching { delegate.release() }
+        }
+    }
+
+    private class HandlerThreadCallbackScheduler : CallbackScheduler {
+        private val thread = HandlerThread("SoundBackendCallbacks").apply {
+            isDaemon = true
+            start()
+        }
+        private val handler = Handler(thread.looper)
+
+        override fun post(action: Runnable) {
+            handler.post(action)
+        }
+
+        override fun postDelayed(action: Runnable, delayMs: Long) {
+            handler.postDelayed(action, delayMs)
+        }
+
+        override fun removeCallbacks(action: Runnable) {
+            handler.removeCallbacks(action)
+        }
+
+        override fun shutdown() {
+            thread.quitSafely()
         }
     }
 

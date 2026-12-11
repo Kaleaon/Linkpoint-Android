@@ -11,9 +11,10 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Verifies the mobile-compiled Filament environment, sky, cloud, water, and overlay shaders under
- * `app/src/main/assets/materials/` so regressions that caused black skies, camera-locked streaky
- * cloud overlays, unpremultiplied water washout, or depth-test bypass cannot return:
+ * Verifies the canonical Filament environment, sky, cloud, water, and overlay shaders under
+ * `materials/` and their precompiled `.filamat` bundles under `app/src/main/assets/materials/`
+ * so regressions that caused black skies, camera-locked streaky cloud overlays, unpremultiplied
+ * water washout, or depth-test bypass cannot return:
  *
  * - All sky/overlay domes (`sky`, `clouds`, `stars`, `aurora_sky`, `god_rays`) use `vertexDomain : world`
  *   with hardware `depthCulling : true` and `depthWrite : false` (never `vertexDomain : device` or
@@ -27,6 +28,17 @@ import java.io.File
  */
 class FilamentAtmosphereMaterialsTest {
 
+    private fun materialsDir(): File {
+        val prop = System.getProperty("linkpoint.materials.dir")
+        val candidates = listOfNotNull(
+            prop?.let { File(it) },
+            File("materials"),
+            File("../materials"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: throw AssertionError("materials dir not found; tried: ${candidates.joinToString()}")
+    }
+
     private fun assetsMaterialsDir(): File {
         val candidates = listOf(
             File("src/main/assets/materials"),
@@ -36,9 +48,9 @@ class FilamentAtmosphereMaterialsTest {
             ?: throw AssertionError("assets/materials dir not found; tried: ${candidates.joinToString()}")
     }
 
-    private fun readAssetMat(name: String): String {
-        val file = File(assetsMaterialsDir(), name)
-        assertTrue("$name missing under ${assetsMaterialsDir()}", file.isFile)
+    private fun readCanonicalMat(name: String): String {
+        val file = File(materialsDir(), name)
+        assertTrue("$name missing under ${materialsDir()}", file.isFile)
         return file.readText()
     }
 
@@ -53,7 +65,7 @@ class FilamentAtmosphereMaterialsTest {
     fun `all sky and atmospheric dome shaders use world vertex domain with depthCulling true and depthWrite false`() {
         val names = listOf("sky.mat", "clouds.mat", "stars.mat", "aurora_sky.mat", "god_rays.mat")
         for (name in names) {
-            val source = readAssetMat(name)
+            val source = readCanonicalMat(name)
             val parsed = MatFileParser.parse(source)
             assertTrue("$name must enable hardware depthCulling", parsed.depthCulling)
             assertEquals("$name must disable depthWrite", false, parsed.depthWrite)
@@ -67,21 +79,25 @@ class FilamentAtmosphereMaterialsTest {
     }
 
     @Test
-    fun `mobile sky shader inlines atmosphere scattering and projects onto 1060m world dome`() {
-        val parsed = MatFileParser.parse(readAssetMat("sky.mat"))
+    fun `canonical sky shader includes atmosphere scattering and projects onto 1060m world dome`() {
+        val raw = readCanonicalMat("sky.mat")
+        val parsed = MatFileParser.parse(raw)
         assertEquals("sky", parsed.name)
         assertEquals("unlit", parsed.shadingModel)
         assertEquals("opaque", parsed.blending)
         assertEquals("world", parsed.vertexDomain)
         assertTrue(parsed.vertexCode!!.contains("1060.0"))
-        assertTrue(parsed.fragmentCode.contains("vec3 atmosphereColor(vec3 dir)"))
-        assertTrue(parsed.fragmentCode.contains("vec3 toneMapSky(vec3 c)"))
-        assertFalse("Mobile sky.mat must inline atmosphere.glsl instead of //!include", parsed.fragmentCode.contains("//!include"))
+        assertTrue("Canonical sky.mat must include atmosphere.glsl", raw.contains("//!include atmosphere.glsl"))
+        val atmosphereInclude = File(materialsDir(), "include/atmosphere.glsl")
+        assertTrue("materials/include/atmosphere.glsl must exist", atmosphereInclude.isFile)
+        val atmosphereSrc = atmosphereInclude.readText()
+        assertTrue(atmosphereSrc.contains("vec3 atmosphereColor(vec3 dir)"))
+        assertTrue(atmosphereSrc.contains("vec3 toneMapSky(vec3 c)"))
     }
 
     @Test
-    fun `mobile clouds shader uses Z-up overhead projection, below-horizon discard, premultiplied alpha, and 1040m world dome`() {
-        val parsed = MatFileParser.parse(readAssetMat("clouds.mat"))
+    fun `canonical clouds shader uses Z-up overhead projection, below-horizon discard, premultiplied alpha, and 1040m world dome`() {
+        val parsed = MatFileParser.parse(readCanonicalMat("clouds.mat"))
 
         assertEquals("unlit", parsed.shadingModel)
         assertEquals("transparent", parsed.blending)
@@ -117,18 +133,18 @@ class FilamentAtmosphereMaterialsTest {
     }
 
     @Test
-    fun `mobile stars, aurora, and god rays shaders use nested world domes and discard near-zero alpha`() {
-        val stars = MatFileParser.parse(readAssetMat("stars.mat"))
+    fun `canonical stars, aurora, and god rays shaders use nested world domes and discard near-zero alpha`() {
+        val stars = MatFileParser.parse(readCanonicalMat("stars.mat"))
         assertTrue(stars.vertexCode!!.contains("getWorldCameraPosition() + p * 1050.0"))
         assertTrue(stars.fragmentCode.contains("discard;"))
         assertTrue(stars.fragmentCode.contains("material.baseColor = vec4(col.rgb * col.a, col.a);"))
 
-        val aurora = MatFileParser.parse(readAssetMat("aurora_sky.mat"))
+        val aurora = MatFileParser.parse(readCanonicalMat("aurora_sky.mat"))
         assertTrue(aurora.vertexCode!!.contains("getWorldCameraPosition() + p * 1050.0"))
         assertTrue(aurora.fragmentCode.contains("discard;"))
         assertTrue(aurora.fragmentCode.contains("material.baseColor = vec4(auroraCol * alpha, alpha);"))
 
-        val godRays = MatFileParser.parse(readAssetMat("god_rays.mat"))
+        val godRays = MatFileParser.parse(readCanonicalMat("god_rays.mat"))
         assertTrue(godRays.vertexCode!!.contains("getWorldCameraPosition() + p * 1030.0"))
         assertTrue(godRays.fragmentCode.contains("getNormalizedViewportCoord().xy"))
         assertTrue(godRays.fragmentCode.contains("if (materialParams.uRayStrength <= 0.005)"))
@@ -136,21 +152,22 @@ class FilamentAtmosphereMaterialsTest {
     }
 
     @Test
-    fun `mobile water and underwater shaders premultiply alpha and clamp screen-space refraction UVs`() {
-        val water = MatFileParser.parse(readAssetMat("water.mat"))
+    fun `canonical water and underwater shaders premultiply alpha and clamp screen-space refraction UVs`() {
+        val waterRaw = readCanonicalMat("water.mat")
+        val water = MatFileParser.parse(waterRaw)
         assertEquals("water", water.name)
         assertEquals("unlit", water.shadingModel)
         assertEquals("transparent", water.blending)
         assertTrue(water.depthCulling)
         assertEquals(false, water.depthWrite)
-        assertFalse("Mobile water.mat must inline atmosphere.glsl instead of //!include", water.fragmentCode.contains("//!include"))
+        assertTrue("Canonical water.mat must include atmosphere.glsl", waterRaw.contains("//!include atmosphere.glsl"))
         assertTrue("water.mat must clamp refraction UVs safely inside viewport", water.fragmentCode.contains("vec2(0.002), vec2(0.998)"))
         assertTrue(
             "water.mat must premultiply RGB by alpha for Filament transparent blending",
             water.fragmentCode.contains("material.baseColor = vec4(color * alpha, alpha);"),
         )
 
-        val underwater = MatFileParser.parse(readAssetMat("underwater.mat"))
+        val underwater = MatFileParser.parse(readCanonicalMat("underwater.mat"))
         assertEquals("underwater", underwater.name)
         assertEquals("unlit", underwater.shadingModel)
         assertEquals("transparent", underwater.blending)
@@ -163,13 +180,23 @@ class FilamentAtmosphereMaterialsTest {
     }
 
     @Test
-    fun `Materials loader prefers mobile-compiled overrides for sky, water, underwater, clouds, and stars`() {
+    fun `Materials loader uses precompiled filamat assets without preferSourceOverAsset overrides`() {
         val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
-        for (name in listOf("sky", "water", "underwater", "clouds", "stars")) {
+        assertFalse(
+            "Materials.kt must not bypass precompiled .filamat assets with preferSourceOverAsset = true",
+            materialsSrc.contains("preferSourceOverAsset = true"),
+        )
+        for (name in listOf("prim_blend", "particle", "particle_add", "sky", "water", "underwater", "clouds", "stars")) {
             assertTrue(
-                "Materials.kt must load '$name' with preferSourceOverAsset = true",
-                materialsSrc.contains("\"$name\", preferSourceOverAsset = true"),
+                "Materials.kt must load precompiled '$name.filamat'",
+                materialsSrc.contains("load(\"$name\")"),
             )
+        }
+        val matFiles = materialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
+        assertTrue("Expected canonical .mat shader files under materials/", matFiles.isNotEmpty())
+        for (matFile in matFiles) {
+            val filamat = File(assetsMaterialsDir(), "${matFile.nameWithoutExtension}.filamat")
+            assertTrue("Precompiled ${filamat.name} must exist in assets/materials/", filamat.isFile && filamat.length() > 0L)
         }
         val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         assertTrue("WorldRenderer CAMERA_FAR must remain 1100f", worldRendererSrc.contains("const val CAMERA_FAR = 1100f"))
@@ -195,8 +222,8 @@ class FilamentAtmosphereMaterialsTest {
     }
 
     @Test
-    fun `mobile weather precipitation shader uses world-space transparent premultiplied blending and depth testing`() {
-        val parsed = MatFileParser.parse(readAssetMat("weather_precip.mat"))
+    fun `canonical weather precipitation shader uses world-space transparent premultiplied blending and depth testing`() {
+        val parsed = MatFileParser.parse(readCanonicalMat("weather_precip.mat"))
         assertEquals("weather_precip", parsed.name)
         assertEquals("unlit", parsed.shadingModel)
         assertEquals("transparent", parsed.blending)
@@ -223,13 +250,13 @@ class FilamentAtmosphereMaterialsTest {
     }
 
     @Test
-    fun `all mobile mat vertex stages avoid fragment-only Filament helpers`() {
+    fun `all canonical mat vertex stages avoid fragment-only Filament helpers`() {
         val fragmentOnlyRegex = Regex(
             """\b(getUV0|getUV1|getColor|getWorldPosition|getWorldTangentFrame|getWorldViewVector|getWorldNormalVector|getNormalizedViewportCoord)\s*\(""",
         )
         val commentRegex = Regex("""//.*|/\*[\s\S]*?\*/""")
-        val matFiles = assetsMaterialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
-        assertTrue("Expected .mat shader files under assets/materials", matFiles.isNotEmpty())
+        val matFiles = materialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
+        assertTrue("Expected .mat shader files under materials/", matFiles.isNotEmpty())
         for (file in matFiles) {
             val vertexCode = MatFileParser.parse(file.readText()).vertexCode ?: continue
             val stripped = commentRegex.replace(vertexCode, "")
@@ -243,13 +270,13 @@ class FilamentAtmosphereMaterialsTest {
     }
 
     @Test
-    fun `all mobile mat shaders avoid GLSL ES reserved keywords in vertex and fragment stages`() {
+    fun `all canonical mat shaders avoid GLSL ES reserved keywords in vertex and fragment stages`() {
         val reservedRegex = Regex(
             """\b(active|input|output|filter|common|partition|resource|superp|sample|subroutine|patch|fixed|half|sizeof|cast|namespace|using|asm|class|union|enum|typedef|template|this|packed|inline|noinline|public|static|extern|external|interface|long|short|double|unsigned|goto|volatile|hvec2|hvec3|hvec4|dvec2|dvec3|dvec4|fvec2|fvec3|fvec4)\b""",
         )
         val commentRegex = Regex("""//.*|/\*[\s\S]*?\*/""")
-        val matFiles = assetsMaterialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
-        assertTrue("Expected .mat shader files under assets/materials", matFiles.isNotEmpty())
+        val matFiles = materialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
+        assertTrue("Expected .mat shader files under materials/", matFiles.isNotEmpty())
         for (file in matFiles) {
             val parsed = MatFileParser.parse(file.readText())
             for ((stage, code) in listOf("vertex" to parsed.vertexCode, "fragment" to parsed.fragmentCode)) {

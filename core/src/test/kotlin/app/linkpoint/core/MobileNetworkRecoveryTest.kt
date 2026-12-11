@@ -212,6 +212,37 @@ class MobileNetworkRecoveryTest {
         }
     }
 
+    @Test
+    fun eventQueueReportsPollSuccessAndTransientFailures(): Unit = runBlocking {
+        val calls = AtomicInteger(0)
+        val successes = AtomicInteger(0)
+        val failureCounts = CopyOnWriteArrayList<Int>()
+        val http = FakeHttp { _, _ ->
+            when (calls.incrementAndGet()) {
+                1 -> HttpResponse(500, ByteArray(0))
+                2 -> HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to emptyList<Any>())).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val queue = EventQueue(http = http, url = "http://caps.test/eq", baseBackoffMs = 1L)
+        val sc = scope()
+        try {
+            val exit = withTimeout(5_000) {
+                queue.run(
+                    sc,
+                    onEvent = {},
+                    onPollSuccess = { successes.incrementAndGet() },
+                    onTransientFailure = { failures, _ -> failureCounts += failures },
+                )
+            }
+            assertEquals(EventQueueExit.GONE_404, exit)
+            assertEquals(1, successes.get())
+            assertEquals(listOf(1), failureCounts.toList())
+        } finally {
+            sc.cancel()
+        }
+    }
+
     // ---- ViewerSession EventQueue 404 seed refresh & handover rebind -------------------------
 
     @Test
@@ -469,7 +500,7 @@ class MobileNetworkRecoveryTest {
     @Test
     fun loginClientTimeoutThrowsIoExceptionInsteadOfCancellationException(): Unit = runBlocking {
         val hangingHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                 delay(10_000)
                 return HttpResponse(200, ByteArray(0))
             }
@@ -480,6 +511,7 @@ class MobileNetworkRecoveryTest {
                 contentType: String,
                 headers: Map<String, String>,
                 timeoutMs: Int,
+                maxResponseBytes: Int,
             ): HttpResponse {
                 delay(10_000)
                 return HttpResponse(200, ByteArray(0))

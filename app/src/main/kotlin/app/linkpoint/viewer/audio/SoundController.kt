@@ -65,7 +65,7 @@ class SoundController(
             avatarPos = avatarPosition
         }
         val region = session.region.value ?: return
-        val speakerPos = avatarPosition ?: avatarPos ?: region.position?.let { Vec3(it[0], it[1], it[2]) } ?: return
+        val speakerPos = avatarPosition ?: avatarPos ?: session.agentPosition.value ?: return
         pushVoiceSpatial(region, speakerPos)
     }
 
@@ -85,7 +85,7 @@ class SoundController(
                 delay(TICK_MS)
                 try {
                     val region = session.region.value
-                    val me = region?.position
+                    val me = session.agentPosition.value
                     if (session.state.value != ConnectionState.CONNECTED || region == null || me == null) {
                         if (_playing.value != 0 || _activeSources.value.isNotEmpty()) {
                             scene.stopAll()
@@ -94,7 +94,7 @@ class SoundController(
                         }
                         continue
                     }
-                    val speakerPos = avatarPos ?: Vec3(me[0], me[1], me[2])
+                    val speakerPos = avatarPos ?: me
                     val listener = resolveListener(speakerPos)
                     scene.tick(listener, session.scene)
                     pushVoiceSpatial(region, speakerPos)

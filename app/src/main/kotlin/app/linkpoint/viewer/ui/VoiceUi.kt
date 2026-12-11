@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -307,7 +310,7 @@ fun VoiceControlsSheet(
             modifier = Modifier.testTag("voice_agc_toggle"),
         )
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Noise Suppression", style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.social_voice_noise_suppression), style = MaterialTheme.typography.labelMedium)
             Row(
                 modifier = Modifier.selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),

@@ -12,9 +12,11 @@ object LlsdBinary {
     class Parsed(val value: Any?, val end: Int)
 
     private const val SENTINEL = "<? llsd/binary ?>"
+    internal const val MAX_DEPTH = 64
 
     /** Parse one value starting at [start]. Detects the optional `<? LLSD/Binary ?>` header and notation. */
     fun parse(data: ByteArray, start: Int = 0): Parsed {
+        require(start in 0..data.size) { "LLSD start offset out of bounds: $start" }
         var pos = start
         // Skip an optional sentinel line.
         if (data.size - pos > SENTINEL.length && data[pos].toInt() == '<'.code) {
@@ -35,7 +37,7 @@ object LlsdBinary {
         }
     }
 
-    private fun read(b: ByteBuffer): Any? {
+    private fun read(b: ByteBuffer, depth: Int = 0): Any? {
         require(b.hasRemaining()) { "Truncated LLSD" }
         return when (val t = b.get().toInt().toChar()) {
             '!' -> null
@@ -48,21 +50,23 @@ object LlsdBinary {
             's', 'l' -> String(bytes(b, b.int), Charsets.UTF_8)
             'd' -> LlsdDate(b.double.toString())
             '[' -> {
+                require(depth < MAX_DEPTH) { "LLSD nesting depth exceeds limit ($MAX_DEPTH)" }
                 val n = b.int
                 require(n in 0..1_000_000) { "Bad array length" }
                 val list = ArrayList<Any?>(minOf(n, 1024))
-                repeat(n) { list += read(b) }
+                repeat(n) { list += read(b, depth + 1) }
                 require(b.get().toInt().toChar() == ']') { "Missing ]" }
                 list
             }
             '{' -> {
+                require(depth < MAX_DEPTH) { "LLSD nesting depth exceeds limit ($MAX_DEPTH)" }
                 val n = b.int
                 require(n in 0..1_000_000) { "Bad map length" }
                 val map = LinkedHashMap<String, Any?>()
                 repeat(n) {
                     require(b.get().toInt().toChar() == 'k') { "Expected map key" }
                     val key = String(bytes(b, b.int), Charsets.UTF_8)
-                    map[key] = read(b)
+                    map[key] = read(b, depth + 1)
                 }
                 require(b.get().toInt().toChar() == '}') { "Missing }" }
                 map
@@ -136,28 +140,30 @@ internal class LlsdNotation(private val d: ByteArray, private var p: Int) {
     private fun ws() { while (p < d.size && d[p].toInt().toChar().isWhitespace()) p++ }
     private fun peek(): Char { require(p < d.size) { "Truncated LLSD notation" }; return d[p].toInt().toChar() }
 
-    private fun value(): Any? {
+    private fun value(depth: Int = 0): Any? {
         ws()
         return when (val c = peek()) {
             '!' -> { p++; null }
             '{' -> {
+                require(depth < LlsdBinary.MAX_DEPTH) { "LLSD nesting depth exceeds limit (${LlsdBinary.MAX_DEPTH})" }
                 p++
                 val m = LinkedHashMap<String, Any?>()
                 ws()
                 while (peek() != '}') {
                     val k = scalarString(); ws()
                     require(peek() == ':') { "Expected ':' in notation map" }; p++
-                    m[k] = value(); ws()
+                    m[k] = value(depth + 1); ws()
                     if (peek() == ',') { p++; ws() }
                 }
                 p++
                 m
             }
             '[' -> {
+                require(depth < LlsdBinary.MAX_DEPTH) { "LLSD nesting depth exceeds limit (${LlsdBinary.MAX_DEPTH})" }
                 p++
                 val l = ArrayList<Any?>()
                 ws()
-                while (peek() != ']') { l += value(); ws(); if (peek() == ',') { p++; ws() } }
+                while (peek() != ']') { l += value(depth + 1); ws(); if (peek() == ',') { p++; ws() } }
                 p++
                 l
             }
@@ -168,7 +174,11 @@ internal class LlsdNotation(private val d: ByteArray, private var p: Int) {
             'f', 'F' -> { word(); false }
             '1' -> { p++; true }
             '0' -> { p++; false }
-            'u' -> { p++; java.util.UUID.fromString(String(d, p, 36, Charsets.US_ASCII)).also { p += 36 } }
+            'u' -> {
+                p++
+                require(d.size - p >= 36) { "Truncated LLSD UUID" }
+                java.util.UUID.fromString(String(d, p, 36, Charsets.US_ASCII)).also { p += 36 }
+            }
             'b' -> {
                 p++
                 if (peek() == '(') {
@@ -176,7 +186,7 @@ internal class LlsdNotation(private val d: ByteArray, private var p: Int) {
                     val n = number().toInt()
                     require(peek() == ')') { "Expected ')'" }; p++
                     require(peek() == '"') { "Expected '\"'" }; p++
-                    require(p + n <= d.size) { "Truncated binary" }
+                    require(n >= 0 && n <= d.size - p) { "Truncated binary" }
                     val out = d.copyOfRange(p, p + n); p += n
                     require(peek() == '"') { "Expected closing '\"'" }; p++
                     out

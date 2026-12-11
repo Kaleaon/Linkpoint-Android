@@ -123,12 +123,12 @@ class CacheAndCredentialsTest {
         val oggBytes = minimalOggVorbisBytes()
         val calls = AtomicInteger(0)
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                 calls.incrementAndGet()
                 return HttpResponse(200, oggBytes)
             }
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
                 HttpResponse(404, ByteArray(0))
         }
 
@@ -182,12 +182,12 @@ class CacheAndCredentialsTest {
         )
         val calls = AtomicInteger(0)
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                 calls.incrementAndGet()
                 return HttpResponse(200, if ("animation_id=" in url) animBytes else "payload:$url".toByteArray())
             }
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                 calls.incrementAndGet()
                 return HttpResponse(200, "posted".toByteArray())
             }

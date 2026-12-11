@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -239,7 +242,7 @@ fun PoserDrawer(
                 OutlinedTextField(
                     value = saveName,
                     onValueChange = { saveName = it.take(32) },
-                    label = { Text("Save Pose Name") },
+                    label = { Text(stringResource(R.string.world_poser_save_pose_name)) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -257,7 +260,7 @@ fun PoserDrawer(
                 ) {
                     Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Save")
+                    Text(stringResource(R.string.world_poser_save))
                 }
             }
         }

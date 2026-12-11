@@ -124,12 +124,22 @@ class DeclutterUiContractTest {
     @Test
     fun moreTabRendersProfileCardQuickTilesAndCategorizedSections() {
         val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
+        val shellStrings = readAppSource("src/main/res/values/strings_shell.xml")
 
         assertTrue("More tab must keep My Profile card tag", more.contains("more_item_my_profile"))
         assertTrue("More tab must render 2x2 Quick-Access tile grid", more.contains("more_quick_tiles"))
-        assertTrue("More tab must group Avatar & Creation section", more.contains("Avatar & Creation"))
-        assertTrue("More tab must group World & Social section", more.contains("World & Social"))
-        assertTrue("More tab must group Viewer & System section", more.contains("Viewer & System"))
+        assertTrue(
+            "More tab must group Avatar & Creation section",
+            more.contains("R.string.more_section_avatar_creation") && shellStrings.contains("Avatar &amp; Creation"),
+        )
+        assertTrue(
+            "More tab must group World & Social section",
+            more.contains("R.string.more_section_world_social") && shellStrings.contains("World &amp; Social"),
+        )
+        assertTrue(
+            "More tab must group Viewer & System section",
+            more.contains("R.string.more_section_viewer_system") && shellStrings.contains("Viewer &amp; System"),
+        )
         assertTrue("More tab must keep per-item test tags", more.contains("more_item_\${"))
     }
 }

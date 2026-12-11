@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 2
 
@@ -46,24 +46,28 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Verify executable permissions on gradlew and pre-commit hook
+      - name: Verify executable permissions on gradlew, pre-commit hook, and material compiler
         if: steps.changes.outputs.code == 'true'
         run: |
           test -x gradlew
           test -x .githooks/pre-commit
+          test -x tools/compile_materials.sh
+
+      - name: Verify workflow actions are SHA-pinned
+        run: ./tools/ci/check_pinned_actions.sh
 
       # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
       # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
         if: steps.changes.outputs.code == 'true'
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Set up Gradle
         if: steps.changes.outputs.code == 'true'
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
@@ -73,7 +77,7 @@ jobs:
 
       - name: Upload core JUnit XML test reports
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: core-junit-reports
           path: |
@@ -87,7 +91,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 2
 
@@ -115,17 +119,21 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Verify executable permissions on gradlew and pre-commit hook
+      - name: Verify executable permissions on gradlew, pre-commit hook, and material compiler
         if: steps.changes.outputs.code == 'true'
         run: |
           test -x gradlew
           test -x .githooks/pre-commit
+          test -x tools/compile_materials.sh
+
+      - name: Verify workflow actions are SHA-pinned
+        run: ./tools/ci/check_pinned_actions.sh
 
       # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
       # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
         if: steps.changes.outputs.code == 'true'
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '21'
@@ -154,7 +162,7 @@ jobs:
       - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
         id: cache-android-sdk
         if: steps.changes.outputs.code == 'true'
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.0
@@ -178,13 +186,45 @@ jobs:
             echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
           fi
 
+      - name: Cache Filament 1.81.0 matc toolchain
+        id: cache-filament-matc
+        if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/filament-1.81.0
+          key: filament-matc-linux-1.81.0-ce4ee046
+
+      - name: Download and verify Filament 1.81.0 matc
+        if: steps.changes.outputs.code == 'true' && steps.cache-filament-matc.outputs.cache-hit != 'true'
+        run: |
+          FILAMENT_DIR="${RUNNER_TEMP}/filament-1.81.0"
+          FILAMENT_TGZ="${FILAMENT_DIR}/filament-v1.81.0-linux.tgz"
+          EXPECTED_SHA256="ce4ee046c9ed7254448bca2a08fd25afce5481ec48d8c457391d19bfddda3a1f"
+          mkdir -p "$FILAMENT_DIR"
+          curl -fsSL -o "$FILAMENT_TGZ" "https://github.com/google/filament/releases/download/v1.81.0/filament-v1.81.0-linux.tgz"
+          echo "${EXPECTED_SHA256}  ${FILAMENT_TGZ}" | sha256sum -c -
+          tar -xzf "$FILAMENT_TGZ" -C "$FILAMENT_DIR"
+          rm -f "$FILAMENT_TGZ"
+          test -x "${FILAMENT_DIR}/filament/bin/matc"
+
+      - name: Compile Filament materials and verify .filamat freshness
+        if: steps.changes.outputs.code == 'true'
+        run: |
+          MATC="${RUNNER_TEMP}/filament-1.81.0/filament/bin/matc" ./tools/compile_materials.sh
+          git diff --exit-code -- app/src/main/assets/materials
+          if [ -n "$(git status --porcelain -- app/src/main/assets/materials)" ]; then
+            echo "ERROR: Untracked or modified files detected in app/src/main/assets/materials after matc compilation." >&2
+            git status --short -- app/src/main/assets/materials >&2
+            exit 1
+          fi
+
       - name: Set up Gradle
         if: steps.changes.outputs.code == 'true'
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-      - name: Run app unit tests, AAR metadata checks, Android Lint, and assemble debug APK
+      - name: Run app unit tests, AAR metadata checks, Android Lint, and assemble debug & release APKs
         if: steps.changes.outputs.code == 'true'
         run: >-
           ./gradlew
@@ -193,18 +233,20 @@ jobs:
           :app:checkReleaseAarMetadata
           :app:lintDebug
           :app:assembleDebug
+          :app:assembleRelease
           --continue
           --build-cache
           --no-daemon
           --stacktrace
 
-      - name: Upload app JUnit XML and Android Lint reports
+      - name: Upload app JUnit XML, Android Lint, and R8 configuration reports
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: app-test-and-lint-reports
           path: |
             app/build/test-results/testDebugUnitTest/**/*.xml
             app/build/reports/tests/testDebugUnitTest/**
-            app/build/reports/lint-results-debug.*
+            app/build/reports/lint-results-*.*
+            app/build/outputs/mapping/release/configuration.txt
           if-no-files-found: ignore
