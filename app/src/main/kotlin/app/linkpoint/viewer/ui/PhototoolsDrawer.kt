@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +70,7 @@ import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Tune
+import app.linkpoint.viewer.ui.components.ThemedChip
 
 /**
  * **Phototools Studio** floating/docked drawer offering live EEP sky presets, sun azimuth &
@@ -162,7 +162,7 @@ fun PhototoolsDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     SnapshotFormat.entries.forEach { fmt ->
-                        FilterChip(
+                        ThemedChip(
                             selected = selectedFormat == fmt,
                             onClick = { onSelectFormat(fmt) },
                             label = { Text(fmt.label) },
@@ -175,7 +175,7 @@ fun PhototoolsDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     SnapshotResolution.entries.forEach { res ->
-                        FilterChip(
+                        ThemedChip(
                             selected = selectedResolution == res,
                             onClick = { onSelectResolution(res) },
                             label = { Text(res.label) },
@@ -263,11 +263,11 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (preset in listOf("Region", "Midday", "Golden Hour", "Sunset", "Midnight")) {
-                    FilterChip(
+                    ThemedChip(
                         selected = skyState.activePreset == preset,
                         enabled = !envLockedByRlva,
                         onClick = {
-                            if (envLockedByRlva) return@FilterChip
+                            if (envLockedByRlva) return@ThemedChip
                             when (preset) {
                                 "Region" -> {
                                     host.setPhototoolsSkyPreset("Region")
@@ -328,7 +328,7 @@ fun PhototoolsDrawer(
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
             ThemedSectionTitle(stringResource(R.string.world_phototools_atmosphere_aurora))
-            FilterChip(
+            ThemedChip(
                 selected = auroraSettings.skyAuroraForcePreview,
                 onClick = { host.setAuroraSkyForcePreview(!auroraSettings.skyAuroraForcePreview) },
                 label = { Text(stringResource(R.string.world_phototools_force_sky_aurora_preview)) },
@@ -434,7 +434,7 @@ fun PhototoolsDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (preset in WeatherPreset.entries) {
-                        FilterChip(
+                        ThemedChip(
                             selected = weatherSettings.preset == preset,
                             enabled = weatherEnabled,
                             onClick = { if (weatherEnabled) host.setWeatherPreset(preset) },
@@ -523,7 +523,7 @@ fun PhototoolsDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (filter in PhotoLookFilter.entries) {
-                        FilterChip(
+                        ThemedChip(
                             selected = cinematicLook.lookFilter == filter,
                             enabled = cinematicEnabled,
                             onClick = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(lookFilter = filter)) },
@@ -540,7 +540,7 @@ fun PhototoolsDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (tm in ToneMapperCurve.entries) {
-                        FilterChip(
+                        ThemedChip(
                             selected = cinematicLook.toneMapper == tm,
                             enabled = cinematicEnabled,
                             onClick = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(toneMapper = tm)) },
@@ -620,7 +620,7 @@ fun PhototoolsDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (backdrop in StudioBackdropMode.entries) {
-                        FilterChip(
+                        ThemedChip(
                             selected = cinematicLook.studioBackdrop == backdrop,
                             enabled = cinematicEnabled,
                             onClick = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop)) },
@@ -643,7 +643,7 @@ fun PhototoolsDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (m in CameraMode.entries) {
-                        FilterChip(
+                        ThemedChip(
                             selected = camMode == m,
                             onClick = {
                                 camMode = m
