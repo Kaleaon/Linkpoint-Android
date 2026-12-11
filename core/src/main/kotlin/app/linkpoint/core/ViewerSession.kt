@@ -286,6 +286,7 @@ class ViewerSession(
     val wornWearables: StateFlow<Map<WearableType, WornWearable>> = _wornWearables
     private val wearableSerial = AtomicLong(1L)
     private val cofSyncMutex = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var rlvaSharedEffectsChannel: Channel<RlvaEffect>? = null
     @Volatile private var wearablesSyncedFromServer = false
     private val _groups = MutableStateFlow<List<GroupInfo>>(emptyList())
     val groups: StateFlow<List<GroupInfo>> = _groups
@@ -1080,6 +1081,9 @@ class ViewerSession(
             }
             enterSimulator(result.simIp, result.simPort, result.seedCapability)
             _state.value = ConnectionState.CONNECTED
+            val rlvCh = Channel<RlvaEffect>(Channel.UNLIMITED)
+            rlvaSharedEffectsChannel = rlvCh
+            jobs += scope.launch { processRlvaSharedEffectsLoop(rlvCh) }
             requestMuteListFromServer()
             jobs += scope.launch { agentUpdateLoop() }
             jobs += scope.launch { watchdog() }
@@ -4444,31 +4448,135 @@ class ViewerSession(
                         }
                     }
                 }
-                is RlvaEffect.QuerySharedFolder -> {
-                    val reply = rlva.querySharedFolderReply(
-                        inv = _inventory.value,
-                        subPath = eff.subPath,
-                        includeWornState = eff.includeWornState,
-                        wornItemIds = wornItemIdsSnapshot(),
-                    )
-                    c.send(Messages.chatFromViewer(agentId, sessionId, reply, 1, eff.channel))
-                }
-                is RlvaEffect.FindSharedFolder -> {
-                    val matchPath = rlva.findSharedFolderPath(_inventory.value, eff.criteria)
-                    c.send(Messages.chatFromViewer(agentId, sessionId, matchPath, 1, eff.channel))
-                }
-                is RlvaEffect.AttachSharedFolder -> {
-                    dispatchRlvaSharedAttach(eff)
-                }
-                is RlvaEffect.DetachSharedFolder -> {
-                    dispatchRlvaSharedDetach(eff)
+                is RlvaEffect.QuerySharedFolder,
+                is RlvaEffect.FindSharedFolder,
+                is RlvaEffect.AttachSharedFolder,
+                is RlvaEffect.DetachSharedFolder,
+                -> {
+                    rlvaSharedEffectsChannel?.trySend(eff)
                 }
             }
         }
     }
 
-    private fun dispatchRlvaSharedAttach(eff: RlvaEffect.AttachSharedFolder) {
+    private suspend fun processRlvaSharedEffectsLoop(channel: Channel<RlvaEffect>) {
+        for (eff in channel) {
+            val c = circuit ?: continue
+            try {
+                when (eff) {
+                    is RlvaEffect.QuerySharedFolder -> {
+                        hydrateSharedFolderPath(eff.subPath, includeDescendants = eff.includeWornState)
+                        if (eff.includeWornState) {
+                            ensureCurrentOutfitFolderLoaded()
+                        }
+                        val reply = rlva.querySharedFolderReply(
+                            inv = _inventory.value,
+                            subPath = eff.subPath,
+                            includeWornState = eff.includeWornState,
+                            wornItemIds = wornItemIdsSnapshot(),
+                        )
+                        c.send(Messages.chatFromViewer(agentId, sessionId, reply, 1, eff.channel))
+                    }
+                    is RlvaEffect.FindSharedFolder -> {
+                        var matchPath = rlva.findSharedFolderPath(_inventory.value, eff.criteria)
+                        if (matchPath.isEmpty()) {
+                            hydrateSharedFolderPath("", includeDescendants = true)
+                            matchPath = rlva.findSharedFolderPath(_inventory.value, eff.criteria)
+                        }
+                        c.send(Messages.chatFromViewer(agentId, sessionId, matchPath, 1, eff.channel))
+                    }
+                    is RlvaEffect.AttachSharedFolder -> dispatchRlvaSharedAttach(eff)
+                    is RlvaEffect.DetachSharedFolder -> dispatchRlvaSharedDetach(eff)
+                    else -> Unit
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Fail safely so an inventory/network error never crashes ViewerSession or stops later #RLV commands.
+            }
+        }
+    }
+
+    private suspend fun ensureInventoryFolderLoaded(folderId: UUID): Boolean {
+        if (folderId in _inventory.value.loaded) return true
+        if (_state.value != ConnectionState.CONNECTED) return false
+        if (_capabilities.value.isEmpty() && capsJob?.isActive == true) {
+            withTimeoutOrNull(3_000L) {
+                _capabilities.first { it.isNotEmpty() }
+            }
+        }
+        if ("FetchInventoryDescendents2" !in _capabilities.value) return false
+        return try {
+            fetchInventoryFolder(folderId)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private suspend fun ensureCurrentOutfitFolderLoaded() {
+        var cofId = currentOutfitFolderId()
+        if (cofId == null) {
+            val rootId = _inventory.value.rootId ?: return
+            ensureInventoryFolderLoaded(rootId)
+            cofId = currentOutfitFolderId() ?: return
+        }
+        ensureInventoryFolderLoaded(cofId)
+    }
+
+    private suspend fun hydrateSharedFolderPath(
+        subPath: String,
+        includeDescendants: Boolean,
+    ): InventoryFolder? {
+        var rlvRoot = rlva.findSharedRootFolder(_inventory.value)
+        if (rlvRoot == null) {
+            val rootId = _inventory.value.rootId ?: return null
+            if (rootId !in _inventory.value.loaded) {
+                ensureInventoryFolderLoaded(rootId)
+            }
+            rlvRoot = rlva.findSharedRootFolder(_inventory.value) ?: return null
+        }
+        val segments = subPath.split('/').map { it.trim() }.filter { it.isNotEmpty() }
+        var current: InventoryFolder = rlvRoot
+        for (seg in segments) {
+            if (seg.startsWith(".")) return null
+            var next = _inventory.value.folders.values.firstOrNull {
+                it.parentId == current.id && !it.name.startsWith(".") && it.name.equals(seg, ignoreCase = true)
+            }
+            if (next == null && current.id !in _inventory.value.loaded) {
+                ensureInventoryFolderLoaded(current.id)
+                next = _inventory.value.folders.values.firstOrNull {
+                    it.parentId == current.id && !it.name.startsWith(".") && it.name.equals(seg, ignoreCase = true)
+                }
+            }
+            if (next == null) return null
+            current = next
+        }
+        ensureInventoryFolderLoaded(current.id)
+        if (includeDescendants) {
+            val visited = HashSet<UUID>()
+            visited += current.id
+            val queue = ArrayDeque<InventoryFolder>()
+            for (child in rlva.visibleSharedSubfolders(_inventory.value, current.id)) {
+                if (visited.add(child.id)) queue.addLast(child)
+            }
+            while (queue.isNotEmpty()) {
+                val folder = queue.removeFirst()
+                ensureInventoryFolderLoaded(folder.id)
+                for (child in rlva.visibleSharedSubfolders(_inventory.value, folder.id)) {
+                    if (visited.add(child.id)) queue.addLast(child)
+                }
+            }
+        }
+        return current
+    }
+
+    private suspend fun dispatchRlvaSharedAttach(eff: RlvaEffect.AttachSharedFolder) {
         val c = circuit ?: return
+        hydrateSharedFolderPath(eff.subPath, includeDescendants = eff.recursive)
+        ensureCurrentOutfitFolderLoaded()
         val inv = _inventory.value
         val entries = rlva.collectSharedFolderItems(inv, eff.subPath, eff.recursive)
         if (entries.isEmpty()) return
@@ -4476,10 +4584,12 @@ class ViewerSession(
         val updatedWearables = LinkedHashMap(_wornWearables.value)
         var wearablesChanged = false
         val attachmentPt = if (eff.replaceExisting) 0 else 0x80
+        val itemsToLink = ArrayList<InventoryItem>()
+        val replacedItemIds = LinkedHashSet<UUID>()
 
         for ((folderPath, rawItem) in entries) {
             if (!rlva.canAttachSharedFolder(folderPath)) continue
-            val item = resolveLinkedItem(rawItem)
+            val item = resolveLinkedItem(rawItem, inv)
             val slot = resolveWearableType(item)
             when {
                 slot != null -> {
@@ -4488,6 +4598,9 @@ class ViewerSession(
                     if (!rlva.canAddOutfit(layerName) || (prev != null && !rlva.canRemoveOutfit(layerName))) {
                         continue
                     }
+                    if (prev != null && prev.itemId != item.id) {
+                        replacedItemIds += prev.itemId
+                    }
                     updatedWearables[slot] = WornWearable(
                         wearableType = slot,
                         itemId = item.id,
@@ -4495,6 +4608,7 @@ class ViewerSession(
                         name = item.name.ifBlank { slot.label },
                     )
                     wearablesChanged = true
+                    itemsToLink += item
                 }
                 inv.effectiveAssetType(item) == 6 || inv.effectiveAssetType(item) == 49 -> {
                     if (!rlva.canAddOutfit()) continue
@@ -4512,6 +4626,8 @@ class ViewerSession(
                     )
                     attachedItemIds += targetId
                     attachedItemIds += rawItem.id
+                    attachedItemIds += item.id
+                    itemsToLink += item
                 }
             }
         }
@@ -4519,20 +4635,35 @@ class ViewerSession(
             _wornWearables.value = updatedWearables
             transmitWornWearables(updatedWearables)
         }
+        if (itemsToLink.isNotEmpty() || replacedItemIds.isNotEmpty()) {
+            try {
+                syncCofAddItems(itemsToLink = itemsToLink, replacedItemIds = replacedItemIds)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Best-effort COF sync.
+            }
+        }
+        if (wearablesChanged) {
+            syncAppearanceToGrid()
+        }
     }
 
-    private fun dispatchRlvaSharedDetach(eff: RlvaEffect.DetachSharedFolder) {
+    private suspend fun dispatchRlvaSharedDetach(eff: RlvaEffect.DetachSharedFolder) {
         val c = circuit ?: return
+        hydrateSharedFolderPath(eff.subPath, includeDescendants = eff.recursive)
+        ensureCurrentOutfitFolderLoaded()
         val inv = _inventory.value
         val entries = rlva.collectSharedFolderItems(inv, eff.subPath, eff.recursive)
         if (entries.isEmpty()) return
 
         val updatedWearables = LinkedHashMap(_wornWearables.value)
         var wearablesChanged = false
+        val detachedTargetIds = LinkedHashSet<UUID>()
 
         for ((folderPath, rawItem) in entries) {
             if (!rlva.canDetachSharedFolder(folderPath)) continue
-            val item = resolveLinkedItem(rawItem)
+            val item = resolveLinkedItem(rawItem, inv)
             val targetId = inv.linkTargetId(item)
             val wornEntry = updatedWearables.entries.firstOrNull {
                 it.value.itemId == item.id || it.value.itemId == targetId || it.value.itemId == rawItem.id
@@ -4542,20 +4673,56 @@ class ViewerSession(
                 if (slot.isBodyPart || !rlva.canRemoveOutfit(slot.name.lowercase())) continue
                 updatedWearables.remove(slot)
                 wearablesChanged = true
+                detachedTargetIds += wornEntry.value.itemId
+                detachedTargetIds += targetId
+                detachedTargetIds += rawItem.id
+                detachedTargetIds += item.id
                 continue
             }
             val effType = inv.effectiveAssetType(item)
             if (effType == 6 || effType == 49) {
-                if (!rlva.canDetach()) continue
                 c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
                 attachedItemIds.remove(targetId)
                 attachedItemIds.remove(rawItem.id)
                 attachedItemIds.remove(item.id)
+                detachedTargetIds += targetId
+                detachedTargetIds += rawItem.id
+                detachedTargetIds += item.id
+            } else {
+                val slot = resolveWearableType(item)
+                if (slot != null && !slot.isBodyPart && rlva.canRemoveOutfit(slot.name.lowercase())) {
+                    detachedTargetIds += targetId
+                    detachedTargetIds += rawItem.id
+                    detachedTargetIds += item.id
+                }
             }
         }
         if (wearablesChanged) {
             _wornWearables.value = updatedWearables
             transmitWornWearables(updatedWearables)
+        }
+        if (detachedTargetIds.isNotEmpty()) {
+            val cofId = currentOutfitFolderId()
+            if (cofId != null) {
+                val staleLinks = _inventory.value.items[cofId].orEmpty()
+                    .filter { cofEntry ->
+                        cofEntry.id in detachedTargetIds ||
+                            (cofEntry.assetType == AT_LINK && cofEntry.assetId in detachedTargetIds)
+                    }
+                    .map { it.id }
+                if (staleLinks.isNotEmpty()) {
+                    try {
+                        removeCofLinkItems(cofId, staleLinks)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        // Best-effort COF sync.
+                    }
+                }
+            }
+        }
+        if (wearablesChanged) {
+            syncAppearanceToGrid()
         }
     }
 
@@ -9605,6 +9772,8 @@ class ViewerSession(
         // login (or a still-running fetch) reuse them before fresh caps arrive.
         _capabilities.value = emptyMap()
         environmentBaseUrl = null
+        rlvaSharedEffectsChannel?.close()
+        rlvaSharedEffectsChannel = null
         jobs.forEach { it.cancel() }; jobs.clear()
         capsJob?.cancel()
         circuitJobs.forEach { it.cancel() }; circuitJobs.clear()
