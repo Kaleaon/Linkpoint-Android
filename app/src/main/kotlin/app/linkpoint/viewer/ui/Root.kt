@@ -252,6 +252,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     }
     LaunchedEffect(destination) {
         if (destination != NavDestination.WORLD && zenMode) zenMode = false
+        if (destination != NavDestination.MORE && returnTab != null) returnTab = null
         host.reportAppTab(destination.toCompatTab().name)
         if (destination != NavDestination.MORE) {
             host.reportMoreSubscreen(destination.toCompatMoreSubscreen())
@@ -275,10 +276,19 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         }
     }
 
-    val regionTitle = region?.name ?: when (state) {
-        ConnectionState.CONNECTED -> "—"
-        ConnectionState.RECONNECTING -> "Reconnecting…"
-        else -> "Connecting…"
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !session.rlva.canShowLocation()
+    }
+    val regionTitle = if (hideLocation) {
+        "Location Hidden"
+    } else {
+        region?.name ?: when (state) {
+            ConnectionState.CONNECTED -> "—"
+            ConnectionState.RECONNECTING -> "Reconnecting…"
+            else -> "Connecting…"
+        }
     }
     val formattedTitle = if (layout.uppercaseHeaders) regionTitle.uppercase() else regionTitle
     val residentSubtitle = session.selfName.orEmpty()
@@ -1160,6 +1170,110 @@ internal fun Modifier.keyboardSafeScaffoldBody(scaffoldPadding: PaddingValues): 
         .imePadding()
         .fillMaxSize()
 
+internal data class ShellChromeState(
+    val title: String,
+    val subtitle: String,
+    val balance: String,
+    val selectedDestination: NavDestination,
+    val isWide: Boolean,
+    val snack: SnackbarHostState,
+    val host: ViewerHost,
+    val onSelectDestination: (NavDestination) -> Unit,
+    val onOpenBalance: () -> Unit,
+    val onOpenMyProfile: () -> Unit,
+    val onOpenAppearance: () -> Unit,
+    val onLogout: () -> Unit,
+)
+
+@Composable
+internal fun HeaderActionIcons(state: ShellChromeState) {
+    HeaderActionIcons(
+        balance = state.balance,
+        onOpenBalance = state.onOpenBalance,
+        onOpenMyProfile = state.onOpenMyProfile,
+        onOpenAppearance = state.onOpenAppearance,
+        onLogout = state.onLogout,
+        host = state.host,
+    )
+}
+
+@Composable
+internal fun ShellScaffoldFrame(
+    state: ShellChromeState,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.background,
+    showErrorBannerInBody: Boolean = false,
+    topBar: @Composable () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
+    floatingActionButton: @Composable () -> Unit = {},
+    content: @Composable () -> Unit,
+) {
+    val imeVisible = rememberImeVisible()
+    Scaffold(
+        modifier = modifier,
+        containerColor = containerColor,
+        topBar = topBar,
+        snackbarHost = { SnackbarHost(state.snack) },
+        bottomBar = {
+            if (!imeVisible) {
+                bottomBar()
+            }
+        },
+        floatingActionButton = floatingActionButton,
+    ) { pad ->
+        Box(Modifier.keyboardSafeScaffoldBody(pad)) {
+            if (showErrorBannerInBody) {
+                Column(Modifier.fillMaxSize()) {
+                    ErrorRecoveryBanner(state.host)
+                    Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                }
+            } else {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ShellHeaderRow(
+    state: ShellChromeState,
+    modifier: Modifier = Modifier,
+    titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium,
+    titleColor: Color = MaterialTheme.colorScheme.onSurface,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        leadingContent?.invoke()
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = state.title,
+                style = titleStyle,
+                color = titleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+            if (state.subtitle.isNotBlank()) {
+                Text(
+                    text = state.subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subtitleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            trailingActions()
+        }
+    }
+}
+
 /** 1. Polished / Glass: rounded floating pill dock on mobile, sleek side NavigationRail on wide screens. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1179,6 +1293,10 @@ private fun PolishedGlassShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val state = ShellChromeState(
+        title, subtitle, balance, selectedDestination, isWide, snack, host,
+        onSelectDestination, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout,
+    )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (isWide) {
             NavigationRail(
@@ -1205,7 +1323,8 @@ private fun PolishedGlassShell(
             }
             VerticalDivider(color = cs.outlineVariant)
         }
-        Scaffold(
+        ShellScaffoldFrame(
+            state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
@@ -1231,14 +1350,12 @@ private fun PolishedGlassShell(
                                 }
                             }
                         },
-                        actions = { HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host) },
+                        actions = { HeaderActionIcons(state) },
                     )
                 }
             },
-            snackbarHost = { SnackbarHost(snack) },
             bottomBar = {
-                val imeVisible = rememberImeVisible()
-                if (!isWide && !imeVisible) {
+                if (!isWide) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1301,9 +1418,8 @@ private fun PolishedGlassShell(
                     }
                 }
             },
-        ) { pad ->
-            Box(Modifier.keyboardSafeScaffoldBody(pad)) { content() }
-        }
+            content = content,
+        )
     }
 }
 
@@ -1325,6 +1441,10 @@ private fun TerminalWireframeShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val state = ShellChromeState(
+        title, subtitle, balance, selectedDestination, isWide, snack, host,
+        onSelectDestination, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout,
+    )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (isWide) {
             Column(
@@ -1388,7 +1508,8 @@ private fun TerminalWireframeShell(
             VerticalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.5f))
         }
 
-        Scaffold(
+        ShellScaffoldFrame(
+            state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
@@ -1424,15 +1545,13 @@ private fun TerminalWireframeShell(
                                 )
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                        HeaderActionIcons(state)
                     }
                     HorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.65f))
                 }
             },
-            snackbarHost = { SnackbarHost(snack) },
             bottomBar = {
-                val imeVisible = rememberImeVisible()
-                if (!isWide && !imeVisible) {
+                if (!isWide) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1497,9 +1616,8 @@ private fun TerminalWireframeShell(
                     }
                 }
             },
-        ) { pad ->
-            Box(Modifier.keyboardSafeScaffoldBody(pad)) { content() }
-        }
+            content = content,
+        )
     }
 }
 
@@ -1524,6 +1642,10 @@ private fun LcarsSplitFrameShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val state = ShellChromeState(
+        title, subtitle, balance, selectedDestination, isWide, snack, host,
+        onSelectDestination, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout,
+    )
     val spineWidth = if (isWide) 114.dp else 78.dp
     val blockColors = listOf(cs.primary, cs.secondary, cs.tertiary, cs.primaryContainer, cs.secondary, cs.tertiary)
     val blockOnColors = listOf(cs.onPrimary, cs.onSecondary, cs.onTertiary, cs.onPrimaryContainer, cs.onSecondary, cs.onTertiary)
@@ -1663,7 +1785,7 @@ private fun LcarsSplitFrameShell(
                                 )
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                        HeaderActionIcons(state)
                     }
                 }
             }
@@ -1797,10 +1919,13 @@ private fun MetroPivotShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val imeVisible = rememberImeVisible()
-    Scaffold(
+    val state = ShellChromeState(
+        title, subtitle, balance, selectedDestination, false, snack, host,
+        onSelectDestination, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout,
+    )
+    ShellScaffoldFrame(
+        state = state,
         containerColor = cs.background,
-        snackbarHost = { SnackbarHost(snack) },
         topBar = {
             Column(
                 modifier = Modifier
@@ -1838,7 +1963,7 @@ private fun MetroPivotShell(
                             )
                         }
                     }
-                    HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                    HeaderActionIcons(state)
                 }
                 // Oversized Zune/WP7 horizontal panorama pivot strip (30sp Light lowercase, 0dp accent rule)
                 Row(
@@ -1888,38 +2013,33 @@ private fun MetroPivotShell(
             }
         },
         bottomBar = {
-            if (!imeVisible) {
-                // Authentic WP7 minimalist application bar strip with right-aligned ellipsis cue
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(cs.surfaceContainerLow)
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .testTag("shell_metro_appbar"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "${stringResource(selectedDestination.labelRes).lowercase()}  ·  $balance",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = "· · ·",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
+            // Authentic WP7 minimalist application bar strip with right-aligned ellipsis cue
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cs.surfaceContainerLow)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("shell_metro_appbar"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "${stringResource(selectedDestination.labelRes).lowercase()}  ·  $balance",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "· · ·",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onSurfaceVariant,
+                )
             }
         },
-    ) { pad ->
-        Box(Modifier.keyboardSafeScaffoldBody(pad)) {
-            content()
-        }
-    }
+        content = content,
+    )
 }
 
 /** 5. Art Deco: persistent architectural left rail separated by crisp 1dp hairline rules. */
@@ -1940,6 +2060,10 @@ private fun RuleAndRailShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val state = ShellChromeState(
+        title, subtitle, balance, selectedDestination, isWide, snack, host,
+        onSelectDestination, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout,
+    )
     val railWidth = if (isWide) 92.dp else 68.dp
 
     Row(
@@ -2018,10 +2142,10 @@ private fun RuleAndRailShell(
 
         VerticalDivider(thickness = 1.dp, color = cs.outlineVariant)
 
-        Scaffold(
+        ShellScaffoldFrame(
+            state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -2048,7 +2172,7 @@ private fun RuleAndRailShell(
                                 Text(subtitle.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                        HeaderActionIcons(state)
                     }
                     // Signature double hairline architectural rule
                     HorizontalDivider(thickness = 1.dp, color = cs.primary)
@@ -2056,9 +2180,8 @@ private fun RuleAndRailShell(
                     HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
                 }
             },
-        ) { pad ->
-            Box(Modifier.keyboardSafeScaffoldBody(pad)) { content() }
-        }
+            content = content,
+        )
     }
 }
 
@@ -2080,6 +2203,10 @@ private fun PressEditorialShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val state = ShellChromeState(
+        title, subtitle, balance, selectedDestination, isWide, snack, host,
+        onSelectDestination, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout,
+    )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (isWide) {
             Column(
@@ -2132,10 +2259,10 @@ private fun PressEditorialShell(
             VerticalDivider(thickness = 1.dp, color = cs.outlineVariant)
         }
 
-        Scaffold(
+        ShellScaffoldFrame(
+            state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -2162,7 +2289,7 @@ private fun PressEditorialShell(
                                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                        HeaderActionIcons(state)
                     }
                     HorizontalDivider(thickness = 1.5.dp, color = cs.onBackground.copy(alpha = 0.75f), modifier = Modifier.padding(horizontal = 12.dp))
                     Spacer(Modifier.height(2.dp))
@@ -2170,8 +2297,7 @@ private fun PressEditorialShell(
                 }
             },
             bottomBar = {
-                val imeVisible = rememberImeVisible()
-                if (!isWide && !imeVisible) {
+                if (!isWide) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2230,9 +2356,8 @@ private fun PressEditorialShell(
                     }
                 }
             },
-        ) { pad ->
-            Box(Modifier.keyboardSafeScaffoldBody(pad)) { content() }
-        }
+            content = content,
+        )
     }
 }
 
@@ -2254,6 +2379,10 @@ private fun OrbitalHudShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val state = ShellChromeState(
+        title, subtitle, balance, selectedDestination, isWide, snack, host,
+        onSelectDestination, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout,
+    )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (isWide) {
             Column(
@@ -2325,10 +2454,10 @@ private fun OrbitalHudShell(
             VerticalDivider(color = cs.primary.copy(alpha = 0.25f))
         }
 
-        Scaffold(
+        ShellScaffoldFrame(
+            state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -2369,14 +2498,13 @@ private fun OrbitalHudShell(
                                     Text(subtitle.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                            HeaderActionIcons(state)
                         }
                     }
                 }
             },
             bottomBar = {
-                val imeVisible = rememberImeVisible()
-                if (!isWide && !imeVisible) {
+                if (!isWide) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2440,9 +2568,8 @@ private fun OrbitalHudShell(
                     }
                 }
             },
-        ) { pad ->
-            Box(Modifier.keyboardSafeScaffoldBody(pad)) { content() }
-        }
+            content = content,
+        )
     }
 }
 
@@ -2464,6 +2591,10 @@ private fun CompactDockShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val state = ShellChromeState(
+        title, subtitle, balance, selectedDestination, isWide, snack, host,
+        onSelectDestination, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout,
+    )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (isWide) {
             Column(
@@ -2518,10 +2649,10 @@ private fun CompactDockShell(
             VerticalDivider(thickness = 0.75.dp, color = cs.outlineVariant)
         }
 
-        Scaffold(
+        ShellScaffoldFrame(
+            state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -2548,14 +2679,13 @@ private fun CompactDockShell(
                                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                        HeaderActionIcons(state)
                     }
                     HorizontalDivider(thickness = 0.75.dp, color = cs.outlineVariant)
                 }
             },
             bottomBar = {
-                val imeVisible = rememberImeVisible()
-                if (!isWide && !imeVisible) {
+                if (!isWide) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2609,9 +2739,8 @@ private fun CompactDockShell(
                     }
                 }
             },
-        ) { pad ->
-            Box(Modifier.keyboardSafeScaffoldBody(pad)) { content() }
-        }
+            content = content,
+        )
     }
 }
 
