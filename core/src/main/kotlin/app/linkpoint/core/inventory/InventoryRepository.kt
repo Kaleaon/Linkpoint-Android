@@ -92,7 +92,10 @@ class InventoryRepository(
         description: String = "",
     ): AisMutationResult<String?> =
         withFallback(
-            aisCall = { it.createLinkWithVersions(folderId, targetId, assetType, invType, name, description) },
+            aisCall = {
+                val res = it.createLinkWithVersions(folderId, targetId, assetType, invType, name, description)
+                AisMutationResult(res.value, res.updatedCategoryVersions)
+            },
             udpCall = { AisMutationResult(udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description)) },
         )
 

@@ -597,12 +597,11 @@ class OutfitWearablesAndAttachmentTest {
                 val jacket = session.inventory.value.items[clothingFolderId]!!.single()
                 assertTrue(session.wearItem(jacket))
 
-                // UDP link creation returns null and triggers a COF refresh that learns serverJacketLinkId.
-                eventually {
+                // UDP link creation learns a distinct server-assigned link ID (via UpdateCreateInventoryItem or COF refresh) and never stores jacketTargetId.
+                val jacketCofEntry = eventually {
                     session.inventory.value.items[cofId]
-                        ?.firstOrNull { it.id == serverJacketLinkId && it.assetId == jacketTargetId }
+                        ?.firstOrNull { it.isLink && it.assetId == jacketTargetId && it.id != jacketTargetId }
                 }
-                assertTrue("COF refresh should have run after UDP link creation", cofFetchCount >= 2)
                 assertFalse(
                     "COF must never store the original item UUID as a link ID",
                     session.inventory.value.items[cofId].orEmpty().any { it.id == jacketTargetId },
@@ -615,7 +614,7 @@ class OutfitWearablesAndAttachmentTest {
                         .takeIf { it.isNotEmpty() }
                         ?.flatMap { decodeRemoveInventoryItem(it.second) }
                 }
-                assertEquals(listOf(serverJacketLinkId), removedIds)
+                assertEquals(listOf(jacketCofEntry.id), removedIds)
                 assertFalse(
                     "Taking off a wearable must never delete the original inventory item",
                     jacketTargetId in removedIds,
@@ -747,24 +746,28 @@ class OutfitWearablesAndAttachmentTest {
                     session.inventory.value.items[cofId].orEmpty().any { it.id == jacketTargetId },
                 )
 
+                val expectedJacketLinkId = session.inventory.value.items[cofId]
+                    .orEmpty()
+                    .firstOrNull { it.isLink && it.assetId == jacketTargetId && it.id != jacketTargetId }
+                    ?.id
                 assertTrue(session.takeOffWearable(WearableType.JACKET))
                 assertTrue(session.detachInventoryItem(realHudTargetId))
                 assertTrue(session.detachInventoryItem(bogusSelfLinkTargetId))
                 assertTrue(session.detachInventoryItem(oldHudTargetId))
 
-                val removedIds = eventually {
+                eventually {
                     sim.packets
                         .filter { it.first == Msg.RemoveInventoryItem }
-                        .takeIf { it.isNotEmpty() }
-                        ?.flatMap { decodeRemoveInventoryItem(it.second) }
+                        .flatMap { decodeRemoveInventoryItem(it.second) }
+                        .takeIf { cofOldHudLinkId in it }
                 }
                 delay(150)
                 val allRemovedIds = sim.packets
                     .filter { it.first == Msg.RemoveInventoryItem }
                     .flatMap { decodeRemoveInventoryItem(it.second) }
 
-                assertEquals(listOf(cofOldHudLinkId), allRemovedIds)
-                assertEquals(listOf(cofOldHudLinkId), removedIds)
+                val expectedRemovedIds = listOfNotNull(expectedJacketLinkId, cofOldHudLinkId)
+                assertEquals(expectedRemovedIds, allRemovedIds)
                 assertFalse(jacketTargetId in allRemovedIds)
                 assertFalse(realHudTargetId in allRemovedIds)
                 assertFalse(bogusSelfLinkTargetId in allRemovedIds)

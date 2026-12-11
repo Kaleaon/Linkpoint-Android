@@ -14,14 +14,14 @@ interface UdpInventoryPacketSender {
     fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String = "")
     fun copyItem(itemId: UUID, targetFolderId: UUID, newName: String = "") {}
     fun removeItem(itemId: UUID)
-    fun linkItem(
+    suspend fun linkItem(
         folderId: UUID,
         targetId: UUID,
         assetType: Int,
         invType: Int,
         name: String,
         description: String = "",
-    ) {}
+    ): String? = null
 }
 
 class UdpInventoryDataSource(
@@ -119,7 +119,7 @@ class UdpInventoryDataSource(
         return true
     }
 
-    fun linkItem(
+    suspend fun linkItem(
         folderId: String,
         targetId: String,
         assetType: Int = 24,
@@ -128,17 +128,19 @@ class UdpInventoryDataSource(
         description: String = "",
     ): String? {
         operationLog.add("UDP:LinkInventoryItem(folderId=$folderId, targetId=$targetId, assetType=$assetType, invType=$invType, name=$name)")
-        if (packetSender != null) {
-            packetSender.linkItem(
-                folderId = parseUuid(folderId),
-                targetId = parseUuid(targetId),
-                assetType = assetType,
-                invType = invType,
-                name = name,
-                description = description,
-            )
+        val sender = packetSender ?: return null
+        return sender.linkItem(
+            folderId = parseUuid(folderId),
+            targetId = parseUuid(targetId),
+            assetType = assetType,
+            invType = invType,
+            name = name,
+            description = description,
+        )?.takeIf {
+            it.isNotBlank() &&
+                !it.equals(targetId, ignoreCase = true) &&
+                !it.equals(folderId, ignoreCase = true)
         }
-        return null
     }
 
     private fun parseUuid(raw: String): UUID = try {

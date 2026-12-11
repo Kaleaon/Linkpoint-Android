@@ -376,11 +376,12 @@ class AisClient(
             headers = mapOf("Content-Type" to "application/json")
         )
         val versions = extractUpdatedCategoryVersions(response.body, defaultFolderId = folderId)
-        val createdId = extractLinkIdFromResponse(response.body, folderId, "")
-        val linkId = createdId.takeIf {
-            it.isNotBlank() &&
-                !it.equals(targetId, ignoreCase = true) &&
-                !it.equals(folderId, ignoreCase = true)
+        val linkId = extractLinkIdFromResponse(response.body, folderId, "")
+        if (linkId.isBlank() ||
+            linkId.equals(targetId, ignoreCase = true) ||
+            linkId.equals(folderId, ignoreCase = true)
+        ) {
+            throw AisHttpException(response.statusCode, "AIS link creation response did not include a new link ID")
         }
         return AisMutationResult(linkId, versions)
     }
