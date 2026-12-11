@@ -59,6 +59,7 @@ import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -750,6 +751,7 @@ class ViewerHost(
                     notificationDrawerOpen.value = false
                     pendingWebLinkModal.value = null
                     unpackProgress.value = UnpackProgressState.Idle
+                    miniMapState.update { it.copy(activeWaypoint = null) }
                     aoController.reset()
                     aoRuntime.value = AoRuntimeState(
                         enabled = aoProfile.value.enabled,
@@ -762,6 +764,15 @@ class ViewerHost(
                         scheduleAutoReconnect()
                     }
                     wasConnected = false
+                }
+            }
+        }
+        // Clear any minimap waypoint beacon whenever session autopilot returns to Idle
+        // (arrival, manual override, teleport, or disconnect teardown).
+        scope.launch {
+            session.autoPilot.collect { ap ->
+                if (ap is AutoPilotState.Idle && miniMapState.value.activeWaypoint != null) {
+                    miniMapState.update { it.copy(activeWaypoint = null) }
                 }
             }
         }
@@ -1927,10 +1938,11 @@ class ViewerHost(
     fun startWalkToWaypoint(x: Float, y: Float, z: Float? = null, label: String? = null): Boolean {
         val cx = x.coerceIn(1f, 255f)
         val cy = y.coerceIn(1f, 255f)
-        val targetZ = z ?: session.agentPosition.value?.z ?: 25f
-        val ok = session.startAutoPilotTo(cx, cy, targetZ, label = label)
-        if (ok) {
+        val ok = session.startAutoPilotTo(cx, cy, z, label = label)
+        if (ok && session.autoPilot.value !is AutoPilotState.Idle) {
             miniMapState.update { it.copy(activeWaypoint = WaypointTarget(cx, cy, z, label)) }
+        } else {
+            miniMapState.update { it.copy(activeWaypoint = null) }
         }
         return ok
     }
