@@ -160,6 +160,7 @@ import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
+import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldSurfaceView
@@ -173,6 +174,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
+
+@Composable
+internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
+    is RenderFallbackReason.GlesVersionTooLow ->
+        stringResource(R.string.render_fallback_gles_too_low, major, minor)
+    is RenderFallbackReason.FilamentInitFailed ->
+        stringResource(R.string.render_fallback_filament_init_failed, detail)
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1201,7 +1210,7 @@ fun WorldScreen(
                                     else -> ""
                                 }
                                 Text(
-                                    "[${stats.engineLabel}] ${stats.drawn}/${stats.objectsInRegion} objs$cullSuffix · ${stats.fps} fps$syncSuffix · ${stats.vramUsedMb}MB",
+                                    stringResource(R.string.world_world_objs_fps_mb, stats.engineLabel, stats.drawn, stats.objectsInRegion, cullSuffix, stats.fps, syncSuffix, stats.vramUsedMb),
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                                 val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
@@ -1209,12 +1218,12 @@ fun WorldScreen(
                                 val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} GPU-skin" else ""
                                 val shadowSuffix = if (stats.sunShadowsActive) " · CSM" else ""
                                 Text(
-                                    "${stats.avatars} avatars$attachSuffix$gpuSuffix$jellySuffix · ${stats.particles} ptcl$shadowSuffix",
+                                    stringResource(R.string.world_world_avatars_ptcl, stats.avatars, attachSuffix, gpuSuffix, jellySuffix, stats.particles, shadowSuffix),
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                                 if (stats.meshesPending > 0 || stats.texturesPending > 0) {
                                     Text(
-                                        "loading: ${stats.meshesPending} meshes, ${stats.texturesPending} textures",
+                                        stringResource(R.string.world_world_loading_meshes_textures, stats.meshesPending, stats.texturesPending),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cs.onSurfaceVariant,
                                     )
@@ -1260,8 +1269,11 @@ fun WorldScreen(
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     Text(
-                                        text = renderBackendStatus.fallbackReason
-                                            ?: "Running on OpenGL ES (${renderBackendStatus.detectedGlesLabel}).",
+                                        text = renderBackendStatus.fallbackReason?.formatLocalized()
+                                            ?: stringResource(
+                                                R.string.render_fallback_running_gles,
+                                                renderBackendStatus.detectedGlesLabel,
+                                            ),
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
@@ -1524,7 +1536,7 @@ fun WorldScreen(
                                 .background(cs.primary, CircleShape),
                         )
                         Text(
-                            text = "Adjusting $activeHudLabel",
+                            text = stringResource(R.string.world_world_adjusting, activeHudLabel),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -1553,7 +1565,7 @@ fun WorldScreen(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("world_hud_adjust_reset"),
                         ) {
-                            Text("Reset", color = cs.onSurfaceVariant)
+                            Text(stringResource(R.string.world_lsl_script_editor_reset), color = cs.onSurfaceVariant)
                         }
                         FilledTonalButton(
                             onClick = {
@@ -1570,7 +1582,7 @@ fun WorldScreen(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("world_hud_adjust_done"),
                         ) {
-                            Text("Done", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.world_world_ao_done), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -1595,7 +1607,7 @@ fun WorldScreen(
                     ) {
                         Icon(Icons.Filled.TouchApp, contentDescription = null)
                         Text(
-                            text = "Tap any 3D object or attachment to inspect",
+                            text = stringResource(R.string.world_world_tap_any_3d_object_or),
                             style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.weight(1f, fill = false),
                         )
@@ -1605,7 +1617,7 @@ fun WorldScreen(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_diagnostic_pick_cancel"),
                         ) {
-                            Text("Cancel")
+                            Text(stringResource(R.string.world_world_ao_cancel))
                         }
                     }
                 }
@@ -1727,7 +1739,7 @@ fun WorldScreen(
                                 leadingIcon = {
                                     Icon(Icons.Filled.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
-                                label = { Text("Adjust HUD") },
+                                label = { Text(stringResource(R.string.world_world_adjust_hud)) },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("world_hud_adjust_toggle"),
@@ -2144,7 +2156,7 @@ fun WorldScreen(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .semantics { contentDescription = "Up" }
                                     .testTag("world_fly_up"),
-                            ) { Text("Up") }
+                            ) { Text(stringResource(R.string.world_world_up)) }
                             FilledTonalButton(
                                 onClick = { pulseVerticalStep(-1) },
                                 interactionSource = downInteraction,
@@ -2154,7 +2166,7 @@ fun WorldScreen(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .semantics { contentDescription = "Down" }
                                     .testTag("world_fly_down"),
-                            ) { Text("Down") }
+                            ) { Text(stringResource(R.string.world_world_down)) }
                         }
                     }
 
@@ -2174,7 +2186,7 @@ fun WorldScreen(
                             leadingIcon = {
                                 Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
-                            label = { Text("Cam") },
+                            label = { Text(stringResource(R.string.world_world_cam)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_cam_controls_toggle"),
@@ -2191,7 +2203,7 @@ fun WorldScreen(
                                 }
                             },
                             shape = MaterialTheme.shapes.small,
-                            label = { Text("Fly") },
+                            label = { Text(stringResource(R.string.world_world_fly)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_fly_chip"),
@@ -2232,7 +2244,7 @@ fun WorldScreen(
                                         )
                                     }
                                     DropdownMenuItem(
-                                        text = { Text("None") },
+                                        text = { Text(stringResource(R.string.world_world_none)) },
                                         onClick = {
                                             renderer.selectHud(null)
                                             displayedHud = null
@@ -2284,7 +2296,7 @@ fun WorldScreen(
                                 contentDescription = null,
                                 modifier = Modifier.padding(end = 6.dp),
                             )
-                            Text("Stand", style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.world_world_action_stand), style = MaterialTheme.typography.titleSmall)
                         }
                     }
 
@@ -2312,7 +2324,7 @@ fun WorldScreen(
                                         activeTool = ActiveWorldTool.NONE
                                     },
                                     modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("world_quick_touch_open_sheet"),
-                                ) { Text("Menu") }
+                                ) { Text(stringResource(R.string.world_world_menu)) }
                             }
                         }
                     }
@@ -2806,13 +2818,13 @@ fun WorldScreen(
                         modifier = Modifier.size(40.dp),
                     )
                     Text(
-                        text = "Capturing 360° Panorama",
+                        text = stringResource(R.string.world_world_capturing_360_panorama),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 12.dp),
                     )
                     Text(
-                        text = "Holding steady display while 6 cubemap views are rendered…",
+                        text = stringResource(R.string.world_world_holding_steady_display_while_6),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),

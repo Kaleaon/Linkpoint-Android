@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,7 +81,7 @@ fun ScriptPermissionBanner(
             .testTag("script_permission_banner"),
     ) {
         Text(
-            text = "Requests: $permsLabel",
+            text = stringResource(R.string.social_social_and_rlva_requests, permsLabel),
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.linkpointAssertiveAlert(
@@ -98,7 +101,7 @@ fun ScriptPermissionBanner(
                     }
                     .testTag("script_permission_deny"),
             ) {
-                Text("Deny")
+                Text(stringResource(R.string.social_social_and_rlva_deny))
             }
             Button(
                 onClick = { host.session.answerScriptPermission(prompt, grant = true) },
@@ -109,7 +112,7 @@ fun ScriptPermissionBanner(
                     }
                     .testTag("script_permission_grant"),
             ) {
-                Text("Grant")
+                Text(stringResource(R.string.social_social_and_rlva_grant))
             }
         }
     }
@@ -138,7 +141,7 @@ fun RlvaAuditSheet(
     ) {
         if (!enabled) {
             Text(
-                text = "RestrainedLove API (RLVa) is disabled by default. Enable it in Settings → Advanced & Safety if you use RLVa-enabled attachments.",
+                text = stringResource(R.string.social_social_and_rlva_restrainedlove_api_rlva_is_disabled),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
@@ -147,7 +150,7 @@ fun RlvaAuditSheet(
 
         if (restrictions.isEmpty()) {
             Text(
-                text = "RLVa is active. No objects are currently imposing restrictions on your viewer.",
+                text = stringResource(R.string.social_social_and_rlva_rlva_is_active_no_objects),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
@@ -175,7 +178,7 @@ fun RlvaAuditSheet(
             }
             if (activeFlags.isNotEmpty()) {
                 Text(
-                    text = "Active RLVa 3.4+ guards: ${activeFlags.joinToString(" · ")}",
+                    text = stringResource(R.string.social_social_and_rlva_active_rlva_3_4_guards, activeFlags.joinToString(" · ")),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.tertiary,
                     modifier = Modifier.testTag("rlva_active_guards_summary"),

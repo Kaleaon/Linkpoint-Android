@@ -383,7 +383,7 @@ fun LoginScreen(host: ViewerHost) {
                 }
                 NavChrome.BOTTOM_TERMINAL -> {
                     Text(
-                        text = "// GRID AUTHENTICATION TERMINAL",
+                        text = stringResource(R.string.shell_login_grid_authentication_terminal),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.primary,
                     )
@@ -400,7 +400,7 @@ fun LoginScreen(host: ViewerHost) {
                                 .background(cs.primary),
                         )
                         Text(
-                            text = "ORBITAL COCKPIT LINK",
+                            text = stringResource(R.string.shell_login_orbital_cockpit_link),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.primary,
                         )
@@ -419,7 +419,7 @@ fun LoginScreen(host: ViewerHost) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "[ LINKPOINT OS // SIGN IN ]",
+                                text = stringResource(R.string.shell_login_linkpoint_os_sign_in),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.primary,
                             )
@@ -458,7 +458,7 @@ fun LoginScreen(host: ViewerHost) {
                             }
                         }
                         Text(
-                            text = "SGC DIALING CONSOLE // GRID LINK",
+                            text = stringResource(R.string.shell_login_sgc_dialing_console_grid_link),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.primary,
                         )
@@ -472,7 +472,7 @@ fun LoginScreen(host: ViewerHost) {
                         modifier = Modifier.testTag("login_header_liquid_glass"),
                     ) {
                         Text(
-                            text = "Liquid Glass · Grid Access",
+                            text = stringResource(R.string.shell_login_liquid_glass_grid_access),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -486,7 +486,7 @@ fun LoginScreen(host: ViewerHost) {
                         modifier = Modifier.testTag("login_header_m3_expressive"),
                     ) {
                         Text(
-                            text = "EXPRESSIVE VIEWER",
+                            text = stringResource(R.string.shell_login_expressive_viewer),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -509,13 +509,13 @@ fun LoginScreen(host: ViewerHost) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "WINAMP // LINKPOINT DECK",
+                                text = stringResource(R.string.shell_login_winamp_linkpoint_deck),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Black,
                                 color = cs.primary,
                             )
                             Text(
-                                text = "128KBPS",
+                                text = stringResource(R.string.shell_login_128kbps),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.secondary,
                             )
@@ -538,7 +538,7 @@ fun LoginScreen(host: ViewerHost) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Linkpoint 95 — Grid Sign-In",
+                            text = stringResource(R.string.shell_login_linkpoint_95_grid_sign_in),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = cs.onPrimary,
@@ -553,7 +553,7 @@ fun LoginScreen(host: ViewerHost) {
                             .testTag("login_header_frutiger_aero"),
                     ) {
                         Text(
-                            text = "Aero Glass · Grid Access",
+                            text = stringResource(R.string.shell_login_aero_glass_grid_access),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = cs.onPrimaryContainer,
@@ -575,7 +575,7 @@ fun LoginScreen(host: ViewerHost) {
                                 .background(cs.primary),
                         )
                         Text(
-                            text = "XMB™ Cross Media · Grid Access",
+                            text = stringResource(R.string.shell_login_xmb_cross_media_grid_access),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                         )
@@ -593,7 +593,7 @@ fun LoginScreen(host: ViewerHost) {
                     ) {
                         MacAquaTrafficLights()
                         Text(
-                            text = "Linkpoint Aqua — Sign In",
+                            text = stringResource(R.string.shell_login_linkpoint_aqua_sign_in),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = cs.onSurface,
@@ -722,7 +722,7 @@ fun LoginScreen(host: ViewerHost) {
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "Saved Accounts",
+                        text = stringResource(R.string.shell_login_saved_accounts),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
@@ -771,7 +771,7 @@ fun LoginScreen(host: ViewerHost) {
                     value = grid.label,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Grid") },
+                    label = { Text(stringResource(R.string.shell_login_grid)) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(menu) },
                     modifier = Modifier
                         .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -837,7 +837,7 @@ fun LoginScreen(host: ViewerHost) {
                     HorizontalDivider(color = cs.outlineVariant)
                     DropdownMenuItem(
                         leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                        text = { Text("Add custom grid") },
+                        text = { Text(stringResource(R.string.shell_login_add_custom_grid)) },
                         onClick = {
                             menu = false
                             showAddGridDialog = true
@@ -849,7 +849,7 @@ fun LoginScreen(host: ViewerHost) {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Avatar name") },
+                label = { Text(stringResource(R.string.shell_login_avatar_name)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("login_name_input"),
                 enabled = !working,
@@ -860,7 +860,7 @@ fun LoginScreen(host: ViewerHost) {
                     password = it
                     passwordEditedManually = true
                 },
-                label = { Text("Password") },
+                label = { Text(stringResource(R.string.shell_login_password)) },
                 singleLine = true,
                 enabled = !working,
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -918,7 +918,7 @@ fun LoginScreen(host: ViewerHost) {
                             },
                         )
                     },
-                    placeholder = { Text("6-digit code from authenticator app") },
+                    placeholder = { Text(stringResource(R.string.shell_login_6_digit_code_from_authenticator)) },
                     supportingText = {
                         Text(
                             if (needsMfa?.rejectedCode == true) {
@@ -957,7 +957,7 @@ fun LoginScreen(host: ViewerHost) {
                     value = startLabel,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Start at") },
+                    label = { Text(stringResource(R.string.shell_login_start_at)) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(startMenu) },
                     modifier = Modifier
                         .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -966,7 +966,7 @@ fun LoginScreen(host: ViewerHost) {
                 )
                 ExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
                     DropdownMenuItem(
-                        text = { Text("Last location") },
+                        text = { Text(stringResource(R.string.shell_login_last_location)) },
                         onClick = {
                             customStartMode = false
                             selectedDest = null
@@ -975,7 +975,7 @@ fun LoginScreen(host: ViewerHost) {
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Home") },
+                        text = { Text(stringResource(R.string.shell_login_home)) },
                         onClick = {
                             customStartMode = false
                             selectedDest = null
@@ -984,7 +984,7 @@ fun LoginScreen(host: ViewerHost) {
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Custom region or SLurl…") },
+                        text = { Text(stringResource(R.string.shell_login_custom_region_or_slurl)) },
                         onClick = {
                             customStartMode = true
                             val parsed = SlurlParser.parse(customStartInput)
@@ -1010,17 +1010,17 @@ fun LoginScreen(host: ViewerHost) {
                             SlurlParser.matchKnownGridKey(parsed.gridHost)?.let { gridKey = it }
                         }
                     },
-                    label = { Text("Region, Region/x/y/z, or SLurl") },
-                    placeholder = { Text("Ahern/128/128/30 or secondlife://…") },
+                    label = { Text(stringResource(R.string.shell_login_region_region_x_y_z)) },
+                    placeholder = { Text(stringResource(R.string.shell_login_ahern_128_128_30_or)) },
                     singleLine = true,
                     enabled = !working,
                     isError = customStartInput.isNotBlank() && selectedDest == null,
                     supportingText = {
                         when {
                             customStartInput.isNotBlank() && selectedDest == null ->
-                                Text("Enter a valid region name, Region/x/y/z, or SLurl")
+                                Text(stringResource(R.string.shell_login_enter_a_valid_region_name))
                             selectedDest != null ->
-                                Text("Destination: ${selectedDest!!.toDisplayLabel()}")
+                                Text(stringResource(R.string.shell_login_destination, selectedDest!!.toDisplayLabel()))
                         }
                     },
                     modifier = Modifier.fillMaxWidth().testTag("login_custom_start_input"),
@@ -1066,7 +1066,7 @@ fun LoginScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("login_clear_saved_password_button"),
                         ) {
-                            Text("Clear saved")
+                            Text(stringResource(R.string.shell_login_clear_saved))
                         }
                     }
                 }
@@ -1083,11 +1083,11 @@ fun LoginScreen(host: ViewerHost) {
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("login_tos_link"),
                     ) {
-                        Text("Read the ${grid.label} Terms of Service")
+                        Text(stringResource(R.string.shell_login_read_the_terms_of_service, grid.label))
                     }
                 } else {
                     Text(
-                        "Before logging in, read the Terms of Service published by ${grid.label} on its website.",
+                        stringResource(R.string.shell_login_before_logging_in_read_the, grid.label),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -1170,7 +1170,7 @@ fun LoginScreen(host: ViewerHost) {
                 color = cs.onSurfaceVariant,
             )
             Text(
-                "Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.",
+                stringResource(R.string.shell_login_linkpoint_is_an_open_source),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("login_linden_disclosure"),
@@ -1403,7 +1403,7 @@ fun LoginScreen(host: ViewerHost) {
                 ) {
                     Icon(Icons.Filled.Settings, contentDescription = "Settings", modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Settings", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.shell_login_settings), style = MaterialTheme.typography.labelMedium)
                 }
             }
 
@@ -1565,14 +1565,14 @@ private fun AddCustomGridDialog(
 
     AlertDialog(
         onDismissRequest = { if (!probing) onDismiss() },
-        title = { Text("Add Custom Grid") },
+        title = { Text(stringResource(R.string.shell_login_add_custom_grid_2)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    "Enter an OpenSim login URI. Linkpoint checks /get_grid_info automatically and falls back to the login URI if unavailable.",
+                    stringResource(R.string.shell_login_enter_an_opensim_login_uri),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -1582,8 +1582,8 @@ private fun AddCustomGridDialog(
                         uriText = it
                         errorMessage = null
                     },
-                    label = { Text("Login URI") },
-                    placeholder = { Text("http://grid.example.org:8002/") },
+                    label = { Text(stringResource(R.string.shell_login_login_uri)) },
+                    placeholder = { Text(stringResource(R.string.shell_login_http_grid_example_org_8002)) },
                     singleLine = true,
                     enabled = !probing,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -1592,7 +1592,7 @@ private fun AddCustomGridDialog(
                 OutlinedTextField(
                     value = nicknameText,
                     onValueChange = { nicknameText = it },
-                    label = { Text("Grid label (optional)") },
+                    label = { Text(stringResource(R.string.shell_login_grid_label_optional)) },
                     singleLine = true,
                     enabled = !probing,
                     modifier = Modifier.fillMaxWidth().testTag("custom_grid_label_input"),
@@ -1604,7 +1604,7 @@ private fun AddCustomGridDialog(
                         modifier = Modifier.linkpointPoliteStatus("Checking grid info…", mergeDescendants = true),
                     ) {
                         CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                        Text("Checking grid info…", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.shell_login_checking_grid_info), style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 errorMessage?.let { msg ->
@@ -1639,7 +1639,7 @@ private fun AddCustomGridDialog(
                 },
                 modifier = Modifier.testTag("custom_grid_confirm"),
             ) {
-                Text("Add Grid")
+                Text(stringResource(R.string.shell_login_add_grid))
             }
         },
         dismissButton = {
@@ -1648,7 +1648,7 @@ private fun AddCustomGridDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("custom_grid_cancel"),
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.shell_login_cancel))
             }
         },
     )

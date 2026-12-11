@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -308,7 +311,7 @@ fun PhototoolsDrawer(
             FilterChip(
                 selected = auroraSettings.skyAuroraForcePreview,
                 onClick = { host.setAuroraSkyForcePreview(!auroraSettings.skyAuroraForcePreview) },
-                label = { Text("Force Sky Aurora Preview") },
+                label = { Text(stringResource(R.string.world_phototools_force_sky_aurora_preview)) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("phototools_aurora_preview"),
@@ -452,7 +455,7 @@ fun PhototoolsDrawer(
                     FilterChip(
                         selected = cinematicLook.toneMapper == tm,
                         onClick = { host.updateCinematicLook(cinematicLook.copy(toneMapper = tm)) },
-                        label = { Text("Tone: ${tm.label}") },
+                        label = { Text(stringResource(R.string.world_phototools_tone, tm.label)) },
                         modifier = Modifier.testTag("phototools_tone_${tm.name.lowercase()}"),
                     )
                 }

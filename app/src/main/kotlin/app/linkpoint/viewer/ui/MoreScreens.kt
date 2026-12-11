@@ -32,15 +32,14 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +52,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.annotation.StringRes
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -67,6 +68,7 @@ import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridService
 import app.linkpoint.viewer.LocalGridStatus
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.KeyChord
@@ -76,16 +78,15 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
-import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -96,170 +97,143 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import java.io.File
 import java.time.*
 import java.time.format.DateTimeParseException
-import kotlin.math.roundToInt
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
-internal data class MoreBackResult<T>(
-    val stack: List<T>,
-    val restoredTab: Tab?,
-)
-
-internal object MoreRouteStack {
-    fun <T> push(stack: List<T>, target: T): List<T> =
-        if (stack.lastOrNull() == target) stack else stack + target
-
-    fun <T> stepBack(stack: List<T>, returnTab: Tab?): MoreBackResult<T> {
-        if (stack.isEmpty()) return MoreBackResult(emptyList(), null)
-        val popped = stack.dropLast(1)
-        val restored = if (popped.isEmpty()) returnTab else null
-        return MoreBackResult(popped, restored)
-    }
-
-    fun <T : Enum<T>> encode(stack: List<T>): List<String> = stack.map { it.name }
-
-    fun <T : Enum<T>> decode(names: List<String>, entries: List<T>): List<T> =
-        names.mapNotNull { name -> entries.firstOrNull { it.name == name } }
-}
-
-private enum class MoreSection(val title: String) {
-    AVATAR_CREATION("Avatar & Creation"),
-    WORLD_SOCIAL("World & Social"),
-    VIEWER_SYSTEM("Viewer & System"),
+private enum class MoreSection(@param:StringRes val titleRes: Int) {
+    AVATAR_CREATION(R.string.more_section_avatar_creation),
+    WORLD_SOCIAL(R.string.more_section_world_social),
+    VIEWER_SYSTEM(R.string.more_section_viewer_system),
 }
 
 private enum class MoreScreen(
-    val label: String,
-    val shortTitle: String = label,
-    val subtitle: String = "",
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val shortTitleRes: Int = labelRes,
+    @param:StringRes val subtitleRes: Int = R.string.more_empty_subtitle,
     val icon: ImageVector = Icons.Filled.Settings,
     val section: MoreSection? = null,
     val isQuickTile: Boolean = false,
 ) {
     INVENTORY(
-        label = "Inventory",
-        shortTitle = "Inventory",
-        subtitle = "Folders, wearables & items",
+        labelRes = R.string.more_inventory_label,
+        shortTitleRes = R.string.more_inventory_label,
+        subtitleRes = R.string.more_inventory_subtitle,
         icon = Icons.Filled.Inventory2,
         isQuickTile = true,
     ),
     OUTFITS(
-        label = "Outfits, wear & shape",
-        shortTitle = "Outfits",
-        subtitle = "Looks, attachments & shape",
+        labelRes = R.string.more_outfits_label,
+        shortTitleRes = R.string.more_outfits_short,
+        subtitleRes = R.string.more_outfits_subtitle,
         icon = Icons.Filled.Checkroom,
         isQuickTile = true,
     ),
     GROUPS(
-        label = "Groups",
-        shortTitle = "Groups",
-        subtitle = "Notices, roles & tags",
+        labelRes = R.string.more_groups_label,
+        shortTitleRes = R.string.more_groups_label,
+        subtitleRes = R.string.more_groups_subtitle,
         icon = Icons.Filled.Groups,
         isQuickTile = true,
     ),
     GRID_SEARCH(
-        label = "Grid search",
-        shortTitle = "Grid Search",
-        subtitle = "Places, people & events",
+        labelRes = R.string.more_grid_search_label,
+        shortTitleRes = R.string.more_grid_search_short,
+        subtitleRes = R.string.more_grid_search_subtitle,
         icon = Icons.Filled.Search,
         isQuickTile = true,
     ),
     GESTURES(
-        label = "Gestures",
-        subtitle = "Trigger animations, sounds & text",
+        labelRes = R.string.more_gestures_label,
+        subtitleRes = R.string.more_gestures_subtitle,
         icon = Icons.Filled.RecordVoiceOver,
         section = MoreSection.AVATAR_CREATION,
     ),
     ASSET_UPLOAD(
-        label = "Upload local assets",
-        subtitle = "Import textures, sounds & animations",
+        labelRes = R.string.more_asset_upload_label,
+        subtitleRes = R.string.more_asset_upload_subtitle,
         icon = Icons.Filled.CloudUpload,
         section = MoreSection.AVATAR_CREATION,
     ),
     CONTROLS(
-        label = "Controls & keybindings",
-        subtitle = "Movement pad, camera & shortcuts",
+        labelRes = R.string.more_controls_label,
+        subtitleRes = R.string.more_controls_subtitle,
         icon = Icons.Filled.Gamepad,
         section = MoreSection.AVATAR_CREATION,
     ),
     AREA_SEARCH(
-        label = "Area search",
-        subtitle = "Find, inspect, touch & sit on nearby objects",
+        labelRes = R.string.more_area_search_label,
+        subtitleRes = R.string.more_area_search_subtitle,
         icon = Icons.Filled.Radar,
         section = MoreSection.WORLD_SOCIAL,
     ),
+    OBJECTS(
+        labelRes = R.string.more_objects_label,
+        subtitleRes = R.string.more_objects_subtitle,
+        icon = Icons.Filled.ViewInAr,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
     PARCEL(
-        label = "Land & parcel admin",
-        subtitle = "Parcel info, media & access tools",
+        labelRes = R.string.more_parcel_label,
+        subtitleRes = R.string.more_parcel_subtitle,
         icon = Icons.Filled.Landscape,
         section = MoreSection.WORLD_SOCIAL,
     ),
     SOUND(
-        label = "Sound, voice & media",
-        subtitle = "Audio mix, parcel stream & WebRTC",
+        labelRes = R.string.more_sound_label,
+        subtitleRes = R.string.more_sound_subtitle,
         icon = Icons.AutoMirrored.Filled.VolumeUp,
         section = MoreSection.WORLD_SOCIAL,
     ),
     CONTACTS(
-        label = "Contacts",
-        subtitle = "Saved resident notes & links",
+        labelRes = R.string.more_contacts_label,
+        subtitleRes = R.string.more_contacts_subtitle,
         icon = Icons.Filled.Contacts,
         section = MoreSection.WORLD_SOCIAL,
     ),
     BLOCKED(
-        label = "Blocked & muted",
-        subtitle = "Manage muted residents & objects",
+        labelRes = R.string.more_blocked_label,
+        subtitleRes = R.string.more_blocked_subtitle,
         icon = Icons.Filled.Block,
         section = MoreSection.WORLD_SOCIAL,
     ),
     CALENDAR(
-        label = "Calendar event (.ics)",
-        subtitle = "Create & export in-world invites",
+        labelRes = R.string.more_calendar_label,
+        subtitleRes = R.string.more_calendar_subtitle,
         icon = Icons.Filled.Event,
         section = MoreSection.WORLD_SOCIAL,
     ),
     MCP_AGENT(
-        label = "MCP Agent Server",
-        subtitle = "Local AI bridge, permissions & kill switch",
+        labelRes = R.string.more_mcp_agent_label,
+        subtitleRes = R.string.more_mcp_agent_subtitle,
         icon = Icons.Filled.SmartToy,
         section = MoreSection.VIEWER_SYSTEM,
     ),
     SETTINGS(
-        label = "Settings & appearance",
-        subtitle = "Themes, layout packs & graphics",
+        labelRes = R.string.more_settings_label,
+        subtitleRes = R.string.more_settings_subtitle,
         icon = Icons.Filled.Settings,
         section = MoreSection.VIEWER_SYSTEM,
     ),
     DIAGNOSTICS(
-        label = "Diagnostics & bug reports",
-        subtitle = "Connection health, logs & reports",
+        labelRes = R.string.more_diagnostics_label,
+        subtitleRes = R.string.more_diagnostics_subtitle,
         icon = Icons.Filled.BugReport,
         section = MoreSection.VIEWER_SYSTEM,
     ),
     DEVELOPER_SETTINGS(
-        label = "Developer settings",
+        labelRes = R.string.more_developer_settings_label,
         icon = Icons.Filled.Build,
         section = null,
     ),
 }
 
 @Composable
-fun MoreScreen(
-    host: ViewerHost,
-    returnTab: Tab? = null,
-    onReturnToTab: (Tab) -> Unit = {},
-    onClearReturnTab: () -> Unit = {},
-) {
-    var backStack by rememberSaveable(
-        stateSaver = listSaver(
-            save = { stack -> MoreRouteStack.encode(stack) },
-            restore = { names -> MoreRouteStack.decode(names, MoreScreen.entries) },
-        ),
-    ) { mutableStateOf<List<MoreScreen>>(emptyList()) }
+fun MoreScreen(host: ViewerHost) {
+    var screen by rememberSaveable { mutableStateOf<MoreScreen?>(null) }
+    var returnScreen by rememberSaveable { mutableStateOf<MoreScreen?>(null) }
     val openSettingsRequested by host.openSettingsRequested.collectAsState()
     LaunchedEffect(openSettingsRequested) {
         if (openSettingsRequested) {
-            backStack = listOf(MoreScreen.SETTINGS)
+            returnScreen = null
+            screen = MoreScreen.SETTINGS
             host.openSettingsRequested.value = false
         }
     }
@@ -268,24 +242,24 @@ fun MoreScreen(
         val req = mcpMoreReq ?: return@LaunchedEffect
         val targetName = req.second
         if (targetName == null) {
-            onClearReturnTab()
-            backStack = emptyList()
+            returnScreen = null
+            screen = null
         } else {
             MoreScreen.entries.firstOrNull { it.name.equals(targetName, ignoreCase = true) }?.let { target ->
-                onClearReturnTab()
-                backStack = listOf(target)
+                returnScreen = null
+                screen = target
             }
         }
         host.consumeMoreNavigation(req.first)
     }
-    val s = backStack.lastOrNull()
-    LaunchedEffect(s) {
-        host.reportMoreSubscreen(s?.name)
+    LaunchedEffect(screen) {
+        host.reportMoreSubscreen(screen?.name)
     }
+    val s = screen
     val navigateBack: () -> Unit = {
-        val result = MoreRouteStack.stepBack(backStack, returnTab)
-        backStack = result.stack
-        result.restoredTab?.let(onReturnToTab)
+        val parent = returnScreen
+        returnScreen = null
+        screen = parent
     }
     BackHandler(enabled = s != null, onBack = navigateBack)
     if (s == null) {
@@ -295,8 +269,8 @@ fun MoreScreen(
         val presence by host.session.presenceConfig.collectAsState()
         val quickTiles = remember { MoreScreen.entries.filter { it.isQuickTile } }
         val openItem: (MoreScreen) -> Unit = { target ->
-            onClearReturnTab()
-            backStack = MoreRouteStack.push(backStack, target)
+            returnScreen = null
+            screen = target
         }
 
         val hubSpacing = SettingsThemeStyle.listSpacing(layout)
@@ -454,7 +428,7 @@ fun MoreScreen(
                                 )
                             }
                             Text(
-                                text = "My profile · Bio, picks, classifieds & notes",
+                                text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
@@ -511,7 +485,7 @@ fun MoreScreen(
                                                 .align(Alignment.Center),
                                         )
                                         Text(
-                                            text = tile.shortTitle.lowercase(),
+                                            text = stringResource(tile.shortTitleRes).lowercase(),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = liveFg,
@@ -571,14 +545,14 @@ fun MoreScreen(
                                             }
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = SettingsThemeStyle.formatTitle(tile.shortTitle, layout),
+                                                    text = SettingsThemeStyle.formatTitle(stringResource(tile.shortTitleRes), layout),
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.SemiBold,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                                 Text(
-                                                    text = tile.subtitle,
+                                                    text = stringResource(tile.subtitleRes),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = cs.onSurfaceVariant,
                                                     maxLines = 1,
@@ -601,7 +575,7 @@ fun MoreScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        ThemedSectionTitle(section.title)
+                        ThemedSectionTitle(stringResource(section.titleRes))
                         Surface(
                             shape = sectionShape,
                             color = sectionSurfaceColor,
@@ -628,14 +602,15 @@ fun MoreScreen(
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = m.label,
+                                                text = stringResource(m.labelRes),
                                                 style = MaterialTheme.typography.bodyLarge,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            if (m.subtitle.isNotBlank()) {
+                                            val sub = stringResource(m.subtitleRes)
+                                            if (sub.isNotBlank()) {
                                                 Text(
-                                                    text = m.subtitle,
+                                                    text = sub,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = cs.onSurfaceVariant,
                                                     maxLines = 1,
@@ -666,50 +641,14 @@ fun MoreScreen(
         return
     }
     Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
                 onClick = navigateBack,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("more_back_button"),
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = if (backStack.size == 1 && returnTab != null) {
-                        "Back to ${returnTab.label}"
-                    } else {
-                        "Back"
-                    },
-                )
-            }
-            Text(
-                text = s.label,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (returnTab != null && backStack.size == 1) {
-                AssistChip(
-                    onClick = navigateBack,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Filled.Public,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                    label = { Text(returnTab.label) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("more_return_tab_chip"),
-                )
-            }
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         when (s) {
@@ -723,22 +662,30 @@ fun MoreScreen(
             MoreScreen.GROUPS -> GroupsScreen(host)
             MoreScreen.PARCEL -> ParcelAdminScreen(host)
             MoreScreen.SOUND -> SoundScreen(host)
+            MoreScreen.OBJECTS -> ObjectsScreen(host)
             MoreScreen.BLOCKED -> BlockedListScreen(host)
             MoreScreen.CONTACTS -> ContactsScreen(host)
             MoreScreen.CALENDAR -> CalendarScreen()
             MoreScreen.SETTINGS -> SettingsScreen(
                 host = host,
                 onOpenControls = {
-                    backStack = MoreRouteStack.push(backStack, MoreScreen.CONTROLS)
+                    returnScreen = MoreScreen.SETTINGS
+                    screen = MoreScreen.CONTROLS
+                },
+                onOpenBugReports = {
+                    returnScreen = MoreScreen.SETTINGS
+                    screen = MoreScreen.DIAGNOSTICS
                 },
                 onOpenDeveloperSettings = {
-                    backStack = MoreRouteStack.push(backStack, MoreScreen.DEVELOPER_SETTINGS)
+                    returnScreen = MoreScreen.SETTINGS
+                    screen = MoreScreen.DEVELOPER_SETTINGS
                 },
             )
             MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
                 host = host,
                 onOpenBugReports = {
-                    backStack = MoreRouteStack.push(backStack, MoreScreen.DIAGNOSTICS)
+                    returnScreen = MoreScreen.DEVELOPER_SETTINGS
+                    screen = MoreScreen.DIAGNOSTICS
                 },
             )
             MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
@@ -806,11 +753,11 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(c.name, style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(note, { note = it.take(Contacts.MAX_NOTE) }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
-        Text("Links", style = MaterialTheme.typography.labelLarge)
+        OutlinedTextField(note, { note = it.take(Contacts.MAX_NOTE) }, label = { Text(stringResource(R.string.shell_more_note)) }, modifier = Modifier.fillMaxWidth())
+        Text(stringResource(R.string.shell_more_links), style = MaterialTheme.typography.labelLarge)
         for (l in links) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${l.service.name.lowercase()}: ${l.label}", Modifier.weight(1f))
-            TextButton({ links = links - l }) { Text("Remove") }
+            TextButton({ links = links - l }) { Text(stringResource(R.string.shell_more_remove)) }
         }
         Row(
             modifier = Modifier.selectableGroup(),
@@ -821,7 +768,7 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
         OutlinedTextField(
             value = input,
             onValueChange = { input = it; error = null },
-            label = { Text("Username, id or address") },
+            label = { Text(stringResource(R.string.shell_more_username_id_or_address)) },
             singleLine = true,
             isError = error != null,
             supportingText = {
@@ -836,10 +783,10 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
                 is LinkResult.Ok -> { links = links.filter { it.service != service } + r.link; input = "" }
                 is LinkResult.Error -> error = r.message
             }
-        }) { Text("Add link") }
+        }) { Text(stringResource(R.string.shell_more_add_link)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ onSave(c.copy(note = note, links = links, updatedAt = System.currentTimeMillis())) }) { Text("Save") }
-            TextButton(onCancel) { Text("Cancel") }
+            Button({ onSave(c.copy(note = note, links = links, updatedAt = System.currentTimeMillis())) }) { Text(stringResource(R.string.shell_bug_report_save)) }
+            TextButton(onCancel) { Text(stringResource(R.string.shell_login_cancel)) }
         }
     }
 }
@@ -854,12 +801,12 @@ private fun CalendarScreen() {
     var minutes by remember { mutableStateOf("60") }
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Turn an event you read in a group notice into a calendar file for any calendar app.", style = MaterialTheme.typography.bodyMedium)
-        OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(start, { start = it; error = null }, label = { Text("Start (local, e.g. 2026-11-05 19:30)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, label = { Text("Length in minutes") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(where, { where = it }, label = { Text("Where (region / SLurl)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(details, { details = it }, label = { Text("Details") }, modifier = Modifier.fillMaxWidth())
+        Text(stringResource(R.string.shell_more_turn_an_event_you_read), style = MaterialTheme.typography.bodyMedium)
+        OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.shell_more_title)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(start, { start = it; error = null }, label = { Text(stringResource(R.string.shell_more_start_local_e_g_2026)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, label = { Text(stringResource(R.string.shell_more_length_in_minutes)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(where, { where = it }, label = { Text(stringResource(R.string.shell_more_where_region_slurl)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(details, { details = it }, label = { Text(stringResource(R.string.shell_bug_report_details)) }, modifier = Modifier.fillMaxWidth())
         error?.let {
             Text(
                 text = it,
@@ -875,7 +822,7 @@ private fun CalendarScreen() {
                 shareCalendarIcs(ctx, Ics.fileName(title), ics)
             } catch (e: DateTimeParseException) { error = "Use the form 2026-11-05 19:30."
             } catch (e: IllegalArgumentException) { error = e.message }
-        }) { Text("Create and share .ics") }
+        }) { Text(stringResource(R.string.shell_more_create_and_share_ics)) }
     }
 }
 
@@ -890,6 +837,7 @@ internal fun shareCalendarIcs(ctx: Context, name: String, ics: String) {
 internal fun SettingsScreen(
     host: ViewerHost,
     onOpenControls: () -> Unit = {},
+    onOpenBugReports: () -> Unit = {},
     onOpenDeveloperSettings: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
@@ -914,24 +862,16 @@ internal fun SettingsScreen(
     val maxArc by host.maxAvatarComplexity.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
-    val lovenseConfig by host.lovenseConfig.collectAsState()
-    val lovenseStatus by host.lovenseStatus.collectAsState()
-    val lovenseScope = rememberCoroutineScope()
-    var lovenseHostText by rememberSaveable(lovenseConfig.host) { mutableStateOf(lovenseConfig.host) }
-    var lovenseHttpPortText by rememberSaveable(lovenseConfig.httpPort) { mutableStateOf(lovenseConfig.httpPort.toString()) }
-    var lovenseHttpsPortText by rememberSaveable(lovenseConfig.httpsPort) { mutableStateOf(lovenseConfig.httpsPort.toString()) }
-    var lovenseFeedback by remember { mutableStateOf<String?>(null) }
-    var lovenseBusy by remember { mutableStateOf(false) }
-    var showLovenseControl by remember { mutableStateOf(false) }
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
     val developerMode by host.developerModeEnabled.collectAsState()
     val performanceMonitor by host.performanceMonitorEnabled.collectAsState()
+    val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
     val reportCount by host.bugReporter.reports.collectAsState()
     val settingsView = LocalView.current
     var showRlvaAudit by remember { mutableStateOf(false) }
-    var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
+    var family by rememberSaveable { mutableStateOf(PaletteFamily.ALL) }
 
     val graphicsLabel = remember(
         drawDistanceMeters,
@@ -992,11 +932,18 @@ internal fun SettingsScreen(
             }
             item(key = "settings_appearance_panel") {
                 val crtEnabled by host.crtEffectsEnabled.collectAsState()
-                AppearanceStudioLauncherCard(
+                val glassEnabled by host.glassEffectsEnabled.collectAsState()
+                AppearanceSettingsPanel(
                     currentLayoutKey = currentLayout,
                     currentPaletteKey = currentPalette,
+                    selectedFamily = family,
+                    onSelectFamily = { family = it },
+                    onSelectLayout = host::setLayout,
+                    onSelectPalette = host::setPalette,
                     crtEffectsEnabled = crtEnabled,
-                    onOpenStudio = { showAppearanceSheet = true },
+                    onToggleCrtEffects = host::setCrtEffectsEnabled,
+                    glassEffectsEnabled = glassEnabled,
+                    onToggleGlassEffects = host::setGlassEffectsEnabled,
                 )
             }
             item(key = "settings_graphics_panel") {
@@ -1051,7 +998,7 @@ internal fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = "Controller: L-Stick Move · R-Stick Camera · Jump $jumpPad · Fly $flyPad",
+                            text = stringResource(R.string.shell_more_controller_l_stick_move_r, jumpPad, flyPad),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1067,7 +1014,7 @@ internal fun SettingsScreen(
                     ) {
                         Icon(Icons.Filled.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Visual Game Controller & Key Mapping (SL Defaults)")
+                        Text(stringResource(R.string.shell_more_visual_game_controller_key_mapping))
                     }
                 }
             }
@@ -1102,284 +1049,64 @@ internal fun SettingsScreen(
                     }
                 }
             }
-            item(key = "settings_lovense_panel") {
-                ThemedToolPanel(
-                    title = "Lovense Haptics (Standard API)",
-                    subtitle = when {
-                        !lovenseConfig.enabled -> "Disabled (opt-in)"
-                        lovenseStatus.panicStopped -> "Paused · Panic stop active"
-                        lovenseStatus.toys.isNotEmpty() -> "${lovenseStatus.toys.size} toy(s) · Cap ${lovenseConfig.intensityCap}/20"
-                        else -> "Enabled · ${lovenseConfig.host} · Cap ${lovenseConfig.intensityCap}/20"
-                    },
-                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
-                ) {
-                    ThemedSwitchRow(
-                        title = "Enable Lovense Standard API",
-                        summary = if (lovenseConfig.enabled) {
-                            "Relays consented OwnerSay haptic commands to Lovense Remote / Connect on your phone or LAN"
-                        } else {
-                            "Off by default — no local network traffic and no Bluetooth permissions required"
-                        },
-                        checked = lovenseConfig.enabled,
-                        onCheckedChange = { host.setLovenseEnabled(it) },
-                        modifier = Modifier.testTag("settings_lovense_toggle"),
-                    )
-                    if (lovenseConfig.enabled) {
-                        OutlinedTextField(
-                            value = lovenseHostText,
-                            onValueChange = { lovenseHostText = it },
-                            label = { Text("Companion Host (127.0.0.1 or LAN IP)") },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_lovense_host_field"),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedTextField(
-                                value = lovenseHttpPortText,
-                                onValueChange = { lovenseHttpPortText = it.filter { ch -> ch.isDigit() }.take(5) },
-                                label = { Text("HTTP Port") },
-                                singleLine = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("settings_lovense_http_port_field"),
-                            )
-                            OutlinedTextField(
-                                value = lovenseHttpsPortText,
-                                onValueChange = { lovenseHttpsPortText = it.filter { ch -> ch.isDigit() }.take(5) },
-                                label = { Text("HTTPS Port") },
-                                singleLine = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("settings_lovense_https_port_field"),
-                            )
-                        }
-                        ThemedSwitchRow(
-                            title = "Use local .lovense.club HTTPS",
-                            summary = "Uses scoped TLS only for loopback and private LAN *.lovense.club endpoints",
-                            checked = lovenseConfig.useHttps,
-                            onCheckedChange = { useHttps ->
-                                host.updateLovenseEndpoint(
-                                    host = lovenseHostText,
-                                    httpPort = lovenseHttpPortText.toIntOrNull() ?: lovenseConfig.httpPort,
-                                    httpsPort = lovenseHttpsPortText.toIntOrNull() ?: lovenseConfig.httpsPort,
-                                    useHttps = useHttps,
-                                )
-                            },
-                            modifier = Modifier.testTag("settings_lovense_https_toggle"),
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                val candidateHost = lovenseHostText.trim().ifBlank { LovenseConfig.DEFAULT_HOST }
-                                if (!LovenseLocalTlsPolicy.isAllowedLocalEndpointHost(candidateHost)) {
-                                    lovenseFeedback = "Host must be 127.0.0.1, localhost, or a private LAN IP / .lovense.club host."
-                                } else {
-                                    host.updateLovenseEndpoint(
-                                        host = candidateHost,
-                                        httpPort = lovenseHttpPortText.toIntOrNull() ?: lovenseConfig.httpPort,
-                                        httpsPort = lovenseHttpsPortText.toIntOrNull() ?: lovenseConfig.httpsPort,
-                                        useHttps = lovenseConfig.useHttps,
-                                    )
-                                    lovenseFeedback = "Saved endpoint: ${LovenseLocalTlsPolicy.buildCommandUrl(host.lovenseConfig.value)}"
-                                }
-                            },
-                            shape = buttonShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_lovense_save_endpoint_button"),
-                        ) {
-                            Text("Save Endpoint")
-                        }
-                        ThemedLabeledSlider(
-                            label = "Intensity Cap",
-                            value = lovenseConfig.intensityCap.toFloat(),
-                            onValueChange = { host.setLovenseIntensityCap(it.roundToInt()) },
-                            sliderModifier = Modifier.testTag("settings_lovense_intensity_slider"),
-                            valueRange = LovenseConfig.MIN_INTENSITY_CAP.toFloat()..LovenseConfig.MAX_INTENSITY_CAP.toFloat(),
-                            steps = LovenseConfig.MAX_INTENSITY_CAP - LovenseConfig.MIN_INTENSITY_CAP - 1,
-                            unit = SliderValueUnit.INTEGER,
-                            valueFormatter = { v -> "${v.roundToInt()} / 20 (${v.roundToInt() * 5}%)" },
-                            summary = "Clamps all scripted Function and Pattern motor levels to this ceiling",
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FilledTonalButton(
-                                enabled = !lovenseBusy,
-                                onClick = {
-                                    lovenseBusy = true
-                                    lovenseFeedback = "Discovering toys…"
-                                    lovenseScope.launch {
-                                        try {
-                                            val res = host.discoverLovenseToys()
-                                            lovenseFeedback = if (res.ok) {
-                                                if (res.toys.isEmpty()) "Connected — no paired toys reported"
-                                                else "Found ${res.toys.size} toy(s): ${res.toys.joinToString { it.displayName }}"
-                                            } else {
-                                                "Discovery failed: ${res.message}"
-                                            }
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            lovenseFeedback = "Discovery error: ${e.message ?: "unreachable"}"
-                                        } finally {
-                                            lovenseBusy = false
-                                        }
-                                    }
-                                },
-                                shape = buttonShape,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("settings_lovense_discover_button"),
-                            ) {
-                                Text("Discover Toys")
-                            }
-                            OutlinedButton(
-                                enabled = !lovenseBusy,
-                                onClick = {
-                                    lovenseBusy = true
-                                    lovenseFeedback = "Sending test pulse…"
-                                    lovenseScope.launch {
-                                        try {
-                                            val res = host.sendLovenseTestPulse()
-                                            lovenseFeedback = if (res.ok) "Test pulse sent!" else "Test pulse failed: ${res.message}"
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            lovenseFeedback = "Test pulse error: ${e.message ?: "unreachable"}"
-                                        } finally {
-                                            lovenseBusy = false
-                                        }
-                                    }
-                                },
-                                shape = buttonShape,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("settings_lovense_test_pulse_button"),
-                            ) {
-                                Text("Test Pulse")
-                            }
-                        }
-                        val statusLine = lovenseFeedback ?: lovenseStatus.lastError?.let { "Error: $it" }
-                        if (!statusLine.isNullOrBlank()) {
-                            Text(
-                                text = statusLine,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (lovenseStatus.lastError != null) cs.error else cs.onSurfaceVariant,
-                                modifier = Modifier.linkpointPoliteStatus(),
-                            )
-                        }
-                        if (lovenseStatus.toys.isNotEmpty()) {
-                            ThemedSectionTitle("Discovered Toys (${lovenseStatus.toys.size})")
-                            for (toy in lovenseStatus.toys) {
-                                val bat = if (toy.battery >= 0) "${toy.battery}%" else "—"
-                                Text(
-                                    text = "• ${toy.displayName} (${if (toy.connected) "Online" else "Offline"}, Battery: $bat)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurface,
-                                )
-                            }
-                        }
-                        if (lovenseConfig.trustedOwners.isNotEmpty()) {
-                            ThemedSectionTitle("Trusted Owners (${lovenseConfig.trustedOwners.size})")
-                            for (ownerId in lovenseConfig.trustedOwners) {
-                                val label = host.session.knownName(ownerId) ?: ownerId.toString().take(13)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    TextButton(
-                                        onClick = { host.revokeLovenseOwner(ownerId) },
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                    ) {
-                                        Text("Revoke")
-                                    }
-                                }
-                            }
-                        }
-                        OutlinedButton(
-                            onClick = { showLovenseControl = !showLovenseControl },
-                            shape = buttonShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_lovense_control_button"),
-                        ) {
-                            Text(if (showLovenseControl) "Hide Control & Panic Stop" else "Open Control & Panic Stop Sheet")
-                        }
-                        if (showLovenseControl) {
-                            LovenseControlSheet(host = host, onClose = { showLovenseControl = false })
-                        }
-                    }
-                }
-            }
             storageAndCacheSettingsItems(host)
             item(key = "settings_diagnostics_panel") {
                 ThemedToolPanel(
-                    title = "Developer & Diagnostics",
+                    title = "Developer Settings, Diagnostics & Bug Reporting",
                     subtitle = "${reportCount.size} recorded · ${if (autoCapture) "auto-capture on" else "auto-capture off"}",
                     accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.DIAGNOSTICS, activeGroup, cs, lp),
                 ) {
                     FilledTonalButton(
                         onClick = onOpenDeveloperSettings,
                         shape = buttonShape,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 56.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag("settings_open_developer_settings"),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Developer Settings",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "3D HUD: ${if (developerMode) "On" else "Off"} · Log Export: ${if (autoSaveDownloads) "On" else "Off"} · Perf: ${if (performanceMonitor) "On" else "Off"}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.shell_more_developer_settings_3d_hud_log, if (developerMode) "On" else "Off", if (autoSaveDownloads) "On" else "Off", if (performanceMonitor) "On" else "Off"),
+                        )
+                    }
+                    ThemedSwitchRow(
+                        title = "Automatic Crash & Error Capture",
+                        summary = if (autoCapture) "Active — sanitizes & records crashes, ANRs, and shader errors (${reportCount.size} stored)"
+                        else "Disabled — crashes will not be automatically recorded",
+                        checked = autoCapture,
+                        onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
+                        modifier = Modifier.testTag("settings_bug_capture_toggle"),
+                    )
+                    ThemedSwitchRow(
+                        title = "Developer Mode (3D Scene Inspector)",
+                        summary = if (developerMode) "Active — shows the floating Inspect 3D & self-diagnostic sweep tool on the World view"
+                        else "Off — hides the floating 3D object inspector & layer debugger from the World view",
+                        checked = developerMode,
+                        onCheckedChange = { host.setDeveloperModeEnabled(it) },
+                        modifier = Modifier.testTag("settings_developer_mode_toggle"),
+                    )
+                    ThemedSwitchRow(
+                        title = "Hide Self in Mouselook",
+                        summary = if (hideSelfMouselook) "Active — hides your own avatar and worn attachments in first-person Mouselook"
+                        else "Off — keeps your avatar & attachments visible in Mouselook (also controllable live in Inspect 3D)",
+                        checked = hideSelfMouselook,
+                        onCheckedChange = { host.setHideSelfInMouselook(it) },
+                        modifier = Modifier.testTag("settings_hide_self_mouselook_toggle"),
+                    )
+                    OutlinedButton(
+                        onClick = onOpenBugReports,
+                        shape = buttonShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_open_bug_reports"),
+                    ) {
+                        Text(stringResource(R.string.shell_more_open_bug_reports_mobile_filamat, reportCount.size))
                     }
                 }
             }
         }
-    }
-
-    if (showAppearanceSheet) {
-        AppearanceBottomSheet(
-            host = host,
-            onDismiss = { showAppearanceSheet = false },
-        )
     }
 }
 
@@ -1427,7 +1154,7 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
         accentColor = accentColor,
     ) {
         Text(
-            "A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.",
+            stringResource(R.string.shell_more_a_compact_single_region_opensim),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1439,7 +1166,7 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
             onCheckedChange = { applySettings(it, shareable) },
             modifier = Modifier.testTag("settings_local_region_toggle"),
         )
-        Text("Access", style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.shell_more_access), style = MaterialTheme.typography.labelLarge)
         Column(Modifier.selectableGroup()) {
             listOf(false to "Device only", true to "Share on Wi-Fi/LAN").forEach { (lan, label) ->
                 ThemedRadioRow(
@@ -1456,18 +1183,18 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(loginUrl, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { clipboard.setText(AnnotatedString(loginUrl)) }) {
-                    Text("Copy")
+                    Text(stringResource(R.string.shell_more_copy))
                 }
             }
             if (shareable && inviteCode != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Invite code: $inviteCode", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.shell_more_invite_code, inviteCode), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = { clipboard.setText(AnnotatedString(inviteCode)) }) {
-                        Text("Copy")
+                        Text(stringResource(R.string.shell_more_copy))
                     }
                 }
                 Text(
-                    "Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.",
+                    stringResource(R.string.shell_more_add_this_login_url_as),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1480,7 +1207,7 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
             )
         } else if (shareable && effectiveEnabled) {
             Text(
-                "The share address appears after the server starts. Visitors enter it as a custom grid login URL.",
+                stringResource(R.string.shell_more_the_share_address_appears_after),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1548,12 +1275,12 @@ internal fun BlockedListScreen(host: ViewerHost) {
                 OutlinedButton(
                     onClick = { showAddDialog = true },
                     modifier = Modifier.testTag("blocked_add_button"),
-                ) { Text("Add block") }
+                ) { Text(stringResource(R.string.shell_more_add_block)) }
             }
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                label = { Text("Filter blocked residents & objects") },
+                label = { Text(stringResource(R.string.shell_more_filter_blocked_residents_objects)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("blocked_search_input"),
             )
@@ -1591,7 +1318,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
                             OutlinedButton(
                                 onClick = { host.session.unmuteEntry(entry) },
                                 modifier = Modifier.testTag("blocked_unblock_${entry.id}_${entry.name}"),
-                            ) { Text("Unblock") }
+                            ) { Text(stringResource(R.string.shell_more_unblock)) }
                         },
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -1627,7 +1354,7 @@ private fun AddBlockDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add to block list") },
+        title = { Text(stringResource(R.string.shell_more_add_to_block_list)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1689,10 +1416,10 @@ private fun AddBlockDialog(
                         }
                     }
                 },
-            ) { Text("Block") }
+            ) { Text(stringResource(R.string.shell_more_block)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.shell_login_cancel)) }
         },
     )
 }

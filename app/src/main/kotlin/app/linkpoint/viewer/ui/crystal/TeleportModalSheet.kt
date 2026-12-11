@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui.crystal
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -432,7 +435,7 @@ fun TeleportModalSheetContent(
                             ),
                             shape = MaterialTheme.shapes.small,
                         ) {
-                            Text("Retry", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.shell_error_recovery_retry), fontWeight = FontWeight.SemiBold)
                         }
                         OutlinedButton(
                             onClick = onRetryHome,
@@ -441,7 +444,7 @@ fun TeleportModalSheetContent(
                                 .defaultMinSize(minHeight = 48.dp),
                             shape = MaterialTheme.shapes.small,
                         ) {
-                            Text("Home", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.shell_login_home), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

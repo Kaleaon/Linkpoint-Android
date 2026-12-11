@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -129,14 +132,6 @@ fun WorldActionSheet(
     val quickTouch by host.quickTouchEnabled.collectAsState()
     val mutedIds by session.mutedIds.collectAsState()
     val overrides by host.avatarOverrides.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
-    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
-        rlvaEnabled && !session.rlva.canShowNames()
-    }
-    val maxTouchDistance = remember(rlvaEnabled, rlvaRestrictions) {
-        if (rlvaEnabled) session.rlva.maxTouchDistanceMeters() else null
-    }
     val cs = MaterialTheme.colorScheme
 
     val obj = hit.obj
@@ -162,11 +157,7 @@ fun WorldActionSheet(
     }
 
     val displayName = if (hit.isAvatar) {
-        if (hideNames) {
-            "A resident"
-        } else {
-            targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() } ?: "Resident #${obj.localId}"
-        }
+        targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() } ?: "Resident #${obj.localId}"
     } else {
         resolveObjectDisplayName(obj, props, knownNames)
     }
@@ -341,12 +332,8 @@ fun WorldActionSheet(
                     icon = Icons.Filled.TouchApp,
                     active = true,
                     onClick = {
-                        if (maxTouchDistance != null && hit.distance > maxTouchDistance + 1e-3f) {
-                            statusMsg = "Too far to touch (RLVa limit: %.1f m)".format(maxTouchDistance)
-                        } else {
-                            val ok = session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
-                            statusMsg = if (ok) "Touched face ${hit.faceIndex}" else "Touch blocked by RLVa"
-                        }
+                        session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                        statusMsg = "Touched face ${hit.faceIndex}"
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_touch"),
                 )
@@ -380,7 +367,7 @@ fun WorldActionSheet(
                         accent = cs.secondary,
                         active = showBuyConfirm,
                         onClick = {
-                            showBuyConfirm = true
+                            showBuyConfirm = !showBuyConfirm
                             showDetails = false
                             showEdit = false
                         },
@@ -511,19 +498,40 @@ fun WorldActionSheet(
             }
         }
 
-        // Dedicated ObjectBuySheet purchase preview modal
+        // Inline Buy confirmation drawer
         if (showBuyConfirm && props?.isForSale == true && !hit.isAvatar) {
-            ObjectBuySheet(
-                host = host,
-                hit = hit,
-                props = props,
-                displayName = displayName,
-                onDismiss = { showBuyConfirm = false },
-                onPurchased = { msg ->
-                    statusMsg = msg
-                    showBuyConfirm = false
-                },
-            )
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            Surface(
+                color = cs.secondaryContainer.copy(alpha = 0.6f),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.world_world_action_buy, props.name.ifBlank { displayName }),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            "${props.saleTypeLabel} · L$${props.salePrice}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            session.buyObject(obj.localId, props.saleType, props.salePrice)
+                            statusMsg = "Purchase request sent (L$${props.salePrice})"
+                            showBuyConfirm = false
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_buy_confirm"),
+                    ) { Text(stringResource(R.string.world_world_action_confirm_l, props.salePrice)) }
+                }
+            }
         }
 
         // Inline Object Details inspection section
@@ -554,7 +562,7 @@ fun WorldActionSheet(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_details_owner_profile"),
                         ) {
-                            Text("Owner Profile")
+                            Text(stringResource(R.string.world_world_action_owner_profile))
                         }
                     }
                     if (validCreatorId != null && validCreatorId != validOwnerId) {
@@ -564,7 +572,7 @@ fun WorldActionSheet(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_details_creator_profile"),
                         ) {
-                            Text("Creator Profile")
+                            Text(stringResource(R.string.world_world_action_creator_profile))
                         }
                     }
                 }
@@ -578,7 +586,7 @@ fun WorldActionSheet(
             OutlinedTextField(
                 value = editName,
                 onValueChange = { editName = it.take(63) },
-                label = { Text("Object Name") },
+                label = { Text(stringResource(R.string.world_world_action_object_name)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -593,7 +601,7 @@ fun WorldActionSheet(
                 OutlinedTextField(
                     value = editDesc,
                     onValueChange = { editDesc = it.take(127) },
-                    label = { Text("Description") },
+                    label = { Text(stringResource(R.string.world_build_studio_description)) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -607,7 +615,7 @@ fun WorldActionSheet(
                         showEdit = false
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_edit_save_meta"),
-                ) { Text("Save Info") }
+                ) { Text(stringResource(R.string.world_world_action_save_info)) }
             }
         }
 
@@ -673,7 +681,7 @@ internal fun ObjectDetailsSummary(
         DetailRow("Position", "(%.1f, %.1f, %.1f)".format(hit.worldPoint.x, hit.worldPoint.y, hit.worldPoint.z))
         DetailRow("Traits", traits)
         Text(
-            text = "UUID: ${targetId?.toString() ?: "—"}",
+            text = stringResource(R.string.world_world_action_uuid, targetId?.toString() ?: "—"),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
         )
@@ -738,7 +746,6 @@ fun ObjectDetailsDialog(
         else knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
     } ?: "—"
     var feedback by remember(hit) { mutableStateOf<String?>(null) }
-    var showBuySheet by remember(hit) { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -746,7 +753,7 @@ fun ObjectDetailsDialog(
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) { Text("Close") }
+            ) { Text(stringResource(R.string.world_build_studio_close)) }
         },
         title = { Text(displayName) },
         text = {
@@ -763,13 +770,8 @@ fun ObjectDetailsDialog(
                 ) {
                     Button(
                         onClick = {
-                            val limit = if (session.rlva.enabled) session.rlva.maxTouchDistanceMeters() else null
-                            if (limit != null && hit.distance > limit + 1e-3f) {
-                                feedback = "Too far to touch (RLVa limit: %.1f m)".format(limit)
-                            } else {
-                                val ok = session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
-                                feedback = if (ok) "Touched $displayName" else "Touch blocked by RLVa"
-                            }
+                            session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                            feedback = "Touched $displayName"
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_touch"),
                     ) { Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch") }
@@ -781,7 +783,7 @@ fun ObjectDetailsDialog(
                                 feedback = "Standing up"
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_stand"),
-                        ) { Text("Stand") }
+                        ) { Text(stringResource(R.string.world_world_action_stand)) }
                     } else if (targetId != null) {
                         OutlinedButton(
                             onClick = {
@@ -798,30 +800,7 @@ fun ObjectDetailsDialog(
                             feedback = "3D Beacon set"
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_beacon"),
-                    ) { Text("Beacon") }
-
-                    if (props?.isForSale == true) {
-                        Button(
-                            onClick = { showBuySheet = true },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_buy"),
-                        ) { Text("Buy L$${props.salePrice}") }
-                    }
-
-                    if (targetId != null) {
-                        OutlinedButton(
-                            onClick = {
-                                host.openPaymentModal(
-                                    PaymentTarget.InWorldObject(
-                                        id = targetId,
-                                        name = displayName,
-                                        localId = obj.localId,
-                                        ownerId = ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
-                                    ),
-                                )
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_pay"),
-                        ) { Text("Pay L$") }
-                    }
+                    ) { Text(stringResource(R.string.world_world_action_beacon)) }
                 }
                 feedback?.let {
                     Text(
@@ -834,20 +813,6 @@ fun ObjectDetailsDialog(
             }
         },
     )
-
-    if (showBuySheet && props?.isForSale == true) {
-        ObjectBuySheet(
-            host = host,
-            hit = hit,
-            props = props,
-            displayName = displayName,
-            onDismiss = { showBuySheet = false },
-            onPurchased = { msg ->
-                feedback = msg
-                showBuySheet = false
-            },
-        )
-    }
 }
 
 private fun formatPermMask(mask: Long): String {

@@ -11,38 +11,6 @@ android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
 
-    fun readDotEnvValue(dotEnvText: String?, key: String): String? {
-        if (dotEnvText.isNullOrEmpty()) return null
-        return dotEnvText.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("#") }
-            .mapNotNull { line ->
-                val idx = line.indexOf('=')
-                if (idx <= 0) {
-                    null
-                } else {
-                    val k = line.substring(0, idx).trim()
-                    val v = line.substring(idx + 1).trim()
-                        .removeSurrounding("\"")
-                        .removeSurrounding("'")
-                    k to v
-                }
-            }
-            .firstOrNull { it.first == key }
-            ?.second
-    }
-
-    fun escapeBuildConfigString(value: String): String =
-        "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-
-    fun normalizeBugReportKey(raw: String?): String {
-        val trimmed = raw?.trim().orEmpty()
-        return if (trimmed == "BUG_REPORT_KEY_DEFAULT_VALUE") "" else trimmed
-    }
-
-    val dotEnvText = providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.orNull
-        ?: providers.fileContents(layout.projectDirectory.file(".env")).asText.orNull
-
     defaultConfig {
         applicationId = "app.linkpoint.viewer"
         minSdk = 26
@@ -55,12 +23,46 @@ android {
         versionCode = (findProperty("linkpointVersionCode") as? String)?.toIntOrNull() ?: 1
         versionName = (findProperty("linkpointVersionName") as? String) ?: "2.0.0"
 
+        fun readDotEnvValue(envFile: java.io.File, key: String): String? {
+            if (!envFile.isFile) return null
+            return envFile.readLines(Charsets.UTF_8)
+                .asSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("#") }
+                .mapNotNull { line ->
+                    val idx = line.indexOf('=')
+                    if (idx <= 0) {
+                        null
+                    } else {
+                        val k = line.substring(0, idx).trim()
+                        val v = line.substring(idx + 1).trim()
+                            .removeSurrounding("\"")
+                            .removeSurrounding("'")
+                        k to v
+                    }
+                }
+                .firstOrNull { it.first == key }
+                ?.second
+        }
+
+        fun escapeBuildConfigString(value: String): String =
+            "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+        val dotEnvFile = file("${rootDir}/.env")
+        val rawBugReportKey = (
+            providers.gradleProperty("bugReportKey").orNull?.takeIf { it.isNotBlank() }
+                ?: providers.environmentVariable("BUG_REPORT_KEY").orNull?.takeIf { it.isNotBlank() }
+                ?: readDotEnvValue(dotEnvFile, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() }
+                ?: ""
+            ).trim()
+        val bugReportKey = if (rawBugReportKey == "BUG_REPORT_KEY_DEFAULT_VALUE") "" else rawBugReportKey
         val bugReportEndpoint = (
             providers.gradleProperty("bugReportEndpoint").orNull?.takeIf { it.isNotBlank() }
                 ?: providers.environmentVariable("BUG_REPORT_ENDPOINT").orNull?.takeIf { it.isNotBlank() }
-                ?: readDotEnvValue(dotEnvText, "BUG_REPORT_ENDPOINT")?.takeIf { it.isNotBlank() }
+                ?: readDotEnvValue(dotEnvFile, "BUG_REPORT_ENDPOINT")?.takeIf { it.isNotBlank() }
                 ?: "https://bug-report-endpoint.kalaeon.workers.dev/report"
             ).trim()
+        buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(bugReportKey))
         buildConfigField("String", "BUG_REPORT_ENDPOINT", escapeBuildConfigString(bugReportEndpoint))
     }
 
@@ -88,20 +90,11 @@ android {
 
     buildTypes {
         debug {
-            val debugBugReportKey = normalizeBugReportKey(
-                providers.gradleProperty("debugBugReportKey").orNull,
-            )
-            buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(debugBugReportKey))
+            isPseudoLocalesEnabled = true
             signingConfig = signingConfigs.findByName("debugConfig")
                 ?: signingConfigs.getByName("debug")
         }
         release {
-            val releaseBugReportKey = normalizeBugReportKey(
-                providers.gradleProperty("bugReportKey").orNull?.takeIf { it.isNotBlank() }
-                    ?: providers.environmentVariable("BUG_REPORT_KEY").orNull?.takeIf { it.isNotBlank() }
-                    ?: readDotEnvValue(dotEnvText, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() },
-            )
-            buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(releaseBugReportKey))
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.view.KeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -242,9 +245,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         ) {
                             Icon(Icons.Filled.Keyboard, contentDescription = null, tint = cs.primary)
                             Column {
-                                Text("Hardware Keyboard (SL Standard)", style = MaterialTheme.typography.bodyMedium)
+                                Text(stringResource(R.string.settings_controls_settings_hardware_keyboard_sl_standard), style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    "WASD / Arrows move, Shift+A/D strafe, E/C jump/crouch, F fly, M mouselook",
+                                    stringResource(R.string.settings_controls_settings_wasd_arrows_move_shift_a),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                 )
@@ -281,9 +284,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         ) {
                             Icon(Icons.Filled.Gamepad, contentDescription = null, tint = cs.secondary)
                             Column {
-                                Text("Game Controller (Second Life Twin-Stick)", style = MaterialTheme.typography.bodyMedium)
+                                Text(stringResource(R.string.settings_controls_settings_game_controller_second_life_twin), style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    "Left stick moves, Right stick rotates camera, A jump, B crouch, Y fly, LT/RT zoom",
+                                    stringResource(R.string.settings_controls_settings_left_stick_moves_right_stick),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                 )
@@ -322,7 +325,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         val deadzonePct = (config.stickDeadzone * 100f).roundToInt()
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                "Stick Deadzone: $deadzonePct%",
+                                stringResource(R.string.settings_controls_settings_stick_deadzone, deadzonePct),
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
@@ -342,7 +345,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         val sensitivityFormatted = "${"%.2f".format(config.lookSensitivity)}×"
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                "Camera Look Sensitivity: $sensitivityFormatted",
+                                stringResource(R.string.settings_controls_settings_camera_look_sensitivity, sensitivityFormatted),
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
@@ -362,7 +365,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         val turnSpeedFormatted = "${"%.1f".format(config.turnSpeedRadPerSec)} rad/s"
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                "Keyboard / Stick Turn Speed: $turnSpeedFormatted",
+                                stringResource(R.string.settings_controls_settings_keyboard_stick_turn_speed, turnSpeedFormatted),
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
@@ -395,7 +398,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Invert Look Y (Pitch)", style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.settings_controls_settings_invert_look_y_pitch), style = MaterialTheme.typography.bodyMedium)
                             Switch(
                                 checked = config.invertLookY,
                                 onCheckedChange = null,
@@ -418,7 +421,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Invert Look X (Yaw)", style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.settings_controls_settings_invert_look_x_yaw), style = MaterialTheme.typography.bodyMedium)
                             Switch(
                                 checked = config.invertLookX,
                                 onCheckedChange = null,
@@ -436,7 +439,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Tap any key or controller button chip to rebind",
+                            stringResource(R.string.settings_controls_settings_tap_any_key_or_controller),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                         )
@@ -448,7 +451,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         ) {
                             Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Reset SL Defaults")
+                            Text(stringResource(R.string.settings_controls_settings_reset_sl_defaults))
                         }
                     }
                 }
@@ -512,12 +515,12 @@ fun ControlsSettingsScreen(host: ViewerHost) {
         }
         AlertDialog(
             onDismissRequest = { captureTarget = null },
-            title = { Text("Rebind $actionLabel") },
+            title = { Text(stringResource(R.string.settings_controls_settings_rebind, actionLabel)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(prompt, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Listening for hardware input…",
+                        stringResource(R.string.settings_controls_settings_listening_for_hardware_input),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.primary,
                     )
@@ -532,14 +535,14 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                     .defaultMinSize(minHeight = 48.dp)
                                     .onFocusChanged { trackButtonFocus("bind_esc", it.isFocused) }
                                     .testTag("controls_capture_bind_esc"),
-                            ) { Text("Bind Esc") }
+                            ) { Text(stringResource(R.string.settings_controls_settings_bind_esc)) }
                             OutlinedButton(
                                 onClick = { applyCapturedKeyboardChord(activeCapture, KeyChord(KeyEvent.KEYCODE_TAB)) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .onFocusChanged { trackButtonFocus("bind_tab", it.isFocused) }
                                     .testTag("controls_capture_bind_tab"),
-                            ) { Text("Bind Tab") }
+                            ) { Text(stringResource(R.string.settings_controls_settings_bind_tab)) }
                         }
                     } else if (activeCapture is CaptureTarget.GamepadSlot) {
                         VisualGamepadButtonPickerGrid(
@@ -568,7 +571,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         .defaultMinSize(minHeight = 48.dp)
                         .onFocusChanged { trackButtonFocus("clear", it.isFocused) }
                         .testTag("controls_capture_clear"),
-                ) { Text("Clear Binding") }
+                ) { Text(stringResource(R.string.settings_controls_settings_clear_binding)) }
             },
             confirmButton = {
                 TextButton(
@@ -577,7 +580,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         .defaultMinSize(minHeight = 48.dp)
                         .onFocusChanged { trackButtonFocus("cancel", it.isFocused) }
                         .testTag("controls_capture_cancel"),
-                ) { Text("Cancel") }
+                ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
         )
     }
@@ -591,10 +594,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
         }
         AlertDialog(
             onDismissRequest = { conflict = null },
-            title = { Text("Binding Conflict") },
+            title = { Text(stringResource(R.string.settings_controls_settings_binding_conflict)) },
             text = {
                 Text(
-                    "$inputDesc is already assigned to “${activeConflict.conflictingAction.label}”. Reassign it?",
+                    stringResource(R.string.settings_controls_settings_is_already_assigned_to_reassign, inputDesc, activeConflict.conflictingAction.label),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -602,7 +605,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 TextButton(
                     onClick = { conflict = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) { Text("Cancel") }
+                ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
             confirmButton = {
                 Button(
@@ -622,7 +625,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("controls_conflict_overwrite"),
-                ) { Text("Overwrite") }
+                ) { Text(stringResource(R.string.settings_controls_settings_overwrite)) }
             },
         )
     }

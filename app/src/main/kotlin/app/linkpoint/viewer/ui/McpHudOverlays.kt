@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -133,7 +136,7 @@ fun McpApprovalOverlayCard(
                 ) {
                     Icon(Icons.Filled.SmartToy, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
                     Text(
-                        text = "Agent Action Request",
+                        text = stringResource(R.string.settings_mcp_hud_agent_action_request),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -146,7 +149,7 @@ fun McpApprovalOverlayCard(
             }
 
             Text(
-                text = "${pending.clientName} wants to run ${pending.toolTitle} (${pending.category.label})",
+                text = stringResource(R.string.settings_mcp_hud_wants_to_run, pending.clientName, pending.toolTitle, pending.category.label),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
             )
@@ -176,7 +179,7 @@ fun McpApprovalOverlayCard(
                 ) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Approve")
+                    Text(stringResource(R.string.settings_mcp_hud_approve))
                 }
                 OutlinedButton(
                     onClick = { onDecision(pending.id, McpApprovalChoice.DENY) },
@@ -187,7 +190,7 @@ fun McpApprovalOverlayCard(
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Deny")
+                    Text(stringResource(R.string.settings_mcp_hud_deny))
                 }
             }
 
@@ -203,7 +206,7 @@ fun McpApprovalOverlayCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("mcp_approve_session_button"),
                     ) {
-                        Text("Allow For Session")
+                        Text(stringResource(R.string.settings_mcp_hud_allow_for_session))
                     }
                 }
                 OutlinedButton(
@@ -214,7 +217,7 @@ fun McpApprovalOverlayCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mcp_approval_kill_button"),
                 ) {
-                    Text("Kill Switch")
+                    Text(stringResource(R.string.settings_mcp_hud_kill_switch))
                 }
             }
         }

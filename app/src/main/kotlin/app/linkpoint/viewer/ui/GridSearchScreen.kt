@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -12,7 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
@@ -43,7 +44,6 @@ import kotlinx.coroutines.launch
 /**
  * Theme-matched Second Life / OpenSim Grid Directory Search (Places, Events, Groups, People, Classifieds).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GridSearchScreen(host: ViewerHost) {
     val searchState by host.session.gridSearch.collectAsState()
@@ -104,7 +104,7 @@ fun GridSearchScreen(host: ViewerHost) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it; statusMessage = null },
-                    label = { Text("Search ${tab.label.lowercase()}") },
+                    label = { Text(stringResource(R.string.commerce_grid_search_search, tab.label.lowercase())) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("grid_search_input"),
                 )
@@ -120,7 +120,7 @@ fun GridSearchScreen(host: ViewerHost) {
                 ) {
                     Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Find")
+                    Text(stringResource(R.string.commerce_grid_search_find))
                 }
             }
 
@@ -365,7 +365,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_place_owner_profile"),
                         ) {
-                            Text("Owner Profile")
+                            Text(stringResource(R.string.commerce_grid_search_owner_profile))
                         }
                     }
                     Button(
@@ -374,13 +374,18 @@ fun GridSearchScreen(host: ViewerHost) {
                             val handle = info.regionHandle
                             selectedPlace = null
                             if (handle != 0L) {
-                                host.teleportByRegionHandle(
-                                    regionHandle = handle,
-                                    x = info.localX,
-                                    y = info.localY,
-                                    z = info.localZ,
-                                    destinationLabel = label,
-                                )
+                                runCatching {
+                                    host.session.teleportByRegionHandle(
+                                        regionHandle = handle,
+                                        x = info.localX,
+                                        y = info.localY,
+                                        z = info.localZ,
+                                        destinationLabel = label,
+                                    )
+                                }.onFailure { err ->
+                                    statusIsError = true
+                                    statusMessage = err.message ?: "Could not teleport to ${info.name}"
+                                }
                             } else if (info.simName.isNotBlank()) {
                                 host.teleportToLocation(info.simName, info.localX, info.localY, info.localZ)
                             } else {
@@ -393,7 +398,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_place_teleport"),
                     ) {
-                        Text("Teleport")
+                        Text(stringResource(R.string.commerce_grid_search_teleport))
                     }
                 }
             }
@@ -460,7 +465,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_event_host_profile"),
                         ) {
-                            Text("Host Profile")
+                            Text(stringResource(R.string.commerce_grid_search_host_profile))
                         }
                     }
                     Button(
@@ -469,13 +474,18 @@ fun GridSearchScreen(host: ViewerHost) {
                             val handle = info.regionHandle
                             selectedEvent = null
                             if (handle != 0L) {
-                                host.teleportByRegionHandle(
-                                    regionHandle = handle,
-                                    x = info.localX,
-                                    y = info.localY,
-                                    z = info.localZ,
-                                    destinationLabel = label,
-                                )
+                                runCatching {
+                                    host.session.teleportByRegionHandle(
+                                        regionHandle = handle,
+                                        x = info.localX,
+                                        y = info.localY,
+                                        z = info.localZ,
+                                        destinationLabel = label,
+                                    )
+                                }.onFailure { err ->
+                                    statusIsError = true
+                                    statusMessage = err.message ?: "Could not teleport to ${info.name}"
+                                }
                             } else if (info.simName.isNotBlank()) {
                                 host.teleportToLocation(info.simName, info.localX, info.localY, info.localZ)
                             } else {
@@ -488,7 +498,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_event_teleport"),
                     ) {
-                        Text("Teleport")
+                        Text(stringResource(R.string.commerce_grid_search_teleport))
                     }
                 }
             }
@@ -509,7 +519,7 @@ fun GridSearchScreen(host: ViewerHost) {
             ThemedToolPanel(
                 title = profile.name.ifBlank { "Group" },
                 subtitle = buildString {
-                    append("${profile.memberCount} members · ")
+                    append("${profile.memberCount} members · ${profile.roleCount} roles · ")
                     append(if (profile.openEnrollment) "Open enrollment" else "Invite only")
                     append(if (profile.membershipFee > 0) " · Fee: L$${profile.membershipFee}" else " · Free")
                 },
@@ -523,120 +533,30 @@ fun GridSearchScreen(host: ViewerHost) {
                     .padding(16.dp)
                     .testTag("grid_search_group_dialog"),
             ) {
-                val cs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
+                        .heightIn(max = 320.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            ProfileTexturePreview(
-                                host = host,
-                                textureId = profile.insigniaId,
-                                contentDescription = "${profile.name.ifBlank { "Group" }} insignia",
-                                modifier = Modifier.size(56.dp),
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = "Member title: ${profile.memberTitle.ifBlank { "—" }}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "${profile.roleCount} roles · ${if (profile.openEnrollment) "Open enrollment" else "Invite only"}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "CHARTER",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                        Text(
-                            text = profile.charter.ifBlank { "No group charter provided." },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
-                        )
-                    }
-
-                    if (!isMember && profile.openEnrollment && profile.membershipFee > 0) {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = cs.surfaceContainer,
-                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Info,
-                                    contentDescription = null,
-                                    tint = if (needsFeeConfirmation) cs.tertiary else cs.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(
-                                    text = if (needsFeeConfirmation) {
-                                        "Confirm joining ${profile.name} for L$${profile.membershipFee}. Tap Confirm Join to proceed."
-                                    } else {
-                                        "Joining this group charges a L$${profile.membershipFee} enrollment fee."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (needsFeeConfirmation) cs.tertiary else cs.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (!needsFeeConfirmation && profile.founderId != Messages.NULL_UUID) {
-                        OutlinedButton(
-                            onClick = {
-                                val founderId = profile.founderId
-                                val founderName = host.session.knownName(founderId) ?: "Founder"
-                                selectedGroup = null
-                                confirmJoinFeeGroupId = null
-                                profileTarget = founderId to founderName
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_group_founder_profile"),
-                        ) {
-                            Text("Founder Profile")
-                        }
+                    Text(
+                        text = profile.charter.ifBlank { "No group charter provided." },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (needsFeeConfirmation) {
+                        Text(
+                            text = stringResource(R.string.commerce_grid_search_joining_has_a_membership_fee, profile.name, profile.membershipFee),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.tertiary,
+                        )
                     }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
                     if (isMember) {
                         OutlinedButton(
                             onClick = {
@@ -648,7 +568,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_group_activate"),
                         ) {
-                            Text("Activate Tag")
+                            Text(stringResource(R.string.commerce_grid_search_activate_tag))
                         }
                         Button(
                             onClick = {
@@ -661,7 +581,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_group_chat"),
                         ) {
-                            Text("Group Chat")
+                            Text(stringResource(R.string.commerce_grid_search_group_chat))
                         }
                     } else if (profile.openEnrollment) {
                         if (needsFeeConfirmation) {
@@ -669,7 +589,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 onClick = { confirmJoinFeeGroupId = null },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             ) {
-                                Text("Cancel")
+                                Text(stringResource(R.string.commerce_grid_search_cancel))
                             }
                             Button(
                                 enabled = !joiningGroup,
@@ -688,7 +608,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("grid_search_group_join_confirm"),
                             ) {
-                                Text("Confirm Join (L$${profile.membershipFee})")
+                                Text(stringResource(R.string.commerce_grid_search_confirm_join_l, profile.membershipFee))
                             }
                         } else {
                             Button(
@@ -711,7 +631,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("grid_search_group_join"),
                             ) {
-                                Text(if (profile.membershipFee > 0) "Join Group (L$${profile.membershipFee})" else "Join Group")
+                                Text(if (profile.membershipFee > 0) "Join (L$${profile.membershipFee})" else "Join Group")
                             }
                         }
                     } else {
@@ -722,7 +642,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_group_invite_only"),
                         ) {
-                            Text("Invite Only")
+                            Text(stringResource(R.string.commerce_grid_search_invite_only))
                         }
                     }
                 }
@@ -780,7 +700,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_classified_creator_profile"),
                         ) {
-                            Text("Creator Profile")
+                            Text(stringResource(R.string.commerce_grid_search_creator_profile))
                         }
                     }
                     if (detail.simName.isNotBlank()) {
@@ -795,7 +715,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_classified_teleport"),
                         ) {
-                            Text("Teleport")
+                            Text(stringResource(R.string.commerce_grid_search_teleport))
                         }
                     }
                 }
@@ -838,7 +758,7 @@ private fun SearchResultCard(
                 )
             }
             if (actionLabel != null) {
-                OutlinedButton(onClick = onAction, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                OutlinedButton(onClick = onAction, modifier = Modifier.defaultMinSize(minHeight = 40.dp)) {
                     Text(actionLabel)
                 }
             }

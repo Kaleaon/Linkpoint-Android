@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -263,7 +266,7 @@ fun WorldAoDrawer(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "No ${selectedSlot.label.lowercase()} animation assigned yet. Tap \"Add Animation\" or pick any Animation in Inventory.",
+                        text = stringResource(R.string.world_world_ao_no_animation_assigned_yet_tap, selectedSlot.label.lowercase()),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.padding(12.dp),
@@ -300,7 +303,7 @@ fun WorldAoDrawer(
                                     )
                                     if (isPlaying) {
                                         Text(
-                                            text = "Playing now",
+                                            text = stringResource(R.string.world_world_ao_playing_now),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = cs.primary,
                                         )
@@ -325,13 +328,13 @@ fun WorldAoDrawer(
     if (showCreateSetDialog) {
         AlertDialog(
             onDismissRequest = { showCreateSetDialog = false },
-            title = { Text("New AO Set") },
+            title = { Text(stringResource(R.string.world_world_ao_new_ao_set)) },
             text = {
                 OutlinedTextField(
                     value = newSetName,
                     onValueChange = { newSetName = it },
-                    label = { Text("Set name") },
-                    placeholder = { Text("e.g. Formal, Club, Casual") },
+                    label = { Text(stringResource(R.string.world_world_ao_set_name)) },
+                    placeholder = { Text(stringResource(R.string.world_world_ao_e_g_formal_club_casual)) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -346,10 +349,10 @@ fun WorldAoDrawer(
                         showCreateSetDialog = false
                     },
                     enabled = newSetName.trim().isNotEmpty(),
-                ) { Text("Create") }
+                ) { Text(stringResource(R.string.world_world_ao_create)) }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateSetDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showCreateSetDialog = false }) { Text(stringResource(R.string.world_world_ao_cancel)) }
             },
         )
     }
@@ -363,7 +366,7 @@ fun WorldAoDrawer(
         AlertDialog(
             onDismissRequest = { showAnimPicker = false },
             modifier = Modifier.testTag("ao_anim_picker_dialog"),
-            title = { Text("Add ${selectedSlot.label} Animation") },
+            title = { Text(stringResource(R.string.world_world_ao_add_animation, selectedSlot.label)) },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -372,7 +375,7 @@ fun WorldAoDrawer(
                     OutlinedTextField(
                         value = animSearch,
                         onValueChange = { animSearch = it },
-                        label = { Text("Filter animations") },
+                        label = { Text(stringResource(R.string.world_world_ao_filter_animations)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -381,7 +384,7 @@ fun WorldAoDrawer(
                     )
                     if (loadingAnimFolder) {
                         Text(
-                            text = "Loading Animations folder…",
+                            text = stringResource(R.string.world_world_ao_loading_animations_folder),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.primary,
                         )
@@ -389,7 +392,7 @@ fun WorldAoDrawer(
                     if (filtered.isEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "No loaded animations found. Browse your Animations folder in Inventory or load it now.",
+                                text = stringResource(R.string.world_world_ao_no_loaded_animations_found_browse),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                             )
@@ -405,7 +408,7 @@ fun WorldAoDrawer(
                                     },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 ) {
-                                    Text("Load Animations Folder")
+                                    Text(stringResource(R.string.world_world_ao_load_animations_folder))
                                 }
                             }
                         }
@@ -436,7 +439,7 @@ fun WorldAoDrawer(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAnimPicker = false }) { Text("Done") }
+                TextButton(onClick = { showAnimPicker = false }) { Text(stringResource(R.string.world_world_ao_done)) }
             },
         )
     }
@@ -459,7 +462,7 @@ fun AddAnimationToAoDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("inventory_add_to_ao_dialog"),
-        title = { Text("Add to Client-Side AO") },
+        title = { Text(stringResource(R.string.world_world_ao_add_to_client_side_ao)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -468,7 +471,7 @@ fun AddAnimationToAoDialog(
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    text = "Choose which locomotion slot this animation overrides:",
+                    text = stringResource(R.string.world_world_ao_choose_which_locomotion_slot_this),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -497,10 +500,10 @@ fun AddAnimationToAoDialog(
                     onDismiss()
                 },
                 modifier = Modifier.testTag("add_to_ao_confirm"),
-            ) { Text("Add to ${chosenSlot.shortLabel}") }
+            ) { Text(stringResource(R.string.world_world_ao_add_to, chosenSlot.shortLabel)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.world_world_ao_cancel)) }
         },
     )
 }

@@ -303,7 +303,7 @@ internal fun GraphicsSettingsPanel(
                 if (displayTelemetry.powerState.thermalThrottling) append(" · Thermal limit")
             }
             Text(
-                text = "${vsyncMode.summary}. Live target: ${previewVSyncDecision.statusBadge} ($powerLabel).",
+                text = stringResource(R.string.settings_graphics_settings_live_target, vsyncMode.summary, previewVSyncDecision.statusBadge, powerLabel),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_vsync_live_summary"),
@@ -378,7 +378,7 @@ internal fun GraphicsSettingsPanel(
 
         if (savedPresets.isEmpty()) {
             Text(
-                text = "Save custom graphics profiles (e.g. Clubbing, Sailing, Photography) to switch in one tap.",
+                text = stringResource(R.string.settings_graphics_settings_save_custom_graphics_profiles_e),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )
@@ -454,7 +454,7 @@ internal fun GraphicsSettingsPanel(
             GraphicsSettingsTab.GENERAL -> {
                 ThemedSectionTitle("3D Render Engine")
                 Text(
-                    text = "Switch between Filament PBR and Linkpoint's Lumiya-inspired OpenGL ES 3.0 engine (with automatic ES 2.0 fallback).",
+                    text = stringResource(R.string.settings_graphics_settings_switch_between_filament_pbr_and),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -466,8 +466,8 @@ internal fun GraphicsSettingsPanel(
                 ) {
                     for (engine in RenderEngineBackend.entries) {
                         ThemedRadioRow(
-                            title = engine.label,
-                            summary = engine.summary,
+                            title = stringResource(engine.displayNameRes),
+                            summary = stringResource(engine.subtitleRes),
                             selected = renderEngineBackend == engine,
                             onClick = { host.setRenderEngineBackend(engine) },
                             modifier = Modifier.testTag("settings_render_engine_${engine.key}"),
@@ -506,15 +506,15 @@ internal fun GraphicsSettingsPanel(
                             text = stringResource(
                                 R.string.render_engine_status_gpu,
                                 renderBackendStatus.detectedGlesLabel,
-                                renderBackendStatus.activeBackend.label,
+                                stringResource(renderBackendStatus.activeBackend.displayNameRes),
                             ),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                         )
                         val fallbackReason = renderBackendStatus.fallbackReason
-                        if (renderBackendStatus.fallbackOccurred && !fallbackReason.isNullOrBlank()) {
+                        if (renderBackendStatus.fallbackOccurred && fallbackReason != null) {
                             Text(
-                                text = fallbackReason,
+                                text = fallbackReason.formatLocalized(),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -860,7 +860,7 @@ internal fun GraphicsSettingsPanel(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("settings_graphics_reset_button"),
         ) {
-            Text("Reset Graphics to Recommended (${GraphicsPreset.RECOMMENDED.label})")
+            Text(stringResource(R.string.settings_graphics_settings_reset_graphics_to_recommended, GraphicsPreset.RECOMMENDED.label))
         }
     }
 
@@ -868,18 +868,18 @@ internal fun GraphicsSettingsPanel(
         val sanitized = SavedGraphicsPresetCodec.sanitizeName(newPresetName)
         AlertDialog(
             onDismissRequest = { showSavePresetDialog = false },
-            title = { Text("Save Graphics Preset") },
+            title = { Text(stringResource(R.string.settings_graphics_settings_save_graphics_preset)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Store your current Draw Distance, LOD, Shadows, Glow, Sky, VRAM, and ARC as a reusable preset.",
+                        text = stringResource(R.string.settings_graphics_settings_store_your_current_draw_distance),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
                     OutlinedTextField(
                         value = newPresetName,
                         onValueChange = { newPresetName = it.take(SavedGraphicsPresetCodec.MAX_PRESET_NAME_LENGTH) },
-                        label = { Text("Preset name (e.g. Clubbing, Photo)") },
+                        label = { Text(stringResource(R.string.settings_graphics_settings_preset_name_e_g_clubbing)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -898,7 +898,7 @@ internal fun GraphicsSettingsPanel(
                     shape = SettingsThemeStyle.buttonShape(layout),
                     modifier = Modifier.testTag("settings_save_preset_confirm"),
                 ) {
-                    Text("Save")
+                    Text(stringResource(R.string.settings_graphics_settings_save))
                 }
             },
             dismissButton = {
@@ -906,7 +906,7 @@ internal fun GraphicsSettingsPanel(
                     onClick = { showSavePresetDialog = false },
                     modifier = Modifier.testTag("settings_save_preset_cancel"),
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.settings_cache_settings_cancel))
                 }
             },
         )

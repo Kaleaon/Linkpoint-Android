@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.content.Intent
 import androidx.core.net.toUri
 import androidx.activity.compose.BackHandler
@@ -248,7 +251,7 @@ fun ScriptCautionModal(
                             color = cs.onErrorContainer,
                         )
                         Text(
-                            text = "$objectLabel · Owner: $ownerLabel",
+                            text = stringResource(R.string.shell_notification_center_owner, objectLabel, ownerLabel),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onErrorContainer.copy(alpha = 0.85f),
                         )
@@ -271,7 +274,7 @@ fun ScriptCautionModal(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "Requested: $permsLabel",
+                        text = stringResource(R.string.shell_notification_center_requested, permsLabel),
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
@@ -293,7 +296,7 @@ fun ScriptCautionModal(
                             }
                             .testTag("script_caution_grant"),
                     ) {
-                        Text("Grant")
+                        Text(stringResource(R.string.shell_notification_center_grant))
                     }
                     Button(
                         onClick = onDeny,
@@ -309,7 +312,7 @@ fun ScriptCautionModal(
                             }
                             .testTag("script_caution_deny"),
                     ) {
-                        Text("Deny", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.shell_notification_center_deny), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -360,13 +363,13 @@ fun LoadUrlCautionModal(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Open External Web Link?",
+                            text = stringResource(R.string.shell_notification_center_open_external_web_link),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
                         if (item.subtitle.isNotBlank()) {
                             Text(
-                                text = "From: ${item.subtitle}",
+                                text = stringResource(R.string.shell_notification_center_from, item.subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                             )
@@ -395,7 +398,7 @@ fun LoadUrlCautionModal(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
-                                    text = "Destination host: ${validation.host}",
+                                    text = stringResource(R.string.shell_notification_center_destination_host, validation.host),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = cs.primary,
@@ -410,7 +413,7 @@ fun LoadUrlCautionModal(
                             }
                         }
                         Text(
-                            text = "This link will open in your device browser outside Linkpoint. Verify the host before continuing.",
+                            text = stringResource(R.string.shell_notification_center_this_link_will_open_in),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                         )
@@ -423,7 +426,7 @@ fun LoadUrlCautionModal(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = "Blocked unsafe link: ${validation.reason}",
+                                text = stringResource(R.string.shell_notification_center_blocked_unsafe_link, validation.reason),
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier
                                     .padding(12.dp)
@@ -444,7 +447,7 @@ fun LoadUrlCautionModal(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("load_url_cancel"),
                     ) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.shell_login_cancel))
                     }
                     Button(
                         enabled = validation is LoadUrlValidationResult.Valid,
@@ -465,7 +468,7 @@ fun LoadUrlCautionModal(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("load_url_open"),
                     ) {
-                        Text("Open Link")
+                        Text(stringResource(R.string.shell_notification_center_open_link))
                     }
                 }
             }
@@ -545,7 +548,7 @@ fun NotificationCenterDrawer(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "Notifications",
+                        text = stringResource(R.string.shell_notification_center_notifications),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
@@ -557,7 +560,7 @@ fun NotificationCenterDrawer(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("notification_clear_read"),
                         ) {
-                            Text("Clear Read", color = cs.primary, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.shell_notification_center_clear_read), color = cs.primary, fontWeight = FontWeight.SemiBold)
                         }
                         IconButton(
                             onClick = onDismiss,
@@ -605,7 +608,7 @@ fun NotificationCenterDrawer(
                                 modifier = Modifier.size(20.dp),
                             )
                             Text(
-                                text = "Do Not Disturb",
+                                text = stringResource(R.string.shell_notification_center_do_not_disturb),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = cs.onSurface,
                             )
@@ -665,7 +668,7 @@ fun NotificationCenterDrawer(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "No notifications in ${selectedFilter.label}",
+                            text = stringResource(R.string.shell_notification_center_no_notifications_in, selectedFilter.label),
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
                             modifier = Modifier.testTag("notification_empty_state"),
@@ -856,7 +859,7 @@ private fun NotificationCard(
                                         onClick = { host.session.answerScriptPermission(livePermission, grant = true) },
                                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                     ) {
-                                        Text("Grant")
+                                        Text(stringResource(R.string.shell_notification_center_grant))
                                     }
                                     Button(
                                         onClick = { host.session.answerScriptPermission(livePermission, grant = false) },
@@ -866,20 +869,20 @@ private fun NotificationCard(
                                         ),
                                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                     ) {
-                                        Text("Deny", fontWeight = FontWeight.Bold)
+                                        Text(stringResource(R.string.shell_notification_center_deny), fontWeight = FontWeight.Bold)
                                     }
                                 } else {
                                     OutlinedButton(
                                         onClick = { host.session.answerScriptPermission(livePermission, grant = false) },
                                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                     ) {
-                                        Text("Deny")
+                                        Text(stringResource(R.string.shell_notification_center_deny))
                                     }
                                     Button(
                                         onClick = { host.session.answerScriptPermission(livePermission, grant = true) },
                                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                     ) {
-                                        Text("Grant")
+                                        Text(stringResource(R.string.shell_notification_center_grant))
                                     }
                                 }
                             }
@@ -896,23 +899,18 @@ private fun NotificationCard(
                                     onClick = { host.openWebLinkCaution(item) },
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                 ) {
-                                    Text("Open Link")
+                                    Text(stringResource(R.string.shell_notification_center_open_link))
                                 }
                                 OutlinedButton(
                                     onClick = { host.session.dismissNotification(item.id) },
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                 ) {
-                                    Text("Dismiss")
+                                    Text(stringResource(R.string.shell_notification_center_dismiss))
                                 }
                             }
                         }
 
                         NotificationKind.OFFER -> if (liveOffer != null) {
-                            val rlvaEnabled by host.rlvaEnabled.collectAsState()
-                            val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
-                            val lureBlocked = remember(liveOffer, rlvaEnabled, rlvaRestrictions) {
-                                liveOffer is PendingOffer.Lure && rlvaEnabled && !host.session.rlva.canAcceptTeleportLure(liveOffer.fromAgentId)
-                            }
                             val blockableId = if (liveOffer is PendingOffer.GroupInvitation) {
                                 null
                             } else {
@@ -924,16 +922,15 @@ private fun NotificationCard(
                             ) {
                                 Button(
                                     onClick = { host.session.acceptOffer(liveOffer) },
-                                    enabled = !lureBlocked,
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                 ) {
-                                    Text(if (lureBlocked) "Locked" else "Accept", maxLines = 1)
+                                    Text(stringResource(R.string.shell_notification_center_accept), maxLines = 1)
                                 }
                                 OutlinedButton(
                                     onClick = { host.session.declineOffer(liveOffer) },
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                 ) {
-                                    Text("Decline", maxLines = 1)
+                                    Text(stringResource(R.string.shell_notification_center_decline), maxLines = 1)
                                 }
                                 if (blockableId != null) {
                                     OutlinedButton(
@@ -949,7 +946,7 @@ private fun NotificationCard(
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                     ) {
-                                        Text("Block", maxLines = 1)
+                                        Text(stringResource(R.string.shell_more_block), maxLines = 1)
                                     }
                                 }
                             }
@@ -963,7 +960,7 @@ private fun NotificationCard(
                                 OutlinedTextField(
                                     value = typed,
                                     onValueChange = { typed = it },
-                                    label = { Text("Response") },
+                                    label = { Text(stringResource(R.string.shell_notification_center_response)) },
                                     singleLine = true,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -978,13 +975,13 @@ private fun NotificationCard(
                                         onClick = { if (host.session.answerDialogText(liveDialog, typed)) typed = "" },
                                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                     ) {
-                                        Text("Submit")
+                                        Text(stringResource(R.string.shell_notification_center_submit))
                                     }
                                     OutlinedButton(
                                         onClick = { host.session.dismissDialog(liveDialog) },
                                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                     ) {
-                                        Text("Dismiss")
+                                        Text(stringResource(R.string.shell_notification_center_dismiss))
                                     }
                                 }
                             } else {
@@ -1027,7 +1024,7 @@ private fun DismissActionRow(onDismiss: () -> Unit) {
             onClick = onDismiss,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
         ) {
-            Text("Dismiss")
+            Text(stringResource(R.string.shell_notification_center_dismiss))
         }
     }
 }

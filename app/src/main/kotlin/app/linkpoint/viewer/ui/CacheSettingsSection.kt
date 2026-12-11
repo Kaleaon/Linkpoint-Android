@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -299,18 +302,18 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        "Max Total Limit: ${AssetCacheManager.formatMbBudget(sliderMb)}",
+                        stringResource(R.string.settings_cache_settings_max_total_limit, AssetCacheManager.formatMbBudget(sliderMb)),
                         style = MaterialTheme.typography.labelMedium,
                     )
                     Text(
-                        "Free space: ${AssetCacheManager.formatBytes(overview.freeDiskBytes)}",
+                        stringResource(R.string.settings_cache_settings_free_space, AssetCacheManager.formatBytes(overview.freeDiskBytes)),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
                 }
                 if (overview.freeDiskBytes in 1 until totalLimitBytes) {
                     Text(
-                        "Note: Configured cap exceeds current free space — LRU eviction trims caches automatically to keep space safe.",
+                        stringResource(R.string.settings_cache_settings_note_configured_cap_exceeds_current),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.tertiary,
                     )
@@ -378,7 +381,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             enabled = parsedInputMb != null && parsedInputMb != limitMb,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_limit_apply"),
                         ) {
-                            Text("Apply")
+                            Text(stringResource(R.string.settings_cache_settings_apply))
                         }
                     }
                 }
@@ -412,7 +415,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Store Caches in App-Private External Storage")
+                        Text(stringResource(R.string.settings_cache_settings_store_caches_in_app_private))
                         Text(
                             if (!host.hasExternalCacheDir) {
                                 "Unavailable on this device — using internal app cache"
@@ -442,7 +445,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Clear All Caches")
+                        Text(stringResource(R.string.settings_cache_settings_clear_all_caches))
                     }
                 }
             }
@@ -462,11 +465,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "Automatic Disk-Space Purging",
+                            stringResource(R.string.settings_cache_settings_automatic_disk_space_purging),
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
-                            "Automatically evicts older cached files when free storage drops below threshold or cache reaches 90%, keeping recent avatar glTF & textures longer.",
+                            stringResource(R.string.settings_cache_settings_automatically_evicts_older_cached_files),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                         )
@@ -483,7 +486,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 }
                 HorizontalDivider(color = cs.outlineVariant)
                 Text(
-                    "Minimum Free Disk Space Headroom: ${AssetCacheManager.formatMbBudget(minFreeMb)}",
+                    stringResource(R.string.settings_cache_settings_minimum_free_disk_space_headroom, AssetCacheManager.formatMbBudget(minFreeMb)),
                     style = MaterialTheme.typography.labelMedium,
                 )
                 FlowRow(
@@ -530,7 +533,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 )
                 if (overview.totalAutoPurgedFiles > 0) {
                     Text(
-                        text = "Auto-purged ${overview.totalAutoPurgedFiles} older asset(s) (${AssetCacheManager.formatBytes(overview.totalAutoPurgedBytes)}) this session.",
+                        text = stringResource(R.string.settings_cache_settings_auto_purged_older_asset_s, overview.totalAutoPurgedFiles, AssetCacheManager.formatBytes(overview.totalAutoPurgedBytes)),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.tertiary,
                         modifier = Modifier.testTag("settings_cache_purge_history"),
@@ -548,7 +551,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 ) {
                     Icon(Icons.Filled.DeleteSweep, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Purge Older Assets Now")
+                    Text(stringResource(R.string.settings_cache_settings_purge_older_assets_now))
                 }
             }
 
@@ -596,7 +599,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                                 onClick = { host.clearCacheBucket(bucket) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_clear_${bucket.dirName}"),
                             ) {
-                                Text("Clear")
+                                Text(stringResource(R.string.settings_cache_settings_clear))
                             }
                         }
                         LinearProgressIndicator(
@@ -638,7 +641,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text("Saved Login Passwords (AES-GCM Keystore)", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.settings_cache_settings_saved_login_passwords_aes_gcm), style = MaterialTheme.typography.titleSmall)
                     Text(
                         if (savedPwdCount == 0) {
                             "No passwords saved on this device. You can opt in per account on the login screen."
@@ -656,7 +659,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.LockReset, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Clear All Saved Passwords ($savedPwdCount)")
+                        Text(stringResource(R.string.settings_cache_settings_clear_all_saved_passwords, savedPwdCount))
                     }
                 }
             }
@@ -665,16 +668,16 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         if (confirmClearAll) {
             AlertDialog(
                 onDismissRequest = { confirmClearAll = false },
-                title = { Text("Clear all caches?") },
-                text = { Text("This deletes cached local sounds, streaming segments, textures, meshes, glTF PBR assets, animations, and downloads (${AssetCacheManager.formatBytes(overview.totalBytesUsed)}).") },
+                title = { Text(stringResource(R.string.settings_cache_settings_clear_all_caches_2)) },
+                text = { Text(stringResource(R.string.settings_cache_settings_this_deletes_cached_local_sounds, AssetCacheManager.formatBytes(overview.totalBytesUsed))) },
                 confirmButton = {
                     Button(onClick = {
                         confirmClearAll = false
                         host.clearAllCaches()
-                    }) { Text("Clear All") }
+                    }) { Text(stringResource(R.string.settings_cache_settings_clear_all)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { confirmClearAll = false }) { Text("Cancel") }
+                    TextButton(onClick = { confirmClearAll = false }) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
                 },
             )
         }
@@ -682,16 +685,16 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         if (confirmClearPasswords) {
             AlertDialog(
                 onDismissRequest = { confirmClearPasswords = false },
-                title = { Text("Clear saved passwords?") },
-                text = { Text("Removes all saved encrypted passwords from this device. You will need to re-enter your password next time you sign in.") },
+                title = { Text(stringResource(R.string.settings_cache_settings_clear_saved_passwords)) },
+                text = { Text(stringResource(R.string.settings_cache_settings_removes_all_saved_encrypted_passwords)) },
                 confirmButton = {
                     Button(onClick = {
                         confirmClearPasswords = false
                         host.clearAllSavedPasswords()
-                    }) { Text("Remove Passwords") }
+                    }) { Text(stringResource(R.string.settings_cache_settings_remove_passwords)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { confirmClearPasswords = false }) { Text("Cancel") }
+                    TextButton(onClick = { confirmClearPasswords = false }) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
                 },
             )
         }
