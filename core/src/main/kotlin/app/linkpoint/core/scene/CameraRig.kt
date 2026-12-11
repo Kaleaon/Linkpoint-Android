@@ -141,7 +141,7 @@ data class CameraBookmark(
     val rollDegrees: Float = 0f,
 ) {
     companion object {
-        const val MAX_SAVED_BOOKMARKS = 24
+        const val MAX_SAVED_BOOKMARKS = 50
         const val MAX_NAME_LENGTH = 64
     }
 }
