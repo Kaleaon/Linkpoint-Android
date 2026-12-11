@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /**
@@ -68,6 +69,7 @@ fun AreaSearchPanel(
 ) {
     val session = host.session
     val region by session.region.collectAsState()
+    val knownNames by session.knownNames.collectAsState()
     val activeBeacon by host.activeBeacon.collectAsState()
     val cs = MaterialTheme.colorScheme
 
@@ -78,6 +80,20 @@ fun AreaSearchPanel(
     var onlyHoverText by remember { mutableStateOf(false) }
     var onlyLights by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
+    var resolvingNamesCount by remember { mutableIntStateOf(0) }
+
+    // Prefetch missing root object names in paced UDP batches when Area Search opens.
+    LaunchedEffect(session, region?.handle) {
+        try {
+            session.prefetchMissingObjectNames { remaining ->
+                resolvingNamesCount = remaining
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            resolvingNamesCount = 0
+        }
+    }
 
     // Refresh results once per second while open so moving objects/avatars update distances.
     LaunchedEffect(Unit) {
@@ -99,6 +115,7 @@ fun AreaSearchPanel(
         onlyScripted,
         onlyHoverText,
         onlyLights,
+        knownNames,
         tick,
     ) {
         AreaSearchEngine.search(
@@ -112,13 +129,21 @@ fun AreaSearchPanel(
                 onlyWithHoverText = onlyHoverText,
                 onlyLights = onlyLights,
             ),
-            nameLookup = { session.knownName(it) },
+            nameLookup = { knownNames[it] ?: session.knownName(it) },
         )
+    }
+
+    val panelSubtitle = buildString {
+        append("${results.size} matches in region")
+        if (resolvingNamesCount > 0) {
+            append(" · Resolving $resolvingNamesCount names…")
+        }
+        activeBeacon?.let { append(" · Beacon: ${it.label}") }
     }
 
     ThemedToolPanel(
         title = "Area Search",
-        subtitle = "${results.size} matches in region" + (activeBeacon?.let { " · Beacon: ${it.label}" } ?: ""),
+        subtitle = panelSubtitle,
         accentColor = cs.primary,
         onClose = onClose,
         modifier = modifier.testTag("area_search_panel"),
