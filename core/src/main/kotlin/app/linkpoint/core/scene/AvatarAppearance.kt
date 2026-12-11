@@ -95,6 +95,7 @@ object AvatarTextureSlots {
 data class AvatarAppearanceState(
     val avatarId: UUID,
     val textures: TextureEntry? = null,
+    val textureEntryBytes: ByteArray = ByteArray(0),
     val visualParams: ByteArray = ByteArray(0),
     val appearanceVersion: Int = 0,
     val cofVersion: Int = 0,
@@ -110,6 +111,7 @@ data class AvatarAppearanceState(
             cofVersion == other.cofVersion &&
             hoverHeight == other.hoverHeight &&
             animations == other.animations &&
+            textureEntryBytes.contentEquals(other.textureEntryBytes) &&
             visualParams.contentEquals(other.visualParams)
 
     override fun hashCode(): Int {
@@ -119,6 +121,7 @@ data class AvatarAppearanceState(
         h = 31 * h + cofVersion
         h = 31 * h + hoverHeight.hashCode()
         h = 31 * h + animations.hashCode()
+        h = 31 * h + textureEntryBytes.contentHashCode()
         h = 31 * h + visualParams.contentHashCode()
         return h
     }
