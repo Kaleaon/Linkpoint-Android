@@ -74,7 +74,7 @@ object J2kEncoder {
         }
 
         val hasAlpha = (components == 2 || components == 4) && hasNonOpaqueAlpha(src, targetW * targetH, components)
-        val encodedBytes = encode(src, targetW, targetH, components)
+        val encodedBytes = encodeCodestream(src, targetW, targetH, components)
         return J2kEncodeResult(
             bytes = encodedBytes,
             width = targetW,
@@ -208,16 +208,16 @@ object J2kEncoder {
                 s += 4
                 d += 3
             }
-            return encode(rgb, width, height, components = 3)
+            return encodeCodestream(rgb, width, height, components = 3)
         }
-        return encode(rgba, width, height, components = 4)
+        return encodeCodestream(rgba, width, height, components = 4)
     }
 
     /**
      * Encodes interleaved 8-bit unsigned samples ([components] in `1..4`, top row first) into a
      * lossless reversible 5/3 JPEG 2000 codestream.
      */
-    fun encode(
+    fun encodeCodestream(
         pixels: ByteArray,
         width: Int,
         height: Int,

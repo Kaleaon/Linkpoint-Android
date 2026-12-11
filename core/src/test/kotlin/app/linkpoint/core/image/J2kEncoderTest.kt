@@ -30,7 +30,7 @@ class J2kEncoderTest {
                 rgb[idx + 2] = checker.toByte()
             }
         }
-        val j2k = J2kEncoder.encode(rgb, w, h, components = 3)
+        val j2k = J2kEncoder.encodeCodestream(rgb, w, h, components = 3)
         assertTrue(j2k.size > 32)
         assertEquals(0xFF.toByte(), j2k[0])
         assertEquals(0x4F.toByte(), j2k[1])
@@ -96,7 +96,7 @@ class J2kEncoderTest {
         val hOdd = 23
         val oddPixels = ByteArray(wOdd * hOdd * 3)
         Random(7).nextBytes(oddPixels)
-        val decodedOdd = J2kDecoder.decode(J2kEncoder.encode(oddPixels, wOdd, hOdd, components = 3))
+        val decodedOdd = J2kDecoder.decode(J2kEncoder.encodeCodestream(oddPixels, wOdd, hOdd, components = 3))
         assertEquals(wOdd, decodedOdd.width)
         assertEquals(hOdd, decodedOdd.height)
         assertArrayEquals(oddPixels, decodedOdd.data)
@@ -113,7 +113,7 @@ class J2kEncoderTest {
                 large[i + 2] = ((x xor y) and 0xFF).toByte()
             }
         }
-        val encodedLarge = J2kEncoder.encode(large, wLarge, hLarge, components = 3)
+        val encodedLarge = J2kEncoder.encodeCodestream(large, wLarge, hLarge, components = 3)
         val full = J2kDecoder.decode(encodedLarge, discardLevels = 0)
         assertArrayEquals(large, full.data)
 
