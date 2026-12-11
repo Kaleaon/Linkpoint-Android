@@ -100,6 +100,8 @@ class OutfitWearablesAndAttachmentTest {
     private val cofTattooLinkId = UUID.fromString("30000000-0000-4000-8000-000000000012")
     private val cofOldHudLinkId = UUID.fromString("30000000-0000-4000-8000-000000000013")
     private val cofShapeLinkId = UUID.fromString("30000000-0000-4000-8000-000000000010")
+    private val cofRingLinkId = UUID.fromString("30000000-0000-4000-8000-000000000014")
+    private val cofBaseOutfitLinkId = UUID.fromString("30000000-0000-4000-8000-000000000050")
     private val outfitTattooLinkId = UUID.fromString("30000000-0000-4000-8000-000000000022")
     private val outfitRingLinkId = UUID.fromString("30000000-0000-4000-8000-000000000024")
 
@@ -121,6 +123,8 @@ class OutfitWearablesAndAttachmentTest {
     )
 
     private fun testHttp(): Http = object : Http {
+        private var cofFetchCount = 0
+
         override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
             request("GET", url, null, null, headers, timeoutMs)
 
@@ -144,35 +148,79 @@ class OutfitWearablesAndAttachmentTest {
                 val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                 val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                 val items = when (folderId) {
-                    cofId -> listOf(
-                        mapOf(
-                            "item_id" to cofShapeLinkId,
-                            "parent_id" to cofId,
-                            "name" to "Classic Shape",
-                            "type" to 24,
-                            "inv_type" to 18,
-                            "flags" to 0,
-                            "asset_id" to shapeTargetId,
-                        ),
-                        mapOf(
-                            "item_id" to cofOldHudLinkId,
-                            "parent_id" to cofId,
-                            "name" to "Old AO HUD",
-                            "type" to 24,
-                            "inv_type" to 6,
-                            "flags" to 0,
-                            "asset_id" to oldHudTargetId,
-                        ),
-                        mapOf(
-                            "item_id" to cofTattooLinkId,
-                            "parent_id" to cofId,
-                            "name" to "BoM Tattoo",
-                            "type" to 24,
-                            "inv_type" to 18,
-                            "flags" to 14,
-                            "asset_id" to tattooTargetId,
-                        ),
-                    )
+                    cofId -> {
+                        cofFetchCount++
+                        if (cofFetchCount == 1) {
+                            listOf(
+                                mapOf(
+                                    "item_id" to cofShapeLinkId,
+                                    "parent_id" to cofId,
+                                    "name" to "Classic Shape",
+                                    "type" to 24,
+                                    "inv_type" to 18,
+                                    "flags" to 0,
+                                    "asset_id" to shapeTargetId,
+                                ),
+                                mapOf(
+                                    "item_id" to cofOldHudLinkId,
+                                    "parent_id" to cofId,
+                                    "name" to "Old AO HUD",
+                                    "type" to 24,
+                                    "inv_type" to 6,
+                                    "flags" to 0,
+                                    "asset_id" to oldHudTargetId,
+                                ),
+                                mapOf(
+                                    "item_id" to cofTattooLinkId,
+                                    "parent_id" to cofId,
+                                    "name" to "BoM Tattoo",
+                                    "type" to 24,
+                                    "inv_type" to 18,
+                                    "flags" to 14,
+                                    "asset_id" to tattooTargetId,
+                                ),
+                            )
+                        } else {
+                            listOf(
+                                mapOf(
+                                    "item_id" to cofShapeLinkId,
+                                    "parent_id" to cofId,
+                                    "name" to "Classic Shape",
+                                    "type" to 24,
+                                    "inv_type" to 18,
+                                    "flags" to 0,
+                                    "asset_id" to shapeTargetId,
+                                ),
+                                mapOf(
+                                    "item_id" to cofTattooLinkId,
+                                    "parent_id" to cofId,
+                                    "name" to "BoM Tattoo",
+                                    "type" to 24,
+                                    "inv_type" to 18,
+                                    "flags" to 14,
+                                    "asset_id" to tattooTargetId,
+                                ),
+                                mapOf(
+                                    "item_id" to cofRingLinkId,
+                                    "parent_id" to cofId,
+                                    "name" to "Gold Ring",
+                                    "type" to 24,
+                                    "inv_type" to 6,
+                                    "flags" to 0,
+                                    "asset_id" to newRingTargetId,
+                                ),
+                                mapOf(
+                                    "item_id" to cofBaseOutfitLinkId,
+                                    "parent_id" to cofId,
+                                    "name" to "Casual Outfit",
+                                    "type" to 25,
+                                    "inv_type" to 8,
+                                    "flags" to 0,
+                                    "asset_id" to casualOutfitId,
+                                ),
+                            )
+                        }
+                    }
                     casualOutfitId -> listOf(
                         mapOf(
                             "item_id" to outfitTattooLinkId,
