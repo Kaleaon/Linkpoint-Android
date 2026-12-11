@@ -87,12 +87,16 @@ class BuildManifestIntegrityTest {
             val alias = when (section) {
                 "libraries" -> key.replace("-", ".")
                 "plugins" -> "plugins." + key.replace("-", ".")
+                "versions" -> "versions." + key.replace("-", ".")
                 else -> continue
             }
             assertTrue("duplicate catalog key $section.$key", defined.add(alias))
         }
         val referenced = gradleScripts(root)
-            .flatMap { Regex("""libs\.([a-zA-Z0-9_.]+)""").findAll(it.readText()).map { m -> m.groupValues[1] } }
+            .flatMap {
+                Regex("""libs\.([a-zA-Z0-9_.]+)""").findAll(it.readText())
+                    .map { m -> m.groupValues[1].removeSuffix(".get") }
+            }
             .toSet()
         assertEquals(
             "libs.* references with no catalog definition",
@@ -102,7 +106,8 @@ class BuildManifestIntegrityTest {
         // removing it must update this list deliberately, not drift silently.
         assertEquals(
             "defined-but-unused catalog aliases changed",
-            setOf("androidx.lifecycle.viewmodel.compose"), defined - referenced,
+            setOf("androidx.lifecycle.viewmodel.compose"),
+            defined.filterNot { it.startsWith("versions.") }.toSet() - referenced,
         )
     }
 
@@ -211,7 +216,7 @@ class BuildManifestIntegrityTest {
         )
         assertTrue(
             "publish.yml release tag formula changed",
-            publish.contains("tag_name: v2.0.0.\${{ github.run_number }}"),
+            publish.contains("RELEASE_TAG: v2.0.0.\${{ github.run_number }}"),
         )
         assertTrue(
             "publish.yml must not push README commits directly to main",
