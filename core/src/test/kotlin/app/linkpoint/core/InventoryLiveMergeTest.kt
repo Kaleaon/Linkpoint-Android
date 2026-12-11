@@ -64,7 +64,7 @@ class InventoryLiveMergeTest {
             val movedItemId = UUID.randomUUID()
 
             val deliveries = CopyOnWriteArrayList<InventoryDeliveryEvent>()
-            val collectorJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val collectorJob = scope.launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
                 session.inventoryDeliveries.collect { deliveries += it }
             }
 
