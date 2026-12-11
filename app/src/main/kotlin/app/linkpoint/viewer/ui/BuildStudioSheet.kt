@@ -22,8 +22,10 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -38,6 +40,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,6 +59,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SimObject
@@ -65,10 +69,13 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class BuildStudioTab(val label: String) {
@@ -102,10 +109,12 @@ fun BuildStudioSheet(
     val scope = rememberCoroutineScope()
     val propsMap by session.objectProperties.collectAsState()
     val taskInventories by session.taskInventories.collectAsState()
+    val taskInventoryStates by session.taskInventoryStates.collectAsState()
     val scriptStatusMap by session.scriptRunningStates.collectAsState()
 
     val objId = selectedObject?.fullId
     val inspectInfo = if (objId != null) propsMap[objId] else null
+    var confirmDeleteItem by remember(objId) { mutableStateOf<TaskInventoryItem?>(null) }
 
     val availableTabs = if (selectedObject == null) {
         listOf(BuildStudioTab.CREATE)
@@ -436,6 +445,7 @@ fun BuildStudioSheet(
                 }
 
                 BuildStudioTab.CONTENTS -> if (selectedObject != null) {
+                    val loadState = objId?.let { taskInventoryStates[it] }
                     val items = objId?.let { taskInventories[it] }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -443,15 +453,109 @@ fun BuildStudioSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedSectionTitle("Object Contents (${items?.size ?: "…"})")
-                        IconButton(
-                            onClick = { session.requestTaskInventory(selectedObject.localId) },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("contents_refresh"),
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh contents")
+                            if (!items.isNullOrEmpty()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        host.unpackRezzedObject(selectedObject, inspectInfo?.name, alsoWear = false)
+                                        statusMsg = "Copying ${items.size} item${if (items.size == 1) "" else "s"} to Inventory…"
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("contents_copy_to_inventory"),
+                                ) { Text("Copy All to Inventory") }
+                            }
+                            IconButton(
+                                onClick = { session.requestTaskInventory(selectedObject.localId) },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("contents_refresh"),
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = "Refresh contents")
+                            }
+                        }
+                    }
+                    if (!items.isNullOrEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        val folderName = inspectInfo?.name?.takeIf { it.isNotBlank() } ?: "Unpacked Object"
+                                        val parentId = session.inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id
+                                            ?: session.inventory.value.rootId
+                                            ?: UUID(0, 0)
+                                        val destFolderId = runCatching {
+                                            session.createInventoryFolderAsync(parentId, folderName)
+                                        }.getOrElse { err ->
+                                            if (err is CancellationException) throw err
+                                            parentId
+                                        }
+                                        for (entry in items) {
+                                            session.copyTaskInventoryToFolder(selectedObject.localId, destFolderId, entry.itemId)
+                                            delay(60L)
+                                        }
+                                        repeat(4) {
+                                            delay(400L)
+                                            runCatching { session.fetchInventoryFolder(destFolderId) }.onFailure { err ->
+                                                if (err is CancellationException) throw err
+                                            }
+                                            if (session.inventory.value.items[destFolderId].orEmpty().isNotEmpty()) return@repeat
+                                        }
+                                        val worn = runCatching { session.wearFolderOutfitItems(destFolderId) }.getOrElse { err ->
+                                            if (err is CancellationException) throw err
+                                            0
+                                        }
+                                        statusMsg = if (worn > 0) {
+                                            "Copied ${items.size} items and wore $worn item${if (worn == 1) "" else "s"}."
+                                        } else {
+                                            "Copied ${items.size} items into \"$folderName\"."
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("contents_copy_and_wear"),
+                            ) { Text("Copy & Wear") }
                         }
                     }
                     when {
-                        items == null -> Text(stringResource(R.string.world_build_studio_loading_object_contents_from_simulator), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        loadState is TaskInventoryLoadState.Failed -> {
+                            Surface(
+                                color = cs.errorContainer,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.fillMaxWidth().linkpointPoliteStatus().testTag("contents_error_banner"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = cs.onErrorContainer,
+                                    )
+                                    Text(
+                                        text = loadState.reason,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onErrorContainer,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    OutlinedButton(
+                                        onClick = { session.requestTaskInventory(selectedObject.localId) },
+                                        modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("contents_retry"),
+                                    ) {
+                                        Text("Retry", color = cs.onErrorContainer)
+                                    }
+                                }
+                            }
+                        }
+                        loadState is TaskInventoryLoadState.Loading || items == null -> Text(
+                            stringResource(R.string.world_build_studio_loading_object_contents_from_simulator),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
                         items.isEmpty() -> Text(stringResource(R.string.world_build_studio_object_contains_no_items), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         else -> for (item in items) {
                             val runStatus = if (item.isScript) scriptStatusMap[objId to item.itemId] else null
@@ -486,7 +590,10 @@ fun BuildStudioSheet(
                                                 scope.launch {
                                                     runCatching { session.fetchAssetText(item.assetId!!, assetType = 7) }
                                                         .onSuccess { viewingNotecard = item.name to it }
-                                                        .onFailure { statusMsg = it.message ?: "Could not load notecard" }
+                                                        .onFailure { err ->
+                                                            if (err is CancellationException) throw err
+                                                            statusMsg = err.message ?: "Could not load notecard"
+                                                        }
                                                 }
                                             },
                                             modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("contents_read_notecard"),
@@ -494,9 +601,15 @@ fun BuildStudioSheet(
                                     }
                                     IconButton(
                                         onClick = {
-                                            session.removeTaskInventoryItem(selectedObject.localId, objId, item.itemId)
-                                            statusMsg = "Removed ${item.name}"
+                                            host.copyTaskItemToInventory(selectedObject, item)
+                                            statusMsg = "Copied ${item.name} to Inventory"
                                         },
+                                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("contents_copy_item"),
+                                    ) {
+                                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy to Inventory", tint = cs.primary)
+                                    }
+                                    IconButton(
+                                        onClick = { confirmDeleteItem = item },
                                         modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("contents_delete_item"),
                                     ) {
                                         Icon(Icons.Filled.Delete, contentDescription = "Remove item", tint = cs.error)
@@ -526,7 +639,7 @@ fun BuildStudioSheet(
 
     val openNotecard = viewingNotecard
     if (openNotecard != null) {
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { viewingNotecard = null },
             title = { Text(openNotecard.first) },
             text = {
@@ -537,6 +650,28 @@ fun BuildStudioSheet(
             },
             confirmButton = {
                 Button(onClick = { viewingNotecard = null }) { Text(stringResource(R.string.world_build_studio_close)) }
+            },
+        )
+    }
+
+    val pendingDelete = confirmDeleteItem
+    if (pendingDelete != null && selectedObject != null && objId != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteItem = null },
+            title = { Text("Remove item?") },
+            text = { Text("Remove \"${pendingDelete.name}\" from this object's contents?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        session.removeTaskInventoryItem(selectedObject.localId, objId, pendingDelete.itemId)
+                        statusMsg = "Removed ${pendingDelete.name}"
+                        confirmDeleteItem = null
+                    },
+                    modifier = Modifier.testTag("contents_delete_confirm"),
+                ) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteItem = null }) { Text("Cancel") }
             },
         )
     }

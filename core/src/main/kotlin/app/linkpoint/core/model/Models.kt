@@ -1593,6 +1593,13 @@ data class ScriptCompileResult(
     val newAssetId: UUID? = null,
 )
 
+/** Load lifecycle for an in-world object's task inventory Xfer. */
+sealed class TaskInventoryLoadState {
+    data object Loading : TaskInventoryLoadState()
+    data class Loaded(val items: List<TaskInventoryItem>) : TaskInventoryLoadState()
+    data class Failed(val reason: String) : TaskInventoryLoadState()
+}
+
 /**
  * Parser for Second Life's ASCII `taskinventory` Xfer file (`inv_item\t0 { ... }` blocks)
  * produced by `ReplyTaskInventory`.
@@ -1602,13 +1609,38 @@ object TaskInventoryParser {
         "texture" to 0, "sound" to 1, "callcard" to 2, "landmark" to 3,
         "clothing" to 5, "object" to 6, "notecard" to 7, "lsltext" to 10,
         "lslbyte" to 11, "bodypart" to 13, "animation" to 20, "gesture" to 21,
-        "mesh" to 49, "settings" to 56,
+        "mesh" to 49, "settings" to 56, "material" to 57,
+    )
+
+    private val invTypeMap = mapOf(
+        "texture" to 0,
+        "sound" to 1,
+        "callcard" to 2,
+        "landmark" to 3,
+        "clothing" to 18,
+        "wearable" to 18,
+        "bodypart" to 18,
+        "object" to 6,
+        "notecard" to 7,
+        "category" to 8,
+        "root" to 9,
+        "lsl" to 10,
+        "script" to 10,
+        "snapshot" to 15,
+        "attach" to 17,
+        "attachment" to 17,
+        "animation" to 19,
+        "gesture" to 20,
+        "mesh" to 22,
+        "settings" to 25,
+        "material" to 26,
     )
 
     fun parse(rawText: String): List<TaskInventoryItem> {
         if (rawText.isBlank()) return emptyList()
         val items = ArrayList<TaskInventoryItem>()
         var inItem = false
+        var braceDepth = 0
         var itemId: UUID? = null
         var parentId = UUID(0, 0)
         var assetId: UUID? = null
@@ -1634,7 +1666,7 @@ object TaskInventoryParser {
                 ownerMask = ownerMask,
                 nextOwnerMask = nextMask,
             )
-            itemId = null; assetId = null; name = ""; desc = ""; assetType = -1; invType = -1
+            itemId = null; parentId = UUID(0, 0); assetId = null; name = ""; desc = ""; assetType = -1; invType = -1
             flags = 0L; ownerMask = 0L; nextMask = 0L
         }
 
@@ -1643,12 +1675,23 @@ object TaskInventoryParser {
             if (line.isEmpty()) continue
             when {
                 line.startsWith("inv_item") -> {
-                    flush()
+                    if (inItem) flush()
                     inItem = true
+                    braceDepth = if (line.endsWith("{")) 1 else 0
                 }
-                line == "}" && inItem -> {
-                    flush()
-                    inItem = false
+                inItem && line == "{" -> {
+                    braceDepth++
+                }
+                inItem && line == "}" -> {
+                    braceDepth--
+                    if (braceDepth <= 0) {
+                        flush()
+                        inItem = false
+                        braceDepth = 0
+                    }
+                }
+                inItem && line.endsWith("{") -> {
+                    braceDepth++
                 }
                 inItem -> {
                     val sep = line.indexOfFirst { it == ' ' || it == '\t' }
@@ -1662,7 +1705,7 @@ object TaskInventoryParser {
                         "name" -> name = value.removeSuffix("|")
                         "desc" -> desc = value.removeSuffix("|")
                         "type" -> assetType = value.toIntOrNull() ?: (assetTypeMap[value.lowercase()] ?: -1)
-                        "inv_type" -> invType = value.toIntOrNull() ?: -1
+                        "inv_type" -> invType = value.toIntOrNull() ?: (invTypeMap[value.lowercase()] ?: -1)
                         "flags" -> flags = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_mask" -> ownerMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
