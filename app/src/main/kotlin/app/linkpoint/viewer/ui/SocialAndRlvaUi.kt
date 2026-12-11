@@ -22,11 +22,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -46,6 +44,8 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import kotlin.math.roundToInt
 
 /**
@@ -97,7 +97,7 @@ fun ScriptPermissionBanner(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            OutlinedButton(
+            ThemedButton(
                 onClick = { host.session.answerScriptPermission(prompt, grant = false) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -105,10 +105,11 @@ fun ScriptPermissionBanner(
                         contentDescription = "Deny $permsLabel for $objectLabel (Owner: $ownerLabel)"
                     }
                     .testTag("script_permission_deny"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Text(stringResource(R.string.social_social_and_rlva_deny))
             }
-            Button(
+            ThemedButton(
                 onClick = { host.session.answerScriptPermission(prompt, grant = true) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -339,15 +340,16 @@ fun LovenseConsentBanner(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            OutlinedButton(
+            ThemedButton(
                 onClick = { host.denyLovensePrompt(prompt.objectId) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("lovense_consent_deny"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Text(stringResource(R.string.social_social_and_rlva_deny))
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = {
                     host.approveLovensePrompt(
                         objectId = prompt.objectId,
@@ -358,10 +360,11 @@ fun LovenseConsentBanner(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("lovense_consent_session"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Text(stringResource(R.string.social_social_and_rlva_grant))
             }
-            Button(
+            ThemedButton(
                 onClick = {
                     host.approveLovensePrompt(
                         objectId = prompt.objectId,
@@ -471,9 +474,10 @@ fun LovenseControlSheet(
                         Text(sess.objectName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                         Text(sess.lastCommand, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = { host.session.lovense.revokeObject(sess.objectId) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Text(stringResource(R.string.social_social_and_rlva_deny))
                     }
