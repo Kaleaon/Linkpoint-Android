@@ -16,6 +16,11 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -47,6 +52,16 @@ class AgentWearablesAndCofTest {
         val linkedItems = CopyOnWriteArrayList<Triple<UUID, UUID, Int>>() // folderId, targetId, assetType
         val removedItems = CopyOnWriteArrayList<UUID>()
         val appearanceUpdates = CopyOnWriteArrayList<Long>()
+        data class CapturedAppearance(
+            val flags: Int,
+            val serialNum: Long,
+            val size: Vec3,
+            val wearableData: List<Pair<UUID, Int>>,
+            val textureEntry: ByteArray,
+            val visualParams: ByteArray,
+        )
+        val appearancePackets = CopyOnWriteArrayList<CapturedAppearance>()
+        val cachedTextureRequests = CopyOnWriteArrayList<Pair<Int, List<Pair<UUID, Int>>>>()
         @Volatile var running = true
         private var seq = 0
         private var client: java.net.SocketAddress? = null
@@ -120,7 +135,30 @@ class AgentWearablesAndCofTest {
                     Msg.AgentSetAppearance -> {
                         val r = WireReader(p.body)
                         r.uuid(); r.uuid()
-                        appearanceUpdates += r.u32()
+                        val serial = r.u32()
+                        val sz = r.vec3()
+                        val wdCount = r.u8()
+                        val wd = List(wdCount) { r.uuid() to r.u8() }
+                        val te = r.bin2()
+                        val vpCount = r.u8()
+                        val vp = ByteArray(vpCount) { r.u8().toByte() }
+                        appearanceUpdates += serial
+                        appearancePackets += CapturedAppearance(
+                            flags = p.flags,
+                            serialNum = serial,
+                            size = Vec3(sz[0], sz[1], sz[2]),
+                            wearableData = wd,
+                            textureEntry = te,
+                            visualParams = vp,
+                        )
+                    }
+                    Msg.AgentCachedTexture -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        val serial = r.s32()
+                        val count = r.u8()
+                        val entries = List(count) { r.uuid() to r.u8() }
+                        cachedTextureRequests += serial to entries
                     }
                     Msg.LogoutRequest -> {
                         send(
@@ -330,17 +368,17 @@ class AgentWearablesAndCofTest {
                     flags = 0,
                 )
 
-                // Even if called via attachInventoryItem, clothing must route to wearItem (AgentWearablesUpdate).
+                // Even if called via attachInventoryItem, clothing must route to wearItem (AgentIsNowWearing).
                 assertTrue(session.attachInventoryItem(jacket, 0))
                 waitUntil {
-                    sim.wearablesUpdates.isNotEmpty() &&
+                    sim.nowWearing.isNotEmpty() &&
                         sim.linkedItems.any { it.first == cofId && it.second == jacket.id } &&
                         sim.appearanceUpdates.isNotEmpty()
                 }
 
                 assertEquals(jacket.id, session.wornWearables.value[WearableType.JACKET]?.itemId)
                 assertTrue("Clothing must NOT send RezSingleAttachmentFromInv", sim.rezzedAttachments.isEmpty())
-                assertTrue("Clothing must send AgentWearablesUpdate", sim.wearablesUpdates.isNotEmpty())
+                assertTrue("Client must NOT send simulator-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
                 assertTrue("Clothing must send AgentIsNowWearing", sim.nowWearing.isNotEmpty())
                 assertEquals(WearableType.JACKET.code, sim.nowWearing.last().single().second)
                 assertTrue(
@@ -395,12 +433,13 @@ class AgentWearablesAndCofTest {
                 assertNotNull(session.wornWearables.value[WearableType.HAIR])
                 assertNotNull(session.wornWearables.value[WearableType.EYES])
 
-                // Clothing can be removed, sending updated AgentWearablesUpdate & removing COF link.
-                val prevUpdates = sim.wearablesUpdates.size
+                // Clothing can be removed, sending updated AgentIsNowWearing & removing COF link.
+                val prevUpdates = sim.nowWearing.size
                 assertTrue(session.takeOffWearable(WearableType.SHIRT))
                 assertNull(session.wornWearables.value[WearableType.SHIRT])
-                waitUntil { sim.wearablesUpdates.size > prevUpdates && sim.removedItems.isNotEmpty() }
-                assertTrue(sim.wearablesUpdates.last().wearables.none { it.wearableType == WearableType.SHIRT })
+                waitUntil { sim.nowWearing.size > prevUpdates && sim.removedItems.isNotEmpty() }
+                assertTrue("Client must NOT send simulator-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
+                assertTrue(sim.nowWearing.last().none { it.second == WearableType.SHIRT.code })
                 assertTrue(sim.removedItems.isNotEmpty())
             } finally {
                 session.logout()
@@ -427,7 +466,7 @@ class AgentWearablesAndCofTest {
                 val jacket = InventoryItem(UUID.randomUUID(), rootId, "Locked Jacket", 5, 18, "", UUID.randomUUID(), flags = WearableType.JACKET.code)
 
                 assertTrue(session.wearItem(shirt))
-                waitUntil { sim.wearablesUpdates.size == 1 }
+                waitUntil { sim.nowWearing.size == 1 }
 
                 // Enable RLVa and lock @remoutfit:shirt=n and @addoutfit:jacket=n
                 session.setRlvaEnabled(true)
@@ -439,7 +478,8 @@ class AgentWearablesAndCofTest {
 
                 assertFalse("RLVa @addoutfit:jacket=n must block wearItem", session.wearItem(jacket))
                 assertNull(session.wornWearables.value[WearableType.JACKET])
-                assertEquals("No extra AgentWearablesUpdate should be sent while RLVa-blocked", 1, sim.wearablesUpdates.size)
+                assertTrue("Client must NOT send simulator-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
+                assertEquals("No extra AgentIsNowWearing should be sent while RLVa-blocked", 1, sim.nowWearing.size)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -478,7 +518,7 @@ class AgentWearablesAndCofTest {
 
                 assertTrue(session.wearItem(baseShape))
                 assertTrue(session.wearItem(oldShirt))
-                waitUntil { sim.wearablesUpdates.size >= 2 }
+                waitUntil { sim.nowWearing.size >= 2 }
 
                 sim.rezzedAttachments.clear()
                 sim.linkedItems.clear()
@@ -533,7 +573,7 @@ class AgentWearablesAndCofTest {
 
                 val count = session.wearFolderOutfitItems(outfitId)
                 assertEquals(2, count)
-                waitUntil { sim.wearablesUpdates.isNotEmpty() && ring.id in sim.rezzedAttachments }
+                waitUntil { sim.nowWearing.isNotEmpty() && ring.id in sim.rezzedAttachments }
 
                 assertEquals(socks.id, session.wornWearables.value[WearableType.SOCKS]?.itemId)
                 assertEquals(listOf(ring.id), sim.rezzedAttachments.toList())
@@ -595,6 +635,141 @@ class AgentWearablesAndCofTest {
                 assertEquals("$fakeAisBase/category/$cofId", aisPosts[0].first)
                 assertTrue(aisPosts[0].second.contains(gloves.id.toString()))
                 assertTrue("UDP LinkInventoryItem should not be sent when AISv3 succeeded", sim.linkedItems.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun loginSendsSingleAgentWearablesRequestAndLegacyBakeHandshakePopulatesAgentSetAppearance() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                waitUntil { Msg.AgentWearablesRequest in sim.receivedIds }
+                delay(150)
+                assertEquals(
+                    "Login must send AgentWearablesRequest exactly once",
+                    1,
+                    sim.receivedIds.count { it == Msg.AgentWearablesRequest },
+                )
+
+                val skinAsset = UUID.randomUUID()
+                val shirtAsset = UUID.randomUUID()
+                sim.inject(
+                    Messages.agentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 4L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SKIN, UUID.randomUUID(), skinAsset),
+                            WornWearable(WearableType.SHIRT, UUID.randomUUID(), shirtAsset),
+                        ),
+                    ),
+                )
+
+                waitUntil { sim.cachedTextureRequests.isNotEmpty() }
+                val (reqSerial, reqEntries) = sim.cachedTextureRequests.last()
+                assertTrue("AgentCachedTexture must query baked layers", reqEntries.isNotEmpty())
+
+                val bakedHeadUuid = UUID.randomUUID()
+                sim.inject(
+                    Messages.agentCachedTextureResponse(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = reqSerial,
+                        wearables = listOf(
+                            Incoming.CachedTextureEntry(bakedHeadUuid, 0, "bake-cache.example"),
+                            Incoming.CachedTextureEntry(Messages.NULL_UUID, 1, ""),
+                        ),
+                    ),
+                )
+
+                waitUntil { sim.appearancePackets.isNotEmpty() }
+                val pkt = sim.appearancePackets.last()
+                assertTrue("AgentSetAppearance must be zero-coded", pkt.flags and PacketFlags.ZEROCODE != 0)
+                assertTrue("WearableData must be populated from bake cache IDs", pkt.wearableData.isNotEmpty())
+                assertTrue("TextureEntry must not be empty on initial login", pkt.textureEntry.isNotEmpty())
+                val parsedTe = TextureEntry.parse(pkt.textureEntry)
+                assertNotNull(parsedTe)
+                assertEquals(bakedHeadUuid, parsedTe!!.face(AvatarTextureSlots.HEAD_BAKED).textureId)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun allAppearanceCallersPreserveBakedTexturesComputeSizeAndZeroCode() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                val bakedUpper = UUID.randomUUID()
+                val te = TextureEntry(
+                    FaceAppearance(AvatarTextureSlots.IMG_DEFAULT_AVATAR, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    mapOf(AvatarTextureSlots.UPPER_BAKED to FaceAppearance(bakedUpper, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)),
+                )
+                val tallParams = VisualParams.defaultParams().apply {
+                    this[VisualParams.IDX_HEIGHT] = 255.toByte()
+                }
+                session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = te.serialize(),
+                    visualParams = tallParams,
+                    appearanceVersion = 1,
+                    cofVersion = 2,
+                    hoverHeight = Vec3.ZERO,
+                )
+
+                sim.appearancePackets.clear()
+                session.syncAppearanceToGrid()
+                session.syncAvatarAppearance(tallParams)
+                session.setLocalHoverHeight(0.2f, syncToGrid = true)
+                session.rebakeAvatarTextures()
+
+                waitUntil { sim.appearancePackets.size >= 4 }
+                assertTrue("Expected 4 AgentSetAppearance packets", sim.appearancePackets.size >= 4)
+                for (pkt in sim.appearancePackets.takeLast(4)) {
+                    assertTrue("Every AgentSetAppearance must be zero-coded", pkt.flags and PacketFlags.ZEROCODE != 0)
+                    assertEquals("Height should reflect IDX_HEIGHT=255 (2.40m)", 2.40f, pkt.size.z, 1e-3f)
+                    val parsedTe = TextureEntry.parse(pkt.textureEntry)
+                    assertNotNull("TextureEntry must deserialize", parsedTe)
+                    assertEquals("Baked upper texture must be preserved", bakedUpper, parsedTe!!.face(AvatarTextureSlots.UPPER_BAKED).textureId)
+                }
+
+                // NULL_UUID from AgentCachedTextureResponse must not clear known baked slots.
+                val beforeCount = sim.appearancePackets.size
+                sim.inject(
+                    Messages.agentCachedTextureResponse(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 99,
+                        wearables = listOf(Incoming.CachedTextureEntry(Messages.NULL_UUID, 1, "")),
+                    ),
+                )
+                waitUntil { sim.appearancePackets.size > beforeCount }
+                val afterNullTe = TextureEntry.parse(sim.appearancePackets.last().textureEntry)
+                assertEquals(
+                    "NULL_UUID cached response must preserve existing baked slot",
+                    bakedUpper,
+                    afterNullTe!!.face(AvatarTextureSlots.UPPER_BAKED).textureId,
+                )
             } finally {
                 session.logout()
                 scope.cancel()

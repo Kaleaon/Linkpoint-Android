@@ -6,6 +6,9 @@ import app.linkpoint.core.mock.Wire
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.*
 import org.junit.Assert.*
@@ -854,5 +857,161 @@ class AvatarSystemTest {
                 assertSame("flattenCompactedPalette must reuse provided scratch array", scratchPerAvatar[a], out)
             }
         }
+    }
+
+    @Test
+    fun agentSetAppearanceEncodesWearableDataSizeTextureEntryAndZeroCodedFlag() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val cacheId0 = UUID.randomUUID()
+        val cacheId1 = UUID.randomUUID()
+        val bakedHead = UUID.randomUUID()
+        val teBytes = TextureEntry(
+            face(AvatarTextureSlots.IMG_DEFAULT_AVATAR),
+            mapOf(AvatarTextureSlots.HEAD_BAKED to face(bakedHead)),
+        ).serialize()
+        val params = VisualParams.defaultParams()
+        val size = VisualParams.estimateAvatarSize(params)
+
+        val outgoing = Messages.agentSetAppearance(
+            agentId = agentId,
+            sessionId = sessionId,
+            serialNum = 12L,
+            size = size,
+            visualParams = params,
+            textureEntry = teBytes,
+            wearableData = listOf(cacheId0 to 0, cacheId1 to 1),
+        )
+        assertTrue("AgentSetAppearance must request zero-coding", outgoing.zeroCoded)
+
+        val wireBytes = PacketCodec.encodeZeroCoded(1, PacketFlags.RELIABLE, outgoing.id, outgoing.body)
+        val decodedPacket = PacketCodec.decode(wireBytes)
+        assertTrue(decodedPacket.flags and PacketFlags.ZEROCODE != 0)
+        assertEquals(Msg.AgentSetAppearance, decodedPacket.messageId)
+
+        val r = WireReader(decodedPacket.body)
+        assertEquals(agentId, r.uuid())
+        assertEquals(sessionId, r.uuid())
+        assertEquals(12L, r.u32())
+        val sz = r.vec3()
+        assertEquals(size.x, sz[0], 1e-4f)
+        assertEquals(size.y, sz[1], 1e-4f)
+        assertEquals(size.z, sz[2], 1e-4f)
+        assertEquals(2, r.u8())
+        assertEquals(cacheId0, r.uuid())
+        assertEquals(0, r.u8())
+        assertEquals(cacheId1, r.uuid())
+        assertEquals(1, r.u8())
+        val parsedTe = TextureEntry.parse(r.bin2())
+        assertNotNull(parsedTe)
+        assertEquals(bakedHead, parsedTe!!.face(AvatarTextureSlots.HEAD_BAKED).textureId)
+        assertEquals(params.size, r.u8())
+    }
+
+    @Test
+    fun agentCachedTextureResponseRoundTripsWireCodec() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val tex0 = UUID.randomUUID()
+        val tex1 = UUID.randomUUID()
+
+        val outgoing = Messages.agentCachedTextureResponse(
+            agentId = agentId,
+            sessionId = sessionId,
+            serialNum = 5,
+            wearables = listOf(
+                Incoming.CachedTextureEntry(tex0, 0, "sim1.example.test"),
+                Incoming.CachedTextureEntry(tex1, 1, ""),
+            ),
+        )
+        assertEquals(Msg.AgentCachedTextureResponse, outgoing.id)
+
+        val decoded = Messages.parse(Msg.AgentCachedTextureResponse, outgoing.body)
+        assertTrue(decoded is Incoming.AgentCachedTextureResponse)
+        val msg = decoded as Incoming.AgentCachedTextureResponse
+        assertEquals(agentId, msg.agentId)
+        assertEquals(sessionId, msg.sessionId)
+        assertEquals(5, msg.serialNum)
+        assertEquals(2, msg.wearables.size)
+        assertEquals(tex0, msg.wearables[0].textureId)
+        assertEquals(0, msg.wearables[0].textureIndex)
+        assertEquals("sim1.example.test", msg.wearables[0].hostName)
+        assertEquals(tex1, msg.wearables[1].textureId)
+        assertEquals(1, msg.wearables[1].textureIndex)
+        assertEquals("", msg.wearables[1].hostName)
+    }
+
+    @Test
+    fun avatarAppearanceDecodesAttachmentBlockAndSurvivesTruncatedTrailingBlocks() {
+        val avatarId = UUID.randomUUID()
+        val attach1 = UUID.randomUUID()
+        val attach2 = UUID.randomUUID()
+        val teBytes = simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.UPPER_BAKED, UUID.randomUUID())
+
+        val full = WireWriter()
+            .uuid(avatarId)
+            .u8(0)
+            .u16(teBytes.size).bytes(teBytes)
+            .u8(2).u8(100).u8(200)
+            .u8(1).u8(3).s32(7).u32(0L)
+            .u8(1).f32(0f).f32(0f).f32(0.10f)
+            .u8(2)
+            .uuid(attach1).u8(2)
+            .uuid(attach2).u8(31)
+            .toByteArray()
+
+        val parsedFull = Messages.parse(Msg.AvatarAppearance, full) as Incoming.AvatarAppearance
+        assertEquals(listOf(attach1 to 2, attach2 to 31), parsedFull.attachments)
+        assertEquals(3, parsedFull.appearanceVersion)
+        assertEquals(7, parsedFull.cofVersion)
+        assertEquals(0.10f, parsedFull.hoverHeight.z, 1e-5f)
+
+        // Truncated AppearanceData (<9 bytes) must not throw.
+        val truncAppData = WireWriter()
+            .uuid(avatarId).u8(0)
+            .u16(teBytes.size).bytes(teBytes)
+            .u8(1).u8(128)
+            .u8(1).u8(3).s32(7) // missing 4-byte Flags
+            .toByteArray()
+        val parsedTruncApp = Messages.parse(Msg.AvatarAppearance, truncAppData) as Incoming.AvatarAppearance
+        assertEquals(avatarId, parsedTruncApp.avatarId)
+        assertEquals(0, parsedTruncApp.appearanceVersion)
+
+        // Truncated AppearanceHover (<12 bytes) and truncated AttachmentBlock (<17 bytes) must not throw.
+        val truncHover = WireWriter()
+            .uuid(avatarId).u8(0)
+            .u16(teBytes.size).bytes(teBytes)
+            .u8(1).u8(128)
+            .u8(1).u8(4).s32(9).u32(0L)
+            .u8(1).f32(0f).f32(0f) // missing Z float
+            .toByteArray()
+        val parsedTruncHover = Messages.parse(Msg.AvatarAppearance, truncHover) as Incoming.AvatarAppearance
+        assertEquals(4, parsedTruncHover.appearanceVersion)
+        assertEquals(Vec3.ZERO, parsedTruncHover.hoverHeight)
+
+        val truncAttach = WireWriter()
+            .uuid(avatarId).u8(0)
+            .u16(teBytes.size).bytes(teBytes)
+            .u8(1).u8(128)
+            .u8(1).u8(4).s32(9).u32(0L)
+            .u8(1).f32(0f).f32(0f).f32(0.05f)
+            .u8(2)
+            .uuid(attach1).u8(2)
+            .uuid(attach2) // missing 1-byte attachment point
+            .toByteArray()
+        val parsedTruncAttach = Messages.parse(Msg.AvatarAppearance, truncAttach) as Incoming.AvatarAppearance
+        assertEquals(listOf(attach1 to 2), parsedTruncAttach.attachments)
+    }
+
+    @Test
+    fun visualParamsEstimateAvatarSizeComputesHeightAndFallsBack() {
+        assertEquals(VisualParams.DEFAULT_AVATAR_SIZE, VisualParams.estimateAvatarSize(ByteArray(0)))
+        assertEquals(VisualParams.DEFAULT_AVATAR_SIZE, VisualParams.estimateAvatarSize(ByteArray(VisualParams.IDX_HEIGHT)))
+
+        val minParams = VisualParams.defaultParams().apply { this[VisualParams.IDX_HEIGHT] = 0 }
+        val maxParams = VisualParams.defaultParams().apply { this[VisualParams.IDX_HEIGHT] = 255.toByte() }
+        assertEquals(1.10f, VisualParams.estimateAvatarSize(minParams).z, 1e-4f)
+        assertEquals(2.40f, VisualParams.estimateAvatarSize(maxParams).z, 1e-4f)
+        assertEquals(1.75f, VisualParams.estimateAvatarSize(VisualParams.defaultParams()).z, 0.02f)
     }
 }

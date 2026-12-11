@@ -218,6 +218,7 @@ object Msg {
     val AgentWearablesUpdate = low(382)
     val AgentIsNowWearing = low(383)
     val AgentCachedTexture = low(384)
+    val AgentCachedTextureResponse = low(385)
     val AgentDataUpdateRequest = low(386)
     val AgentGroupDataUpdate = low(389)
     val LeaveGroupRequest = low(393)
