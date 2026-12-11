@@ -912,7 +912,7 @@ fun WorldScreen(
                     host.session.setAlwaysRun(!host.session.alwaysRun.value)
                 }
                 WorldAction.TOGGLE_MOUSELOOK -> {
-                    renderer.cameraRig.toggleMouselook()
+                    renderer.cameraRig.toggleMouselook(host.session.bodyYawRadians)
                     camMode = renderer.cameraRig.mode
                     camModeLabel = renderer.cameraRig.mode.label
                 }
@@ -1051,13 +1051,14 @@ fun WorldScreen(
                 renderer.nudgeCameraPitch(uiPitch * 1.4f * dt)
             }
             val stick = touchJoystickState
+            val activeCamMode = renderer.cameraRig.mode
+            val activeHwTurnAxis = remapHardwareTurnRateForCameraMode(activeCamMode, curAxes.turnYaw)
             val activeTurnRate = when {
-                abs(curAxes.turnYaw) > ANALOG_TURN_THRESHOLD -> curAxes.turnYaw
+                abs(activeHwTurnAxis) > ANALOG_TURN_THRESHOLD -> activeHwTurnAxis
                 stick.active && abs(stick.turnRate) > ANALOG_TURN_THRESHOLD -> stick.turnRate
                 uiTurn != 0 -> uiTurn.toFloat()
                 else -> 0f
             }
-            val activeCamMode = renderer.cameraRig.mode
             if (abs(activeTurnRate) > ANALOG_TURN_THRESHOLD && activeCamMode.couplesAvatarHeading) {
                 renderer.cameraRig.orbit(deltaYaw = activeTurnRate * cfg.turnSpeedRadPerSec * dt, deltaPitch = 0f)
             }
@@ -1094,10 +1095,18 @@ fun WorldScreen(
                 else -> stepUp
             }
 
+            val currentMode = renderer.cameraRig.mode
+            val isMouselook = currentMode == CameraMode.MOUSELOOK
+            val remappedHw = remapHardwareMoveAxesForCameraMode(
+                mode = currentMode,
+                moveStrafe = curAxes.moveStrafe,
+                turnYaw = curAxes.turnYaw,
+            )
+
             val hwFwd = if (curAxes.moveForward > 0.01f) 1 else if (curAxes.moveForward < -0.01f) -1 else 0
-            val hwStrafe = if (curAxes.moveStrafe > 0.01f) 1 else if (curAxes.moveStrafe < -0.01f) -1 else 0
+            val hwStrafe = if (remappedHw.strafeAxis > 0.01f) 1 else if (remappedHw.strafeAxis < -0.01f) -1 else 0
             val hwUp = if (curAxes.moveUp > 0.01f) 1 else if (curAxes.moveUp < -0.01f) -1 else 0
-            val hwTurn = analogTurnDirection(curAxes.turnYaw)
+            val hwTurn = analogTurnDirection(remappedHw.turnAxis)
 
             val fwd = if (hwFwd != 0) hwFwd else touchFwd
             val strafe = if (hwStrafe != 0) hwStrafe else touchStrafe
@@ -1105,8 +1114,6 @@ fun WorldScreen(
             val explicitTurn = if (hwTurn != 0) hwTurn else touchTurn
             val transientFast = stick.active && stick.runDetent
             val fastMove = transientFast || host.session.alwaysRun.value
-            val currentMode = renderer.cameraRig.mode
-            val isMouselook = currentMode == CameraMode.MOUSELOOK
             val hasInput = fwd != 0 || strafe != 0 || vertical != 0 || explicitTurn != 0
             val stateChanged = fwd != lastFwd ||
                 strafe != lastStrafe ||
@@ -2340,8 +2347,7 @@ fun WorldScreen(
                                             onClick = {
                                                 performHaptic(HapticEffect.CHIP_TAP)
                                                 if (renderer.cameraRig.mode != CameraMode.MOUSELOOK) {
-                                                    renderer.cameraRig.yaw = CameraRig.wrapAngle(host.session.bodyYawRadians)
-                                                    renderer.cameraRig.toggleMouselook()
+                                                    renderer.cameraRig.toggleMouselook(host.session.bodyYawRadians)
                                                 }
                                                 camMode = renderer.cameraRig.mode
                                                 camModeLabel = renderer.cameraRig.mode.label
@@ -3619,6 +3625,30 @@ private fun BoxScope.WorldMinimapAndAutopilotHud(
     }
 }
 
+internal data class RemappedHardwareAxes(
+    val strafeAxis: Float,
+    val turnAxis: Float,
+)
+
+internal fun remapHardwareTurnRateForCameraMode(mode: CameraMode, turnYaw: Float): Float =
+    if (mode == CameraMode.MOUSELOOK) 0f else turnYaw
+
+internal fun remapHardwareMoveAxesForCameraMode(
+    mode: CameraMode,
+    moveStrafe: Float,
+    turnYaw: Float,
+): RemappedHardwareAxes = if (mode == CameraMode.MOUSELOOK) {
+    RemappedHardwareAxes(
+        strafeAxis = (moveStrafe + turnYaw).coerceIn(-1f, 1f),
+        turnAxis = 0f,
+    )
+} else {
+    RemappedHardwareAxes(
+        strafeAxis = moveStrafe,
+        turnAxis = turnYaw,
+    )
+}
+
 internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {
     if (hit == null || hit.isAvatar) return null
     return hit.fullId ?: hit.obj.fullId
@@ -3637,7 +3667,6 @@ internal fun shouldRestoreViewportFocusAfterChatDismissal(
     isTouchMode: Boolean,
     composeHudFocused: Boolean,
 ): Boolean = isActive && !anyOverlayOpen && !textInputFocused && (isTouchMode || !composeHudFocused)
-
 private const val STEP_NUDGE_MS = 350L
 private const val STEP_TURN_RAD = 0.28f
 private const val KEY_TAP_PULSE_MS = 160L

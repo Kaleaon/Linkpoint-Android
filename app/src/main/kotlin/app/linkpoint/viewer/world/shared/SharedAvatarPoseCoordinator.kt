@@ -452,6 +452,18 @@ class SharedAvatarPoseCoordinator(
 
     fun stateFor(avatarLocalId: Long): AvatarState? = states[avatarLocalId]
     fun poseFor(avatarLocalId: Long): AvatarPose? = states[avatarLocalId]?.pose
+
+    /**
+     * Resolve the parametric vertical eye offset (meters from avatar bounding-box center)
+     * identically for both Filament and OpenGL ES renderers.
+     */
+    fun eyeOffsetZ(avatar: SimObject?, scene: SceneStore, isSeated: Boolean = false): Float {
+        val scaleZ = avatar?.scale?.z ?: AvatarRig.REST_HEIGHT
+        val hoverZ = avatar?.let { scene.avatarAppearance(it.fullId)?.hoverHeight?.z } ?: 0f
+        val motion = avatar?.let { states[it.localId]?.motion }
+            ?: if (isSeated) AvatarMotionPose.SIT else AvatarMotionPose.STAND
+        return AvatarRig.eyeOffsetZ(avatarScaleZ = scaleZ, hoverZ = hoverZ, motion = motion)
+    }
     fun animeshStateFor(objectLocalId: Long): AnimeshState? = animeshStates[objectLocalId]
     fun animeshPoseFor(objectLocalId: Long): AvatarPose? = animeshStates[objectLocalId]?.pose
     fun animeshPoseRevision(objectLocalId: Long): Long = animeshStates[objectLocalId]?.poseRevision ?: -1L

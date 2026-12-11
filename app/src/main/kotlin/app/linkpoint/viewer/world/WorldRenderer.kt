@@ -1185,6 +1185,7 @@ class WorldRenderer(
                     val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
                     val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
                         Vec3(targetX, targetY, targetZ),
+                        avatarEyeHeight = lastAvatarEyeHeight,
                         headTrackingPaused = stereoHeadTrackingPaused,
                     )
                     lastStereoEyes = leftEye to rightEye
@@ -1358,6 +1359,7 @@ class WorldRenderer(
     // ---- per-frame update ---------------------------------------------------------------------
 
     private var targetX = 128f; private var targetY = 128f; private var targetZ = 30f
+    private var lastAvatarEyeHeight: Float = AvatarRig.eyeOffsetZ(AvatarRig.REST_HEIGHT)
     private val camPos = FloatArray(3)
 
     /** Cast a picking ray from screen pixel coordinates ([xPx], [yPx]) against the live scene. */
@@ -1468,7 +1470,9 @@ class WorldRenderer(
             maxMeters = session.rlva.maxCameraDistanceMeters(),
         )
         val avatarPos = Vec3(targetX, targetY, targetZ)
-        val pose = cameraRig.resolveMono(avatarPos)
+        val eyeHeight = avatarRenderer.eyeOffsetZ(own, session.scene, session.isSeated.value)
+        lastAvatarEyeHeight = eyeHeight
+        val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
         lastCameraPose = pose
         onCameraPoseUpdated?.invoke(pose.eye, pose.center)
         onSpatialPoseUpdated?.invoke(pose.eye, pose.center, avatarPos)
