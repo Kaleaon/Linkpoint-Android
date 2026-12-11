@@ -176,6 +176,10 @@ class ViewerSession(
     private val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
     @Volatile private var currentSeedCapability: String = ""
     @Volatile private var seedCapabilityConsumed: Boolean = false
+    /** Offline IMs are fetched once per login (not per region/teleport). */
+    private val offlineMsgsFetched = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** Dedupe keys for offline IMs seen via HTTP and/or UDP RetrieveInstantMessages. */
+    private val seenOfflineImKeys = java.util.Collections.synchronizedSet(HashSet<String>())
     /** Last successful EventQueueGet poll (clock ms); TeleportFinish arrives only via the event queue. */
     @Volatile private var lastEventQueueOkAt: Long = 0L
     /** Consecutive MAX_FAILURES event-queue exits with no successful poll between them. */
@@ -956,6 +960,7 @@ class ViewerSession(
         activeSearchQueryId = null
         mediaImpls.clear(); mediaFrameQueue.clear()
         activeMuteXfers.clear(); activeTaskInvXfers.clear(); muteListSyncedFromServer = false
+        offlineMsgsFetched.set(false); seenOfflineImKeys.clear()
         wearablesSyncedFromServer = false; _wornWearables.value = emptyMap(); wearableSerial.set(1L)
         try {
             login = result
@@ -1475,7 +1480,10 @@ class ViewerSession(
             environmentBaseUrl = null
         }
         val initialCaps = if (reuseExistingCaps && _capabilities.value.isNotEmpty()) _capabilities.value else null
-        if (seed.isBlank() && initialCaps == null) return
+        if (seed.isBlank() && initialCaps == null) {
+            requestOfflineMsgsUdpFallback()
+            return
+        }
         capsJob = scope.launch {
             var goneRefreshes = 0
             var seedGoneProbes = 0
@@ -1510,6 +1518,7 @@ class ViewerSession(
                                 seedAlreadyFetched = true,
                             )
                         }
+                        launch { fetchOfflineMsgs(caps) }
                         caps["ExtEnvironment"]?.let { url ->
                             environmentBaseUrl = url
                             if (!preserveEnvironment || regionEnvironment === RegionEnvironment.FALLBACK) {
@@ -1611,6 +1620,7 @@ class ViewerSession(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: CapabilityGoneException) {
+                    requestOfflineMsgsUdpFallback()
                     if (currentSeedCapability != seed) return@launch
                     if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) return@launch
                     _capabilities.value = emptyMap()
@@ -1669,6 +1679,7 @@ class ViewerSession(
                     }
                     continue
                 } catch (e: Exception) {
+                    requestOfflineMsgsUdpFallback()
                     if (ErrorRecoveryManager.isNonRetryable(e)) {
                         errorRecoveryManager?.logTelemetry(
                             "caps",
@@ -2007,6 +2018,7 @@ class ViewerSession(
                 val propFlag = if (m.dialog == ImDialog.MESSAGE_FROM_AGENT || m.dialog == ImDialog.SESSION_SEND || m.dialog == ImDialog.MESSAGE_FROM_OBJECT) MuteFlags.TEXT_CHAT else 0L
                 val exemptLinden = m.dialog != ImDialog.MESSAGE_FROM_OBJECT && MuteListCodec.isLinden(m.fromName)
                 if (!exemptLinden && isMuted(m.fromAgentId, m.fromName, propFlag)) return
+                if (m.offline != 0 && !seenOfflineImKeys.add(offlineImKey(m))) return
                 onInstantMessage(m)
             }
             is Incoming.ScriptQuestion -> {
@@ -2542,15 +2554,50 @@ class ViewerSession(
         }
     }
 
+    private fun offlineImKey(m: Incoming.InstantMessage): String =
+        "${m.fromAgentId}|${m.sessionId}|${m.dialog}|${m.timestamp}|${m.message}"
+
+    /** Fetch offline IMs once per login via ReadOfflineMsgs; UDP fallback on any failure. */
+    private suspend fun fetchOfflineMsgs(caps: Map<String, String>) {
+        if (!offlineMsgsFetched.compareAndSet(false, true)) return
+        val url = caps["ReadOfflineMsgs"]
+        if (url.isNullOrBlank()) {
+            circuit?.send(Messages.retrieveInstantMessages(agentId, sessionId))
+            return
+        }
+        val resp = runCatching {
+            http.get(url, headers = mapOf("Accept" to "application/llsd+xml"))
+        }.getOrNull()
+        if (resp == null || resp.status !in 200..299) {
+            circuit?.send(Messages.retrieveInstantMessages(agentId, sessionId))
+            return
+        }
+        val msgs = runCatching { OfflineImParser.parseXml(resp.body) }.getOrDefault(emptyList())
+        for (m in msgs) {
+            val propFlag = if (m.dialog == ImDialog.MESSAGE_FROM_AGENT || m.dialog == ImDialog.SESSION_SEND || m.dialog == ImDialog.MESSAGE_FROM_OBJECT) MuteFlags.TEXT_CHAT else 0L
+            val exemptLinden = m.dialog != ImDialog.MESSAGE_FROM_OBJECT && MuteListCodec.isLinden(m.fromName)
+            if (!exemptLinden && isMuted(m.fromAgentId, m.fromName, propFlag)) continue
+            if (!seenOfflineImKeys.add(offlineImKey(m))) continue
+            onInstantMessage(m)
+        }
+    }
+
+    private fun requestOfflineMsgsUdpFallback() {
+        if (!offlineMsgsFetched.compareAndSet(false, true)) return
+        circuit?.send(Messages.retrieveInstantMessages(agentId, sessionId))
+    }
+
     private fun onInstantMessage(m: Incoming.InstantMessage) {
         val from = m.fromAgentId
         val text = m.message
+        val isOffline = m.offline != 0
+        val entryTs = if (isOffline && m.timestamp > 0L) m.timestamp * 1000L else clock()
         when (m.dialog) {
             ImDialog.MESSAGE_FROM_AGENT -> {
                 if (!m.fromGroup) {
                     _typingPeers.update { it - from }
-                    addChat(ChatEntry(nextId(), ChatKind.IM, from, m.fromName, text, 1, m.sessionId, false, clock()))
-                    val autoReply = presenceAutoReplyPolicy.evaluateReply(
+                    addChat(ChatEntry(nextId(), ChatKind.IM, from, m.fromName, text, 1, m.sessionId, false, entryTs))
+                    val autoReply = if (isOffline) null else presenceAutoReplyPolicy.evaluateReply(
                         config = _presenceConfig.value,
                         senderId = from,
                         selfId = selfId,
@@ -2681,7 +2728,7 @@ class ViewerSession(
             }
             ImDialog.LURE_USER -> {
                 val cfg = _presenceConfig.value
-                if (cfg.status == PresenceStatus.BUSY && cfg.busyAutoDeclineTp && _state.value == ConnectionState.CONNECTED) {
+                if (!isOffline && cfg.status == PresenceStatus.BUSY && cfg.busyAutoDeclineTp && _state.value == ConnectionState.CONNECTED) {
                     circuit?.send(
                         Messages.instantMessage(
                             agentId = agentId,

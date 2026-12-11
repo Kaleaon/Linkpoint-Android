@@ -177,14 +177,20 @@ object MeshUploadEncoder {
                 }
             }
 
-            // Map <vertices id="..."> -> underlying POSITION source id
+            // Map <vertices id="..."> -> underlying POSITION / NORMAL / TEXCOORD source ids
             val vertexPosMap = HashMap<String, String>()
+            val vertexNormMap = HashMap<String, String>()
+            val vertexUvMap = HashMap<String, String>()
             for (vertsEl in childElementsByTag(meshEl, "vertices")) {
                 val vid = vertsEl.getAttribute("id")
+                if (vid.isBlank()) continue
                 for (inp in childElementsByTag(vertsEl, "input")) {
-                    if (inp.getAttribute("semantic") == "POSITION") {
-                        val ref = inp.getAttribute("source").removePrefix("#")
-                        if (vid.isNotBlank() && ref.isNotBlank()) vertexPosMap[vid] = ref
+                    val ref = inp.getAttribute("source").removePrefix("#")
+                    if (ref.isBlank()) continue
+                    when (inp.getAttribute("semantic")) {
+                        "POSITION" -> vertexPosMap[vid] = ref
+                        "NORMAL" -> vertexNormMap[vid] = ref
+                        "TEXCOORD" -> if (vid !in vertexUvMap) vertexUvMap[vid] = ref
                     }
                 }
             }
@@ -203,7 +209,18 @@ object MeshUploadEncoder {
                     maxOffset = max(maxOffset, off)
                     val rawSrc = inp.getAttribute("source").removePrefix("#")
                     when (sem) {
-                        "VERTEX" -> { posSrcId = vertexPosMap[rawSrc] ?: rawSrc; posOffset = off }
+                        "VERTEX" -> {
+                            posSrcId = vertexPosMap[rawSrc] ?: rawSrc
+                            posOffset = off
+                            if (normSrcId == null && rawSrc in vertexNormMap) {
+                                normSrcId = vertexNormMap[rawSrc]
+                                normOffset = off
+                            }
+                            if (uvSrcId == null && rawSrc in vertexUvMap) {
+                                uvSrcId = vertexUvMap[rawSrc]
+                                uvOffset = off
+                            }
+                        }
                         "POSITION" -> { posSrcId = rawSrc; posOffset = off }
                         "NORMAL" -> { normSrcId = rawSrc; normOffset = off }
                         "TEXCOORD" -> if (uvSrcId == null) { uvSrcId = rawSrc; uvOffset = off }
