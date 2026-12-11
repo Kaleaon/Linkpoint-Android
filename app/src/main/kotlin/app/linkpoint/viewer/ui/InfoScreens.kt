@@ -2353,14 +2353,6 @@ fun OffersBanner(host: ViewerHost) {
                     onClick = {
                         if (lureBlocked) return@Button
                         host.session.acceptOffer(first)
-                        if (first is PendingOffer.InventoryOffer) {
-                            host.recordInventoryDelivery(
-                                itemName = first.text.ifBlank { first.assetTypeLabel },
-                                source = first.fromName,
-                                itemCount = 1,
-                                confirmed = false,
-                            )
-                        }
                     },
                     enabled = !lureBlocked,
                     modifier = Modifier

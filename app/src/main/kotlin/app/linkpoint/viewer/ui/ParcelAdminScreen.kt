@@ -22,9 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.model.DirPeopleResult
-import app.linkpoint.core.model.Friend
-import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.TerraformAction
@@ -41,63 +38,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlinx.coroutines.delay
 
-internal data class ResidentSuggestion(
-    val agentId: UUID,
-    val name: String,
-    val source: String,
-)
-
-internal fun resolveResidentDisplayName(primary: String, fallback: String?): String =
-    primary.trim().ifBlank { fallback?.trim().orEmpty() }.ifBlank { "Loading resident..." }
-
-internal fun parseFallbackUuid(raw: String): UUID? {
-    val trimmed = raw.trim()
-    if (trimmed.isEmpty()) return null
-    val parsed = runCatching { UUID.fromString(trimmed) }.getOrNull() ?: return null
-    return parsed.takeUnless { it == Messages.NULL_UUID }
-}
-
-internal fun buildResidentSuggestions(
-    query: String,
-    directoryPeople: List<DirPeopleResult>,
-    nearbyAvatars: List<NearbyAvatar>,
-    friends: List<Friend>,
-    knownNames: Map<UUID, String>,
-    selfId: UUID?,
-): List<ResidentSuggestion> {
-    val q = query.trim().lowercase()
-    val seen = LinkedHashSet<UUID>()
-    val out = ArrayList<ResidentSuggestion>()
-
-    fun addCandidate(id: UUID, name: String, source: String) {
-        if (id == Messages.NULL_UUID || id == selfId) return
-        if (!seen.add(id)) return
-        val resolved = name.trim().ifBlank { knownNames[id]?.trim().orEmpty() }.ifBlank { "Loading resident..." }
-        if (q.isEmpty() || resolved.lowercase().contains(q)) {
-            out += ResidentSuggestion(agentId = id, name = resolved, source = source)
-        }
-    }
-
-    if (q.isNotEmpty()) {
-        for (person in directoryPeople) {
-            val fullName = listOf(person.firstName, person.lastName)
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .joinToString(" ")
-            val source = if (person.online) "Directory · Online" else "Directory"
-            addCandidate(person.agentId, fullName, source)
-        }
-    }
-    for (avatar in nearbyAvatars) {
-        val resolved = avatar.name?.trim().orEmpty().ifBlank { knownNames[avatar.id].orEmpty() }
-        addCandidate(avatar.id, resolved, "Nearby")
-    }
-    for (friend in friends) {
-        val resolved = friend.name?.trim().orEmpty().ifBlank { knownNames[friend.id].orEmpty() }
-        addCandidate(friend.id, resolved, "Friend")
-    }
-    return out
-}
+// Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
 
 private enum class ParcelAdminTab(val label: String) {
     GENERAL("General"),
