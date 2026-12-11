@@ -741,6 +741,18 @@ fun BalanceAndPaymentsDialog(
     val lp = LocalLinkpoint.current
     val balance by session.balance.collectAsState()
     val notices by session.paymentNotices.collectAsState()
+    val customGrids by host.customGrids.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    val activeGrid = remember(host.prefs.gridKey, customGrids) {
+        app.linkpoint.core.login.Grid.byKey(host.prefs.gridKey, customGrids)
+    }
+    val buyCurrencyUrl = remember(activeGrid.buyCurrencyUrl) {
+        BuyLandModalDefaults.validatedHttpsUrl(activeGrid.buyCurrencyUrl)
+    }
+    val transactionHistoryUrl = remember(activeGrid.transactionHistoryUrl) {
+        BuyLandModalDefaults.validatedHttpsUrl(activeGrid.transactionHistoryUrl)
+    }
 
     LaunchedEffect(Unit) {
         session.refreshBalance()
@@ -800,6 +812,44 @@ fun BalanceAndPaymentsDialog(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.commerce_linden_payment_modal_refresh))
+                    }
+                }
+            }
+
+            if (buyCurrencyUrl != null || transactionHistoryUrl != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (buyCurrencyUrl != null) {
+                        Button(
+                            onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("balance_dialog_buy_l_button"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.commerce_linden_payment_modal_buy_l),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (transactionHistoryUrl != null) {
+                        OutlinedButton(
+                            onClick = { launchValidatedHttpsUrl(context, transactionHistoryUrl) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("balance_dialog_history_button"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.commerce_linden_payment_modal_transaction_history),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }

@@ -12,7 +12,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -91,6 +92,7 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Concise 1-2 word badge names shown inside physical controller button hotspots. */
 internal object ControllerMappingLabels {
@@ -134,6 +136,113 @@ internal object ControllerMappingLabels {
             if (config.invertLookX) append(" X")
             if (config.invertLookY) append(" Y")
             append(")")
+        }
+    }
+}
+
+/** Pure accessibility formatting and reflow helpers for the Visual Controller Mapper. */
+internal object ControllerMappingAccessibility {
+    const val CLUSTER_STACK_BREAKPOINT_DP: Float = 420f
+
+    fun shouldStackControllerClusters(maxWidthDp: Float): Boolean =
+        maxWidthDp < CLUSTER_STACK_BREAKPOINT_DP
+
+    /** Quantizes a normalized trigger pull in [0, 1] to 10% steps to avoid TalkBack drift spam. */
+    fun quantizePercent10(value: Float): Int {
+        if (!value.isFinite()) return 0
+        val clamped = value.coerceIn(0f, 1f)
+        return ((clamped * 10f).roundToInt() * 10).coerceIn(0, 100)
+    }
+
+    /** Quantizes a signed stick axis in [-1, 1] to 10% steps to avoid TalkBack drift spam. */
+    fun quantizeSignedPercent10(value: Float): Int {
+        if (!value.isFinite()) return 0
+        val clamped = value.coerceIn(-1f, 1f)
+        return ((clamped * 10f).roundToInt() * 10).coerceIn(-100, 100)
+    }
+
+    fun hotspotVisibleLabel(
+        spec: GamepadButtonSpec,
+        boundAction: WorldAction?,
+    ): String = "${spec.shortGlyph} ${ControllerMappingLabels.shortActionLabel(boundAction)}"
+
+    fun hotspotContentDescription(
+        spec: GamepadButtonSpec,
+        boundAction: WorldAction?,
+    ): String {
+        val shortAction = ControllerMappingLabels.shortActionLabel(boundAction)
+        val visibleLabel = "${spec.shortGlyph} $shortAction"
+        val fullAction = boundAction?.label
+        val details = buildList {
+            if (!spec.fullName.equals(spec.shortGlyph, ignoreCase = true)) {
+                add(spec.fullName)
+            }
+            if (fullAction != null && !fullAction.equals(shortAction, ignoreCase = true)) {
+                add(fullAction)
+            }
+        }
+        return if (details.isEmpty()) visibleLabel else "$visibleLabel, ${details.joinToString(", ")}"
+    }
+
+    fun hotspotStateDescription(
+        pressed: Boolean,
+        selected: Boolean,
+        isBound: Boolean,
+        analogPull: Float = 0f,
+    ): String = buildList {
+        if (selected) add("Selected")
+        if (pressed) add("Pressed")
+        val pullPercent = quantizePercent10(analogPull)
+        if (pullPercent > 0) add("Pulled $pullPercent%")
+        add(if (isBound) "Bound" else "Unbound")
+    }.joinToString(", ")
+
+    fun pickerChipContentDescription(
+        spec: GamepadButtonSpec,
+        owner: WorldAction?,
+    ): String {
+        val prefix = if (spec.fullName.equals(spec.shortGlyph, ignoreCase = true)) {
+            spec.shortGlyph
+        } else {
+            "${spec.shortGlyph}, ${spec.fullName}"
+        }
+        return if (owner != null) {
+            "$prefix (currently ${owner.label})"
+        } else {
+            prefix
+        }
+    }
+
+    fun analogStickContentDescription(
+        stickTitle: String,
+        roleLabel: String,
+        axisX: Float,
+        axisY: Float,
+    ): String {
+        val qx = quantizeSignedPercent10(axisX)
+        val qy = quantizeSignedPercent10(axisY)
+        if (qx == 0 && qy == 0) {
+            return "$stickTitle, $roleLabel, centered"
+        }
+        val deflection = buildList {
+            if (qx < 0) add("left ${-qx}%")
+            else if (qx > 0) add("right $qx%")
+            if (qy < 0) add("up ${-qy}%")
+            else if (qy > 0) add("down $qy%")
+        }.joinToString(", ")
+        return "$stickTitle, $roleLabel, $deflection"
+    }
+
+    fun buildAnalogStickCanvasSemantics(
+        stickTitle: String,
+        roleLabel: String,
+        axisX: Float,
+        axisY: Float,
+    ): SemanticsPropertyReceiver.() -> Unit {
+        val description = analogStickContentDescription(stickTitle, roleLabel, axisX, axisY)
+        return {
+            role = Role.Image
+            contentDescription = description
         }
     }
 }
@@ -296,34 +405,68 @@ fun VisualGameControllerPanel(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         // Top Deck: D-Pad (Left) · Select/Start (Center) · Face A/B/X/Y Diamond (Right)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            DpadCluster(
-                                config = config,
-                                liveState = liveState,
-                                selectedButtonCode = selectedButtonCode,
-                                onSelectButton = onSelectButton,
-                                modifier = Modifier.weight(1f),
-                            )
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            if (ControllerMappingAccessibility.shouldStackControllerClusters(maxWidth.value)) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    DpadCluster(
+                                        config = config,
+                                        liveState = liveState,
+                                        selectedButtonCode = selectedButtonCode,
+                                        onSelectButton = onSelectButton,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
 
-                            CenterMenuCluster(
-                                config = config,
-                                liveState = liveState,
-                                selectedButtonCode = selectedButtonCode,
-                                onSelectButton = onSelectButton,
-                                modifier = Modifier.padding(horizontal = 4.dp),
-                            )
+                                    CenterMenuCluster(
+                                        config = config,
+                                        liveState = liveState,
+                                        selectedButtonCode = selectedButtonCode,
+                                        onSelectButton = onSelectButton,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
 
-                            FaceDiamondCluster(
-                                config = config,
-                                liveState = liveState,
-                                selectedButtonCode = selectedButtonCode,
-                                onSelectButton = onSelectButton,
-                                modifier = Modifier.weight(1f),
-                            )
+                                    FaceDiamondCluster(
+                                        config = config,
+                                        liveState = liveState,
+                                        selectedButtonCode = selectedButtonCode,
+                                        onSelectButton = onSelectButton,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    DpadCluster(
+                                        config = config,
+                                        liveState = liveState,
+                                        selectedButtonCode = selectedButtonCode,
+                                        onSelectButton = onSelectButton,
+                                        modifier = Modifier.weight(1f),
+                                    )
+
+                                    CenterMenuCluster(
+                                        config = config,
+                                        liveState = liveState,
+                                        selectedButtonCode = selectedButtonCode,
+                                        onSelectButton = onSelectButton,
+                                        modifier = Modifier.padding(horizontal = 4.dp),
+                                    )
+
+                                    FaceDiamondCluster(
+                                        config = config,
+                                        liveState = liveState,
+                                        selectedButtonCode = selectedButtonCode,
+                                        onSelectButton = onSelectButton,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
                         }
 
                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
@@ -494,14 +637,22 @@ private fun ShoulderButtonHotspot(
         modifier = modifier
             .defaultMinSize(minHeight = 52.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button) {
+            .selectable(
+                selected = selected,
+                role = Role.Button,
+            ) {
                 performHaptic(HapticEffect.CHIP_TAP)
                 onClick()
             }
             .clearAndSetSemantics {
                 role = Role.Button
-                contentDescription = "${spec.fullName}: ${boundAction?.label ?: "Unbound"}"
-                stateDescription = if (pressed) "Pressed" else if (isBound) "Bound" else "Unbound"
+                contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
+                stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
+                    pressed = pressed,
+                    selected = selected,
+                    isBound = isBound,
+                    analogPull = analogPull,
+                )
                 onClick(label = "Map ${spec.fullName}") {
                     onClick()
                     true
@@ -743,14 +894,21 @@ private fun PadNodeButton(
         modifier = modifier
             .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
             .clip(RoundedCornerShape(14.dp))
-            .clickable(role = Role.Button) {
+            .selectable(
+                selected = selected,
+                role = Role.Button,
+            ) {
                 performHaptic(HapticEffect.CHIP_TAP)
                 onClick()
             }
             .clearAndSetSemantics {
                 role = Role.Button
-                contentDescription = "${spec.fullName}: ${boundAction?.label ?: "Unbound"}"
-                stateDescription = if (pressed) "Pressed" else if (isBound) "Bound" else "Unbound"
+                contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
+                stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
+                    pressed = pressed,
+                    selected = selected,
+                    isBound = isBound,
+                )
                 onClick(label = "Map ${spec.fullName}") {
                     onClick()
                     true
@@ -821,7 +979,18 @@ private fun AnalogStickCard(
             val socketBg = cs.surfaceContainerHighest
             val ringStroke = if (stickActive) cs.primary else cs.outline
             val puckColor = if (stickActive || clickPressed) cs.primary else cs.secondary
-            Canvas(modifier = Modifier.size(44.dp)) {
+            Canvas(
+                modifier = Modifier
+                    .size(44.dp)
+                    .semantics(
+                        properties = ControllerMappingAccessibility.buildAnalogStickCanvasSemantics(
+                            stickTitle = stickTitle,
+                            roleLabel = roleLabel,
+                            axisX = axisX,
+                            axisY = axisY,
+                        ),
+                    ),
+            ) {
                 val r = size.minDimension / 2f
                 val center = Offset(size.width / 2f, size.height / 2f)
                 drawCircle(color = socketBg, radius = r, center = center)
@@ -1058,7 +1227,7 @@ fun VisualGamepadButtonPickerGrid(
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .semantics {
-                                contentDescription = "${spec.shortGlyph}, ${spec.fullName}${if (owner != null) " (currently ${owner.label})" else ""}"
+                                contentDescription = ControllerMappingAccessibility.pickerChipContentDescription(spec, owner)
                             }
                             .testTag("visual_pick_pad_$code"),
                     )
