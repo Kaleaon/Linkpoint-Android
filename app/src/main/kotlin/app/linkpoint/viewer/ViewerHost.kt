@@ -89,6 +89,7 @@ import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.LocalUiSounds
@@ -557,6 +558,7 @@ class ViewerHost(
         McpRuntime.sessionBridge = mcpBridge
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
         session.voice.engine = voiceEngine
+        session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
         session.setRlvaEnabled(prefs.rlvaEnabled)
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
@@ -1424,6 +1426,11 @@ class ViewerHost(
         prefs.uiSoundsVolume = n.uiSoundsVolume
         prefs.earsAtCamera = n.earsAtCamera
         audioSettings.value = n
+    }
+
+    fun setVoiceProcessingSettings(settings: VoiceProcessingSettings) {
+        prefs.saveVoiceProcessingSettings(settings)
+        session.updateVoiceProcessingSettings(settings)
     }
 
     fun setPalette(key: String) {

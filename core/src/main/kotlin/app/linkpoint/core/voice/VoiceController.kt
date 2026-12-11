@@ -113,8 +113,16 @@ class VoiceController(
     private val regionGeneration = AtomicLong(0L)
 
     private val _microphoneMuted = MutableStateFlow(false)
-    /** Whether the local microphone is muted; updated by user toggles and inbound moderator mutes. */
+    /** Whether the local microphone is muted; updated by user toggles, listen-only joins, and inbound moderator mutes. */
     val microphoneMuted: StateFlow<Boolean> = _microphoneMuted
+
+    private val _hasMicrophoneCapture = MutableStateFlow(false)
+    /** Whether the active session has an attached microphone capture track; false when idle or listen-only. */
+    val hasMicrophoneCapture: StateFlow<Boolean> = _hasMicrophoneCapture
+
+    private val _selfModeratorMuted = MutableStateFlow(false)
+    /** Whether a spatial-channel moderator currently has the local user muted. */
+    val selfModeratorMuted: StateFlow<Boolean> = _selfModeratorMuted
 
     // ------------------------------------------------------------------
     // Region lifecycle (driven by ViewerSession)
@@ -290,6 +298,15 @@ class VoiceController(
         mirrorJobs += scope.launch { s.failure.collect { _failure.value = it } }
         mirrorJobs += scope.launch { s.participants.collect { _participants.value = it } }
         mirrorJobs += scope.launch {
+            s.hasMicrophoneCapture.collect { hasCapture ->
+                _hasMicrophoneCapture.value = hasCapture
+                if (!hasCapture && s.state.value == VoiceSessionState.CONNECTED) {
+                    _microphoneMuted.value = true
+                }
+            }
+        }
+        mirrorJobs += scope.launch { s.selfModeratorMuted.collect { _selfModeratorMuted.value = it } }
+        mirrorJobs += scope.launch {
             s.parcelVoice.collect { info ->
                 if (info != null) {
                     _parcelVoice.value = info
@@ -299,8 +316,11 @@ class VoiceController(
         }
         mirrorJobs += scope.launch {
             s.events.collect { event ->
-                if (event is VoiceEvent.SelfModeratorMuted && event.muted) {
-                    _microphoneMuted.value = true
+                if (event is VoiceEvent.SelfModeratorMuted) {
+                    _selfModeratorMuted.value = event.muted
+                    if (event.muted) {
+                        _microphoneMuted.value = true
+                    }
                 }
                 _events.tryEmit(event)
                 if (event is VoiceEvent.IceConnectionFailed &&
@@ -326,6 +346,11 @@ class VoiceController(
         try {
             s.join(spec, primary, _availability.value)
             _state.value = s.state.value
+            val hasCapture = s.hasMicrophoneCapture.value
+            _hasMicrophoneCapture.value = hasCapture
+            if (!hasCapture) {
+                _microphoneMuted.value = true
+            }
             s.parcelVoice.value?.let { info ->
                 _parcelVoice.value = info
                 activeChannelUri = info.channelUri.ifEmpty { null }
@@ -354,6 +379,8 @@ class VoiceController(
         activeSpec = null
         activeChannelUri = null
         _isSpatialChannel.value = false
+        _hasMicrophoneCapture.value = false
+        _selfModeratorMuted.value = false
         mirrorJobs.forEach { it.cancel() }
         mirrorJobs.clear()
         if (s != null) {
@@ -369,8 +396,14 @@ class VoiceController(
     }
 
     fun setMicrophoneMuted(muted: Boolean) {
+        val currentSession = session
+        if (!muted && currentSession != null && (!_hasMicrophoneCapture.value || _selfModeratorMuted.value)) {
+            _microphoneMuted.value = true
+            currentSession.setMicrophoneEnabled(false)
+            return
+        }
         _microphoneMuted.value = muted
-        session?.setMicrophoneEnabled(!muted)
+        currentSession?.setMicrophoneEnabled(!muted)
     }
 
     fun setPeerMuted(agentId: UUID, muted: Boolean) {

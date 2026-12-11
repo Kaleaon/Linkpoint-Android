@@ -85,6 +85,14 @@ class VoiceChannelSession(
     private val _events = MutableSharedFlow<VoiceEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<VoiceEvent> = _events
 
+    private val _hasMicrophoneCapture = MutableStateFlow(false)
+    /** True when the active peer connection attached a microphone capture track; false when listen-only or idle. */
+    val hasMicrophoneCapture: StateFlow<Boolean> = _hasMicrophoneCapture
+
+    private val _selfModeratorMuted = MutableStateFlow(false)
+    /** True while a region/parcel moderator currently has the local user muted on the spatial channel. */
+    val selfModeratorMuted: StateFlow<Boolean> = _selfModeratorMuted
+
     @Volatile
     var isPrimary: Boolean = true
         private set
@@ -212,8 +220,12 @@ class VoiceChannelSession(
             dataChannel = dc
             dc.listener = channelListener
 
-            pc.addMicrophoneTrack()
-            pc.setMicrophoneEnabled(microphoneEnabled)
+            val hasCapture = pc.addMicrophoneTrack()
+            _hasMicrophoneCapture.value = hasCapture
+            if (!hasCapture) {
+                microphoneEnabled = false
+            }
+            pc.setMicrophoneEnabled(if (hasCapture) microphoneEnabled else false)
 
             val offer = pc.createOffer()
             val munged = SdpMunger.mungeSecondLifeOpusSdp(offer)
@@ -231,7 +243,9 @@ class VoiceChannelSession(
             _state.value = VoiceSessionState.CONNECTED
             maybeSendJoin()
             startTrickleFlush()
-            startSpatialTicker()
+            if (isSpatial) {
+                startSpatialTicker()
+            }
         } catch (e: VoiceException) {
             fail(e.message ?: "Voice failed")
             closePeer()
@@ -284,6 +298,9 @@ class VoiceChannelSession(
         } catch (e: Exception) { /* already gone */ }
         dataChannel = null
         peer = null
+        moderatorMutedSelf = false
+        _hasMicrophoneCapture.value = false
+        _selfModeratorMuted.value = false
     }
 
     // ------------------------------------------------------------------
@@ -291,8 +308,14 @@ class VoiceChannelSession(
     // ------------------------------------------------------------------
 
     fun setMicrophoneEnabled(enabled: Boolean) {
+        val currentPeer = peer
+        if (enabled && currentPeer != null && !_hasMicrophoneCapture.value) {
+            microphoneEnabled = false
+            currentPeer.setMicrophoneEnabled(false)
+            return
+        }
         microphoneEnabled = enabled
-        peer?.setMicrophoneEnabled(enabled)
+        currentPeer?.setMicrophoneEnabled(enabled)
     }
 
     /** Region-crossing primary swap: a frame, not a renegotiation. */
@@ -358,6 +381,7 @@ class VoiceChannelSession(
         sp: SlData.GlobalPos, sh: SlData.Heading,
         lp: SlData.GlobalPos, lh: SlData.Heading,
     ) {
+        if (!isSpatial) return
         pendingSpatial.set(SpatialUpdate(sp, sh, lp, lh))
     }
 
@@ -486,6 +510,7 @@ class VoiceChannelSession(
         if (!isSpatial || agentId != localAgentId) return
         if (moderatorMutedSelf == muted) return
         moderatorMutedSelf = muted
+        _selfModeratorMuted.value = muted
         if (muted) setMicrophoneEnabled(false)
         _events.tryEmit(VoiceEvent.SelfModeratorMuted(muted))
     }

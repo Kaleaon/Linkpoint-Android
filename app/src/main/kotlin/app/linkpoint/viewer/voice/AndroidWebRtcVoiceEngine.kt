@@ -41,7 +41,7 @@ import org.webrtc.audio.JavaAudioDeviceModule
  * Honours every contract requirement in [VoiceEngine]:
  * - Unified Plan SDP, `MAXBUNDLE`, `REQUIRE` RTCP mux
  * - Ordered `"SLData"` data channel created before `createOffer`
- * - Hardware AEC/NS via [JavaAudioDeviceModule] + WebRTC APM media constraints
+ * - Software WebRTC APM media constraints (AEC/AGC/NS) hot-swappable mid-call via `RtpSender.setTrack`
  * - Safe listen-only operation when `RECORD_AUDIO` has not yet been granted
  * - Idempotent native resource disposal
  */
@@ -69,8 +69,8 @@ class AndroidWebRtcVoiceEngine(
                 initialized = true
             }
             val adm = JavaAudioDeviceModule.builder(appContext)
-                .setUseHardwareAcousticEchoCanceler(processing.echoCancellation)
-                .setUseHardwareNoiseSuppressor(processing.noiseSuppressionLevel > VoiceProcessingSettings.NS_NONE)
+                .setUseHardwareAcousticEchoCanceler(false)
+                .setUseHardwareNoiseSuppressor(false)
                 .createAudioDeviceModule()
             audioDeviceModule = adm
             val f = PeerConnectionFactory.builder()
@@ -210,17 +210,17 @@ private class AndroidPeerConnection(
         return AndroidDataChannel(nativeDc).also { dataChannel = it }
     }
 
-    override fun addMicrophoneTrack() {
+    override fun addMicrophoneTrack(): Boolean {
         val hasMicPerm = ContextCompat.checkSelfPermission(
             appContext,
             Manifest.permission.RECORD_AUDIO,
         ) == PackageManager.PERMISSION_GRANTED
         if (!hasMicPerm) {
             // Listen-only: still negotiate audio receive without capturing mic.
-            return
+            return false
         }
         synchronized(trackLock) {
-            if (closed.get()) return
+            if (closed.get()) return false
             val src = factory.createAudioSource(buildAudioConstraints(processingProvider()))
             val track = factory.createAudioTrack("ARDAMSa0", src)
             track.setEnabled(microphoneEnabled)
@@ -228,6 +228,7 @@ private class AndroidPeerConnection(
             audioSource = src
             audioTrack = track
             audioSender = sender
+            return true
         }
     }
 
