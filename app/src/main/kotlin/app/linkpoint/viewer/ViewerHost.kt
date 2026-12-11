@@ -168,10 +168,19 @@ data class DisconnectNotice(
 }
 
 /** Progress state for the Inventory boxed-object Quick Unpacker flow. */
+/** Active Phototools sky preset selection shown in Quick-Prefs. */
+data class PhototoolsSkyState(
+    val activePreset: String = "Region",
+    val azimuthDeg: Float = 0f,
+    val elevationDeg: Float = 0f,
+)
+
 sealed class UnpackProgressState {
     data object Idle : UnpackProgressState()
     data class Working(val itemName: String, val stepLabel: String) : UnpackProgressState()
     data class Done(val itemName: String, val summary: String) : UnpackProgressState()
+    /** Copy could not be confirmed; box stays in-world until the user deletes it. */
+    data class Unconfirmed(val reason: String, val boxLocalId: Long) : UnpackProgressState()
     data class Error(val itemName: String, val reason: String) : UnpackProgressState()
 }
 
@@ -446,6 +455,18 @@ class ViewerHost(
     val activeBeacon = MutableStateFlow<WorldBeacon?>(null)
     /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
     val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(prefs.loadCameraBookmarks())
+    /** Active Phototools sky preset (Quick-Prefs lighting chips). */
+    val phototoolsSkyState = MutableStateFlow(PhototoolsSkyState())
+
+    fun setPhototoolsSkyPreset(name: String, azimuthDeg: Float = 0f, elevationDeg: Float = 0f) {
+        phototoolsSkyState.value = PhototoolsSkyState(name, azimuthDeg, elevationDeg)
+    }
+
+    /** Delete an unpacked box left in-world after an unconfirmed copy. */
+    fun deleteUnpackedBox(boxLocalId: Long) {
+        runCatching { session.deleteObject(boxLocalId) }
+        unpackProgress.value = UnpackProgressState.Idle
+    }
     /** One-shot camera focus target requested by Area Search or WorldActionSheet. */
     val focusCameraTarget = MutableStateFlow<Vec3?>(null)
     /** Quick-touch mode toggle: short 3D taps send ObjectGrab/ObjectDeGrab directly instead of opening the sheet. */
