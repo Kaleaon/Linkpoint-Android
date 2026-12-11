@@ -183,6 +183,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1174,31 +1175,83 @@ fun WorldScreen(
     fun triggerUploadSnapshotToSl() {
         if (capturingPhoto) return
         val sv = surfaceViewRef ?: return
+        if (!host.session.hasUploadCapability()) {
+            performHaptic(HapticEffect.REJECT)
+            captureStatus = "Grid upload unavailable in this region"
+            return
+        }
         val format = selectedSnapshotFormat
         val resolution = selectedSnapshotResolution
+        capturingPhoto = true
+        captureStatus = "Capturing snapshot & quoting upload fee…"
         scope.launch {
-            runPhototoolsUploadSnapshot(
-                format = format,
-                resolution = resolution,
-                captureBytes = { fmt, res -> SnapshotCapture.capture2dBytes(sv, fmt, res) },
-                uploadTexture = { name, bytes -> host.session.uploadTexture(name = name, imageBytes = bytes) },
-                assetNameFactory = {
-                    val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                    "Linkpoint Snapshot $ts"
-                },
-                onCapturingChanged = { capturingPhoto = it },
-                onHaptic = performHaptic,
-                onStatus = { captureStatus = it },
-                statusUploading = ctx.getString(R.string.phototools_status_uploading_sl),
-                statusCaptureFailed = ctx.getString(R.string.phototools_status_snapshot_failed),
-                statusUploaded = { id ->
-                    ctx.getString(R.string.phototools_status_uploaded_sl, id.toString().take(8))
-                },
-                statusUploadFailed = { reason ->
-                    ctx.getString(R.string.phototools_status_upload_failed, reason)
-                },
-                unknownError = ctx.getString(R.string.phototools_error_unknown),
-            )
+            try {
+                val bytes = SnapshotCapture.capture2dBytes(sv, format, resolution)
+                if (bytes == null || bytes.isEmpty()) {
+                    performHaptic(HapticEffect.REJECT)
+                    captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
+                    capturingPhoto = false
+                    return@launch
+                }
+                val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
+                val snapshotName = "Snapshot $stamp"
+                val quote = host.session.requestTextureUploadQuote(
+                    name = snapshotName,
+                    description = "Snapshot captured in Linkpoint",
+                )
+                capturingPhoto = false
+                captureStatus = "Confirm L$ ${quote.uploadPrice} upload fee…"
+                host.openPaymentModal(
+                    PaymentTarget.AssetUploadFee(
+                        assetName = snapshotName,
+                        assetTypeLabel = "Snapshot Texture",
+                        quotedFeeLinden = quote.uploadPrice,
+                        targetFolderName = "Textures",
+                        onConfirmUpload = {
+                            capturingPhoto = true
+                            captureStatus = ctx.getString(R.string.phototools_status_uploading_sl)
+                            scope.launch {
+                                try {
+                                    val assetId = host.session.uploadTexture(
+                                        name = snapshotName,
+                                        imageBytes = bytes,
+                                        description = "Snapshot captured in Linkpoint",
+                                        quote = quote,
+                                    )
+                                    performHaptic(HapticEffect.CONFIRM)
+                                    captureStatus = ctx.getString(
+                                        R.string.phototools_status_uploaded_sl,
+                                        assetId.toString().take(8),
+                                    )
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (e: Exception) {
+                                    performHaptic(HapticEffect.REJECT)
+                                    val failed = AssetUploadLogic.transitionAfterUploadFailure(e)
+                                    val reason = when (failed) {
+                                        is UploadQuoteState.Expired -> failed.message
+                                        is UploadQuoteState.Failed -> failed.message
+                                        else -> e.message ?: ctx.getString(R.string.phototools_error_unknown)
+                                    }
+                                    captureStatus = ctx.getString(R.string.phototools_status_upload_failed, reason)
+                                } finally {
+                                    capturingPhoto = false
+                                }
+                            }
+                        },
+                        onCancelUpload = {
+                            captureStatus = "Snapshot upload cancelled — no L$ charged"
+                        },
+                    ),
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                performHaptic(HapticEffect.REJECT)
+                val reason = e.message ?: ctx.getString(R.string.phototools_error_unknown)
+                captureStatus = ctx.getString(R.string.phototools_status_upload_failed, reason)
+                capturingPhoto = false
+            }
         }
     }
 

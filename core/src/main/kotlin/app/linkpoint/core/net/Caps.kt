@@ -47,6 +47,7 @@ object Caps {
         "ObjectMedia",
         "ObjectMediaNavigate",
         "NewFileAgentInventory",
+        "MeshUploadFlag",
         "UpdateScriptTask",
         "UpdateScriptAgent",
         "UpdateNotecardTaskInventory",
