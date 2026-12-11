@@ -167,44 +167,162 @@ class ViewerParityTest {
     @Test
     fun visualParamsMorphsCollisionVolumesAndRoundTripsSliders() {
         val base = VisualParams.defaultParams()
+        assertEquals(249, VisualParams.STANDARD_PARAM_COUNT)
+        assertEquals(249, base.size)
+        assertEquals(83, VisualParams.EDITABLE_SLIDERS.size)
+        assertEquals(
+            listOf("Body", "Torso", "Legs", "Head", "Eyes", "Ears", "Nose", "Mouth", "Chin"),
+            VisualParams.SHAPE_CATEGORIES,
+        )
+
+        // Verify exact ID-sorted group="0" wire indices from avatar_lad.xml.
+        val expectedIndices = mapOf(
+            33 to VisualParams.IDX_HEIGHT,
+            34 to VisualParams.IDX_BODY_THICKNESS,
+            36 to VisualParams.IDX_SHOULDER_WIDTH,
+            37 to VisualParams.IDX_HIP_WIDTH,
+            38 to VisualParams.IDX_TORSO_LENGTH,
+            80 to VisualParams.IDX_MALE,
+            105 to VisualParams.IDX_BREAST_SIZE,
+            157 to VisualParams.IDX_BELLY_SIZE,
+            507 to VisualParams.IDX_BREAST_BUOYANCY,
+            515 to VisualParams.IDX_FOOT_SIZE,
+            637 to VisualParams.IDX_BODY_FAT,
+            675 to VisualParams.IDX_HAND_SIZE,
+            676 to VisualParams.IDX_LOVE_HANDLES,
+            682 to VisualParams.IDX_HEAD_SIZE,
+            683 to VisualParams.IDX_NECK_THICKNESS,
+            684 to VisualParams.IDX_BREAST_CLEAVAGE,
+            685 to VisualParams.IDX_PECTORALS,
+            692 to VisualParams.IDX_LEG_LENGTH,
+            693 to VisualParams.IDX_ARM_LENGTH,
+            753 to VisualParams.IDX_SADDLEBAGS,
+            756 to VisualParams.IDX_NECK_LENGTH,
+            795 to VisualParams.IDX_BUTT_SIZE,
+            841 to VisualParams.IDX_KNEE_ANGLE,
+            842 to VisualParams.IDX_HIP_LENGTH,
+            879 to VisualParams.IDX_PACKAGE,
+            11001 to VisualParams.IDX_HOVER,
+        )
+        val byId = VisualParams.EDITABLE_SLIDERS.associateBy { it.id }
+        for ((paramId, wireIdx) in expectedIndices) {
+            val spec = byId[paramId]
+            assertNotNull("Missing slider spec for avatar_lad param id=$paramId", spec)
+            assertEquals("Wire index mismatch for param id=$paramId", wireIdx, spec!!.paramIndex)
+        }
+
+        // Round-trip writeSlider/readSlider across all 83 sliders.
+        for (spec in VisualParams.EDITABLE_SLIDERS) {
+            val written = VisualParams.writeSlider(base, spec, 0.80f)
+            assertEquals(VisualParams.STANDARD_PARAM_COUNT, written.size)
+            assertEquals("Round-trip mismatch for ${spec.label} (id=${spec.id})", 0.80f, VisualParams.readSlider(written, spec), 0.01f)
+        }
+
+        // Verify breast slider expands LEFT_PEC collision volume.
         val breastSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_BREAST_SIZE }
         val updated = VisualParams.writeSlider(base, breastSpec, 0.95f)
         assertEquals(0.95f, VisualParams.readSlider(updated, breastSpec), 0.02f)
 
         val morph = VisualParams.decode(updated)
         val pecScale = morph.scaleFor("LEFT_PEC")
-        assertTrue("Increasing chest slider should expand LEFT_PEC collision volume", pecScale.x > 1.25f)
+        assertTrue("Increasing chest slider should expand LEFT_PEC collision volume (got $pecScale)", pecScale.x > 1.25f)
+
+        // Verify decode handles arbitrary payload lengths safely (0, truncated, 218, 249).
+        assertEquals(app.linkpoint.core.scene.AvatarShapeMorph.IDENTITY, VisualParams.decode(ByteArray(0)))
+        assertNotNull(VisualParams.decode(ByteArray(10) { 128.toByte() }))
+        assertNotNull(VisualParams.decode(ByteArray(218) { 128.toByte() }))
+        assertNotNull(VisualParams.decode(ByteArray(249) { 128.toByte() }))
     }
 
     @Test
-    fun visualParamsWireIndicesAndPayloadCountMatchAvatarLad() {
-        assertEquals(253, VisualParams.STANDARD_PARAM_COUNT)
-        assertEquals(253, VisualParams.defaultParams().size)
+    fun bentoFacialSlidersDriveMFaceBonesAndRigContainsAll46FacialJoints() {
+        val mFaceJointsInRig = app.linkpoint.core.scene.AvatarRig.JOINT_INDEX.keys.filter { it.startsWith("mFace") }
+        assertEquals("AvatarRig must contain all 46 Bento mFace* joints", 46, mFaceJointsInRig.size)
+        assertTrue("mFaceEyecornerInnerLeft" in app.linkpoint.core.scene.AvatarRig.JOINT_INDEX)
+        assertTrue("mFaceEyecornerInnerRight" in app.linkpoint.core.scene.AvatarRig.JOINT_INDEX)
 
-        assertEquals(25, VisualParams.IDX_HEIGHT)
-        assertEquals(26, VisualParams.IDX_BODY_THICKNESS)
-        assertEquals(101, VisualParams.IDX_BODY_FAT)
-        assertEquals(28, VisualParams.IDX_SHOULDER_WIDTH)
-        assertEquals(29, VisualParams.IDX_HIP_WIDTH)
-        assertEquals(30, VisualParams.IDX_TORSO_LENGTH)
-        assertEquals(125, VisualParams.IDX_LEG_LENGTH)
-        assertEquals(126, VisualParams.IDX_ARM_LENGTH)
-        assertEquals(120, VisualParams.IDX_HEAD_SIZE)
-        assertEquals(148, VisualParams.IDX_NECK_LENGTH)
-        assertEquals(121, VisualParams.IDX_NECK_THICKNESS)
-        assertEquals(35, VisualParams.IDX_BREAST_SIZE)
-        assertEquals(60, VisualParams.IDX_BELLY_SIZE)
-        assertEquals(165, VisualParams.IDX_BUTT_SIZE)
-        assertEquals(117, VisualParams.IDX_HAND_SIZE)
-        assertEquals(85, VisualParams.IDX_FOOT_SIZE)
-        assertEquals(179, VisualParams.IDX_WAIST_HEIGHT)
-        assertEquals(252, VisualParams.IDX_HOVER)
+        val base = VisualParams.defaultParams()
+        val baseMorph = VisualParams.decode(base)
+        val byLabel = VisualParams.EDITABLE_SLIDERS.associateBy { it.label }
 
-        // UI slider IDs stay stable for Compose test tags while paramIndex uses aligned wire indices.
-        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
-        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HOVER }
-        assertEquals(33, heightSpec.id)
-        assertEquals(50, hoverSpec.id)
+        val facialChecks = listOf(
+            "Nose Size" to "mFaceNoseCenter",
+            "Jaw Angle" to "mFaceJawShaper",
+            "Eye Spacing" to "mFaceEyeLidUpperLeft",
+            "Lip Width" to "mFaceLipCornerLeft",
+            "Head Size" to "mHead",
+        )
+        for ((sliderLabel, expectedBone) in facialChecks) {
+            val spec = byLabel[sliderLabel]
+            assertNotNull("Missing slider '$sliderLabel'", spec)
+            val morphed = VisualParams.decode(VisualParams.writeSlider(base, spec!!, 1.0f))
+            val scaleChanged = morphed.scaleFor(expectedBone) != baseMorph.scaleFor(expectedBone)
+            val offsetChanged = morphed.offsetFor(expectedBone) != baseMorph.offsetFor(expectedBone)
+            assertTrue(
+                "Slider '$sliderLabel' should modify bone '$expectedBone' (scale=${morphed.scaleFor(expectedBone)}, offset=${morphed.offsetFor(expectedBone)})",
+                scaleChanged || offsetChanged,
+            )
+        }
+    }
+
+    @Test
+    fun classicAvatarBodyMeshDeformsWithBodyVolumeAndFacialSliders() {
+        val base = VisualParams.defaultParams()
+        val basePose = app.linkpoint.core.scene.AvatarRig.computePose(1.8f, shapeMorph = VisualParams.decode(base))
+        val baseFaces = app.linkpoint.core.scene.AvatarBodyMesh.skinFor(basePose)
+
+        fun maxDelta(a: FloatArray, b: FloatArray): Float {
+            var m = 0f
+            for (i in a.indices) {
+                val d = kotlin.math.abs(a[i] - b[i])
+                if (d > m) m = d
+            }
+            return m
+        }
+
+        // Body-volume sliders deform FACE_UPPER and FACE_LOWER.
+        val upperSliders = listOf("Breast Size", "Belly Size", "Love Handles", "Body Fat")
+        for (label in upperSliders) {
+            val spec = VisualParams.EDITABLE_SLIDERS.first { it.label == label }
+            val morphedPose = app.linkpoint.core.scene.AvatarRig.computePose(
+                1.8f,
+                shapeMorph = VisualParams.decode(VisualParams.writeSlider(base, spec, 1.0f)),
+            )
+            val skinned = app.linkpoint.core.scene.AvatarBodyMesh.skinFor(morphedPose)
+            val upperDiff = maxDelta(
+                baseFaces[app.linkpoint.core.scene.AvatarBodyMesh.FACE_UPPER].positions,
+                skinned[app.linkpoint.core.scene.AvatarBodyMesh.FACE_UPPER].positions,
+            )
+            assertTrue("Slider '$label' must visibly deform FACE_UPPER (maxDelta=$upperDiff)", upperDiff > 0.002f)
+        }
+
+        val lowerSliders = listOf("Butt Size", "Body Fat")
+        for (label in lowerSliders) {
+            val spec = VisualParams.EDITABLE_SLIDERS.first { it.label == label }
+            val morphedPose = app.linkpoint.core.scene.AvatarRig.computePose(
+                1.8f,
+                shapeMorph = VisualParams.decode(VisualParams.writeSlider(base, spec, 1.0f)),
+            )
+            val skinned = app.linkpoint.core.scene.AvatarBodyMesh.skinFor(morphedPose)
+            val lowerDiff = maxDelta(
+                baseFaces[app.linkpoint.core.scene.AvatarBodyMesh.FACE_LOWER].positions,
+                skinned[app.linkpoint.core.scene.AvatarBodyMesh.FACE_LOWER].positions,
+            )
+            assertTrue("Slider '$label' must visibly deform FACE_LOWER (maxDelta=$lowerDiff)", lowerDiff > 0.002f)
+        }
+
+        // Facial sliders deform front vertices of FACE_HEAD.
+        val noseSpec = VisualParams.EDITABLE_SLIDERS.first { it.label == "Nose Size" }
+        val nosePose = app.linkpoint.core.scene.AvatarRig.computePose(
+            1.8f,
+            shapeMorph = VisualParams.decode(VisualParams.writeSlider(base, noseSpec, 1.0f)),
+        )
+        val noseFaces = app.linkpoint.core.scene.AvatarBodyMesh.skinFor(nosePose)
+        val headDiff = maxDelta(
+            baseFaces[app.linkpoint.core.scene.AvatarBodyMesh.FACE_HEAD].positions,
+            noseFaces[app.linkpoint.core.scene.AvatarBodyMesh.FACE_HEAD].positions,
+        )
+        assertTrue("Slider 'Nose Size' must deform FACE_HEAD front vertices (maxDelta=$headDiff)", headDiff > 0.001f)
     }
 
     @Test
@@ -504,7 +622,7 @@ class ViewerParityTest {
                 assertTrue(session.rlvaVisionSphere.value.active)
 
                 sim.inject(Outgoing(Msg.KillObject, ObjectPackets.kill(listOf(objectLocalId)), reliable = true))
-                waitUntil { if (session.rlva.canSendChat(0)) true else null }
+                waitUntil { if (session.rlva.canSendChat(0) && session.rlvaRestrictions.value.isEmpty() && !session.rlvaVisionSphere.value.active) true else null }
                 assertTrue("KillObject must update exposed rlvaRestrictions", session.rlvaRestrictions.value.isEmpty())
                 assertFalse("KillObject must clear vision sphere state", session.rlvaVisionSphere.value.active)
 
@@ -536,7 +654,7 @@ class ViewerParityTest {
 
                 // KillObject still cleans up in TRUSTED_OWNERS mode.
                 sim.inject(Outgoing(Msg.KillObject, ObjectPackets.kill(listOf(trustedObjLocalId)), reliable = true))
-                waitUntil { if (session.rlva.canFly()) true else null }
+                waitUntil { if (session.rlva.canFly() && session.rlvaRestrictions.value.isEmpty()) true else null }
                 assertTrue(session.rlvaRestrictions.value.isEmpty())
 
                 // 4. ALLOW_ALL accepts foreign-owned commands, and KillObject still cleans up.
@@ -557,7 +675,7 @@ class ViewerParityTest {
                 waitUntil { chatRepliesOnChannel(sim, 2226).firstOrNull() }
 
                 sim.inject(Outgoing(Msg.KillObject, ObjectPackets.kill(listOf(anyObjLocalId)), reliable = true))
-                waitUntil { if (session.rlva.canSit()) true else null }
+                waitUntil { if (session.rlva.canSit() && session.rlvaRestrictions.value.isEmpty()) true else null }
                 assertTrue(session.rlvaRestrictions.value.isEmpty())
 
                 session.logout()
@@ -638,7 +756,7 @@ class ViewerParityTest {
                     // Issue one restriction from the rezzed world object and one from the worn attachment.
                     west.inject(Outgoing(Msg.ChatFromSimulator, rlvaChatPacket("Rezzed Cage", rezzedFullId, west.agent, "@sendchat=n"), reliable = true))
                     west.inject(Outgoing(Msg.ChatFromSimulator, rlvaChatPacket("Worn Collar", wornCollarFullId, west.agent, "@fly=n"), reliable = true))
-                    waitUntil { if (!session.rlva.canSendChat(0) && !session.rlva.canFly()) true else null }
+                    waitUntil { if (!session.rlva.canSendChat(0) && !session.rlva.canFly() && session.rlvaRestrictions.value.size == 2) true else null }
                     assertEquals(2, session.rlvaRestrictions.value.size)
 
                     // Cross into East region -> enterSimulator clears non-attached objects while keeping worn attachments.
