@@ -1657,8 +1657,28 @@ object Messages {
         agentId: UUID,
         sessionId: UUID,
         wearables: List<Pair<UUID, Int>>,
+        includeAllSlots: Boolean = false,
     ): Outgoing {
-        val list = wearables.take(255)
+        val list = if (includeAllSlots) {
+            val byType = LinkedHashMap<Int, MutableList<UUID>>()
+            for ((itemId, wearableType) in wearables) {
+                byType.getOrPut(wearableType) { ArrayList() }.add(itemId)
+            }
+            val standardSlots = WearableType.entries.sortedBy { it.code }.flatMap { type ->
+                val items = byType[type.code]
+                if (items.isNullOrEmpty()) {
+                    listOf(NULL_UUID to type.code)
+                } else {
+                    items.map { it to type.code }
+                }
+            }
+            val extraSlots = byType.entries
+                .filter { (code, _) -> WearableType.fromCode(code) == null }
+                .flatMap { (code, items) -> items.map { it to code } }
+            (standardSlots + extraSlots).take(255)
+        } else {
+            wearables.take(255)
+        }
         val w = agentData(agentId, sessionId).u8(list.size)
         for ((itemId, wearableType) in list) {
             w.uuid(itemId).u8(wearableType and 0xFF)
