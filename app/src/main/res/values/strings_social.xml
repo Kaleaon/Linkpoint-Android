@@ -94,15 +94,6 @@
     <string name="social_info_decline">Decline</string>
     <string name="social_info_add_event_ics">Add Event (.ics)</string>
     <string name="social_info_export_ics">Export .ics</string>
-    <string name="social_info_region">Region: %1$s</string>
-    <string name="social_info_waiting_for_parcel_data_from">Waiting for parcel data from the region.</string>
-    <string name="social_info_area_m">Area: %1$s m²</string>
-    <string name="social_info_prims_of">Prims: %1$s of %2$s</string>
-    <string name="social_info_owner">Owner: %1$s</string>
-    <string name="social_info_music_stream">Music stream: %1$s</string>
-    <string name="social_info_media">Media: %1$s</string>
-    <string name="social_info_nearby_objects_avatars_meshes">%1$s nearby objects · %2$s avatars · %3$s meshes</string>
-    <string name="social_info_stand">Stand</string>
     <string name="social_info_1_of">1 of %1$s</string>
     <string name="social_info_from_2">From: %1$s</string>
     <string name="social_info_invited_by">Invited by %1$s</string>
