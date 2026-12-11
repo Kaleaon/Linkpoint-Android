@@ -22,7 +22,6 @@ import java.io.File
  * available width, passing a negative width into `TextStringSimpleNode.minIntrinsicHeight`).
  */
 class SafeListItemLayoutTest {
-
     private class RecordingPlaceable(
         width: Int,
         height: Int,
@@ -31,7 +30,9 @@ class SafeListItemLayoutTest {
             private set
 
         init {
-            measuredSize = androidx.compose.ui.unit.IntSize(width, height)
+            measuredSize =
+                androidx.compose.ui.unit
+                    .IntSize(width, height)
         }
 
         override fun get(alignmentLine: AlignmentLine): Int = AlignmentLine.Unspecified
@@ -55,19 +56,21 @@ class SafeListItemLayoutTest {
         var lastPlaceable: RecordingPlaceable? = null
             private set
 
-        override val parentData: Any = object : LayoutIdParentData {
-            override val layoutId: Any = id
-        }
+        override val parentData: Any =
+            object : LayoutIdParentData {
+                override val layoutId: Any = id
+            }
 
         override fun measure(constraints: Constraints): Placeable {
             // Re-validate constraints through Compose's real Constraints constructor just like
             // ParagraphLayoutCache.intrinsicHeight -> Constraints(...) does at runtime.
-            val validated = Constraints(
-                minWidth = constraints.minWidth,
-                maxWidth = constraints.maxWidth,
-                minHeight = constraints.minHeight,
-                maxHeight = constraints.maxHeight,
-            )
+            val validated =
+                Constraints(
+                    minWidth = constraints.minWidth,
+                    maxWidth = constraints.maxWidth,
+                    minHeight = constraints.minHeight,
+                    maxHeight = constraints.maxHeight,
+                )
             receivedConstraints = validated
             val w = desiredWidth.coerceIn(validated.minWidth, validated.maxWidth)
             val h = desiredHeight.coerceIn(validated.minHeight, validated.maxHeight)
@@ -75,7 +78,9 @@ class SafeListItemLayoutTest {
         }
 
         override fun minIntrinsicWidth(height: Int): Int = desiredWidth
+
         override fun maxIntrinsicWidth(height: Int): Int = desiredWidth
+
         override fun minIntrinsicHeight(width: Int): Int {
             // Mimic ParagraphLayoutCache.intrinsicHeight(width) which throws if width < 0.
             Constraints(minWidth = 0, maxWidth = width)
@@ -99,19 +104,22 @@ class SafeListItemLayoutTest {
             alignmentLines: Map<AlignmentLine, Int>,
             rulers: (androidx.compose.ui.layout.RulerScope.() -> Unit)?,
             placementBlock: Placeable.PlacementScope.() -> Unit,
-        ): MeasureResult = object : MeasureResult {
-            override val width: Int = width
-            override val height: Int = height
-            override val alignmentLines: Map<AlignmentLine, Int> = alignmentLines
-            override val rulers: (androidx.compose.ui.layout.RulerScope.() -> Unit)? = rulers
-            override fun placeChildren() {
-                val scope = object : Placeable.PlacementScope() {
-                    override val parentWidth: Int = width
-                    override val parentLayoutDirection: LayoutDirection = layoutDirection
+        ): MeasureResult =
+            object : MeasureResult {
+                override val width: Int = width
+                override val height: Int = height
+                override val alignmentLines: Map<AlignmentLine, Int> = alignmentLines
+                override val rulers: (androidx.compose.ui.layout.RulerScope.() -> Unit)? = rulers
+
+                override fun placeChildren() {
+                    val scope =
+                        object : Placeable.PlacementScope() {
+                            override val parentWidth: Int = width
+                            override val parentLayoutDirection: LayoutDirection = layoutDirection
+                        }
+                    scope.placementBlock()
                 }
-                scope.placementBlock()
             }
-        }
     }
 
     private fun resolveAppFile(relativePath: String): File {
@@ -124,25 +132,29 @@ class SafeListItemLayoutTest {
     fun measureDoesNotCrashWhenLeadingAndTrailingExceedPhoneWidth() {
         // Reproduces Issue #46: 360dp phone width with 12dp leading dot and 449dp trailing row
         // (6 IconButtons + TextButton) at 1x and 2.5x font scales.
-        val policy = SafeListItemMeasurePolicy(
-            horizontalPadding = 16.dp,
-            verticalPadding = 10.dp,
-            itemSpacing = 12.dp,
-            minHeight = 56.dp,
-        )
+        val policy =
+            SafeListItemMeasurePolicy(
+                horizontalPadding = 16.dp,
+                verticalPadding = 10.dp,
+                itemSpacing = 12.dp,
+                minHeight = 56.dp,
+            )
 
         for (fontScale in listOf(1.0f, 1.5f, 2.0f, 2.5f)) {
             val scope = FakeMeasureScope(density = 1f, fontScale = fontScale)
             val leading = FakeMeasurable(SAFE_LIST_SLOT_LEADING, desiredWidth = 12, desiredHeight = 12)
-            val content = FakeMeasurable(SAFE_LIST_SLOT_CONTENT, desiredWidth = 220, desiredHeight = (40 * fontScale).toInt())
-            val trailing = FakeMeasurable(SAFE_LIST_SLOT_TRAILING, desiredWidth = (368 * fontScale).toInt(), desiredHeight = 48)
+            val content =
+                FakeMeasurable(SAFE_LIST_SLOT_CONTENT, desiredWidth = 220, desiredHeight = (40 * fontScale).toInt())
+            val trailing =
+                FakeMeasurable(SAFE_LIST_SLOT_TRAILING, desiredWidth = (368 * fontScale).toInt(), desiredHeight = 48)
 
-            val result = with(policy) {
-                scope.measure(
-                    measurables = listOf(leading, content, trailing),
-                    constraints = Constraints(minWidth = 360, maxWidth = 360),
-                )
-            }
+            val result =
+                with(policy) {
+                    scope.measure(
+                        measurables = listOf(leading, content, trailing),
+                        constraints = Constraints(minWidth = 360, maxWidth = 360),
+                    )
+                }
             result.placeChildren()
 
             assertEquals(360, result.width)
@@ -165,16 +177,44 @@ class SafeListItemLayoutTest {
         for (density in listOf(1.0f, 2.625f, 3.0f)) {
             val scope = FakeMeasureScope(density = density, fontScale = 2.0f)
             for (maxW in narrowWidths) {
-                val leading = FakeMeasurable(SAFE_LIST_SLOT_LEADING, desiredWidth = (24 * density).toInt(), desiredHeight = (24 * density).toInt())
-                val content = FakeMeasurable(SAFE_LIST_SLOT_CONTENT, desiredWidth = (180 * density).toInt(), desiredHeight = (44 * density).toInt())
-                val trailing = FakeMeasurable(SAFE_LIST_SLOT_TRAILING, desiredWidth = (200 * density).toInt(), desiredHeight = (48 * density).toInt())
-
-                val result = with(policy) {
-                    scope.measure(
-                        measurables = listOf(leading, content, trailing),
-                        constraints = Constraints(minWidth = 0, maxWidth = maxW),
+                val leading =
+                    FakeMeasurable(
+                        SAFE_LIST_SLOT_LEADING,
+                        desiredWidth = (24 * density).toInt(),
+                        desiredHeight =
+                            (
+                                24 *
+                                    density
+                            ).toInt(),
                     )
-                }
+                val content =
+                    FakeMeasurable(
+                        SAFE_LIST_SLOT_CONTENT,
+                        desiredWidth = (180 * density).toInt(),
+                        desiredHeight =
+                            (
+                                44 *
+                                    density
+                            ).toInt(),
+                    )
+                val trailing =
+                    FakeMeasurable(
+                        SAFE_LIST_SLOT_TRAILING,
+                        desiredWidth = (200 * density).toInt(),
+                        desiredHeight =
+                            (
+                                48 *
+                                    density
+                            ).toInt(),
+                    )
+
+                val result =
+                    with(policy) {
+                        scope.measure(
+                            measurables = listOf(leading, content, trailing),
+                            constraints = Constraints(minWidth = 0, maxWidth = maxW),
+                        )
+                    }
                 result.placeChildren()
 
                 assertEquals(maxW, result.width)
@@ -193,35 +233,38 @@ class SafeListItemLayoutTest {
 
     @Test
     fun measureHandlesUnboundedWidthAndTightHeight() {
-        val policy = SafeListItemMeasurePolicy(
-            horizontalPadding = 16.dp,
-            verticalPadding = 10.dp,
-            itemSpacing = 12.dp,
-            minHeight = 56.dp,
-        )
+        val policy =
+            SafeListItemMeasurePolicy(
+                horizontalPadding = 16.dp,
+                verticalPadding = 10.dp,
+                itemSpacing = 12.dp,
+                minHeight = 56.dp,
+            )
         val scope = FakeMeasureScope(density = 1f)
 
         val leading = FakeMeasurable(SAFE_LIST_SLOT_LEADING, desiredWidth = 24, desiredHeight = 24)
         val content = FakeMeasurable(SAFE_LIST_SLOT_CONTENT, desiredWidth = 140, desiredHeight = 36)
         val trailing = FakeMeasurable(SAFE_LIST_SLOT_TRAILING, desiredWidth = 80, desiredHeight = 48)
 
-        val unbounded = with(policy) {
-            scope.measure(
-                measurables = listOf(leading, content, trailing),
-                constraints = Constraints(minWidth = 0, maxWidth = Constraints.Infinity),
-            )
-        }
+        val unbounded =
+            with(policy) {
+                scope.measure(
+                    measurables = listOf(leading, content, trailing),
+                    constraints = Constraints(minWidth = 0, maxWidth = Constraints.Infinity),
+                )
+            }
         unbounded.placeChildren()
         // 16 + 24 + 12 + 140 + 12 + 80 + 16 = 300
         assertEquals(300, unbounded.width)
         assertEquals(68, unbounded.height) // max(56, 48 + 20)
 
-        val tightHeight = with(policy) {
-            scope.measure(
-                measurables = listOf(leading, content, trailing),
-                constraints = Constraints(minWidth = 360, maxWidth = 360, minHeight = 40, maxHeight = 40),
-            )
-        }
+        val tightHeight =
+            with(policy) {
+                scope.measure(
+                    measurables = listOf(leading, content, trailing),
+                    constraints = Constraints(minWidth = 360, maxWidth = 360, minHeight = 40, maxHeight = 40),
+                )
+            }
         tightHeight.placeChildren()
         assertEquals(360, tightHeight.width)
         assertEquals(40, tightHeight.height)
@@ -229,23 +272,25 @@ class SafeListItemLayoutTest {
 
     @Test
     fun measureAllocatesExpectedContentBudgetAtNormalPhoneWidth() {
-        val policy = SafeListItemMeasurePolicy(
-            horizontalPadding = 16.dp,
-            verticalPadding = 10.dp,
-            itemSpacing = 12.dp,
-            minHeight = 56.dp,
-        )
+        val policy =
+            SafeListItemMeasurePolicy(
+                horizontalPadding = 16.dp,
+                verticalPadding = 10.dp,
+                itemSpacing = 12.dp,
+                minHeight = 56.dp,
+            )
         val scope = FakeMeasureScope(density = 1f)
         val leading = FakeMeasurable(SAFE_LIST_SLOT_LEADING, desiredWidth = 24, desiredHeight = 24)
         val content = FakeMeasurable(SAFE_LIST_SLOT_CONTENT, desiredWidth = 500, desiredHeight = 32)
         val trailing = FakeMeasurable(SAFE_LIST_SLOT_TRAILING, desiredWidth = 80, desiredHeight = 40)
 
-        val result = with(policy) {
-            scope.measure(
-                measurables = listOf(leading, content, trailing),
-                constraints = Constraints(minWidth = 400, maxWidth = 400),
-            )
-        }
+        val result =
+            with(policy) {
+                scope.measure(
+                    measurables = listOf(leading, content, trailing),
+                    constraints = Constraints(minWidth = 400, maxWidth = 400),
+                )
+            }
         result.placeChildren()
 
         // available = 400 - 32 = 368; leadingOccupied = 24 + 12 = 36; trailingOccupied = 80 + 12 = 92
@@ -259,7 +304,10 @@ class SafeListItemLayoutTest {
     @Test
     fun vulnerableScreensUseSafeListItemAndPreserveTestTags() {
         val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
-        assertFalse("PeopleScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(peopleSrc))
+        assertFalse(
+            "PeopleScreens.kt must not use fragile Material3 ListItem(",
+            Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(peopleSrc),
+        )
         assertTrue("PeopleScreens.kt must use SafeListItem", peopleSrc.contains("SafeListItem("))
         for (tag in listOf(
             "friend_offer_tp_",
@@ -274,22 +322,37 @@ class SafeListItemLayoutTest {
         }
 
         val chatSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
-        assertFalse("ChatScreen.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(chatSrc))
+        assertFalse(
+            "ChatScreen.kt must not use fragile Material3 ListItem(",
+            Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(chatSrc),
+        )
         assertTrue("ChatScreen.kt must use SafeListItem", chatSrc.contains("SafeListItem("))
         assertTrue("ChatScreen.kt must preserve group_chat_item_ tag", chatSrc.contains("group_chat_item_"))
 
         val moreSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt").readText()
-        assertFalse("MoreScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(moreSrc))
+        assertFalse(
+            "MoreScreens.kt must not use fragile Material3 ListItem(",
+            Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(moreSrc),
+        )
         assertTrue("MoreScreens.kt must use SafeListItem", moreSrc.contains("SafeListItem("))
         assertTrue("MoreScreens.kt must preserve contact_open_profile_ tag", moreSrc.contains("contact_open_profile_"))
         assertTrue("MoreScreens.kt must preserve blocked_unblock_ tag", moreSrc.contains("blocked_unblock_"))
 
         val infoSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
-        assertFalse("InfoScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(infoSrc))
+        assertFalse(
+            "InfoScreens.kt must not use fragile Material3 ListItem(",
+            Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(infoSrc),
+        )
         assertTrue("InfoScreens.kt must use SafeListItem", infoSrc.contains("SafeListItem("))
 
         val areaSearchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt").readText()
-        for (tag in listOf("area_search_row_", "area_search_touch_", "area_search_stand_", "area_search_sit_", "area_search_inspect_")) {
+        for (tag in listOf(
+            "area_search_row_",
+            "area_search_touch_",
+            "area_search_stand_",
+            "area_search_sit_",
+            "area_search_inspect_",
+        )) {
             assertTrue("AreaSearchPanel.kt must preserve testTag $tag", areaSearchSrc.contains(tag))
         }
     }

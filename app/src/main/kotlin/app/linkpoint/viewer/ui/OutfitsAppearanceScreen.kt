@@ -127,21 +127,24 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
     }
 
     val wornItems = cofId?.let { inv.items[it] }.orEmpty()
-    val wornWearablesList = remember(wornWearables) {
-        wornWearables.values.sortedBy { it.wearableType.code }
-    }
-    val wornWearableItemIds = remember(wornWearablesList) {
-        wornWearablesList.map { it.itemId }.toSet()
-    }
-    val wornAttachments = remember(wornItems, wornWearableItemIds) {
-        wornItems.filter { item ->
-            item.assetType != 25 &&
-                item.id !in wornWearableItemIds &&
-                (item.assetId == null || item.assetId !in wornWearableItemIds) &&
-                item.assetType != 5 &&
-                item.assetType != 13
+    val wornWearablesList =
+        remember(wornWearables) {
+            wornWearables.values.sortedBy { it.wearableType.code }
         }
-    }
+    val wornWearableItemIds =
+        remember(wornWearablesList) {
+            wornWearablesList.map { it.itemId }.toSet()
+        }
+    val wornAttachments =
+        remember(wornItems, wornWearableItemIds) {
+            wornItems.filter { item ->
+                item.assetType != 25 &&
+                    item.id !in wornWearableItemIds &&
+                    (item.assetId == null || item.assetId !in wornWearableItemIds) &&
+                    item.assetType != 5 &&
+                    item.assetType != 13
+            }
+        }
     val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size
     val outfitFolders = myOutfitsId?.let { inv.children(it) }.orEmpty()
 
@@ -157,9 +160,18 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 headerActions = {
                     IconButton(
                         onClick = { showSaveOutfit = true },
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfits_save_as_button"),
+                        modifier =
+                            Modifier
+                                .defaultMinSize(
+                                    minWidth = 48.dp,
+                                    minHeight = 48.dp,
+                                ).testTag("outfits_save_as_button"),
                     ) {
-                        Icon(Icons.Filled.Save, contentDescription = "Save current outfit", modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Filled.Save,
+                            contentDescription = "Save current outfit",
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                     IconButton(
                         onClick = {
@@ -170,9 +182,18 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                                 loading = false
                             }
                         },
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfits_refresh_button"),
+                        modifier =
+                            Modifier
+                                .defaultMinSize(
+                                    minWidth = 48.dp,
+                                    minHeight = 48.dp,
+                                ).testTag("outfits_refresh_button"),
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh outfits", modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Filled.Refresh,
+                            contentDescription = "Refresh outfits",
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 },
             ) {
@@ -264,15 +285,30 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                     )
                     IconButton(
                         onClick = { renameTarget = folder },
-                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_rename_${folder.id}"),
+                        modifier =
+                            Modifier
+                                .defaultMinSize(
+                                    minWidth = 40.dp,
+                                    minHeight = 40.dp,
+                                ).testTag("outfit_rename_${folder.id}"),
                     ) {
                         Icon(Icons.Filled.Edit, contentDescription = "Rename outfit", modifier = Modifier.size(18.dp))
                     }
                     IconButton(
                         onClick = { deleteTarget = folder },
-                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_delete_${folder.id}"),
+                        modifier =
+                            Modifier
+                                .defaultMinSize(
+                                    minWidth = 40.dp,
+                                    minHeight = 40.dp,
+                                ).testTag("outfit_delete_${folder.id}"),
                     ) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete outfit", tint = cs.error, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription = "Delete outfit",
+                            tint = cs.error,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
@@ -284,7 +320,11 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
         if (totalCurrentlyWorn == 0 && !loading) {
             item(key = "no_worn_items") {
                 Text(
-                    if (cofId == null) "Current Outfit Folder not available yet." else "No wearables or attachments currently worn.",
+                    if (cofId == null) {
+                        "Current Outfit Folder not available yet."
+                    } else {
+                        "No wearables or attachments currently worn."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -311,7 +351,12 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = if (isRequiredBodyPart) "${worn.wearableType.label} · Required body part" else worn.wearableType.label,
+                            text =
+                                if (isRequiredBodyPart) {
+                                    "${worn.wearableType.label} · Required body part"
+                                } else {
+                                    worn.wearableType.label
+                                },
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
@@ -379,8 +424,14 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 showSaveOutfit = false
                 scope.launch {
                     runCatching { host.session.saveCurrentOutfitAs(outfitName) }
-                        .onSuccess { status = if (it != null) "Saved outfit \"$outfitName\"" else "Could not save outfit" }
-                        .onFailure { status = it.message ?: "Save failed" }
+                        .onSuccess {
+                            status =
+                                if (it != null) {
+                                    "Saved outfit \"$outfitName\""
+                                } else {
+                                    "Could not save outfit"
+                                }
+                        }.onFailure { status = it.message ?: "Save failed" }
                 }
             },
         )
@@ -428,7 +479,10 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
 private fun BodyShapeSlidersTab(host: ViewerHost) {
     val selfId = host.session.selfId
     var params by remember(selfId) {
-        val current = host.session.scene.avatarAppearance(selfId)?.visualParams
+        val current =
+            host.session.scene
+                .avatarAppearance(selfId)
+                ?.visualParams
         mutableStateOf(if (current != null && current.isNotEmpty()) current.copyOf() else VisualParams.defaultParams())
     }
     var syncStatus by remember { mutableStateOf<String?>(null) }
@@ -470,7 +524,12 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                             applyParams(VisualParams.defaultParams())
                             syncStatus = "Reset local shape sliders"
                         },
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
+                        modifier =
+                            Modifier
+                                .weight(
+                                    1f,
+                                ).defaultMinSize(minHeight = 48.dp)
+                                .testTag("shape_reset_defaults"),
                     ) { Text("Reset Neutral") }
                     Button(
                         onClick = {

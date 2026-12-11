@@ -113,43 +113,47 @@ fun AreaSearchPanel(
         }
     }
 
-    val refPos = remember(region, tick) {
-        val p = region?.position
-        if (p != null && p.size >= 3) Vec3(p[0], p[1], p[2]) else Vec3(128f, 128f, 30f)
-    }
-
-    val results = remember(
-        queryText,
-        includeObjects,
-        includeAvatars,
-        onlyScripted,
-        onlyHoverText,
-        onlyLights,
-        knownNames,
-        tick,
-    ) {
-        AreaSearchEngine.search(
-            scene = session.scene,
-            referencePos = refPos,
-            query = AreaSearchQuery(
-                text = queryText,
-                includeObjects = includeObjects,
-                includeAvatars = includeAvatars,
-                onlyScripted = onlyScripted,
-                onlyWithHoverText = onlyHoverText,
-                onlyLights = onlyLights,
-            ),
-            nameLookup = { knownNames[it] ?: session.knownName(it) },
-        )
-    }
-
-    val panelSubtitle = buildString {
-        append("${results.size} matches in region")
-        if (resolvingNamesCount > 0) {
-            append(" · Resolving $resolvingNamesCount names…")
+    val refPos =
+        remember(region, tick) {
+            val p = region?.position
+            if (p != null && p.size >= 3) Vec3(p[0], p[1], p[2]) else Vec3(128f, 128f, 30f)
         }
-        activeBeacon?.let { append(" · Beacon: ${it.label}") }
-    }
+
+    val results =
+        remember(
+            queryText,
+            includeObjects,
+            includeAvatars,
+            onlyScripted,
+            onlyHoverText,
+            onlyLights,
+            knownNames,
+            tick,
+        ) {
+            AreaSearchEngine.search(
+                scene = session.scene,
+                referencePos = refPos,
+                query =
+                    AreaSearchQuery(
+                        text = queryText,
+                        includeObjects = includeObjects,
+                        includeAvatars = includeAvatars,
+                        onlyScripted = onlyScripted,
+                        onlyWithHoverText = onlyHoverText,
+                        onlyLights = onlyLights,
+                    ),
+                nameLookup = { knownNames[it] ?: session.knownName(it) },
+            )
+        }
+
+    val panelSubtitle =
+        buildString {
+            append("${results.size} matches in region")
+            if (resolvingNamesCount > 0) {
+                append(" · Resolving $resolvingNamesCount names…")
+            }
+            activeBeacon?.let { append(" · Beacon: ${it.label}") }
+        }
 
     ThemedToolPanel(
         title = "Area Search",
@@ -172,16 +176,18 @@ fun AreaSearchPanel(
                 }
             },
             singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .worldTextInputFocus(host.worldInput)
-                .testTag("area_search_input"),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("area_search_input"),
         )
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             FilterChip(
@@ -226,9 +232,10 @@ fun AreaSearchPanel(
                     session.standUp()
                     statusText = "Standing up"
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("area_search_stand_button"),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("area_search_stand_button"),
             )
         }
 
@@ -248,10 +255,11 @@ fun AreaSearchPanel(
                 text = msg,
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.primary,
-                modifier = Modifier
-                    .padding(vertical = 2.dp)
-                    .linkpointPoliteStatus()
-                    .testTag("area_search_status_banner"),
+                modifier =
+                    Modifier
+                        .padding(vertical = 2.dp)
+                        .linkpointPoliteStatus()
+                        .testTag("area_search_status_banner"),
             )
         }
 
@@ -260,49 +268,61 @@ fun AreaSearchPanel(
                 text = "No matching objects or residents nearby.",
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(vertical = 8.dp)
-                    .linkpointPoliteStatus(),
+                modifier =
+                    Modifier
+                        .padding(vertical = 8.dp)
+                        .linkpointPoliteStatus(),
             )
         } else {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(results.take(150), key = { it.localId }) { item ->
                     val canPay = item.fullId != null && (!item.isAvatar || item.fullId != session.selfId)
                     val sceneObj = session.scene.get(item.localId)
                     val sceneOwnerId = sceneObj?.ownerId?.takeUnless { it == Messages.NULL_UUID }
-                    val profileTarget = when {
-                        item.isAvatar && item.fullId != null && item.fullId != Messages.NULL_UUID ->
-                            item.fullId!! to item.name
-                        !item.isAvatar && sceneOwnerId != null ->
-                            sceneOwnerId to (item.ownerName ?: session.knownName(sceneOwnerId) ?: "Resident")
-                        else -> null
-                    }
-                    val openDetails: (() -> Unit)? = if (!item.isAvatar && sceneObj != null) {
-                        {
-                            detailsHit = WorldPicker.defaultTouchHit(
-                                obj = sceneObj,
-                                worldPos = item.worldPos,
-                                distance = item.distanceMeters,
-                                faceIndex = 0,
-                            )
+                    val profileTarget =
+                        when {
+                            item.isAvatar && item.fullId != null && item.fullId != Messages.NULL_UUID -> {
+                                item.fullId!! to item.name
+                            }
+
+                            !item.isAvatar && sceneOwnerId != null -> {
+                                sceneOwnerId to (item.ownerName ?: session.knownName(sceneOwnerId) ?: "Resident")
+                            }
+
+                            else -> {
+                                null
+                            }
                         }
-                    } else {
-                        null
-                    }
-                    val onSit: (() -> Unit)? = if (!item.isAvatar && item.fullId != null) {
-                        {
-                            val id = item.fullId!!
-                            val ok = session.sitOn(id)
-                            statusText = if (ok) "Sitting on ${item.name}" else "Sit blocked by RLVa"
+                    val openDetails: (() -> Unit)? =
+                        if (!item.isAvatar && sceneObj != null) {
+                            {
+                                detailsHit =
+                                    WorldPicker.defaultTouchHit(
+                                        obj = sceneObj,
+                                        worldPos = item.worldPos,
+                                        distance = item.distanceMeters,
+                                        faceIndex = 0,
+                                    )
+                            }
+                        } else {
+                            null
                         }
-                    } else {
-                        null
-                    }
+                    val onSit: (() -> Unit)? =
+                        if (!item.isAvatar && item.fullId != null) {
+                            {
+                                val id = item.fullId!!
+                                val ok = session.sitOn(id)
+                                statusText = if (ok) "Sitting on ${item.name}" else "Sit blocked by RLVa"
+                            }
+                        } else {
+                            null
+                        }
                     AreaSearchResultRow(
                         item = item,
                         isSeated = isSeated,
@@ -325,25 +345,30 @@ fun AreaSearchPanel(
                             statusText = "Standing up"
                         },
                         onInspect = openDetails,
-                        onOpenProfile = profileTarget?.let { (pid, pname) ->
-                            { host.openProfile(pid, pname) }
-                        },
-                        onPay = if (canPay) {
-                            {
-                                val fid = item.fullId ?: return@AreaSearchResultRow
-                                val target = if (item.isAvatar) {
-                                    PaymentTarget.Resident(fid, item.name)
-                                } else {
-                                    PaymentTarget.InWorldObject(
-                                        id = fid,
-                                        name = item.name,
-                                        localId = item.localId,
-                                        ownerId = sceneOwnerId,
-                                    )
+                        onOpenProfile =
+                            profileTarget?.let { (pid, pname) ->
+                                { host.openProfile(pid, pname) }
+                            },
+                        onPay =
+                            if (canPay) {
+                                {
+                                    val fid = item.fullId ?: return@AreaSearchResultRow
+                                    val target =
+                                        if (item.isAvatar) {
+                                            PaymentTarget.Resident(fid, item.name)
+                                        } else {
+                                            PaymentTarget.InWorldObject(
+                                                id = fid,
+                                                name = item.name,
+                                                localId = item.localId,
+                                                ownerId = sceneOwnerId,
+                                            )
+                                        }
+                                    host.openPaymentModal(target)
                                 }
-                                host.openPaymentModal(target)
-                            }
-                        } else null,
+                            } else {
+                                null
+                            },
                     )
                 }
             }
@@ -374,16 +399,17 @@ private fun AreaSearchResultRow(
     onPay: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val rowMod = if (onInspect != null) {
-        Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onInspect)
-            .testTag("area_search_row_${item.localId}")
-    } else {
-        Modifier
-            .fillMaxWidth()
-            .testTag("area_search_row_${item.localId}")
-    }
+    val rowMod =
+        if (onInspect != null) {
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onInspect)
+                .testTag("area_search_row_${item.localId}")
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .testTag("area_search_row_${item.localId}")
+        }
     Surface(
         modifier = rowMod,
         shape = MaterialTheme.shapes.small,
@@ -391,9 +417,10 @@ private fun AreaSearchResultRow(
         border = BorderStroke(1.dp, if (isBeaconActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -404,13 +431,14 @@ private fun AreaSearchResultRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val tags = buildList {
-                    add("%.1f m".format(item.distanceMeters))
-                    if (item.isAvatar) add("Avatar")
-                    if (item.isScripted) add("Scripted")
-                    if (item.isLight) add("Light")
-                    item.ownerName?.let { add(it) }
-                }.joinToString(" · ")
+                val tags =
+                    buildList {
+                        add("%.1f m".format(item.distanceMeters))
+                        if (item.isAvatar) add("Avatar")
+                        if (item.isScripted) add("Scripted")
+                        if (item.isLight) add("Light")
+                        item.ownerName?.let { add(it) }
+                    }.joinToString(" · ")
                 Text(
                     text = tags,
                     style = MaterialTheme.typography.labelSmall,
@@ -430,9 +458,10 @@ private fun AreaSearchResultRow(
             }
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
@@ -459,9 +488,10 @@ private fun AreaSearchResultRow(
                 if (!item.isAvatar) {
                     IconButton(
                         onClick = onTouch,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("area_search_touch_${item.localId}"),
+                        modifier =
+                            Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("area_search_touch_${item.localId}"),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.TouchApp,
@@ -472,9 +502,10 @@ private fun AreaSearchResultRow(
                     if (isSeated) {
                         IconButton(
                             onClick = onStand,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("area_search_stand_${item.localId}"),
+                            modifier =
+                                Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("area_search_stand_${item.localId}"),
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.DirectionsWalk,
@@ -486,9 +517,10 @@ private fun AreaSearchResultRow(
                     } else if (onSit != null) {
                         IconButton(
                             onClick = onSit,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("area_search_sit_${item.localId}"),
+                            modifier =
+                                Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("area_search_sit_${item.localId}"),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.EventSeat,
@@ -500,9 +532,10 @@ private fun AreaSearchResultRow(
                     if (onInspect != null) {
                         IconButton(
                             onClick = onInspect,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("area_search_inspect_${item.localId}"),
+                            modifier =
+                                Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("area_search_inspect_${item.localId}"),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Info,
@@ -515,9 +548,10 @@ private fun AreaSearchResultRow(
                 if (onOpenProfile != null) {
                     IconButton(
                         onClick = onOpenProfile,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("area_search_profile_btn"),
+                        modifier =
+                            Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("area_search_profile_btn"),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Person,

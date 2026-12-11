@@ -6,7 +6,22 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -46,8 +61,37 @@ import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Unarchive
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -71,7 +115,6 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.tools.Ics
-import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -82,12 +125,13 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.time.ZoneId
 import java.util.Date
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
+import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -127,7 +171,10 @@ fun InventoryScreen(host: ViewerHost) {
     var showAssetUpload by remember { mutableStateOf(false) }
     val root = inv.rootId
     BackHandler(enabled = !showAssetUpload && path.isNotEmpty()) { path = path.dropLast(1) }
-    if (root == null) { Empty("The grid sent no inventory."); return }
+    if (root == null) {
+        Empty("The grid sent no inventory.")
+        return
+    }
     if (showAssetUpload) {
         val currentFolderId = path.lastOrNull() ?: root
         AssetUploadScreen(
@@ -152,7 +199,10 @@ fun InventoryScreen(host: ViewerHost) {
     val isTrash = currentFolder?.typeDefault == 14 || (trashId != null && current == trashId)
     val defaultLoadError = stringResource(R.string.inventory_load_failed)
 
-    fun runMutation(actionLabel: String, block: suspend () -> Unit) {
+    fun runMutation(
+        actionLabel: String,
+        block: suspend () -> Unit,
+    ) {
         uiScope.launch {
             mutationBusy = true
             error = null
@@ -207,9 +257,10 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    val visible = remember(inv, current, filterQuery) {
-        InventoryActionLogic.resolveVisibleEntries(inv, current, filterQuery)
-    }
+    val visible =
+        remember(inv, current, filterQuery) {
+            InventoryActionLogic.resolveVisibleEntries(inv, current, filterQuery)
+        }
     val folders = visible.folders
     val items = visible.items
     val totalCount = folders.size + items.size
@@ -217,13 +268,22 @@ fun InventoryScreen(host: ViewerHost) {
 
     fun handlePrimaryItemTap(item: InventoryItem) {
         when (InventoryActionLogic.primaryTapDecision(item)) {
-            InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> confirmLandmarkTeleport = item
+            InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> {
+                confirmLandmarkTeleport = item
+            }
+
             InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> {
                 notecardReloadNonce = 0
                 readingNotecard = item
             }
-            InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> previewingTexture = item
-            InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> activeSheetTarget = InventoryTarget.Item(item)
+
+            InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> {
+                previewingTexture = item
+            }
+
+            InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> {
+                activeSheetTarget = InventoryTarget.Item(item)
+            }
         }
     }
 
@@ -235,9 +295,10 @@ fun InventoryScreen(host: ViewerHost) {
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 4.dp, top = 2.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 4.dp, top = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (path.isNotEmpty() && !visible.isGlobalSearch) {
@@ -249,9 +310,10 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             }
             Column(
-                modifier = Modifier
-                    .padding(start = 8.dp, end = 4.dp)
-                    .weight(1f),
+                modifier =
+                    Modifier
+                        .padding(start = 8.dp, end = 4.dp)
+                        .weight(1f),
             ) {
                 Text(
                     text = if (visible.isGlobalSearch) "Search Results" else (currentFolder?.name ?: "Inventory"),
@@ -266,41 +328,46 @@ fun InventoryScreen(host: ViewerHost) {
                         label = stringResource(R.string.loading_folder_contents),
                     )
                 } else if (isLoaded) {
-                    val countAnnouncement = pluralStringResource(R.plurals.inventory_folder_item_count, totalCount, totalCount)
+                    val countAnnouncement =
+                        pluralStringResource(R.plurals.inventory_folder_item_count, totalCount, totalCount)
                     Text(
                         text = countAnnouncement,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.semantics {
-                            liveRegion = LiveRegionMode.Polite
-                            contentDescription = countAnnouncement
-                        },
+                        modifier =
+                            Modifier.semantics {
+                                liveRegion = LiveRegionMode.Polite
+                                contentDescription = countAnnouncement
+                            },
                     )
                 }
             }
             if (isTrash && !visible.isGlobalSearch) {
                 IconButton(
                     onClick = { confirmEmptyTrash = true },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_empty_trash"),
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("inventory_empty_trash"),
                 ) {
                     Icon(Icons.Filled.DeleteSweep, contentDescription = "Empty Trash")
                 }
             } else if (!isTrash) {
                 IconButton(
                     onClick = { notecardEditorMode = NotecardEditMode.Create(current) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_new_notecard"),
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("inventory_new_notecard"),
                 ) {
                     Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = "New Notecard")
                 }
                 IconButton(
                     onClick = { showAssetUpload = true },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_upload_asset"),
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("inventory_upload_asset"),
                 ) {
                     Icon(Icons.Filled.CloudUpload, contentDescription = "Upload local asset")
                 }
@@ -309,9 +376,10 @@ fun InventoryScreen(host: ViewerHost) {
                         newFolderName = ""
                         createFolderParentId = current
                     },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_new_folder"),
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("inventory_new_folder"),
                 ) {
                     Icon(Icons.Filled.CreateNewFolder, contentDescription = "New Folder")
                 }
@@ -337,26 +405,32 @@ fun InventoryScreen(host: ViewerHost) {
             },
             singleLine = true,
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp)
-                .worldTextInputFocus(host.worldInput)
-                .testTag("inventory_search_input"),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp)
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("inventory_search_input"),
         )
         InventoryUnpackStatusBanner(host = host)
-        val wearableCountInFolder = remember(items, visible.isGlobalSearch) {
-            if (visible.isGlobalSearch) 0
-            else items.count {
-                it.assetType == InventoryActionLogic.ASSET_CLOTHING ||
-                    it.assetType == InventoryActionLogic.ASSET_BODY_PART ||
-                    it.assetType == InventoryActionLogic.ASSET_OBJECT
+        val wearableCountInFolder =
+            remember(items, visible.isGlobalSearch) {
+                if (visible.isGlobalSearch) {
+                    0
+                } else {
+                    items.count {
+                        it.assetType == InventoryActionLogic.ASSET_CLOTHING ||
+                            it.assetType == InventoryActionLogic.ASSET_BODY_PART ||
+                            it.assetType == InventoryActionLogic.ASSET_OBJECT
+                    }
+                }
             }
-        }
         if (wearableCountInFolder > 0 && !isTrash) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -366,11 +440,14 @@ fun InventoryScreen(host: ViewerHost) {
                     active = true,
                     onClick = {
                         val worn = host.session.wearFolderOutfitItems(current)
-                        outfitNotice = if (worn > 0) {
-                            "Wearing/adding $worn outfit item${if (worn == 1) "" else "s"} from ${currentFolder?.name ?: "folder"}."
-                        } else {
-                            "No wearable items found in this folder."
-                        }
+                        outfitNotice =
+                            if (worn > 0) {
+                                val suffix = if (worn == 1) "" else "s"
+                                val folderName = currentFolder?.name ?: "folder"
+                                "Wearing/adding $worn outfit item$suffix from $folderName."
+                            } else {
+                                "No wearable items found in this folder."
+                            }
                     },
                     modifier = Modifier.testTag("inventory_wear_current_folder"),
                 )
@@ -389,9 +466,10 @@ fun InventoryScreen(host: ViewerHost) {
         )
         outfitNotice?.let { note ->
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -421,7 +499,13 @@ fun InventoryScreen(host: ViewerHost) {
         }
         if (folders.isEmpty() && items.isEmpty() && !loading && error == null) {
             val q = filterQuery.trim()
-            Empty(if (q.isNotEmpty()) "No loaded folders or items match \"$q\"." else stringResource(R.string.inventory_folder_empty))
+            Empty(
+                if (q.isNotEmpty()) {
+                    "No loaded folders or items match \"$q\"."
+                } else {
+                    stringResource(R.string.inventory_folder_empty)
+                },
+            )
             return@Column
         }
         LazyColumn(Modifier.fillMaxSize()) {
@@ -487,11 +571,12 @@ fun InventoryScreen(host: ViewerHost) {
             onWearFolderOutfit = { folder ->
                 activeSheetTarget = null
                 val worn = host.session.wearFolderOutfitItems(folder.id)
-                outfitNotice = if (worn > 0) {
-                    "Wearing/adding $worn outfit item${if (worn == 1) "" else "s"} from \"${folder.name}\"."
-                } else {
-                    "No loaded wearable items inside \"${folder.name}\". Open the folder first to load its contents."
-                }
+                outfitNotice =
+                    if (worn > 0) {
+                        "Wearing/adding $worn outfit item${if (worn == 1) "" else "s"} from \"${folder.name}\"."
+                    } else {
+                        "No loaded wearable items inside \"${folder.name}\". Open the folder first to load its contents."
+                    }
             },
             onUnpackBox = { item ->
                 activeSheetTarget = null
@@ -568,10 +653,11 @@ fun InventoryScreen(host: ViewerHost) {
                         onValueChange = { newFolderName = it },
                         label = { Text("Folder name") },
                         singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("inventory_new_folder_name_input"),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("inventory_new_folder_name_input"),
                     )
                 }
             },
@@ -605,10 +691,11 @@ fun InventoryScreen(host: ViewerHost) {
                     onValueChange = { renameText = it },
                     label = { Text("New name") },
                     singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("inventory_rename_input"),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("inventory_rename_input"),
                 )
             },
             confirmButton = {
@@ -618,8 +705,19 @@ fun InventoryScreen(host: ViewerHost) {
                         renamingTarget = null
                         runMutation("rename") {
                             when (target) {
-                                is InventoryTarget.Folder -> host.session.renameInventoryFolderAsync(target.folder.id, updatedName)
-                                is InventoryTarget.Item -> host.session.renameInventoryItemAsync(target.item.id, updatedName)
+                                is InventoryTarget.Folder -> {
+                                    host.session.renameInventoryFolderAsync(
+                                        target.folder.id,
+                                        updatedName,
+                                    )
+                                }
+
+                                is InventoryTarget.Item -> {
+                                    host.session.renameInventoryItemAsync(
+                                        target.item.id,
+                                        updatedName,
+                                    )
+                                }
                             }
                         }
                     },
@@ -635,18 +733,20 @@ fun InventoryScreen(host: ViewerHost) {
     // Move Folder or Item Destination Picker Dialog
     movingTarget?.let { target ->
         val movingFolderId = (target as? InventoryTarget.Folder)?.folder?.id
-        val currentParentId = when (target) {
-            is InventoryTarget.Folder -> target.folder.parentId
-            is InventoryTarget.Item -> target.item.parentId
-        }
-        val destinations = remember(inv, movingFolderId, moveSearchQuery) {
-            val q = moveSearchQuery.trim()
-            inv.eligibleMoveTargets(movingFolderId).filter { dest ->
-                q.isEmpty() ||
-                    dest.name.contains(q, ignoreCase = true) ||
-                    inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
+        val currentParentId =
+            when (target) {
+                is InventoryTarget.Folder -> target.folder.parentId
+                is InventoryTarget.Item -> target.item.parentId
             }
-        }
+        val destinations =
+            remember(inv, movingFolderId, moveSearchQuery) {
+                val q = moveSearchQuery.trim()
+                inv.eligibleMoveTargets(movingFolderId).filter { dest ->
+                    q.isEmpty() ||
+                        dest.name.contains(q, ignoreCase = true) ||
+                        inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
+                }
+            }
         AlertDialog(
             onDismissRequest = { movingTarget = null },
             title = { Text("Move \"${target.name}\"") },
@@ -661,9 +761,10 @@ fun InventoryScreen(host: ViewerHost) {
                         label = { Text("Filter destination folders") },
                         placeholder = { Text("Filter destination folders…") },
                         singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput),
                     )
                     if (destinations.isEmpty()) {
                         Text(
@@ -686,29 +787,42 @@ fun InventoryScreen(host: ViewerHost) {
                                     },
                                     supportingContent = {
                                         Text(
-                                            text = if (isCurrentParent) {
-                                                "${inv.folderBreadcrumb(dest.id)} · Current folder"
-                                            } else {
-                                                inv.folderBreadcrumb(dest.id)
-                                            },
+                                            text =
+                                                if (isCurrentParent) {
+                                                    "${inv.folderBreadcrumb(dest.id)} · Current folder"
+                                                } else {
+                                                    inv.folderBreadcrumb(dest.id)
+                                                },
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     },
                                     leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
-                                    modifier = if (isCurrentParent) {
-                                        Modifier.fillMaxWidth()
-                                    } else {
-                                        Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                                            movingTarget = null
-                                            runMutation("move") {
-                                                when (target) {
-                                                    is InventoryTarget.Folder -> host.session.moveInventoryFolderAsync(target.folder.id, dest.id)
-                                                    is InventoryTarget.Item -> host.session.moveInventoryItemAsync(target.item.id, dest.id)
+                                    modifier =
+                                        if (isCurrentParent) {
+                                            Modifier.fillMaxWidth()
+                                        } else {
+                                            Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                                                movingTarget = null
+                                                runMutation("move") {
+                                                    when (target) {
+                                                        is InventoryTarget.Folder -> {
+                                                            host.session.moveInventoryFolderAsync(
+                                                                target.folder.id,
+                                                                dest.id,
+                                                            )
+                                                        }
+
+                                                        is InventoryTarget.Item -> {
+                                                            host.session.moveInventoryItemAsync(
+                                                                target.item.id,
+                                                                dest.id,
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
-                                        }
-                                    },
+                                        },
                                 )
                             }
                         }
@@ -732,10 +846,11 @@ fun InventoryScreen(host: ViewerHost) {
             },
             confirmButton = {
                 Button(
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
                     onClick = {
                         confirmPermanentDelete = null
                         runMutation("delete") {
@@ -761,10 +876,11 @@ fun InventoryScreen(host: ViewerHost) {
             text = { Text("Permanently delete all folders and items inside your Trash folder?") },
             confirmButton = {
                 Button(
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
                     onClick = {
                         confirmEmptyTrash = false
                         runMutation("empty Trash") {
@@ -846,9 +962,10 @@ fun InventoryScreen(host: ViewerHost) {
             },
             text = {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 140.dp, max = 420.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 140.dp, max = 420.dp),
                 ) {
                     when {
                         notecardLoading -> {
@@ -858,11 +975,13 @@ fun InventoryScreen(host: ViewerHost) {
                                 label = "Loading notecard…",
                             )
                         }
+
                         notecardError != null -> {
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .semantics { liveRegion = LiveRegionMode.Polite },
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .semantics { liveRegion = LiveRegionMode.Polite },
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
@@ -872,24 +991,27 @@ fun InventoryScreen(host: ViewerHost) {
                                 )
                             }
                         }
+
                         else -> {
                             val body = notecardBody.orEmpty()
                             val embeddedSlurls = remember(body) { ToolsNotecardParser.extractSlurls(body) }
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState()),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .verticalScroll(rememberScrollState()),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 SelectionContainer {
                                     Text(
                                         text = body.ifEmpty { "This notecard is empty." },
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = if (body.isEmpty()) {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
+                                        color =
+                                            if (body.isEmpty()) {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
                                     )
                                 }
                                 if (embeddedSlurls.isNotEmpty()) {
@@ -982,17 +1104,18 @@ fun InventoryScreen(host: ViewerHost) {
                     items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
                         SafeListItem(
                             headlineContent = { Text(ptName) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) {
-                                    val ok = host.session.attachInventoryItem(pendingAttach, ptId)
-                                    outfitNotice = if (ok) {
-                                        "Attached ${pendingAttach.name} to $ptName."
-                                    } else {
-                                        "Attach blocked by RLVa."
-                                    }
-                                    attachPickerItem = null
-                                }
-                                .testTag("inventory_attach_point_$ptId"),
+                            modifier =
+                                Modifier
+                                    .clickable(role = Role.Button) {
+                                        val ok = host.session.attachInventoryItem(pendingAttach, ptId)
+                                        outfitNotice =
+                                            if (ok) {
+                                                "Attached ${pendingAttach.name} to $ptName."
+                                            } else {
+                                                "Attach blocked by RLVa."
+                                            }
+                                        attachPickerItem = null
+                                    }.testTag("inventory_attach_point_$ptId"),
                         )
                     }
                 }
@@ -1014,28 +1137,31 @@ private fun FolderRow(
     onOpen: () -> Unit,
     onOpenActions: () -> Unit,
 ) {
-    val parentPath = remember(inv, folder.parentId, showLocation) {
-        if (!showLocation) null else folder.parentId?.let { inv.folderBreadcrumb(it) }
-    }
+    val parentPath =
+        remember(inv, folder.parentId, showLocation) {
+            if (!showLocation) null else folder.parentId?.let { inv.folderBreadcrumb(it) }
+        }
     SafeListItem(
         headlineContent = { Text(folder.name) },
-        supportingContent = if (parentPath != null) {
-            { Text(parentPath, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        } else {
-            null
-        },
+        supportingContent =
+            if (parentPath != null) {
+                { Text(parentPath, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            } else {
+                null
+            },
         leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
         trailingContent = {
             IconButton(onClick = onOpenActions) {
                 Icon(Icons.Filled.MoreVert, contentDescription = "Folder actions")
             }
         },
-        modifier = Modifier
-            .combinedClickable(
-                role = Role.Button,
-                onClick = onOpen,
-                onLongClick = onOpenActions,
-            ),
+        modifier =
+            Modifier
+                .combinedClickable(
+                    role = Role.Button,
+                    onClick = onOpen,
+                    onLongClick = onOpenActions,
+                ),
     )
 }
 
@@ -1048,47 +1174,51 @@ private fun ItemRow(
     onPrimaryTap: () -> Unit,
     onOpenActions: () -> Unit,
 ) {
-    val subtitle = remember(item, inv, showLocation) {
-        buildString {
-            append(InventoryActionLogic.assetTypeLabel(item.assetType))
-            if (showLocation) {
-                append(" · ")
-                append(inv.folderBreadcrumb(item.parentId))
-            }
-            if (item.description.isNotBlank()) {
-                append(" · ")
-                append(item.description)
+    val subtitle =
+        remember(item, inv, showLocation) {
+            buildString {
+                append(InventoryActionLogic.assetTypeLabel(item.assetType))
+                if (showLocation) {
+                    append(" · ")
+                    append(inv.folderBreadcrumb(item.parentId))
+                }
+                if (item.description.isNotBlank()) {
+                    append(" · ")
+                    append(item.description)
+                }
             }
         }
-    }
-    val leadingIcon = when (item.assetType) {
-        InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
-        InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
-        InventoryActionLogic.ASSET_TEXTURE -> Icons.Filled.Image
-        InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
-        else -> null
-    }
+    val leadingIcon =
+        when (item.assetType) {
+            InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
+            InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
+            InventoryActionLogic.ASSET_TEXTURE -> Icons.Filled.Image
+            InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
+            else -> null
+        }
     SafeListItem(
         headlineContent = { Text(item.name) },
         supportingContent = {
             Text(subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
-        leadingContent = if (leadingIcon != null) {
-            { Icon(leadingIcon, contentDescription = null) }
-        } else {
-            null
-        },
+        leadingContent =
+            if (leadingIcon != null) {
+                { Icon(leadingIcon, contentDescription = null) }
+            } else {
+                null
+            },
         trailingContent = {
             IconButton(onClick = onOpenActions) {
                 Icon(Icons.Filled.MoreVert, contentDescription = "Item actions")
             }
         },
-        modifier = Modifier
-            .combinedClickable(
-                role = Role.Button,
-                onClick = onPrimaryTap,
-                onLongClick = onOpenActions,
-            ),
+        modifier =
+            Modifier
+                .combinedClickable(
+                    role = Role.Button,
+                    onClick = onPrimaryTap,
+                    onLongClick = onOpenActions,
+                ),
     )
 }
 
@@ -1129,14 +1259,16 @@ private fun InventoryActionBottomSheet(
         modifier = Modifier.testTag("inventory_action_bottom_sheet"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 24.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
@@ -1145,18 +1277,22 @@ private fun InventoryActionBottomSheet(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val meta = when (target) {
-                    is InventoryTarget.Folder -> {
-                        if (caps.isProtectedSystemFolder) {
-                            "System folder · ${inv.folderBreadcrumb(target.folder.id)}"
-                        } else {
-                            "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                val meta =
+                    when (target) {
+                        is InventoryTarget.Folder -> {
+                            if (caps.isProtectedSystemFolder) {
+                                "System folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                            } else {
+                                "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                            }
+                        }
+
+                        is InventoryTarget.Item -> {
+                            val typeLabel = InventoryActionLogic.assetTypeLabel(target.item.assetType)
+                            val crumb = inv.folderBreadcrumb(target.item.parentId)
+                            "$typeLabel · $crumb"
                         }
                     }
-                    is InventoryTarget.Item -> {
-                        "${InventoryActionLogic.assetTypeLabel(target.item.assetType)} · ${inv.folderBreadcrumb(target.item.parentId)}"
-                    }
-                }
                 Text(
                     text = meta,
                     style = MaterialTheme.typography.bodySmall,
@@ -1174,16 +1310,18 @@ private fun InventoryActionBottomSheet(
                     headlineContent = { Text("Wear / Add Outfit Items") },
                     supportingContent = { Text("Attach & wear clothing, body parts, and objects in this folder") },
                     leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                    modifier = Modifier
-                        .clickable(role = Role.Button) { onWearFolderOutfit(target.folder) }
-                        .testTag("inventory_sheet_wear_folder"),
+                    modifier =
+                        Modifier
+                            .clickable(role = Role.Button) { onWearFolderOutfit(target.folder) }
+                            .testTag("inventory_sheet_wear_folder"),
                 )
                 SafeListItem(
                     headlineContent = { Text("New Notecard Here") },
                     leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
-                    modifier = Modifier
-                        .clickable(role = Role.Button) { onNewNotecard(target.folder.id) }
-                        .testTag("inventory_sheet_new_notecard"),
+                    modifier =
+                        Modifier
+                            .clickable(role = Role.Button) { onNewNotecard(target.folder.id) }
+                            .testTag("inventory_sheet_new_notecard"),
                 )
             }
 
@@ -1195,11 +1333,13 @@ private fun InventoryActionBottomSheet(
                         SafeListItem(
                             headlineContent = { Text("Preview Texture") },
                             leadingContent = { Icon(Icons.Filled.Image, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) { onPreviewTexture(item) }
-                                .testTag("inventory_sheet_preview_texture"),
+                            modifier =
+                                Modifier
+                                    .clickable(role = Role.Button) { onPreviewTexture(item) }
+                                    .testTag("inventory_sheet_preview_texture"),
                         )
                     }
+
                     InventoryActionLogic.ASSET_LANDMARK -> {
                         SafeListItem(
                             headlineContent = { Text("Teleport to Landmark…") },
@@ -1207,6 +1347,7 @@ private fun InventoryActionBottomSheet(
                             modifier = Modifier.clickable(role = Role.Button) { onPrimaryLandmarkTeleport(item) },
                         )
                     }
+
                     InventoryActionLogic.ASSET_NOTECARD -> {
                         SafeListItem(
                             headlineContent = { Text("Read Notecard") },
@@ -1216,130 +1357,147 @@ private fun InventoryActionBottomSheet(
                         SafeListItem(
                             headlineContent = { Text("Edit Notecard") },
                             leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) { onEditNotecard(item) }
-                                .testTag("inventory_sheet_edit_notecard"),
+                            modifier =
+                                Modifier
+                                    .clickable(role = Role.Button) { onEditNotecard(item) }
+                                    .testTag("inventory_sheet_edit_notecard"),
                         )
                     }
+
                     InventoryActionLogic.ASSET_OBJECT -> {
                         SafeListItem(
                             headlineContent = { Text("Wear / Attach") },
                             leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                            modifier = Modifier.clickable(role = Role.Button) {
-                                onDismiss()
-                                host.session.attachInventoryItem(item)
-                            },
+                            modifier =
+                                Modifier.clickable(role = Role.Button) {
+                                    onDismiss()
+                                    host.session.attachInventoryItem(item)
+                                },
                         )
                         SafeListItem(
                             headlineContent = { Text("Attach to Slot…") },
                             supportingContent = { Text("Choose a specific avatar or HUD attachment point") },
                             leadingContent = { Icon(Icons.Filled.AttachFile, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) { onAttachToSlot(item) }
-                                .testTag("inventory_sheet_attach_slot"),
+                            modifier =
+                                Modifier
+                                    .clickable(role = Role.Button) { onAttachToSlot(item) }
+                                    .testTag("inventory_sheet_attach_slot"),
                         )
                         SafeListItem(
                             headlineContent = { Text("Detach") },
                             supportingContent = { Text("Remove this worn attachment from your avatar") },
                             leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) { onDetachItem(item) }
-                                .testTag("inventory_sheet_detach_item"),
+                            modifier =
+                                Modifier
+                                    .clickable(role = Role.Button) { onDetachItem(item) }
+                                    .testTag("inventory_sheet_detach_item"),
                         )
                         SafeListItem(
                             headlineContent = { Text("Rez in World") },
                             supportingContent = { Text("Place this object in front of your avatar") },
                             leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) { onRezItem(item) }
-                                .testTag("inventory_sheet_rez_item"),
+                            modifier =
+                                Modifier
+                                    .clickable(role = Role.Button) { onRezItem(item) }
+                                    .testTag("inventory_sheet_rez_item"),
                         )
                         SafeListItem(
                             headlineContent = { Text("Unpack Box (Rez & Copy Contents)") },
                             supportingContent = { Text("Rezzes box, copies contents into a folder, then cleans up") },
                             leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) { onUnpackBox(item) }
-                                .testTag("inventory_sheet_unpack_box"),
+                            modifier =
+                                Modifier
+                                    .clickable(role = Role.Button) { onUnpackBox(item) }
+                                    .testTag("inventory_sheet_unpack_box"),
                         )
                     }
+
                     InventoryActionLogic.ASSET_CLOTHING,
-                    InventoryActionLogic.ASSET_BODY_PART -> {
+                    InventoryActionLogic.ASSET_BODY_PART,
+                    -> {
                         val wornEntry = wornWearables.values.firstOrNull { it.itemId == item.id }
                         SafeListItem(
                             headlineContent = { Text("Wear") },
                             supportingContent = item.wearableType?.let { wt -> { Text(wt.label) } },
                             leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) {
-                                    onDismiss()
-                                    host.session.wearItem(item)
-                                }
-                                .testTag("inventory_sheet_wear_item"),
+                            modifier =
+                                Modifier
+                                    .clickable(role = Role.Button) {
+                                        onDismiss()
+                                        host.session.wearItem(item)
+                                    }.testTag("inventory_sheet_wear_item"),
                         )
                         if (wornEntry != null) {
                             val isMandatory = wornEntry.isMandatoryBodyPart
                             SafeListItem(
                                 headlineContent = { Text("Take Off") },
-                                supportingContent = if (isMandatory) {
-                                    { Text("Required body part cannot be removed without a replacement") }
-                                } else {
-                                    { Text("Remove from ${wornEntry.wearableType.label}") }
-                                },
+                                supportingContent =
+                                    if (isMandatory) {
+                                        { Text("Required body part cannot be removed without a replacement") }
+                                    } else {
+                                        { Text("Remove from ${wornEntry.wearableType.label}") }
+                                    },
                                 leadingContent = {
                                     Icon(
                                         Icons.Filled.RemoveCircleOutline,
                                         contentDescription = null,
-                                        tint = if (isMandatory) {
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
+                                        tint =
+                                            if (isMandatory) {
+                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
                                     )
                                 },
-                                modifier = Modifier
-                                    .clickable(enabled = !isMandatory, role = Role.Button) {
-                                        onDismiss()
-                                        host.session.takeOffWearableItem(item.id)
-                                    }
-                                    .testTag("inventory_sheet_takeoff_item"),
+                                modifier =
+                                    Modifier
+                                        .clickable(enabled = !isMandatory, role = Role.Button) {
+                                            onDismiss()
+                                            host.session.takeOffWearableItem(item.id)
+                                        }.testTag("inventory_sheet_takeoff_item"),
                             )
                         }
                     }
+
                     InventoryActionLogic.ASSET_ANIMATION -> {
                         SafeListItem(
                             headlineContent = { Text("Add to Client-Side AO…") },
                             supportingContent = { Text("Assign to Stand, Walk, Run, Fly, Sit, or other AO slot") },
                             leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) { onAddAnimationToAo(item) }
-                                .testTag("inventory_sheet_add_to_ao"),
+                            modifier =
+                                Modifier
+                                    .clickable(role = Role.Button) { onAddAnimationToAo(item) }
+                                    .testTag("inventory_sheet_add_to_ao"),
                         )
                     }
+
                     InventoryActionLogic.ASSET_GESTURE -> {
                         SafeListItem(
                             headlineContent = { Text("Play Gesture") },
-                            modifier = Modifier.clickable(role = Role.Button) {
-                                onDismiss()
-                                host.session.playGestureItem(item)
-                            },
+                            modifier =
+                                Modifier.clickable(role = Role.Button) {
+                                    onDismiss()
+                                    host.session.playGestureItem(item)
+                                },
                         )
                         SafeListItem(
                             headlineContent = { Text("Activate Gesture") },
-                            modifier = Modifier.clickable(role = Role.Button) {
-                                onDismiss()
-                                host.session.activateGesture(item)
-                            },
+                            modifier =
+                                Modifier.clickable(role = Role.Button) {
+                                    onDismiss()
+                                    host.session.activateGesture(item)
+                                },
                         )
                     }
                 }
             }
 
             if (caps.canCreateSubfolder) {
-                val parentForNew = when (target) {
-                    is InventoryTarget.Folder -> target.folder.id
-                    is InventoryTarget.Item -> target.item.parentId
-                }
+                val parentForNew =
+                    when (target) {
+                        is InventoryTarget.Folder -> target.folder.id
+                        is InventoryTarget.Item -> target.item.parentId
+                    }
                 SafeListItem(
                     headlineContent = { Text("New Folder") },
                     leadingContent = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
@@ -1435,9 +1593,10 @@ fun GroupsScreen(host: ViewerHost) {
         return
     }
 
-    val filteredLiveNotices = remember(liveNotices, selectedGroupFilter) {
-        if (selectedGroupFilter == null) liveNotices else liveNotices.filter { it.groupId == selectedGroupFilter }
-    }
+    val filteredLiveNotices =
+        remember(liveNotices, selectedGroupFilter) {
+            if (selectedGroupFilter == null) liveNotices else liveNotices.filter { it.groupId == selectedGroupFilter }
+        }
 
     val current = selectedGroup?.let { sel -> groups.firstOrNull { it.id == sel.id } }
     BackHandler(enabled = current != null) { selectedGroup = null }
@@ -1482,12 +1641,13 @@ fun GroupsScreen(host: ViewerHost) {
                 item(key = "grp_actions") {
                     ThemedToolPanel(
                         title = profile?.memberTitle?.ifBlank { null } ?: "Group Membership",
-                        subtitle = if (profile != null) {
-                            "${profile.memberCount} members · ${profile.roleCount} roles · " +
-                                if (profile.openEnrollment) "Open enrollment" else "Invite only"
-                        } else {
-                            "Fetching group charter & roster stats…"
-                        },
+                        subtitle =
+                            if (profile != null) {
+                                "${profile.memberCount} members · ${profile.roleCount} roles · " +
+                                    if (profile.openEnrollment) "Open enrollment" else "Invite only"
+                            } else {
+                                "Fetching group charter & roster stats…"
+                            },
                     ) {
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -1549,8 +1709,16 @@ fun GroupsScreen(host: ViewerHost) {
                                 modifier = Modifier.fillMaxWidth().padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Text(msg.subject, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Text("From ${msg.fromName}", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                Text(
+                                    msg.subject,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    "From ${msg.fromName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                )
                                 Text(msg.message, style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -1574,9 +1742,10 @@ fun GroupsScreen(host: ViewerHost) {
                             shape = MaterialTheme.shapes.small,
                             color = cs.surfaceContainerLow,
                             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { host.session.requestGroupNoticeBody(n.noticeId) },
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { host.session.requestGroupNoticeBody(n.noticeId) },
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -1585,7 +1754,10 @@ fun GroupsScreen(host: ViewerHost) {
                             ) {
                                 Icon(Icons.Filled.Campaign, contentDescription = null, tint = cs.primary)
                                 Column(Modifier.weight(1f)) {
-                                    Text(n.subject.ifBlank { "(No Subject)" }, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        n.subject.ifBlank { "(No Subject)" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
                                     Text(
                                         "By ${n.fromName}" + if (n.hasAttachment) " · Has attachment" else "",
                                         style = MaterialTheme.typography.labelSmall,
@@ -1627,11 +1799,16 @@ fun GroupsScreen(host: ViewerHost) {
                     Surface(
                         shape = MaterialTheme.shapes.small,
                         color = if (isTagActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedGroup = g }
-                            .testTag("group_row_${g.id}"),
+                        border =
+                            BorderStroke(
+                                1.dp,
+                                if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f),
+                            ),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedGroup = g }
+                                .testTag("group_row_${g.id}"),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1649,12 +1826,16 @@ fun GroupsScreen(host: ViewerHost) {
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = if (isTagActive) FontWeight.Bold else FontWeight.SemiBold,
                                 )
-                                val sub = buildString {
-                                    if (isTagActive) append("Active Tag · ")
-                                    append(if (g.acceptNotices) "Receives group notices" else "Notices off")
-                                    if (isChatActive) append(" · Chat active")
-                                    if (groupNoticeCount > 0) append(" · $groupNoticeCount notice${if (groupNoticeCount == 1) "" else "s"}")
-                                }
+                                val sub =
+                                    buildString {
+                                        if (isTagActive) append("Active Tag · ")
+                                        append(if (g.acceptNotices) "Receives group notices" else "Notices off")
+                                        if (isChatActive) append(" · Chat active")
+                                        if (groupNoticeCount > 0) {
+                                            val suffix = if (groupNoticeCount == 1) "" else "s"
+                                            append(" · $groupNoticeCount notice$suffix")
+                                        }
+                                    }
                                 Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                             }
                             ThemedHudChip(
@@ -1664,9 +1845,17 @@ fun GroupsScreen(host: ViewerHost) {
                             )
                             FilledTonalButton(
                                 onClick = { host.groupTarget.value = g.id to g.name },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("group_open_chat_${g.id}"),
+                                modifier =
+                                    Modifier
+                                        .defaultMinSize(
+                                            minHeight = 48.dp,
+                                        ).testTag("group_open_chat_${g.id}"),
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(
+                                    Icons.AutoMirrored.Filled.Chat,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
                                 Spacer(Modifier.width(6.dp))
                                 Text("Chat")
                             }
@@ -1686,10 +1875,11 @@ fun GroupsScreen(host: ViewerHost) {
                     )
                     if (groups.size > 1 && liveNotices.isNotEmpty()) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .selectableGroup(),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             FilterChip(
@@ -1702,7 +1892,10 @@ fun GroupsScreen(host: ViewerHost) {
                                 if (count > 0 || selectedGroupFilter == g.id) {
                                     FilterChip(
                                         selected = selectedGroupFilter == g.id,
-                                        onClick = { selectedGroupFilter = if (selectedGroupFilter == g.id) null else g.id },
+                                        onClick = {
+                                            selectedGroupFilter =
+                                                if (selectedGroupFilter == g.id) null else g.id
+                                        },
                                         label = { Text("${g.name} ($count)") },
                                     )
                                 }
@@ -1761,12 +1954,14 @@ internal fun GroupNoticeCard(
     showGroupName: Boolean = true,
 ) {
     val ctx = LocalContext.current
-    val formattedTime = remember(notice.timestampMs) {
-        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(notice.timestampMs))
-    }
-    val isEventLike = remember(notice.subject, notice.body) {
-        Ics.looksLikeEventNotice(notice.subject, notice.body)
-    }
+    val formattedTime =
+        remember(notice.timestampMs) {
+            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(notice.timestampMs))
+        }
+    val isEventLike =
+        remember(notice.subject, notice.body) {
+            Ics.looksLikeEventNotice(notice.subject, notice.body)
+        }
 
     Card(
         modifier = Modifier.fillMaxWidth().testTag("group_notice_card_${notice.id}"),
@@ -1796,14 +1991,15 @@ internal fun GroupNoticeCard(
                 )
             }
 
-            val metaLine = buildString {
-                if (showGroupName) {
-                    append(notice.groupName.ifBlank { "—" })
-                    append(" · ")
+            val metaLine =
+                buildString {
+                    if (showGroupName) {
+                        append(notice.groupName.ifBlank { "—" })
+                        append(" · ")
+                    }
+                    append("From ")
+                    append(notice.senderName.ifBlank { "—" })
                 }
-                append("From ")
-                append(notice.senderName.ifBlank { "—" })
-            }
             Text(
                 text = metaLine,
                 style = MaterialTheme.typography.labelMedium,
@@ -1842,35 +2038,45 @@ internal fun GroupNoticeCard(
                                 modifier = Modifier.weight(1f),
                             )
                             when (notice.attachmentState) {
-                                NoticeAttachmentState.ACCEPTED -> Text(
-                                    "Saved to Inventory",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                NoticeAttachmentState.DECLINED -> Text(
-                                    "Declined",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                NoticeAttachmentState.AVAILABLE -> Unit
+                                NoticeAttachmentState.ACCEPTED -> {
+                                    Text(
+                                        "Saved to Inventory",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+
+                                NoticeAttachmentState.DECLINED -> {
+                                    Text(
+                                        "Declined",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+
+                                NoticeAttachmentState.AVAILABLE -> {
+                                    Unit
+                                }
                             }
                         }
                         if (notice.attachmentState == NoticeAttachmentState.AVAILABLE) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = { host.session.acceptGroupNoticeAttachment(notice) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("notice_accept_attachment_${notice.id}"),
+                                    modifier =
+                                        Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("notice_accept_attachment_${notice.id}"),
                                 ) {
                                     Text("Save Attachment")
                                 }
                                 OutlinedButton(
                                     onClick = { host.session.declineGroupNoticeAttachment(notice) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("notice_decline_attachment_${notice.id}"),
+                                    modifier =
+                                        Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("notice_decline_attachment_${notice.id}"),
                                 ) {
                                     Text("Decline")
                                 }
@@ -1892,9 +2098,10 @@ internal fun GroupNoticeCard(
                 if (isEventLike) {
                     FilledTonalButton(
                         onClick = onExportIcs,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("notice_export_ics_${notice.id}"),
+                        modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("notice_export_ics_${notice.id}"),
                     ) {
                         Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -1903,9 +2110,10 @@ internal fun GroupNoticeCard(
                 } else {
                     TextButton(
                         onClick = onExportIcs,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("notice_export_ics_${notice.id}"),
+                        modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("notice_export_ics_${notice.id}"),
                     ) {
                         Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -1919,25 +2127,36 @@ internal fun GroupNoticeCard(
 
 /** Full tabbed resident profile dialog (About, Picks, Classifieds, Notes, IM, Pay L$). */
 @Composable
-fun ProfileDialog(host: ViewerHost, id: UUID, name: String, onDismiss: () -> Unit) {
+fun ProfileDialog(
+    host: ViewerHost,
+    id: UUID,
+    name: String,
+    onDismiss: () -> Unit,
+) {
     val canContactOther = host.session.selfId != id
     ProfileExtrasDialog(
         host = host,
         id = id,
         name = name,
         loadingLabel = stringResource(R.string.loading_profile),
-        onSendIm = if (canContactOther) {
-            {
-                onDismiss()
-                host.imTarget.value = id to name.ifBlank { "—" }
-            }
-        } else null,
-        onPayResident = if (canContactOther) {
-            {
-                onDismiss()
-                host.openPaymentModal(PaymentTarget.Resident(id, name.ifBlank { "—" }))
-            }
-        } else null,
+        onSendIm =
+            if (canContactOther) {
+                {
+                    onDismiss()
+                    host.imTarget.value = id to name.ifBlank { "—" }
+                }
+            } else {
+                null
+            },
+        onPayResident =
+            if (canContactOther) {
+                {
+                    onDismiss()
+                    host.openPaymentModal(PaymentTarget.Resident(id, name.ifBlank { "—" }))
+                }
+            } else {
+                null
+            },
         onDismiss = onDismiss,
     )
 }
@@ -1951,20 +2170,22 @@ fun ProfileDialog(host: ViewerHost, id: UUID, name: String, onDismiss: () -> Uni
 fun OffersBanner(host: ViewerHost) {
     val offers by host.session.offers.collectAsState()
     val first = offers.firstOrNull() ?: return
-    val blockableSenderId = if (first is PendingOffer.GroupInvitation) {
-        null
-    } else {
-        first.fromAgentId?.takeIf { it != UUID(0, 0) && it != host.session.selfId }
-    }
+    val blockableSenderId =
+        if (first is PendingOffer.GroupInvitation) {
+            null
+        } else {
+            first.fromAgentId?.takeIf { it != UUID(0, 0) && it != host.session.selfId }
+        }
 
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         tonalElevation = 4.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("pending_offers_banner")
-            .semantics { liveRegion = LiveRegionMode.Polite },
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .testTag("pending_offers_banner")
+                .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -1980,17 +2201,48 @@ fun OffersBanner(host: ViewerHost) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     when (first) {
-                        is PendingOffer.InventoryOffer -> Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
-                        is PendingOffer.GroupInvitation -> Icon(Icons.Filled.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
-                        else -> Unit
+                        is PendingOffer.InventoryOffer -> {
+                            Icon(
+                                Icons.Filled.Inventory2,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+
+                        is PendingOffer.GroupInvitation -> {
+                            Icon(
+                                Icons.Filled.Groups,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+
+                        else -> {
+                            Unit
+                        }
                     }
-                    val badgeTitle = when (first) {
-                        is PendingOffer.Lure -> "Teleport Offer"
-                        is PendingOffer.TeleportRequest -> "Teleport Request"
-                        is PendingOffer.Friend -> "Friendship Offer"
-                        is PendingOffer.InventoryOffer -> if (first.isTaskOffer) "Object Inventory Offer" else "Inventory Offer"
-                        is PendingOffer.GroupInvitation -> "Group Invitation"
-                    }
+                    val badgeTitle =
+                        when (first) {
+                            is PendingOffer.Lure -> {
+                                "Teleport Offer"
+                            }
+
+                            is PendingOffer.TeleportRequest -> {
+                                "Teleport Request"
+                            }
+
+                            is PendingOffer.Friend -> {
+                                "Friendship Offer"
+                            }
+
+                            is PendingOffer.InventoryOffer -> {
+                                if (first.isTaskOffer) "Object Inventory Offer" else "Inventory Offer"
+                            }
+
+                            is PendingOffer.GroupInvitation -> {
+                                "Group Invitation"
+                            }
+                        }
                     Text(
                         text = badgeTitle,
                         style = MaterialTheme.typography.labelLarge,
@@ -2020,7 +2272,8 @@ fun OffersBanner(host: ViewerHost) {
 
             when (first) {
                 is PendingOffer.InventoryOffer -> {
-                    val senderLabel = first.fromName.ifBlank { "—" } + if (first.isTaskOffer) " (scripted object)" else ""
+                    val offerOrigin = if (first.isTaskOffer) " (scripted object)" else ""
+                    val senderLabel = first.fromName.ifBlank { "—" } + offerOrigin
                     Text(
                         text = "From: $senderLabel",
                         style = MaterialTheme.typography.bodySmall,
@@ -2031,11 +2284,12 @@ fun OffersBanner(host: ViewerHost) {
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = if (first.isTaskOffer) {
-                            "Accepting saves this ${first.assetTypeLabel.lowercase()} to your inventory."
-                        } else {
-                            "Declining moves refused items safely to Trash."
-                        },
+                        text =
+                            if (first.isTaskOffer) {
+                                "Accepting saves this ${first.assetTypeLabel.lowercase()} to your inventory."
+                            } else {
+                                "Declining moves refused items safely to Trash."
+                            },
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
@@ -2053,16 +2307,27 @@ fun OffersBanner(host: ViewerHost) {
                     val paid = first.membershipFee > 0
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = if (paid) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = if (paid) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+                        color =
+                            if (paid) {
+                                MaterialTheme.colorScheme.errorContainer
+                            } else {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            },
+                        contentColor =
+                            if (paid) {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            } else {
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            },
                         modifier = Modifier.testTag("group_invite_fee_badge"),
                     ) {
                         Text(
-                            text = if (paid) {
-                                "Enrollment fee: L$${first.membershipFee} (charged upon joining)"
-                            } else {
-                                "Enrollment fee: L$0 (Free to join)"
-                            },
+                            text =
+                                if (paid) {
+                                    "Enrollment fee: L$${first.membershipFee} (charged upon joining)"
+                                } else {
+                                    "Enrollment fee: L$0 (Free to join)"
+                                },
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -2079,25 +2344,35 @@ fun OffersBanner(host: ViewerHost) {
                 }
 
                 is PendingOffer.Lure, is PendingOffer.Friend, is PendingOffer.TeleportRequest -> {
-                    val what = when (first) {
-                        is PendingOffer.Lure -> "teleport offer"
-                        is PendingOffer.TeleportRequest -> "teleport request"
-                        else -> "friend request"
-                    }
+                    val what =
+                        when (first) {
+                            is PendingOffer.Lure -> "teleport offer"
+                            is PendingOffer.TeleportRequest -> "teleport request"
+                            else -> "friend request"
+                        }
                     Text(
-                        text = "${first.fromName.ifBlank { "—" }}: $what" +
-                            if (first.text.isNotBlank()) " — ${first.text}" else "",
+                        text =
+                            "${first.fromName.ifBlank { "—" }}: $what" +
+                                if (first.text.isNotBlank()) " — ${first.text}" else "",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
 
-            val acceptLabel = when (first) {
-                is PendingOffer.GroupInvitation ->
-                    if (first.membershipFee > 0) "Pay L$${first.membershipFee} & Join" else "Join Group"
-                is PendingOffer.TeleportRequest -> "Send Teleport"
-                else -> "Accept"
-            }
+            val acceptLabel =
+                when (first) {
+                    is PendingOffer.GroupInvitation -> {
+                        if (first.membershipFee > 0) "Pay L$${first.membershipFee} & Join" else "Join Group"
+                    }
+
+                    is PendingOffer.TeleportRequest -> {
+                        "Send Teleport"
+                    }
+
+                    else -> {
+                        "Accept"
+                    }
+                }
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2105,17 +2380,19 @@ fun OffersBanner(host: ViewerHost) {
             ) {
                 Button(
                     onClick = { host.session.acceptOffer(first) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offer_accept_button"),
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offer_accept_button"),
                 ) {
                     Text(acceptLabel)
                 }
                 OutlinedButton(
                     onClick = { host.session.declineOffer(first) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offer_decline_button"),
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offer_decline_button"),
                 ) {
                     Text("Decline")
                 }
@@ -2129,9 +2406,10 @@ fun OffersBanner(host: ViewerHost) {
                                 isObject = (first as? PendingOffer.InventoryOffer)?.isTaskOffer == true,
                             )
                         },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offer_block_button"),
+                        modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offer_block_button"),
                     ) {
                         Text("Block", color = MaterialTheme.colorScheme.error)
                     }

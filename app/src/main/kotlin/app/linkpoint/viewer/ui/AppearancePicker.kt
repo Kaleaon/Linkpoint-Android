@@ -11,7 +11,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
@@ -23,9 +38,29 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,11 +74,21 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.*
+import app.linkpoint.viewer.theme.FeaturedDesignCombo
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PaletteDef
+import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.theme.supportsGlassEffects
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -58,12 +103,13 @@ import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
-private val PRESET_GROUP_ORDER = listOf(
-    PaletteFamily.TERMINAL_NEON,
-    PaletteFamily.CONSOLE_AMBER,
-    PaletteFamily.METAL_JEWEL,
-    PaletteFamily.DAYLIGHT,
-)
+private val PRESET_GROUP_ORDER =
+    listOf(
+        PaletteFamily.TERMINAL_NEON,
+        PaletteFamily.CONSOLE_AMBER,
+        PaletteFamily.METAL_JEWEL,
+        PaletteFamily.DAYLIGHT,
+    )
 
 /**
  * Reusable Layout Pack + Colour Pack switcher rendered inside a [ModalBottomSheet],
@@ -93,16 +139,18 @@ fun AppearanceBottomSheet(
         shape = MaterialTheme.shapes.large,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 640.dp)
-                .navigationBarsPadding()
-                .fillMaxHeight(0.84f),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp)
+                    .navigationBarsPadding()
+                    .fillMaxHeight(0.84f),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -126,9 +174,10 @@ fun AppearanceBottomSheet(
                 }
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("appearance_sheet_close"),
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("appearance_sheet_close"),
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = "Close appearance sheet")
                 }
@@ -222,10 +271,11 @@ internal fun AppearanceStudioLauncherCard(
         FilledTonalButton(
             onClick = onOpenStudio,
             shape = buttonShape,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("settings_open_appearance_studio"),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_open_appearance_studio"),
         ) {
             Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
@@ -314,27 +364,48 @@ private fun LiveDesignPreviewCard(
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
 
-    val cardModifier = when (chrome) {
-        NavChrome.LIQUID_GLASS -> Modifier
-            .fillMaxWidth()
-            .themedLiquidGlass(cornerRadius = activeLayout.cornerMedium, alpha = 0.80f, refractionStrength = 1.0f)
-        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> Modifier
-            .fillMaxWidth()
-            .bevel3DFrame(raised = true, thickness = 2.dp)
-        NavChrome.FRUTIGER_AERO -> Modifier
-            .fillMaxWidth()
-            .frutigerAeroGloss(cornerRadius = 12.dp, tint = cs.surfaceContainerHigh)
-        else -> Modifier.fillMaxWidth()
-    }
+    val cardModifier =
+        when (chrome) {
+            NavChrome.LIQUID_GLASS -> {
+                Modifier
+                    .fillMaxWidth()
+                    .themedLiquidGlass(
+                        cornerRadius = activeLayout.cornerMedium,
+                        alpha = 0.80f,
+                        refractionStrength = 1.0f,
+                    )
+            }
 
+            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
+                Modifier
+                    .fillMaxWidth()
+                    .bevel3DFrame(raised = true, thickness = 2.dp)
+            }
+
+            NavChrome.FRUTIGER_AERO -> {
+                Modifier
+                    .fillMaxWidth()
+                    .frutigerAeroGloss(cornerRadius = 12.dp, tint = cs.surfaceContainerHigh)
+            }
+
+            else -> {
+                Modifier.fillMaxWidth()
+            }
+        }
+
+    val hasSpecialChromeBorder =
+        chrome == NavChrome.LIQUID_GLASS ||
+            chrome == NavChrome.WINAMP_CLASSIC ||
+            chrome == NavChrome.WIN95_CLASSIC
     Surface(
         shape = previewShape,
         color = if (chrome == NavChrome.LIQUID_GLASS) Color.Transparent else cs.surfaceContainer,
-        border = if (chrome == NavChrome.LIQUID_GLASS || chrome == NavChrome.WINAMP_CLASSIC || chrome == NavChrome.WIN95_CLASSIC) {
-            null
-        } else {
-            BorderStroke(activeLayout.borderWidth.coerceAtLeast(1.dp), cs.primary.copy(alpha = 0.65f))
-        },
+        border =
+            if (hasSpecialChromeBorder) {
+                null
+            } else {
+                BorderStroke(activeLayout.borderWidth.coerceAtLeast(1.dp), cs.primary.copy(alpha = 0.65f))
+            },
         modifier = cardModifier.testTag("appearance_live_preview_card"),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -342,9 +413,10 @@ private fun LiveDesignPreviewCard(
                 XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
             }
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -364,11 +436,18 @@ private fun LiveDesignPreviewCard(
                         if (chrome == NavChrome.MAC_AQUA) {
                             MacAquaTrafficLights()
                         }
+                        val titleText =
+                            if (isPipBoy) {
+                                "[ ${activeLayout.name} · ${activePalette.name} ]"
+                            } else {
+                                "${activeLayout.name} · ${activePalette.name}"
+                            }
                         Text(
-                            text = SettingsThemeStyle.formatTitle(
-                                if (isPipBoy) "[ ${activeLayout.name} · ${activePalette.name} ]" else "${activeLayout.name} · ${activePalette.name}",
-                                activeLayout,
-                            ),
+                            text =
+                                SettingsThemeStyle.formatTitle(
+                                    titleText,
+                                    activeLayout,
+                                ),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = cs.primary,
@@ -386,9 +465,10 @@ private fun LiveDesignPreviewCard(
                     )
                     if (chrome == NavChrome.WINAMP_CLASSIC) {
                         WinampEqVisualizer(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(14.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(14.dp),
                             bars = 12,
                         )
                     }
@@ -398,18 +478,26 @@ private fun LiveDesignPreviewCard(
                     ) {
                         SettingsAccentBadge(text = activePalette.family().label, accent = cs.secondary)
                         when {
-                            isPipBoy -> SettingsAccentBadge(
-                                text = if (crtEffectsEnabled) "CRT ON" else "CRT OFF",
-                                accent = if (crtEffectsEnabled) lp.ok else cs.onSurfaceVariant,
-                            )
-                            supportsGlass -> SettingsAccentBadge(
-                                text = if (glassEffectsEnabled) "GLASS ON" else "GLASS OFF",
-                                accent = if (glassEffectsEnabled) lp.info else cs.onSurfaceVariant,
-                            )
-                            else -> SettingsAccentBadge(
-                                text = if (activePalette.light) "Daylight" else "Dark",
-                                accent = lp.info,
-                            )
+                            isPipBoy -> {
+                                SettingsAccentBadge(
+                                    text = if (crtEffectsEnabled) "CRT ON" else "CRT OFF",
+                                    accent = if (crtEffectsEnabled) lp.ok else cs.onSurfaceVariant,
+                                )
+                            }
+
+                            supportsGlass -> {
+                                SettingsAccentBadge(
+                                    text = if (glassEffectsEnabled) "GLASS ON" else "GLASS OFF",
+                                    accent = if (glassEffectsEnabled) lp.info else cs.onSurfaceVariant,
+                                )
+                            }
+
+                            else -> {
+                                SettingsAccentBadge(
+                                    text = if (activePalette.light) "Daylight" else "Dark",
+                                    accent = lp.info,
+                                )
+                            }
                         }
                     }
                 }
@@ -438,10 +526,11 @@ private fun FeaturedDesignCombosStrip(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ThemedSectionTitle("Featured Design Combos")
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .testTag("appearance_featured_combos"),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("appearance_featured_combos"),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (combo in LayoutPacks.FEATURED_COMBOS) {
@@ -451,18 +540,19 @@ private fun FeaturedDesignCombosStrip(
                 Surface(
                     shape = shape,
                     color = if (isSelected) cs.primaryContainer.copy(alpha = 0.65f) else cs.surfaceContainerLow,
-                    border = BorderStroke(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) cs.primary else cs.outlineVariant,
-                    ),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(shape)
-                        .clickable(role = Role.Button) {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onSelectCombo(combo)
-                        }
-                        .testTag("featured_combo_${combo.id}"),
+                    border =
+                        BorderStroke(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) cs.primary else cs.outlineVariant,
+                        ),
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(shape)
+                            .clickable(role = Role.Button) {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onSelectCombo(combo)
+                            }.testTag("featured_combo_${combo.id}"),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -472,11 +562,12 @@ private fun FeaturedDesignCombosStrip(
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             for (tok in listOf("bg", "pri", "sec")) {
                                 Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(MaterialTheme.shapes.extraSmall)
-                                        .background(Color(comboPalette.c.getValue(tok)))
-                                        .border(0.5.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
+                                    modifier =
+                                        Modifier
+                                            .size(10.dp)
+                                            .clip(MaterialTheme.shapes.extraSmall)
+                                            .background(Color(comboPalette.c.getValue(tok)))
+                                            .border(0.5.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
                                 )
                             }
                         }
@@ -511,7 +602,9 @@ private fun AppearanceLayoutPackSection(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ThemedSectionTitle("Layout Pack (${LayoutPacks.ALL.size})")
         Text(
-            text = "Structural geometry, framing, typography and navigation chrome — pairs independently with any of the ${Palettes.ALL.size} colour presets.",
+            text =
+                "Structural geometry, framing, typography and navigation chrome — " +
+                    "pairs independently with any of the ${Palettes.ALL.size} colour presets.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -535,9 +628,10 @@ private fun AppearanceLayoutPackSection(
                             performHaptic(HapticEffect.CHIP_TAP)
                             onToggleCrtEffects(it)
                         },
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp)
-                            .testTag("appearance_crt_scanlines_switch"),
+                        modifier =
+                            Modifier
+                                .padding(horizontal = 8.dp)
+                                .testTag("appearance_crt_scanlines_switch"),
                     )
                 }
             }
@@ -562,17 +656,19 @@ private fun AppearanceLayoutPackSection(
                             performHaptic(HapticEffect.CHIP_TAP)
                             onToggleGlassEffects(it)
                         },
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp)
-                            .testTag("appearance_glass_effects_switch"),
+                        modifier =
+                            Modifier
+                                .padding(horizontal = 8.dp)
+                                .testTag("appearance_glass_effects_switch"),
                     )
                 }
             }
         }
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (pair in LayoutPacks.ALL.chunked(2)) {
@@ -615,11 +711,12 @@ private fun AppearanceColourPackSection(
     // All colour preset groups start minimized and clearly labelled; users expand any group on demand.
     var expandedGroupKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
 
-    val groupsToRender = if (selectedFamily == PaletteFamily.ALL) {
-        PRESET_GROUP_ORDER
-    } else {
-        listOf(selectedFamily)
-    }
+    val groupsToRender =
+        if (selectedFamily == PaletteFamily.ALL) {
+            PRESET_GROUP_ORDER
+        } else {
+            listOf(selectedFamily)
+        }
     val allVisibleExpanded = groupsToRender.isNotEmpty() && groupsToRender.all { it.name in expandedGroupKeys }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -635,15 +732,17 @@ private fun AppearanceColourPackSection(
             TextButton(
                 onClick = {
                     performHaptic(HapticEffect.CHIP_TAP)
-                    expandedGroupKeys = if (allVisibleExpanded) {
-                        expandedGroupKeys.filterNot { k -> groupsToRender.any { it.name == k } }
-                    } else {
-                        (expandedGroupKeys + groupsToRender.map { it.name }).distinct()
-                    }
+                    expandedGroupKeys =
+                        if (allVisibleExpanded) {
+                            expandedGroupKeys.filterNot { k -> groupsToRender.any { it.name == k } }
+                        } else {
+                            (expandedGroupKeys + groupsToRender.map { it.name }).distinct()
+                        }
                 },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("colour_presets_expand_all_toggle"),
+                modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("colour_presets_expand_all_toggle"),
             ) {
                 Text(
                     text = if (allVisibleExpanded) "Minimize all" else "Expand all",
@@ -657,25 +756,28 @@ private fun AppearanceColourPackSection(
             shape = MaterialTheme.shapes.small,
             color = cs.surfaceContainerLow,
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("colour_presets_active_summary"),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("colour_presets_active_summary"),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     for (k in listOf("bg", "surf", "pri", "sec", "sec2")) {
                         Box(
-                            modifier = Modifier
-                                .size(14.dp)
-                                .clip(MaterialTheme.shapes.extraSmall)
-                                .background(Color(activePalette.c.getValue(k)))
-                                .border(0.75.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
+                            modifier =
+                                Modifier
+                                    .size(14.dp)
+                                    .clip(MaterialTheme.shapes.extraSmall)
+                                    .background(Color(activePalette.c.getValue(k)))
+                                    .border(0.75.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
                         )
                     }
                 }
@@ -699,10 +801,11 @@ private fun AppearanceColourPackSection(
         }
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (fam in PaletteFamily.entries) {
@@ -718,9 +821,10 @@ private fun AppearanceColourPackSection(
         }
 
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (group in groupsToRender) {
@@ -729,46 +833,58 @@ private fun AppearanceColourPackSection(
                 val groupAccent = SettingsThemeStyle.presetGroupAccent(group, cs, lp)
                 val isExpanded = group.name in expandedGroupKeys
                 val containsActive = activeGroup == group
-                val previewSwatches = remember(group, palettesInGroup, activePalette.key, containsActive) {
-                    if (containsActive) {
-                        listOf("bg", "surf", "pri", "sec", "sec2").map { Color(activePalette.c.getValue(it)) }
-                    } else {
-                        palettesInGroup.take(6).map { Color(it.c.getValue("pri")) }
+                val previewSwatches =
+                    remember(group, palettesInGroup, activePalette.key, containsActive) {
+                        if (containsActive) {
+                            listOf("bg", "surf", "pri", "sec", "sec2").map { Color(activePalette.c.getValue(it)) }
+                        } else {
+                            palettesInGroup.take(6).map { Color(it.c.getValue("pri")) }
+                        }
                     }
-                }
 
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = if (isExpanded) cs.surfaceContainer else cs.surfaceContainerLow,
                     contentColor = cs.onSurface,
-                    border = BorderStroke(
-                        width = if (containsActive || isExpanded) 1.5.dp else 1.dp,
-                        color = if (containsActive || isExpanded) groupAccent.copy(alpha = 0.72f) else cs.outlineVariant,
-                    ),
+                    border =
+                        BorderStroke(
+                            width = if (containsActive || isExpanded) 1.5.dp else 1.dp,
+                            color =
+                                if (containsActive || isExpanded) {
+                                    groupAccent.copy(alpha = 0.72f)
+                                } else {
+                                    cs.outlineVariant
+                                },
+                        ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .defaultMinSize(minHeight = 56.dp)
-                                .clickable(
-                                    role = Role.Button,
-                                    onClickLabel = if (isExpanded) "Minimize ${group.label}" else "Expand ${group.label}",
-                                ) {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    expandedGroupKeys = if (isExpanded) {
-                                        expandedGroupKeys - group.name
-                                    } else {
-                                        expandedGroupKeys + group.name
-                                    }
-                                }
-                                .semantics {
-                                    stateDescription = if (isExpanded) "Expanded" else "Minimized"
-                                }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .testTag("preset_group_toggle_${group.name.lowercase()}"),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .defaultMinSize(minHeight = 56.dp)
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClickLabel =
+                                            if (isExpanded) {
+                                                "Minimize ${group.label}"
+                                            } else {
+                                                "Expand ${group.label}"
+                                            },
+                                    ) {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        expandedGroupKeys =
+                                            if (isExpanded) {
+                                                expandedGroupKeys - group.name
+                                            } else {
+                                                expandedGroupKeys + group.name
+                                            }
+                                    }.semantics {
+                                        stateDescription = if (isExpanded) "Expanded" else "Minimized"
+                                    }.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .testTag("preset_group_toggle_${group.name.lowercase()}"),
                         ) {
                             PresetGroupHeaderStrip(
                                 family = group,
@@ -786,9 +902,10 @@ private fun AppearanceColourPackSection(
                             exit = fadeOut() + shrinkVertically(),
                         ) {
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
@@ -822,28 +939,30 @@ private fun LayoutPackTile(
     val activeLayout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val borderColor = if (selected) cs.primary else cs.outlineVariant
-    val containerColor = when {
-        selected && activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.primaryContainer.copy(alpha = 0.45f)
-        selected -> cs.primaryContainer.copy(alpha = 0.35f)
-        activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.surfaceContainerLow
-        else -> cs.surfaceContainerLow
-    }
-    val borderWidth = when {
-        selected -> 2.dp
-        activeLayout.navChrome == NavChrome.TOP_PIVOT -> 0.5.dp
-        else -> activeLayout.borderWidth.coerceAtLeast(1.dp)
-    }
+    val containerColor =
+        when {
+            selected && activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.primaryContainer.copy(alpha = 0.45f)
+            selected -> cs.primaryContainer.copy(alpha = 0.35f)
+            activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.surfaceContainerLow
+            else -> cs.surfaceContainerLow
+        }
+    val borderWidth =
+        when {
+            selected -> 2.dp
+            activeLayout.navChrome == NavChrome.TOP_PIVOT -> 0.5.dp
+            else -> activeLayout.borderWidth.coerceAtLeast(1.dp)
+        }
 
     Surface(
-        modifier = modifier
-            .defaultMinSize(minHeight = 96.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .selectable(
-                selected = selected,
-                onClick = onClick,
-                role = Role.RadioButton,
-            )
-            .testTag("layout_pack_${pack.key}"),
+        modifier =
+            modifier
+                .defaultMinSize(minHeight = 96.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .selectable(
+                    selected = selected,
+                    onClick = onClick,
+                    role = Role.RadioButton,
+                ).testTag("layout_pack_${pack.key}"),
         shape = MaterialTheme.shapes.medium,
         color = containerColor,
         contentColor = cs.onSurface,
@@ -872,9 +991,10 @@ private fun LayoutPackTile(
                         Icon(
                             Icons.Filled.Check,
                             contentDescription = null,
-                            modifier = Modifier
-                                .padding(3.dp)
-                                .size(14.dp),
+                            modifier =
+                                Modifier
+                                    .padding(3.dp)
+                                    .size(14.dp),
                         )
                     }
                 }
@@ -912,92 +1032,215 @@ private fun LayoutWireframePreview(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val r = when (chrome) {
-            NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
-            NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
-            NavChrome.M3_EXPRESSIVE -> CornerRadius(9f, 9f)
-            NavChrome.LCARS_SPLIT_FRAME -> CornerRadius(8f, 8f)
-            NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
-            NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL -> CornerRadius(0f, 0f)
-            else -> CornerRadius(2f, 2f)
-        }
+        val r =
+            when (chrome) {
+                NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
+                NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
+                NavChrome.M3_EXPRESSIVE -> CornerRadius(9f, 9f)
+                NavChrome.LCARS_SPLIT_FRAME -> CornerRadius(8f, 8f)
+                NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
+                NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL -> CornerRadius(0f, 0f)
+                else -> CornerRadius(2f, 2f)
+            }
         drawRoundRect(color = frameBg, cornerRadius = r)
         when (chrome) {
             NavChrome.BOTTOM_DOCK -> {
-                drawRoundRect(color = surface, topLeft = Offset(3f, 3f), size = Size(w - 6f, h - 13f), cornerRadius = CornerRadius(4f, 4f))
-                drawRoundRect(color = accent, topLeft = Offset(6f, h - 8f), size = Size(w - 12f, 5f), cornerRadius = CornerRadius(4f, 4f))
+                drawRoundRect(
+                    color = surface,
+                    topLeft = Offset(3f, 3f),
+                    size = Size(w - 6f, h - 13f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
+                drawRoundRect(
+                    color = accent,
+                    topLeft = Offset(6f, h - 8f),
+                    size = Size(w - 12f, 5f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
             }
+
             NavChrome.ORBITAL_HUD -> {
-                drawRoundRect(color = muted, topLeft = Offset(8f, 2f), size = Size(w - 16f, 3f), cornerRadius = CornerRadius(3f, 3f))
-                drawRoundRect(color = surface, topLeft = Offset(3f, 7f), size = Size(w - 6f, h - 15f), cornerRadius = CornerRadius(6f, 6f))
-                drawRoundRect(color = accent, topLeft = Offset(9f, h - 6f), size = Size(w - 18f, 4f), cornerRadius = CornerRadius(4f, 4f))
+                drawRoundRect(
+                    color = muted,
+                    topLeft = Offset(8f, 2f),
+                    size = Size(w - 16f, 3f),
+                    cornerRadius = CornerRadius(3f, 3f),
+                )
+                drawRoundRect(
+                    color = surface,
+                    topLeft = Offset(3f, 7f),
+                    size = Size(w - 6f, h - 15f),
+                    cornerRadius = CornerRadius(6f, 6f),
+                )
+                drawRoundRect(
+                    color = accent,
+                    topLeft = Offset(9f, h - 6f),
+                    size = Size(w - 18f, 4f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
             }
+
             NavChrome.COMPACT_DOCK -> {
                 drawRect(color = muted, topLeft = Offset(2f, 2f), size = Size(w - 4f, 3f))
                 drawRect(color = surface, topLeft = Offset(2f, 6f), size = Size(w - 4f, h - 12f))
-                drawRoundRect(color = accent, topLeft = Offset(4f, h - 5f), size = Size(w - 8f, 3f), cornerRadius = CornerRadius(2f, 2f))
+                drawRoundRect(
+                    color = accent,
+                    topLeft = Offset(4f, h - 5f),
+                    size = Size(w - 8f, 3f),
+                    cornerRadius = CornerRadius(2f, 2f),
+                )
             }
+
             NavChrome.BOTTOM_TERMINAL -> {
                 drawRect(color = muted, topLeft = Offset(2f, 2f), size = Size(w - 4f, 5f))
                 drawRect(color = surface, topLeft = Offset(2f, 9f), size = Size(w - 4f, h - 18f))
                 drawRect(color = accent, topLeft = Offset(2f, h - 7f), size = Size(w - 4f, 5f))
             }
+
             NavChrome.LCARS_SPLIT_FRAME -> {
-                drawRoundRect(color = accent, topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), cornerRadius = CornerRadius(4f, 4f))
-                drawRoundRect(color = accent, topLeft = Offset(2f, 2f), size = Size(11f, h * 0.48f), cornerRadius = CornerRadius(4f, 4f))
-                drawRoundRect(color = cs.tertiary, topLeft = Offset(2f, h * 0.56f), size = Size(11f, h * 0.40f), cornerRadius = CornerRadius(4f, 4f))
+                drawRoundRect(
+                    color = accent,
+                    topLeft = Offset(2f, 2f),
+                    size = Size(w - 4f, 6f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
+                drawRoundRect(
+                    color = accent,
+                    topLeft = Offset(2f, 2f),
+                    size = Size(11f, h * 0.48f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
+                drawRoundRect(
+                    color = cs.tertiary,
+                    topLeft = Offset(2f, h * 0.56f),
+                    size = Size(11f, h * 0.40f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
                 drawRect(color = surface, topLeft = Offset(16f, 11f), size = Size(w - 18f, h - 13f))
             }
+
             NavChrome.TOP_PIVOT -> {
                 drawRect(color = accent, topLeft = Offset(2f, 3f), size = Size(w * 0.45f, 4f))
                 drawRect(color = muted, topLeft = Offset(w * 0.52f, 3f), size = Size(w * 0.35f, 4f))
                 drawRect(color = accent, topLeft = Offset(2f, 9f), size = Size(w * 0.35f, 2f))
                 drawRect(color = surface, topLeft = Offset(2f, 13f), size = Size(w - 4f, h - 15f))
             }
+
             NavChrome.LEFT_RAIL -> {
                 drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(10f, h - 4f))
                 drawLine(color = muted, start = Offset(14f, 2f), end = Offset(14f, h - 2f), strokeWidth = 1.5f)
                 drawRect(color = surface, topLeft = Offset(16f, 2f), size = Size(w - 18f, h - 4f))
             }
+
             NavChrome.BOTTOM_EDITORIAL -> {
                 drawLine(color = accent, start = Offset(3f, 7f), end = Offset(w - 3f, 7f), strokeWidth = 1.5f)
                 drawRect(color = surface, topLeft = Offset(3f, 10f), size = Size(w - 6f, h - 18f))
                 drawLine(color = accent, start = Offset(3f, h - 6f), end = Offset(w - 3f, h - 6f), strokeWidth = 2f)
             }
+
             NavChrome.PIP_BOY -> {
                 // Notched top CRT tab bar + phosphor scanline screen + segmented bottom telemetry footer
                 drawLine(color = accent, start = Offset(2f, 7f), end = Offset(w - 2f, 7f), strokeWidth = 1.5f)
                 drawRect(color = accent, topLeft = Offset(4f, 3f), size = Size(w * 0.28f, 4f))
                 drawRect(color = surface, topLeft = Offset(2f, 9f), size = Size(w - 4f, h - 16f))
-                drawLine(color = accent.copy(alpha = 0.25f), start = Offset(3f, h * 0.42f), end = Offset(w - 3f, h * 0.42f), strokeWidth = 1f)
-                drawLine(color = accent.copy(alpha = 0.25f), start = Offset(3f, h * 0.58f), end = Offset(w - 3f, h * 0.58f), strokeWidth = 1f)
+                drawLine(
+                    color = accent.copy(alpha = 0.25f),
+                    start = Offset(3f, h * 0.42f),
+                    end =
+                        Offset(
+                            w - 3f,
+                            h * 0.42f,
+                        ),
+                    strokeWidth = 1f,
+                )
+                drawLine(
+                    color = accent.copy(alpha = 0.25f),
+                    start = Offset(3f, h * 0.58f),
+                    end =
+                        Offset(
+                            w - 3f,
+                            h * 0.58f,
+                        ),
+                    strokeWidth = 1f,
+                )
                 // 3 bottom segmented telemetry blocks
                 val segW = (w - 8f) / 3f
                 for (i in 0..2) {
-                    drawRect(color = if (i == 0) accent else muted, topLeft = Offset(2f + i * (segW + 2f), h - 5f), size = Size(segW, 3f))
+                    drawRect(
+                        color =
+                            if (i ==
+                                0
+                            ) {
+                                accent
+                            } else {
+                                muted
+                            },
+                        topLeft = Offset(2f + i * (segW + 2f), h - 5f),
+                        size = Size(segW, 3f),
+                    )
                 }
             }
+
             NavChrome.STARGATE_COMMAND -> {
                 // 7-chevron strip at top + angular viewport + tactical bottom dock
                 val segW = (w - 10f) / 7f
                 for (i in 0..6) {
-                    drawRect(color = if (i == 2) accent else muted, topLeft = Offset(2f + i * (segW + 1f), 2f), size = Size(segW, 3f))
+                    drawRect(
+                        color =
+                            if (i ==
+                                2
+                            ) {
+                                accent
+                            } else {
+                                muted
+                            },
+                        topLeft = Offset(2f + i * (segW + 1f), 2f),
+                        size = Size(segW, 3f),
+                    )
                 }
                 drawRect(color = surface, topLeft = Offset(2f, 7f), size = Size(w - 4f, h - 14f))
                 drawRect(color = accent, topLeft = Offset(2f, h - 5f), size = Size(w - 4f, 3f))
             }
+
             NavChrome.LIQUID_GLASS -> {
                 // Floating translucent capsule canopy + floating capsule dock island
-                drawRoundRect(color = accent.copy(alpha = 0.45f), topLeft = Offset(5f, 2f), size = Size(w - 10f, 5f), cornerRadius = CornerRadius(6f, 6f))
-                drawRoundRect(color = surface, topLeft = Offset(3f, 9f), size = Size(w - 6f, h - 17f), cornerRadius = CornerRadius(6f, 6f))
-                drawRoundRect(color = accent, topLeft = Offset(6f, h - 7f), size = Size(w - 12f, 5f), cornerRadius = CornerRadius(8f, 8f))
+                drawRoundRect(
+                    color = accent.copy(alpha = 0.45f),
+                    topLeft = Offset(5f, 2f),
+                    size = Size(w - 10f, 5f),
+                    cornerRadius = CornerRadius(6f, 6f),
+                )
+                drawRoundRect(
+                    color = surface,
+                    topLeft = Offset(3f, 9f),
+                    size = Size(w - 6f, h - 17f),
+                    cornerRadius = CornerRadius(6f, 6f),
+                )
+                drawRoundRect(
+                    color = accent,
+                    topLeft = Offset(6f, h - 7f),
+                    size = Size(w - 12f, 5f),
+                    cornerRadius = CornerRadius(8f, 8f),
+                )
             }
+
             NavChrome.M3_EXPRESSIVE -> {
                 // Sculpted rounded viewport + bold oversized pill indicator inside bottom NavigationBar
-                drawRoundRect(color = surface, topLeft = Offset(2f, 3f), size = Size(w - 4f, h - 11f), cornerRadius = CornerRadius(6f, 6f))
+                drawRoundRect(
+                    color = surface,
+                    topLeft = Offset(2f, 3f),
+                    size = Size(w - 4f, h - 11f),
+                    cornerRadius = CornerRadius(6f, 6f),
+                )
                 drawRect(color = muted.copy(alpha = 0.5f), topLeft = Offset(2f, h - 7f), size = Size(w - 4f, 5f))
-                drawRoundRect(color = accent, topLeft = Offset(w * 0.16f, h - 6f), size = Size(w * 0.28f, 3.5f), cornerRadius = CornerRadius(4f, 4f))
+                drawRoundRect(
+                    color = accent,
+                    topLeft = Offset(w * 0.16f, h - 6f),
+                    size = Size(w * 0.28f, 3.5f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
             }
+
             NavChrome.WINAMP_CLASSIC -> {
                 // Beveled dark player deck + glowing green LCD EQ spectrum + bottom transport keys
                 drawRect(color = muted, topLeft = Offset(2f, 2f), size = Size(w - 4f, 4f))
@@ -1010,6 +1253,7 @@ private fun LayoutWireframePreview(
                 }
                 drawRect(color = muted, topLeft = Offset(2f, h - 6f), size = Size(w - 4f, 4f))
             }
+
             NavChrome.WIN95_CLASSIC -> {
                 // Classic blue titlebar + beveled 3D window + bottom Start taskbar
                 drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(w - 4f, 5f))
@@ -1017,19 +1261,37 @@ private fun LayoutWireframePreview(
                 drawRect(color = muted, topLeft = Offset(2f, h - 6f), size = Size(w - 4f, 5f))
                 drawRect(color = accent, topLeft = Offset(3f, h - 5f), size = Size(w * 0.26f, 3f))
             }
+
             NavChrome.FRUTIGER_AERO -> {
                 // Wet-glass Aurora reflection band + glossy orb bottom taskbar
-                drawRoundRect(color = accent.copy(alpha = 0.55f), topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), cornerRadius = CornerRadius(6f, 6f))
-                drawRoundRect(color = surface, topLeft = Offset(3f, 9f), size = Size(w - 6f, h - 16f), cornerRadius = CornerRadius(5f, 5f))
-                drawRoundRect(color = accent.copy(alpha = 0.45f), topLeft = Offset(2f, h - 6f), size = Size(w - 4f, 5f), cornerRadius = CornerRadius(4f, 4f))
+                drawRoundRect(
+                    color = accent.copy(alpha = 0.55f),
+                    topLeft = Offset(2f, 2f),
+                    size = Size(w - 4f, 6f),
+                    cornerRadius = CornerRadius(6f, 6f),
+                )
+                drawRoundRect(
+                    color = surface,
+                    topLeft = Offset(3f, 9f),
+                    size = Size(w - 6f, h - 16f),
+                    cornerRadius = CornerRadius(5f, 5f),
+                )
+                drawRoundRect(
+                    color = accent.copy(alpha = 0.45f),
+                    topLeft = Offset(2f, h - 6f),
+                    size = Size(w - 4f, 5f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
                 drawCircle(color = accent, radius = 3.2f, center = Offset(8f, h - 3.5f))
             }
+
             NavChrome.PSP_XMB -> {
                 // Flowing sine ribbon backdrop + horizontal floating icon cross-bar
-                val wave = Path().apply {
-                    moveTo(2f, h * 0.65f)
-                    cubicTo(w * 0.35f, h * 0.35f, w * 0.65f, h * 0.85f, w - 2f, h * 0.50f)
-                }
+                val wave =
+                    Path().apply {
+                        moveTo(2f, h * 0.65f)
+                        cubicTo(w * 0.35f, h * 0.35f, w * 0.65f, h * 0.85f, w - 2f, h * 0.50f)
+                    }
                 drawPath(path = wave, color = accent.copy(alpha = 0.65f), style = Stroke(width = 2f))
                 for (i in 0..4) {
                     drawCircle(
@@ -1039,14 +1301,30 @@ private fun LayoutWireframePreview(
                     )
                 }
             }
+
             NavChrome.MAC_AQUA -> {
                 // Brushed pinstripe header with 3 traffic lights + floating bottom Aqua dock
-                drawRoundRect(color = muted.copy(alpha = 0.7f), topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), cornerRadius = CornerRadius(4f, 4f))
+                drawRoundRect(
+                    color = muted.copy(alpha = 0.7f),
+                    topLeft = Offset(2f, 2f),
+                    size = Size(w - 4f, 6f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
                 drawCircle(color = cs.error, radius = 1.6f, center = Offset(6f, 5f))
                 drawCircle(color = cs.tertiary, radius = 1.6f, center = Offset(10.5f, 5f))
                 drawCircle(color = cs.primary, radius = 1.6f, center = Offset(15f, 5f))
-                drawRoundRect(color = surface, topLeft = Offset(3f, 10f), size = Size(w - 6f, h - 17f), cornerRadius = CornerRadius(4f, 4f))
-                drawRoundRect(color = accent.copy(alpha = 0.7f), topLeft = Offset(7f, h - 6f), size = Size(w - 14f, 4.5f), cornerRadius = CornerRadius(4f, 4f))
+                drawRoundRect(
+                    color = surface,
+                    topLeft = Offset(3f, 10f),
+                    size = Size(w - 6f, h - 17f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
+                drawRoundRect(
+                    color = accent.copy(alpha = 0.7f),
+                    topLeft = Offset(7f, h - 6f),
+                    size = Size(w - 14f, 4.5f),
+                    cornerRadius = CornerRadius(4f, 4f),
+                )
             }
         }
     }
@@ -1065,9 +1343,10 @@ private fun PaletteRow(
     val bgColor = if (selected) cs.primaryContainer.copy(alpha = 0.30f) else cs.surfaceContainerLow
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 56.dp),
         shape = MaterialTheme.shapes.small,
         color = bgColor,
         contentColor = cs.onSurface,
@@ -1078,18 +1357,20 @@ private fun PaletteRow(
             summary = palette.note,
             selected = selected,
             onClick = onClick,
-            modifier = Modifier
-                .padding(horizontal = 4.dp, vertical = 2.dp)
-                .testTag("palette_${palette.key}"),
+            modifier =
+                Modifier
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .testTag("palette_${palette.key}"),
             leadingPreview = {
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     for (k in listOf("bg", "surf", "pri", "sec", "sec2")) {
                         Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(MaterialTheme.shapes.extraSmall)
-                                .background(Color(palette.c.getValue(k)))
-                                .border(0.75.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
+                            modifier =
+                                Modifier
+                                    .size(18.dp)
+                                    .clip(MaterialTheme.shapes.extraSmall)
+                                    .background(Color(palette.c.getValue(k)))
+                                    .border(0.75.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
                         )
                     }
                 }

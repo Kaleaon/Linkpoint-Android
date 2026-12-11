@@ -6,7 +6,19 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -38,31 +50,58 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
-import app.linkpoint.core.tools.*
+import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.Contacts
+import app.linkpoint.core.tools.Ics
+import app.linkpoint.core.tools.IcsEvent
+import app.linkpoint.core.tools.LinkResult
+import app.linkpoint.core.tools.LinkService
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridService
@@ -74,12 +113,12 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
-import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -92,7 +131,8 @@ import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import java.io.File
-import java.time.*
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeParseException
 
 internal data class MoreBackResult<T>(
@@ -101,10 +141,15 @@ internal data class MoreBackResult<T>(
 )
 
 internal object MoreRouteStack {
-    fun <T> push(stack: List<T>, target: T): List<T> =
-        if (stack.lastOrNull() == target) stack else stack + target
+    fun <T> push(
+        stack: List<T>,
+        target: T,
+    ): List<T> = if (stack.lastOrNull() == target) stack else stack + target
 
-    fun <T> stepBack(stack: List<T>, returnTab: Tab?): MoreBackResult<T> {
+    fun <T> stepBack(
+        stack: List<T>,
+        returnTab: Tab?,
+    ): MoreBackResult<T> {
         if (stack.isEmpty()) return MoreBackResult(emptyList(), null)
         val popped = stack.dropLast(1)
         val restored = if (popped.isEmpty()) returnTab else null
@@ -113,11 +158,15 @@ internal object MoreRouteStack {
 
     fun <T : Enum<T>> encode(stack: List<T>): List<String> = stack.map { it.name }
 
-    fun <T : Enum<T>> decode(names: List<String>, entries: List<T>): List<T> =
-        names.mapNotNull { name -> entries.firstOrNull { it.name == name } }
+    fun <T : Enum<T>> decode(
+        names: List<String>,
+        entries: List<T>,
+    ): List<T> = names.mapNotNull { name -> entries.firstOrNull { it.name == name } }
 }
 
-private enum class MoreSection(val title: String) {
+private enum class MoreSection(
+    val title: String,
+) {
     AVATAR_CREATION("Avatar & Creation"),
     WORLD_SOCIAL("World & Social"),
     VIEWER_SYSTEM("Viewer & System"),
@@ -246,10 +295,11 @@ fun MoreScreen(
     onClearReturnTab: () -> Unit = {},
 ) {
     var backStack by rememberSaveable(
-        stateSaver = listSaver(
-            save = { stack -> MoreRouteStack.encode(stack) },
-            restore = { names -> MoreRouteStack.decode(names, MoreScreen.entries) },
-        ),
+        stateSaver =
+            listSaver(
+                save = { stack -> MoreRouteStack.encode(stack) },
+                restore = { names -> MoreRouteStack.decode(names, MoreScreen.entries) },
+            ),
     ) { mutableStateOf<List<MoreScreen>>(emptyList()) }
     val openSettingsRequested by host.openSettingsRequested.collectAsState()
     LaunchedEffect(openSettingsRequested) {
@@ -295,79 +345,86 @@ fun MoreScreen(
         }
 
         val hubSpacing = SettingsThemeStyle.listSpacing(layout)
-        val profileShape = when (navChrome) {
-            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-            NavChrome.PIP_BOY -> RoundedCornerShape(3.dp)
-            NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(6.dp)
-            NavChrome.LIQUID_GLASS -> RoundedCornerShape(26.dp)
-            NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(14.dp)
-            NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
-            NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(24.dp)
-            else -> MaterialTheme.shapes.large
-        }
-        val tileShape = when (navChrome) {
-            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-            NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
-            NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(5.dp)
-            NavChrome.LIQUID_GLASS -> RoundedCornerShape(20.dp)
-            NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(12.dp)
-            NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
-            NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(18.dp)
-            else -> MaterialTheme.shapes.medium
-        }
-        val sectionShape = when (navChrome) {
-            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-            NavChrome.PIP_BOY -> RoundedCornerShape(3.dp)
-            NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(6.dp)
-            NavChrome.LIQUID_GLASS -> RoundedCornerShape(22.dp)
-            NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(14.dp)
-            NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
-            NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(20.dp)
-            else -> MaterialTheme.shapes.medium
-        }
-        val profileSurfaceColor = when (navChrome) {
-            NavChrome.PIP_BOY -> cs.background
-            NavChrome.STARGATE_COMMAND -> cs.surfaceContainer
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
-            NavChrome.LIQUID_GLASS -> Color.Transparent
-            NavChrome.FRUTIGER_AERO -> cs.surfaceContainerHigh.copy(alpha = 0.84f)
-            NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.78f)
-            NavChrome.MAC_AQUA -> cs.surface
-            NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerHigh
-            else -> cs.surfaceContainerHigh
-        }
-        val tileSurfaceColor = when (navChrome) {
-            NavChrome.PIP_BOY -> cs.background
-            NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
-            NavChrome.LIQUID_GLASS -> Color.Transparent
-            NavChrome.FRUTIGER_AERO -> cs.surfaceContainerHigh.copy(alpha = 0.80f)
-            NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.72f)
-            NavChrome.MAC_AQUA -> cs.surfaceContainerLow
-            NavChrome.M3_EXPRESSIVE -> cs.surfaceContainer
-            else -> cs.surfaceContainer
-        }
-        val sectionSurfaceColor = when (navChrome) {
-            NavChrome.PIP_BOY -> cs.background
-            NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
-            NavChrome.LIQUID_GLASS -> cs.surfaceContainerLow.copy(alpha = 0.76f)
-            NavChrome.FRUTIGER_AERO -> cs.surfaceContainerLow.copy(alpha = 0.82f)
-            NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.70f)
-            NavChrome.MAC_AQUA -> cs.surface
-            NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerLow
-            else -> cs.surfaceContainerLow
-        }
-        val cardBorder = when (navChrome) {
-            NavChrome.PIP_BOY -> BorderStroke(1.25.dp, cs.primary.copy(alpha = 0.70f))
-            NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, cs.primary.copy(alpha = 0.48f))
-            NavChrome.LIQUID_GLASS, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> null
-            NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, Color.White.copy(alpha = 0.40f))
-            NavChrome.PSP_XMB -> BorderStroke(0.75.dp, cs.primary.copy(alpha = 0.34f))
-            NavChrome.MAC_AQUA -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f))
-            NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f))
-            else -> if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant) else null
-        }
+        val profileShape =
+            when (navChrome) {
+                NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
+                NavChrome.PIP_BOY -> RoundedCornerShape(3.dp)
+                NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(6.dp)
+                NavChrome.LIQUID_GLASS -> RoundedCornerShape(26.dp)
+                NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(14.dp)
+                NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
+                NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(24.dp)
+                else -> MaterialTheme.shapes.large
+            }
+        val tileShape =
+            when (navChrome) {
+                NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
+                NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
+                NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(5.dp)
+                NavChrome.LIQUID_GLASS -> RoundedCornerShape(20.dp)
+                NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(12.dp)
+                NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
+                NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(18.dp)
+                else -> MaterialTheme.shapes.medium
+            }
+        val sectionShape =
+            when (navChrome) {
+                NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
+                NavChrome.PIP_BOY -> RoundedCornerShape(3.dp)
+                NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(6.dp)
+                NavChrome.LIQUID_GLASS -> RoundedCornerShape(22.dp)
+                NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(14.dp)
+                NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
+                NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(20.dp)
+                else -> MaterialTheme.shapes.medium
+            }
+        val profileSurfaceColor =
+            when (navChrome) {
+                NavChrome.PIP_BOY -> cs.background
+                NavChrome.STARGATE_COMMAND -> cs.surfaceContainer
+                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
+                NavChrome.LIQUID_GLASS -> Color.Transparent
+                NavChrome.FRUTIGER_AERO -> cs.surfaceContainerHigh.copy(alpha = 0.84f)
+                NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.78f)
+                NavChrome.MAC_AQUA -> cs.surface
+                NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerHigh
+                else -> cs.surfaceContainerHigh
+            }
+        val tileSurfaceColor =
+            when (navChrome) {
+                NavChrome.PIP_BOY -> cs.background
+                NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow
+                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
+                NavChrome.LIQUID_GLASS -> Color.Transparent
+                NavChrome.FRUTIGER_AERO -> cs.surfaceContainerHigh.copy(alpha = 0.80f)
+                NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.72f)
+                NavChrome.MAC_AQUA -> cs.surfaceContainerLow
+                NavChrome.M3_EXPRESSIVE -> cs.surfaceContainer
+                else -> cs.surfaceContainer
+            }
+        val sectionSurfaceColor =
+            when (navChrome) {
+                NavChrome.PIP_BOY -> cs.background
+                NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow
+                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
+                NavChrome.LIQUID_GLASS -> cs.surfaceContainerLow.copy(alpha = 0.76f)
+                NavChrome.FRUTIGER_AERO -> cs.surfaceContainerLow.copy(alpha = 0.82f)
+                NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.70f)
+                NavChrome.MAC_AQUA -> cs.surface
+                NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerLow
+                else -> cs.surfaceContainerLow
+            }
+        val cardBorder =
+            when (navChrome) {
+                NavChrome.PIP_BOY -> BorderStroke(1.25.dp, cs.primary.copy(alpha = 0.70f))
+                NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, cs.primary.copy(alpha = 0.48f))
+                NavChrome.LIQUID_GLASS, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> null
+                NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, Color.White.copy(alpha = 0.40f))
+                NavChrome.PSP_XMB -> BorderStroke(0.75.dp, cs.primary.copy(alpha = 0.34f))
+                NavChrome.MAC_AQUA -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f))
+                NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f))
+                else -> if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant) else null
+            }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -375,45 +432,82 @@ fun MoreScreen(
             verticalArrangement = Arrangement.spacedBy(hubSpacing.coerceAtLeast(10.dp)),
         ) {
             item(key = "my_profile") {
-                val dotColor = when (presence.status) {
-                    PresenceStatus.ONLINE -> cs.primary
-                    PresenceStatus.AWAY -> cs.tertiary
-                    PresenceStatus.BUSY -> cs.error
-                }
-                val residentTitle = if (navChrome == NavChrome.PIP_BOY) {
-                    "[ ${host.activeAccountLabel().uppercase()} ]"
-                } else {
-                    host.activeAccountLabel()
-                }
-                val profileDecor = when (navChrome) {
-                    NavChrome.LIQUID_GLASS -> Modifier.themedLiquidGlass(cornerRadius = 26.dp, alpha = 0.80f, refractionStrength = 0.9f)
-                    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
-                    NavChrome.FRUTIGER_AERO -> Modifier.frutigerAeroGloss(cornerRadius = 14.dp, tint = cs.surfaceContainerHigh)
-                    else -> Modifier
-                }
+                val dotColor =
+                    when (presence.status) {
+                        PresenceStatus.ONLINE -> cs.primary
+                        PresenceStatus.AWAY -> cs.tertiary
+                        PresenceStatus.BUSY -> cs.error
+                    }
+                val residentTitle =
+                    if (navChrome == NavChrome.PIP_BOY) {
+                        "[ ${host.activeAccountLabel().uppercase()} ]"
+                    } else {
+                        host.activeAccountLabel()
+                    }
+                val profileDecor =
+                    when (navChrome) {
+                        NavChrome.LIQUID_GLASS -> {
+                            Modifier.themedLiquidGlass(
+                                cornerRadius = 26.dp,
+                                alpha = 0.80f,
+                                refractionStrength = 0.9f,
+                            )
+                        }
+
+                        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
+                            Modifier.bevel3DFrame(
+                                raised = true,
+                                thickness = 2.dp,
+                            )
+                        }
+
+                        NavChrome.FRUTIGER_AERO -> {
+                            Modifier.frutigerAeroGloss(
+                                cornerRadius = 14.dp,
+                                tint = cs.surfaceContainerHigh,
+                            )
+                        }
+
+                        else -> {
+                            Modifier
+                        }
+                    }
                 Surface(
                     shape = profileShape,
                     color = profileSurfaceColor,
                     border = cardBorder,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(profileDecor)
-                        .clip(profileShape)
-                        .clickable(role = Role.Button) { host.openOwnProfile() }
-                        .testTag("more_item_my_profile"),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .then(profileDecor)
+                            .clip(profileShape)
+                            .clickable(role = Role.Button) { host.openOwnProfile() }
+                            .testTag("more_item_my_profile"),
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        val avatarShape =
+                            if (
+                                navChrome == NavChrome.PIP_BOY ||
+                                navChrome == NavChrome.STARGATE_COMMAND ||
+                                navChrome == NavChrome.TOP_PIVOT
+                            ) {
+                                RoundedCornerShape(0.dp)
+                            } else {
+                                CircleShape
+                            }
                         Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(if (navChrome == NavChrome.PIP_BOY || navChrome == NavChrome.STARGATE_COMMAND || navChrome == NavChrome.TOP_PIVOT) RoundedCornerShape(0.dp) else CircleShape)
-                                .background(cs.primaryContainer),
+                            modifier =
+                                Modifier
+                                    .size(44.dp)
+                                    .clip(avatarShape)
+                                    .background(cs.primaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -437,13 +531,19 @@ fun MoreScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(dotColor),
+                                    modifier =
+                                        Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor),
                                 )
                                 Text(
-                                    text = if (layout.uppercaseHeaders) presence.status.label.uppercase() else presence.status.label,
+                                    text =
+                                        if (layout.uppercaseHeaders) {
+                                            presence.status.label.uppercase()
+                                        } else {
+                                            presence.status.label
+                                        },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                 )
@@ -456,26 +556,34 @@ fun MoreScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        val arrowTint =
+                            if (navChrome == NavChrome.PIP_BOY || navChrome == NavChrome.STARGATE_COMMAND) {
+                                cs.primary
+                            } else {
+                                cs.onSurfaceVariant
+                            }
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = if (navChrome == NavChrome.PIP_BOY || navChrome == NavChrome.STARGATE_COMMAND) cs.primary else cs.onSurfaceVariant,
+                            tint = arrowTint,
                         )
                     }
                 }
             }
 
             item(key = "quick_tiles") {
-                val metroTileColors = listOf(
-                    cs.primary to cs.onPrimary,
-                    cs.secondary to cs.onSecondary,
-                    cs.tertiary to cs.onTertiary,
-                    cs.primaryContainer to cs.onPrimaryContainer,
-                )
+                val metroTileColors =
+                    listOf(
+                        cs.primary to cs.onPrimary,
+                        cs.secondary to cs.onSecondary,
+                        cs.tertiary to cs.onTertiary,
+                        cs.primaryContainer to cs.onPrimaryContainer,
+                    )
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("more_quick_tiles"),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("more_quick_tiles"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     quickTiles.chunked(2).forEachIndexed { rowIdx, rowItems ->
@@ -489,21 +597,23 @@ fun MoreScreen(
                                     // Authentic Windows Phone 7 / Metro 0dp solid-accent Live Tile
                                     val (liveBg, liveFg) = metroTileColors[tileIndex % metroTileColors.size]
                                     Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .defaultMinSize(minHeight = 96.dp)
-                                            .background(liveBg, RectangleShape)
-                                            .clickable(role = Role.Button) { openItem(tile) }
-                                            .padding(12.dp)
-                                            .testTag("more_item_${tile.name.lowercase()}"),
+                                        modifier =
+                                            Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 96.dp)
+                                                .background(liveBg, RectangleShape)
+                                                .clickable(role = Role.Button) { openItem(tile) }
+                                                .padding(12.dp)
+                                                .testTag("more_item_${tile.name.lowercase()}"),
                                     ) {
                                         Icon(
                                             imageVector = tile.icon,
                                             contentDescription = null,
                                             tint = liveFg,
-                                            modifier = Modifier
-                                                .size(30.dp)
-                                                .align(Alignment.Center),
+                                            modifier =
+                                                Modifier
+                                                    .size(30.dp)
+                                                    .align(Alignment.Center),
                                         )
                                         Text(
                                             text = tile.shortTitle.lowercase(),
@@ -516,51 +626,92 @@ fun MoreScreen(
                                         )
                                     }
                                 } else {
-                                    val tileDecor = when (navChrome) {
-                                        NavChrome.LIQUID_GLASS -> Modifier.themedLiquidGlass(cornerRadius = 20.dp, alpha = 0.76f, refractionStrength = 0.85f)
-                                        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> Modifier.bevel3DFrame(raised = true, thickness = 1.5.dp)
-                                        NavChrome.FRUTIGER_AERO -> Modifier.frutigerAeroGloss(cornerRadius = 12.dp, tint = cs.surfaceContainerHigh)
-                                        else -> Modifier
-                                    }
+                                    val tileDecor =
+                                        when (navChrome) {
+                                            NavChrome.LIQUID_GLASS -> {
+                                                Modifier.themedLiquidGlass(
+                                                    cornerRadius = 20.dp,
+                                                    alpha = 0.76f,
+                                                    refractionStrength = 0.85f,
+                                                )
+                                            }
+
+                                            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
+                                                Modifier.bevel3DFrame(
+                                                    raised = true,
+                                                    thickness = 1.5.dp,
+                                                )
+                                            }
+
+                                            NavChrome.FRUTIGER_AERO -> {
+                                                Modifier.frutigerAeroGloss(
+                                                    cornerRadius = 12.dp,
+                                                    tint = cs.surfaceContainerHigh,
+                                                )
+                                            }
+
+                                            else -> {
+                                                Modifier
+                                            }
+                                        }
+                                    val tileIconShape =
+                                        when (navChrome) {
+                                            NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> {
+                                                RoundedCornerShape(12.dp)
+                                            }
+
+                                            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
+                                                RectangleShape
+                                            }
+
+                                            else -> {
+                                                MaterialTheme.shapes.small
+                                            }
+                                        }
                                     Surface(
                                         shape = tileShape,
                                         color = tileSurfaceColor,
                                         border = cardBorder,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .defaultMinSize(minHeight = 68.dp)
-                                            .then(tileDecor)
-                                            .clip(tileShape)
-                                            .clickable(role = Role.Button) { openItem(tile) }
-                                            .testTag("more_item_${tile.name.lowercase()}"),
+                                        modifier =
+                                            Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 68.dp)
+                                                .then(tileDecor)
+                                                .clip(tileShape)
+                                                .clickable(role = Role.Button) { openItem(tile) }
+                                                .testTag("more_item_${tile.name.lowercase()}"),
                                     ) {
                                         Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         ) {
                                             Box(
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(
-                                                        when (navChrome) {
-                                                            NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(12.dp)
-                                                            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-                                                            else -> MaterialTheme.shapes.small
-                                                        },
-                                                    )
-                                                    .background(
-                                                        if (navChrome == NavChrome.PIP_BOY) cs.primary.copy(alpha = 0.16f)
-                                                        else cs.primaryContainer.copy(alpha = 0.72f),
-                                                    ),
+                                                modifier =
+                                                    Modifier
+                                                        .size(36.dp)
+                                                        .clip(tileIconShape)
+                                                        .background(
+                                                            if (navChrome == NavChrome.PIP_BOY) {
+                                                                cs.primary.copy(alpha = 0.16f)
+                                                            } else {
+                                                                cs.primaryContainer.copy(alpha = 0.72f)
+                                                            },
+                                                        ),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Icon(
                                                     imageVector = tile.icon,
                                                     contentDescription = null,
-                                                    tint = if (navChrome == NavChrome.PIP_BOY) cs.primary else cs.onPrimaryContainer,
+                                                    tint =
+                                                        if (navChrome == NavChrome.PIP_BOY) {
+                                                            cs.primary
+                                                        } else {
+                                                            cs.onPrimaryContainer
+                                                        },
                                                     modifier = Modifier.size(20.dp),
                                                 )
                                             }
@@ -606,12 +757,13 @@ fun MoreScreen(
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 sectionItems.forEachIndexed { idx, m ->
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 56.dp)
-                                            .clickable(role = Role.Button) { openItem(m) }
-                                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                                            .testTag("more_item_${m.name.lowercase()}"),
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 56.dp)
+                                                .clickable(role = Role.Button) { openItem(m) }
+                                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                                .testTag("more_item_${m.name.lowercase()}"),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
@@ -662,24 +814,27 @@ fun MoreScreen(
     }
     Column(Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(end = 12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
                 onClick = navigateBack,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("more_back_button"),
+                modifier =
+                    Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("more_back_button"),
             ) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = if (backStack.size == 1 && returnTab != null) {
-                        "Back to ${returnTab.label}"
-                    } else {
-                        "Back"
-                    },
+                    contentDescription =
+                        if (backStack.size == 1 && returnTab != null) {
+                            "Back to ${returnTab.label}"
+                        } else {
+                            "Back"
+                        },
                 )
             }
             Text(
@@ -700,44 +855,95 @@ fun MoreScreen(
                         )
                     },
                     label = { Text(returnTab.label) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("more_return_tab_chip"),
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("more_return_tab_chip"),
                 )
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         when (s) {
-            MoreScreen.GRID_SEARCH -> GridSearchScreen(host)
-            MoreScreen.OUTFITS -> OutfitsAppearanceScreen(host)
-            MoreScreen.INVENTORY -> InventoryScreen(host)
-            MoreScreen.ASSET_UPLOAD -> AssetUploadScreen(host)
-            MoreScreen.GESTURES -> GesturesScreen(host)
-            MoreScreen.AREA_SEARCH -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
-            MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
-            MoreScreen.GROUPS -> GroupsScreen(host)
-            MoreScreen.PARCEL -> ParcelAdminScreen(host)
-            MoreScreen.SOUND -> SoundScreen(host)
-            MoreScreen.BLOCKED -> BlockedListScreen(host)
-            MoreScreen.CONTACTS -> ContactsScreen(host)
-            MoreScreen.CALENDAR -> CalendarScreen()
-            MoreScreen.SETTINGS -> SettingsScreen(
-                host = host,
-                onOpenControls = {
-                    backStack = MoreRouteStack.push(backStack, MoreScreen.CONTROLS)
-                },
-                onOpenDeveloperSettings = {
-                    backStack = MoreRouteStack.push(backStack, MoreScreen.DEVELOPER_SETTINGS)
-                },
-            )
-            MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
-                host = host,
-                onOpenBugReports = {
-                    backStack = MoreRouteStack.push(backStack, MoreScreen.DIAGNOSTICS)
-                },
-            )
-            MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
-            MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
+            MoreScreen.GRID_SEARCH -> {
+                GridSearchScreen(host)
+            }
+
+            MoreScreen.OUTFITS -> {
+                OutfitsAppearanceScreen(host)
+            }
+
+            MoreScreen.INVENTORY -> {
+                InventoryScreen(host)
+            }
+
+            MoreScreen.ASSET_UPLOAD -> {
+                AssetUploadScreen(host)
+            }
+
+            MoreScreen.GESTURES -> {
+                GesturesScreen(host)
+            }
+
+            MoreScreen.AREA_SEARCH -> {
+                Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
+            }
+
+            MoreScreen.CONTROLS -> {
+                ControlsSettingsScreen(host)
+            }
+
+            MoreScreen.GROUPS -> {
+                GroupsScreen(host)
+            }
+
+            MoreScreen.PARCEL -> {
+                ParcelAdminScreen(host)
+            }
+
+            MoreScreen.SOUND -> {
+                SoundScreen(host)
+            }
+
+            MoreScreen.BLOCKED -> {
+                BlockedListScreen(host)
+            }
+
+            MoreScreen.CONTACTS -> {
+                ContactsScreen(host)
+            }
+
+            MoreScreen.CALENDAR -> {
+                CalendarScreen()
+            }
+
+            MoreScreen.SETTINGS -> {
+                SettingsScreen(
+                    host = host,
+                    onOpenControls = {
+                        backStack = MoreRouteStack.push(backStack, MoreScreen.CONTROLS)
+                    },
+                    onOpenDeveloperSettings = {
+                        backStack = MoreRouteStack.push(backStack, MoreScreen.DEVELOPER_SETTINGS)
+                    },
+                )
+            }
+
+            MoreScreen.DEVELOPER_SETTINGS -> {
+                DeveloperSettingsScreen(
+                    host = host,
+                    onOpenBugReports = {
+                        backStack = MoreRouteStack.push(backStack, MoreScreen.DIAGNOSTICS)
+                    },
+                )
+            }
+
+            MoreScreen.MCP_AGENT -> {
+                McpControlCenterScreen(host)
+            }
+
+            MoreScreen.DIAGNOSTICS -> {
+                DiagnosticsScreen(host)
+            }
         }
     }
 }
@@ -747,9 +953,22 @@ private fun ContactsScreen(host: ViewerHost) {
     val contacts by host.contacts.collectAsState()
     var editing by remember { mutableStateOf<Contact?>(null) }
     val ctx = LocalContext.current
-    if (contacts.isEmpty()) { Empty("Save friends from the People tab to keep them here."); return }
+    if (contacts.isEmpty()) {
+        Empty("Save friends from the People tab to keep them here.")
+        return
+    }
     val e = editing
-    if (e != null) { ContactEditor(e, onSave = { host.saveContact(it); editing = null }, onCancel = { editing = null }); return }
+    if (e != null) {
+        ContactEditor(
+            e,
+            onSave = {
+                host.saveContact(it)
+                editing = null
+            },
+            onCancel = { editing = null },
+        )
+        return
+    }
     LazyColumn(Modifier.fillMaxSize()) {
         items(contacts.sortedBy { it.name.lowercase() }, key = { it.id }) { c ->
             val contactUuid = remember(c.id) { runCatching { java.util.UUID.fromString(c.id) }.getOrNull() }
@@ -759,10 +978,11 @@ private fun ContactsScreen(host: ViewerHost) {
                 },
                 supportingContent = {
                     Text(
-                        text = listOf(
-                            c.note.takeIf { it.isNotBlank() },
-                            c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() },
-                        ).filterNotNull().joinToString(" · ").ifBlank { "No note or links" },
+                        text =
+                            listOf(
+                                c.note.takeIf { it.isNotBlank() },
+                                c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() },
+                            ).filterNotNull().joinToString(" · ").ifBlank { "No note or links" },
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -783,39 +1003,64 @@ private fun ContactsScreen(host: ViewerHost) {
                 modifier = Modifier.clickable(role = Role.Button) { editing = c },
             )
             Row(Modifier.padding(start = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (l in c.links.filter { it.url != null }) AssistChip(onClick = {
-                    // Only validated http(s) links are ever stored, so this cannot open anything else.
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }, label = { Text(l.label) })
+                for (l in c.links.filter { it.url != null }) {
+                    AssistChip(onClick = {
+                        // Only validated http(s) links are ever stored, so this cannot open anything else.
+                        val viewIntent =
+                            Intent(Intent.ACTION_VIEW, android.net.Uri.parse(l.url))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        ctx.startActivity(viewIntent)
+                    }, label = { Text(l.label) })
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () -> Unit) {
+private fun ContactEditor(
+    c: Contact,
+    onSave: (Contact) -> Unit,
+    onCancel: () -> Unit,
+) {
     var note by remember { mutableStateOf(c.note) }
     var links by remember { mutableStateOf(c.links) }
     var service by remember { mutableStateOf(LinkService.TELEGRAM) }
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Text(c.name, style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(note, { note = it.take(Contacts.MAX_NOTE) }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(note, {
+            note = it.take(Contacts.MAX_NOTE)
+        }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
         Text("Links", style = MaterialTheme.typography.labelLarge)
-        for (l in links) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${l.service.name.lowercase()}: ${l.label}", Modifier.weight(1f))
-            TextButton({ links = links - l }) { Text("Remove") }
+        for (l in links) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${l.service.name.lowercase()}: ${l.label}", Modifier.weight(1f))
+                TextButton({ links = links - l }) { Text("Remove") }
+            }
         }
         Row(
             modifier = Modifier.selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            for (s in LinkService.entries) FilterChip(service == s, { service = s }, label = { Text(s.name.lowercase()) })
+            for (s in LinkService.entries) {
+                FilterChip(
+                    selected = service == s,
+                    onClick = { service = s },
+                    label = { Text(s.name.lowercase()) },
+                )
+            }
         }
         OutlinedTextField(
             value = input,
-            onValueChange = { input = it; error = null },
+            onValueChange = {
+                input = it
+                error = null
+            },
             label = { Text("Username, id or address") },
             singleLine = true,
             isError = error != null,
@@ -828,12 +1073,20 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
         )
         OutlinedButton({
             when (val r = Contacts.normalizeLink(service, input)) {
-                is LinkResult.Ok -> { links = links.filter { it.service != service } + r.link; input = "" }
-                is LinkResult.Error -> error = r.message
+                is LinkResult.Ok -> {
+                    links = links.filter { it.service != service } + r.link
+                    input = ""
+                }
+
+                is LinkResult.Error -> {
+                    error = r.message
+                }
             }
         }) { Text("Add link") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ onSave(c.copy(note = note, links = links, updatedAt = System.currentTimeMillis())) }) { Text("Save") }
+            Button(
+                { onSave(c.copy(note = note, links = links, updatedAt = System.currentTimeMillis())) },
+            ) { Text("Save") }
             TextButton(onCancel) { Text("Cancel") }
         }
     }
@@ -848,12 +1101,31 @@ private fun CalendarScreen() {
     var start by remember { mutableStateOf("") }
     var minutes by remember { mutableStateOf("60") }
     var error by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Turn an event you read in a group notice into a calendar file for any calendar app.", style = MaterialTheme.typography.bodyMedium)
-        OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(start, { start = it; error = null }, label = { Text("Start (local, e.g. 2026-11-05 19:30)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, label = { Text("Length in minutes") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(where, { where = it }, label = { Text("Where (region / SLurl)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            "Turn an event you read in a group notice into a calendar file for any calendar app.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        OutlinedTextField(title, {
+            title = it
+        }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(start, {
+            start = it
+            error = null
+        }, label = {
+            Text(
+                "Start (local, e.g. 2026-11-05 19:30)",
+            )
+        }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(minutes, {
+            minutes = it.filter(Char::isDigit).take(4)
+        }, label = { Text("Length in minutes") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(where, {
+            where = it
+        }, label = { Text("Where (region / SLurl)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(details, { details = it }, label = { Text("Details") }, modifier = Modifier.fillMaxWidth())
         error?.let {
             Text(
@@ -864,21 +1136,56 @@ private fun CalendarScreen() {
         }
         Button(enabled = title.isNotBlank() && start.isNotBlank(), onClick = {
             try {
-                val startAt = LocalDateTime.parse(start.trim().replace(' ', 'T')).atZone(ZoneId.systemDefault()).toInstant()
-                val len = minutes.toLongOrNull()?.takeIf { it > 0 } ?: throw IllegalArgumentException("Enter a length in minutes.")
-                val ics = Ics.build(IcsEvent(java.util.UUID.randomUUID().toString() + "@linkpoint", title.trim(), startAt, startAt.plusSeconds(len * 60), details.ifBlank { null }, where.ifBlank { null }, reminders = listOf(15)))
+                val startAt =
+                    LocalDateTime
+                        .parse(start.trim().replace(' ', 'T'))
+                        .atZone(ZoneId.systemDefault())
+                        .toInstant()
+                val len =
+                    minutes.toLongOrNull()?.takeIf { it > 0 }
+                        ?: throw IllegalArgumentException("Enter a length in minutes.")
+                val ics =
+                    Ics.build(
+                        IcsEvent(
+                            java.util.UUID
+                                .randomUUID()
+                                .toString() + "@linkpoint",
+                            title.trim(),
+                            startAt,
+                            startAt.plusSeconds(len * 60),
+                            details.ifBlank { null },
+                            where.ifBlank { null },
+                            reminders = listOf(15),
+                        ),
+                    )
                 shareCalendarIcs(ctx, Ics.fileName(title), ics)
-            } catch (e: DateTimeParseException) { error = "Use the form 2026-11-05 19:30."
-            } catch (e: IllegalArgumentException) { error = e.message }
+            } catch (e: DateTimeParseException) {
+                error = "Use the form 2026-11-05 19:30."
+            } catch (e: IllegalArgumentException) {
+                error = e.message
+            }
         }) { Text("Create and share .ics") }
     }
 }
 
-internal fun shareCalendarIcs(ctx: Context, name: String, ics: String) {
+internal fun shareCalendarIcs(
+    ctx: Context,
+    name: String,
+    ics: String,
+) {
     val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
     val file = File(dir, name).apply { writeText(ics) }
     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
-    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/calendar").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Save event").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    val shareIntent =
+        Intent(Intent.ACTION_SEND)
+            .setType("text/calendar")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val chooser =
+        Intent
+            .createChooser(shareIntent, "Save event")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    ctx.startActivity(chooser)
 }
 
 @Composable
@@ -919,52 +1226,57 @@ internal fun SettingsScreen(
     var showRlvaAudit by remember { mutableStateOf(false) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
 
-    val graphicsLabel = remember(
-        drawDistanceMeters,
-        maxDrawnObjects,
-        lodFactor,
-        dynamicResolution,
-        shadowDetail,
-        shadowScale,
-        glowOn,
-        skyIbl,
-        gpuSkinning,
-        vramBudgetMb,
-        maxArc,
-        batterySaver,
-    ) {
-        val snap = GraphicsQualitySnapshot(
-            drawDistanceMeters = drawDistanceMeters,
-            maxDrawnObjects = maxDrawnObjects,
-            lodFactor = lodFactor,
-            dynamicResolutionEnabled = dynamicResolution,
-            shadowDetail = shadowDetail,
-            shadowResolutionScale = shadowScale,
-            glowOn = glowOn,
-            dynamicSkyIbl = skyIbl,
-            gpuSkinningEnabled = gpuSkinning,
-            vramBudgetMb = vramBudgetMb,
-            maxAvatarComplexity = maxArc,
-        )
-        val base = WorldRenderOptimization.matchingPreset(snap)?.label
-            ?: "Custom (~${GraphicsPreset.byLevel(WorldRenderOptimization.nearestPresetLevel(snap)).label})"
-        if (batterySaver) "$base · 30 FPS Eco" else base
-    }
+    val graphicsLabel =
+        remember(
+            drawDistanceMeters,
+            maxDrawnObjects,
+            lodFactor,
+            dynamicResolution,
+            shadowDetail,
+            shadowScale,
+            glowOn,
+            skyIbl,
+            gpuSkinning,
+            vramBudgetMb,
+            maxArc,
+            batterySaver,
+        ) {
+            val snap =
+                GraphicsQualitySnapshot(
+                    drawDistanceMeters = drawDistanceMeters,
+                    maxDrawnObjects = maxDrawnObjects,
+                    lodFactor = lodFactor,
+                    dynamicResolutionEnabled = dynamicResolution,
+                    shadowDetail = shadowDetail,
+                    shadowResolutionScale = shadowScale,
+                    glowOn = glowOn,
+                    dynamicSkyIbl = skyIbl,
+                    gpuSkinningEnabled = gpuSkinning,
+                    vramBudgetMb = vramBudgetMb,
+                    maxAvatarComplexity = maxArc,
+                )
+            val base =
+                WorldRenderOptimization.matchingPreset(snap)?.label
+                    ?: "Custom (~${GraphicsPreset.byLevel(WorldRenderOptimization.nearestPresetLevel(snap)).label})"
+            if (batterySaver) "$base · 30 FPS Eco" else base
+        }
 
     val listGap = SettingsThemeStyle.listSpacing(activeLayout)
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(cs.background)
-            .testTag("settings_screen_root"),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(cs.background)
+                .testTag("settings_screen_root"),
         contentAlignment = Alignment.TopCenter,
     ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 760.dp),
             contentPadding = PaddingValues(activeLayout.spacingUnit + 4.dp),
             verticalArrangement = Arrangement.spacedBy(listGap),
         ) {
@@ -1005,22 +1317,31 @@ internal fun SettingsScreen(
 
                 ThemedToolPanel(
                     title = "Controls & Input",
-                    subtitle = if (connectedPads.isNotEmpty()) {
-                        "${connectedPads.first()} · $presetName Gamepad"
-                    } else if (hapticsEnabled) {
-                        "Tactile haptics active · $presetName SL Controls"
-                    } else {
-                        "Tactile haptics off · $presetName SL Controls"
-                    },
-                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.CONTROLS, activeGroup, cs, lp),
+                    subtitle =
+                        if (connectedPads.isNotEmpty()) {
+                            "${connectedPads.first()} · $presetName Gamepad"
+                        } else if (hapticsEnabled) {
+                            "Tactile haptics active · $presetName SL Controls"
+                        } else {
+                            "Tactile haptics off · $presetName SL Controls"
+                        },
+                    accentColor =
+                        SettingsThemeStyle.sectionAccent(
+                            SettingsSectionRole.CONTROLS,
+                            activeGroup,
+                            cs,
+                            lp,
+                        ),
                 ) {
                     ThemedSwitchRow(
                         title = "Tactile Haptic Feedback",
-                        summary = if (hapticsEnabled) {
-                            "Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)"
-                        } else {
-                            "Disabled — no vibration feedback for 3D viewport or settings controls"
-                        },
+                        summary =
+                            if (hapticsEnabled) {
+                                "Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, " +
+                                    "and settings toggles (follows system haptic settings)"
+                            } else {
+                                "Disabled — no vibration feedback for 3D viewport or settings controls"
+                            },
                         checked = hapticsEnabled,
                         onCheckedChange = { enabled ->
                             host.setHapticFeedbackEnabled(enabled)
@@ -1046,10 +1367,11 @@ internal fun SettingsScreen(
                     FilledTonalButton(
                         onClick = onOpenControls,
                         shape = buttonShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_open_controls"),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_open_controls"),
                     ) {
                         Icon(Icons.Filled.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -1060,13 +1382,23 @@ internal fun SettingsScreen(
             item(key = "settings_advanced_panel") {
                 ThemedToolPanel(
                     title = "Advanced & RLVa",
-                    subtitle = if (rlvaEnabled) "RLVa active (${rlvaRestrictions.size} restrictions)" else "RLVa disabled",
+                    subtitle =
+                        if (rlvaEnabled) {
+                            "RLVa active (${rlvaRestrictions.size} restrictions)"
+                        } else {
+                            "RLVa disabled"
+                        },
                     accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
                 ) {
                     ThemedSwitchRow(
                         title = "Enable RLVa (RestrainedLove API)",
-                        summary = if (rlvaEnabled) "Active (${rlvaRestrictions.size} restrictions) — objects you wear can issue @commands"
-                        else "Off by default — all scripted viewer restrictions are ignored",
+                        summary =
+                            if (rlvaEnabled) {
+                                "Active (${rlvaRestrictions.size} restrictions) — " +
+                                    "objects you wear can issue @commands"
+                            } else {
+                                "Off by default — all scripted viewer restrictions are ignored"
+                            },
                         checked = rlvaEnabled,
                         onCheckedChange = { host.setRlvaEnabled(it) },
                         modifier = Modifier.testTag("settings_rlva_toggle"),
@@ -1075,12 +1407,19 @@ internal fun SettingsScreen(
                         OutlinedButton(
                             onClick = { showRlvaAudit = !showRlvaAudit },
                             shape = buttonShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_rlva_audit_button"),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_rlva_audit_button"),
                         ) {
-                            Text(if (showRlvaAudit) "Hide Active Restrictions" else "Inspect Active Restrictions (${rlvaRestrictions.size})")
+                            Text(
+                                if (showRlvaAudit) {
+                                    "Hide Active Restrictions"
+                                } else {
+                                    "Inspect Active Restrictions (${rlvaRestrictions.size})"
+                                },
+                            )
                         }
                     }
                     if (showRlvaAudit) {
@@ -1090,19 +1429,28 @@ internal fun SettingsScreen(
             }
             storageAndCacheSettingsItems(host)
             item(key = "settings_diagnostics_panel") {
+                val autoCaptureLabel =
+                    if (autoCapture) "auto-capture on" else "auto-capture off"
                 ThemedToolPanel(
                     title = "Developer & Diagnostics",
-                    subtitle = "${reportCount.size} recorded · ${if (autoCapture) "auto-capture on" else "auto-capture off"}",
-                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.DIAGNOSTICS, activeGroup, cs, lp),
+                    subtitle = "${reportCount.size} recorded · $autoCaptureLabel",
+                    accentColor =
+                        SettingsThemeStyle.sectionAccent(
+                            SettingsSectionRole.DIAGNOSTICS,
+                            activeGroup,
+                            cs,
+                            lp,
+                        ),
                 ) {
                     FilledTonalButton(
                         onClick = onOpenDeveloperSettings,
                         shape = buttonShape,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 56.dp)
-                            .testTag("settings_open_developer_settings"),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 56.dp)
+                                .testTag("settings_open_developer_settings"),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1117,8 +1465,11 @@ internal fun SettingsScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                val hudState = if (developerMode) "On" else "Off"
+                                val logState = if (autoSaveDownloads) "On" else "Off"
+                                val perfState = if (performanceMonitor) "On" else "Off"
                                 Text(
-                                    text = "3D HUD: ${if (developerMode) "On" else "Off"} · Log Export: ${if (autoSaveDownloads) "On" else "Off"} · Perf: ${if (performanceMonitor) "On" else "Off"}",
+                                    text = "3D HUD: $hudState · Log Export: $logState · Perf: $perfState",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 2,
@@ -1161,16 +1512,21 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
         if (status is LocalGridStatus.Failed) enabled = false
     }
 
-    fun applySettings(run: Boolean, lan: Boolean) {
+    fun applySettings(
+        run: Boolean,
+        lan: Boolean,
+    ) {
         enabled = run
         shareable = lan
         prefs.localGridEnabled = run
         prefs.localGridShareable = lan
-        val intent = Intent(context, LocalGridService::class.java)
-            .putExtra(LocalGridService.EXTRA_ENABLED, run)
-            .putExtra(LocalGridService.EXTRA_SHAREABLE, lan)
+        val intent =
+            Intent(context, LocalGridService::class.java)
+                .putExtra(LocalGridService.EXTRA_ENABLED, run)
+                .putExtra(LocalGridService.EXTRA_SHAREABLE, lan)
         if (run) {
-            androidx.core.content.ContextCompat.startForegroundService(context, intent)
+            androidx.core.content.ContextCompat
+                .startForegroundService(context, intent)
         } else {
             context.stopService(intent)
             LocalGridRuntime.update(LocalGridStatus.Stopped)
@@ -1179,24 +1535,32 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
 
     ThemedToolPanel(
         title = "Your Local Region",
-        subtitle = when {
-            status is LocalGridStatus.Starting -> "Starting the single-region simulator"
-            status is LocalGridStatus.Hosting && shareable -> "Running · visitors on this Wi-Fi/LAN can join"
-            status is LocalGridStatus.Hosting -> "Running · this device only"
-            status is LocalGridStatus.Failed -> "Could not start · ${(status as LocalGridStatus.Failed).message}"
-            else -> "Host the fixed Linkpoint single-region sandbox"
-        },
+        subtitle =
+            when {
+                status is LocalGridStatus.Starting -> "Starting the single-region simulator"
+                status is LocalGridStatus.Hosting && shareable -> "Running · visitors on this Wi-Fi/LAN can join"
+                status is LocalGridStatus.Hosting -> "Running · this device only"
+                status is LocalGridStatus.Failed -> "Could not start · ${(status as LocalGridStatus.Failed).message}"
+                else -> "Host the fixed Linkpoint single-region sandbox"
+            },
         accentColor = accentColor,
     ) {
         Text(
-            "A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.",
+            "A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a " +
+                "starter inventory. Resident names and inventory identities are saved on this device. " +
+                "After starting it, choose On-device Local Region on the login screen. " +
+                "Public-internet hosting, scripts and physics are not available in this first runtime.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         ThemedSwitchRow(
             title = "Run local region",
-            summary = if (effectiveEnabled) "A foreground notification keeps the region available while Linkpoint runs"
-            else "Start or stop the simulator on this device",
+            summary =
+                if (effectiveEnabled) {
+                    "A foreground notification keeps the region available while Linkpoint runs"
+                } else {
+                    "Start or stop the simulator on this device"
+                },
             checked = effectiveEnabled,
             onCheckedChange = { applySettings(it, shareable) },
             modifier = Modifier.testTag("settings_local_region_toggle"),
@@ -1206,11 +1570,22 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
             listOf(false to "Device only", true to "Share on Wi-Fi/LAN").forEach { (lan, label) ->
                 ThemedRadioRow(
                     title = label,
-                    summary = if (lan) "Other Linkpoint viewers on the same local network can visit"
-                    else "Only this app on this device can connect",
+                    summary =
+                        if (lan) {
+                            "Other Linkpoint viewers on the same local network can visit"
+                        } else {
+                            "Only this app on this device can connect"
+                        },
                     selected = shareable == lan,
                     onClick = { applySettings(effectiveEnabled, lan) },
-                    modifier = Modifier.testTag(if (lan) "settings_local_region_lan" else "settings_local_region_device"),
+                    modifier =
+                        Modifier.testTag(
+                            if (lan) {
+                                "settings_local_region_lan"
+                            } else {
+                                "settings_local_region_device"
+                            },
+                        ),
                 )
             }
         }
@@ -1229,7 +1604,9 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
                     }
                 }
                 Text(
-                    "Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.",
+                    "Add this login URL as a custom grid on the visiting Linkpoint, then use the invite " +
+                        "code as its password. Anyone with the shared code can choose a resident name. " +
+                        "Use trusted Wi-Fi only; traffic is not encrypted.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1255,7 +1632,9 @@ private fun DiagnosticsScreen(host: ViewerHost) {
     DiagnosticsAndBugReportsContent(host)
 }
 
-private enum class BlockFilter(val label: String) {
+private enum class BlockFilter(
+    val label: String,
+) {
     ALL("All"),
     RESIDENTS("Residents"),
     OBJECTS("Objects"),
@@ -1268,20 +1647,30 @@ internal fun BlockedListScreen(host: ViewerHost) {
     var search by rememberSaveable { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
 
-    val filtered = remember(entries, filter, search) {
-        val q = search.trim().lowercase()
-        entries.filter { e ->
-            val typeOk = when (filter) {
-                BlockFilter.ALL -> true
-                BlockFilter.RESIDENTS -> e.type == MuteType.AGENT || e.type == MuteType.BY_NAME
-                BlockFilter.OBJECTS -> e.type == MuteType.OBJECT
-            }
-            val queryOk = q.isEmpty() ||
-                e.name.lowercase().contains(q) ||
-                (e.id != MuteListCodec.NULL_UUID && e.id.toString().lowercase().contains(q))
-            typeOk && queryOk
-        }.sortedWith(compareBy<MuteEntry> { it.type.code }.thenBy { it.name.lowercase() })
-    }
+    val filtered =
+        remember(entries, filter, search) {
+            val q = search.trim().lowercase()
+            entries
+                .filter { e ->
+                    val typeOk =
+                        when (filter) {
+                            BlockFilter.ALL -> true
+                            BlockFilter.RESIDENTS -> e.type == MuteType.AGENT || e.type == MuteType.BY_NAME
+                            BlockFilter.OBJECTS -> e.type == MuteType.OBJECT
+                        }
+                    val queryOk =
+                        q.isEmpty() ||
+                            e.name.lowercase().contains(q) ||
+                            (
+                                e.id != MuteListCodec.NULL_UUID &&
+                                    e.id
+                                        .toString()
+                                        .lowercase()
+                                        .contains(q)
+                            )
+                    typeOk && queryOk
+                }.sortedWith(compareBy<MuteEntry> { it.type.code }.thenBy { it.name.lowercase() })
+        }
 
     Column(Modifier.fillMaxSize()) {
         Column(
@@ -1323,8 +1712,11 @@ internal fun BlockedListScreen(host: ViewerHost) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (filtered.isEmpty()) {
             Empty(
-                if (entries.isEmpty()) "Nobody and nothing is blocked."
-                else "No blocked entries match the current filter.",
+                if (entries.isEmpty()) {
+                    "Nobody and nothing is blocked."
+                } else {
+                    "No blocked entries match the current filter."
+                },
             )
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
@@ -1332,16 +1724,18 @@ internal fun BlockedListScreen(host: ViewerHost) {
                     filtered,
                     key = { e -> "${e.type.code}:${e.id}:${e.name}" },
                 ) { entry ->
-                    val displayName = entry.name.ifBlank {
-                        host.session.knownName(entry.id) ?: "—"
-                    }
-                    val detail = buildString {
-                        append(entry.type.label)
-                        if (entry.id != MuteListCodec.NULL_UUID) {
-                            append(" · ")
-                            append(entry.id)
+                    val displayName =
+                        entry.name.ifBlank {
+                            host.session.knownName(entry.id) ?: "—"
                         }
-                    }
+                    val detail =
+                        buildString {
+                            append(entry.type.label)
+                            if (entry.id != MuteListCodec.NULL_UUID) {
+                                append(" · ")
+                                append(entry.id)
+                            }
+                        }
                     SafeListItem(
                         headlineContent = {
                             Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1402,22 +1796,39 @@ private fun AddBlockDialog(
                     for (t in listOf(MuteType.AGENT, MuteType.OBJECT, MuteType.BY_NAME)) {
                         FilterChip(
                             selected = selectedType == t,
-                            onClick = { selectedType = t; error = null },
+                            onClick = {
+                                selectedType = t
+                                error = null
+                            },
                             label = { Text(t.label) },
                         )
                     }
                 }
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it; error = null },
-                    label = { Text(if (selectedType == MuteType.BY_NAME) "Exact object/resident name" else "Display name (optional)") },
+                    onValueChange = {
+                        name = it
+                        error = null
+                    },
+                    label = {
+                        Text(
+                            if (selectedType == MuteType.BY_NAME) {
+                                "Exact object/resident name"
+                            } else {
+                                "Display name (optional)"
+                            },
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (selectedType != MuteType.BY_NAME) {
                     OutlinedTextField(
                         value = uuidInput,
-                        onValueChange = { uuidInput = it; error = null },
+                        onValueChange = {
+                            uuidInput = it
+                            error = null
+                        },
                         label = { Text("UUID") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -1458,4 +1869,3 @@ private fun AddBlockDialog(
         },
     )
 }
-

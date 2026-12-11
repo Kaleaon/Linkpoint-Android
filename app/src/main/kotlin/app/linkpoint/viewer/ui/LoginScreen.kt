@@ -4,7 +4,27 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -26,9 +46,33 @@ import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,6 +125,7 @@ import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import kotlinx.coroutines.launch
 
 private enum class StartupOverlay { NONE, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT }
+
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
 
 /**
@@ -95,8 +140,9 @@ internal object LoginCrashPromptLogic {
     ): Boolean {
         val crash = pendingCrash ?: return false
         if (isLoginWorking || isOverlayOpen) return false
-        val isCrashSeverity = crash.severity == BugReportSeverity.FATAL_CRASH ||
-            crash.severity == BugReportSeverity.NATIVE_OR_ANR
+        val isCrashSeverity =
+            crash.severity == BugReportSeverity.FATAL_CRASH ||
+                crash.severity == BugReportSeverity.NATIVE_OR_ANR
         if (!isCrashSeverity) return false
         if (crash.reviewed) return false
         if (crash.status == BugReportStatus.DISMISSED || crash.status == BugReportStatus.SENT) return false
@@ -109,14 +155,17 @@ internal object LoginCrashPromptLogic {
  * on [LoginScreen].
  */
 internal object LoginMfaUiLogic {
-    fun shouldShowMfaField(ui: LoginUi, gridKey: String, currentMfaInput: String): Boolean =
+    fun shouldShowMfaField(
+        ui: LoginUi,
+        gridKey: String,
+        currentMfaInput: String,
+    ): Boolean =
         ui is LoginUi.NeedsMfa ||
             gridKey == Grid.AGNI.key ||
             gridKey == Grid.ADITI.key ||
             currentMfaInput.isNotEmpty()
 
-    fun filterMfaInput(raw: String): String =
-        raw.filter { it.isLetterOrDigit() || it == ' ' || it == '-' }.take(32)
+    fun filterMfaInput(raw: String): String = raw.filter { it.isLetterOrDigit() || it == ' ' || it == '-' }.take(32)
 
     fun canSubmitLogin(
         ui: LoginUi,
@@ -256,40 +305,56 @@ fun LoginScreen(host: ViewerHost) {
     var openedFromDeveloperSettings by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = startupOverlay != StartupOverlay.NONE) {
-        startupOverlay = when (startupOverlay) {
-            StartupOverlay.DIAGNOSTICS -> {
-                when {
-                    openedDiagnosticsDirectly -> {
-                        openedDiagnosticsDirectly = false
-                        StartupOverlay.NONE
+        startupOverlay =
+            when (startupOverlay) {
+                StartupOverlay.DIAGNOSTICS -> {
+                    when {
+                        openedDiagnosticsDirectly -> {
+                            openedDiagnosticsDirectly = false
+                            StartupOverlay.NONE
+                        }
+
+                        openedFromDeveloperSettings -> {
+                            openedFromDeveloperSettings = false
+                            StartupOverlay.DEVELOPER_SETTINGS
+                        }
+
+                        else -> {
+                            StartupOverlay.SETTINGS
+                        }
                     }
-                    openedFromDeveloperSettings -> {
-                        openedFromDeveloperSettings = false
-                        StartupOverlay.DEVELOPER_SETTINGS
-                    }
-                    else -> StartupOverlay.SETTINGS
+                }
+
+                StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS -> {
+                    StartupOverlay.SETTINGS
+                }
+
+                StartupOverlay.SETTINGS, StartupOverlay.MCP_AGENT -> {
+                    StartupOverlay.NONE
+                }
+
+                StartupOverlay.NONE -> {
+                    StartupOverlay.NONE
                 }
             }
-            StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS -> StartupOverlay.SETTINGS
-            StartupOverlay.SETTINGS, StartupOverlay.MCP_AGENT -> StartupOverlay.NONE
-            StartupOverlay.NONE -> StartupOverlay.NONE
-        }
     }
 
     if (startupOverlay != StartupOverlay.NONE) {
-        val overlayTitle = when (startupOverlay) {
-            StartupOverlay.SETTINGS -> "Settings & Appearance"
-            StartupOverlay.CONTROLS -> "Controls & Keybindings"
-            StartupOverlay.DEVELOPER_SETTINGS -> "Developer Settings"
-            StartupOverlay.DIAGNOSTICS -> "Diagnostics & Bug Reports"
-            StartupOverlay.MCP_AGENT -> "MCP Agent Server"
-            StartupOverlay.NONE -> ""
-        }
+        val overlayTitle =
+            when (startupOverlay) {
+                StartupOverlay.SETTINGS -> "Settings & Appearance"
+                StartupOverlay.CONTROLS -> "Controls & Keybindings"
+                StartupOverlay.DEVELOPER_SETTINGS -> "Developer Settings"
+                StartupOverlay.DIAGNOSTICS -> "Diagnostics & Bug Reports"
+                StartupOverlay.MCP_AGENT -> "MCP Agent Server"
+                StartupOverlay.NONE -> ""
+            }
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(cs.background)
-                .systemBarsPadding(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(cs.background)
+                    .systemBarsPadding(),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
@@ -297,27 +362,39 @@ fun LoginScreen(host: ViewerHost) {
             ) {
                 IconButton(
                     onClick = {
-                        startupOverlay = when (startupOverlay) {
-                            StartupOverlay.DIAGNOSTICS -> {
-                                when {
-                                    openedDiagnosticsDirectly -> {
-                                        openedDiagnosticsDirectly = false
-                                        StartupOverlay.NONE
+                        startupOverlay =
+                            when (startupOverlay) {
+                                StartupOverlay.DIAGNOSTICS -> {
+                                    when {
+                                        openedDiagnosticsDirectly -> {
+                                            openedDiagnosticsDirectly = false
+                                            StartupOverlay.NONE
+                                        }
+
+                                        openedFromDeveloperSettings -> {
+                                            openedFromDeveloperSettings = false
+                                            StartupOverlay.DEVELOPER_SETTINGS
+                                        }
+
+                                        else -> {
+                                            StartupOverlay.SETTINGS
+                                        }
                                     }
-                                    openedFromDeveloperSettings -> {
-                                        openedFromDeveloperSettings = false
-                                        StartupOverlay.DEVELOPER_SETTINGS
-                                    }
-                                    else -> StartupOverlay.SETTINGS
+                                }
+
+                                StartupOverlay.SETTINGS, StartupOverlay.MCP_AGENT -> {
+                                    StartupOverlay.NONE
+                                }
+
+                                else -> {
+                                    StartupOverlay.SETTINGS
                                 }
                             }
-                            StartupOverlay.SETTINGS, StartupOverlay.MCP_AGENT -> StartupOverlay.NONE
-                            else -> StartupOverlay.SETTINGS
-                        }
                     },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("startup_settings_back"),
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("startup_settings_back"),
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
@@ -325,23 +402,40 @@ fun LoginScreen(host: ViewerHost) {
             }
             HorizontalDivider(color = cs.outlineVariant)
             when (startupOverlay) {
-                StartupOverlay.SETTINGS -> SettingsScreen(
-                    host = host,
-                    onOpenControls = { startupOverlay = StartupOverlay.CONTROLS },
-                    onOpenDeveloperSettings = { startupOverlay = StartupOverlay.DEVELOPER_SETTINGS },
-                )
-                StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
-                StartupOverlay.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
-                    host = host,
-                    onOpenBugReports = {
-                        openedDiagnosticsDirectly = false
-                        openedFromDeveloperSettings = true
-                        startupOverlay = StartupOverlay.DIAGNOSTICS
-                    },
-                )
-                StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
-                StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
-                StartupOverlay.NONE -> Unit
+                StartupOverlay.SETTINGS -> {
+                    SettingsScreen(
+                        host = host,
+                        onOpenControls = { startupOverlay = StartupOverlay.CONTROLS },
+                        onOpenDeveloperSettings = { startupOverlay = StartupOverlay.DEVELOPER_SETTINGS },
+                    )
+                }
+
+                StartupOverlay.CONTROLS -> {
+                    ControlsSettingsScreen(host)
+                }
+
+                StartupOverlay.DEVELOPER_SETTINGS -> {
+                    DeveloperSettingsScreen(
+                        host = host,
+                        onOpenBugReports = {
+                            openedDiagnosticsDirectly = false
+                            openedFromDeveloperSettings = true
+                            startupOverlay = StartupOverlay.DIAGNOSTICS
+                        },
+                    )
+                }
+
+                StartupOverlay.DIAGNOSTICS -> {
+                    DiagnosticsAndBugReportsContent(host)
+                }
+
+                StartupOverlay.MCP_AGENT -> {
+                    McpControlCenterScreen(host)
+                }
+
+                StartupOverlay.NONE -> {
+                    Unit
+                }
             }
         }
         return
@@ -375,12 +469,14 @@ fun LoginScreen(host: ViewerHost) {
                     }
                     Spacer(Modifier.height(8.dp))
                 }
+
                 NavChrome.BOTTOM_EDITORIAL -> {
                     HorizontalDivider(thickness = 2.dp, color = cs.onBackground)
                     Spacer(Modifier.height(2.dp))
                     HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
                     Spacer(Modifier.height(8.dp))
                 }
+
                 NavChrome.BOTTOM_TERMINAL -> {
                     Text(
                         text = "// GRID AUTHENTICATION TERMINAL",
@@ -388,6 +484,7 @@ fun LoginScreen(host: ViewerHost) {
                         color = cs.primary,
                     )
                 }
+
                 NavChrome.ORBITAL_HUD -> {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -406,11 +503,13 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.PIP_BOY -> {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("login_header_pipboy"),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("login_header_pipboy"),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Row(
@@ -432,11 +531,13 @@ fun LoginScreen(host: ViewerHost) {
                         HorizontalDivider(thickness = 1.5.dp, color = cs.primary.copy(alpha = 0.72f))
                     }
                 }
+
                 NavChrome.STARGATE_COMMAND -> {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("login_header_stargate"),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("login_header_stargate"),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Row(
@@ -446,14 +547,18 @@ fun LoginScreen(host: ViewerHost) {
                         ) {
                             repeat(7) { idx ->
                                 Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(if (idx == 3) 6.dp else 4.dp)
-                                        .clip(RoundedCornerShape(1.dp))
-                                        .background(
-                                            if (idx == 0 || idx == 3 || idx == 6) cs.primary
-                                            else cs.secondary.copy(alpha = 0.55f),
-                                        ),
+                                    modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .height(if (idx == 3) 6.dp else 4.dp)
+                                            .clip(RoundedCornerShape(1.dp))
+                                            .background(
+                                                if (idx == 0 || idx == 3 || idx == 6) {
+                                                    cs.primary
+                                                } else {
+                                                    cs.secondary.copy(alpha = 0.55f)
+                                                },
+                                            ),
                                 )
                             }
                         }
@@ -464,6 +569,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.LIQUID_GLASS -> {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -479,6 +585,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.M3_EXPRESSIVE -> {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -493,18 +600,21 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.WINAMP_CLASSIC -> {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("login_header_winamp"),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("login_header_winamp"),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(cs.surfaceContainerHighest)
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(cs.surfaceContainerHighest)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -521,20 +631,23 @@ fun LoginScreen(host: ViewerHost) {
                             )
                         }
                         WinampEqVisualizer(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(16.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(16.dp),
                             bars = 14,
                         )
                     }
                 }
+
                 NavChrome.WIN95_CLASSIC -> {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(cs.primary)
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
-                            .testTag("login_header_win95"),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .background(cs.primary)
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                                .testTag("login_header_win95"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -545,12 +658,14 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.FRUTIGER_AERO -> {
                     Box(
-                        modifier = Modifier
-                            .frutigerAeroGloss(cornerRadius = 20.dp, tint = cs.primaryContainer)
-                            .padding(horizontal = 12.dp, vertical = 5.dp)
-                            .testTag("login_header_frutiger_aero"),
+                        modifier =
+                            Modifier
+                                .frutigerAeroGloss(cornerRadius = 20.dp, tint = cs.primaryContainer)
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                                .testTag("login_header_frutiger_aero"),
                     ) {
                         Text(
                             text = "Aero Glass · Grid Access",
@@ -560,19 +675,22 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.PSP_XMB -> {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("login_header_psp_xmb"),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("login_header_psp_xmb"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(cs.primary),
+                            modifier =
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(cs.primary),
                         )
                         Text(
                             text = "XMB™ Cross Media · Grid Access",
@@ -581,13 +699,15 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.MAC_AQUA -> {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .macAquaPinstripe()
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                            .testTag("login_header_mac_aqua"),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .macAquaPinstripe()
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("login_header_mac_aqua"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -600,7 +720,10 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
-                else -> Unit
+
+                else -> {
+                    Unit
+                }
             }
 
             Row(
@@ -627,24 +750,27 @@ fun LoginScreen(host: ViewerHost) {
 
             disconnectNotice?.let { notice ->
                 val canReconnect = !working && name.isNotBlank() && password.isNotEmpty() && tosAccepted
-                val reconnectLabel = if (!notice.regionName.isNullOrBlank()) {
-                    stringResource(R.string.login_reconnect_region, notice.regionName)
-                } else {
-                    stringResource(R.string.login_reconnect_generic)
-                }
+                val reconnectLabel =
+                    if (!notice.regionName.isNullOrBlank()) {
+                        stringResource(R.string.login_reconnect_region, notice.regionName)
+                    } else {
+                        stringResource(R.string.login_reconnect_generic)
+                    }
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = cs.errorContainer.copy(alpha = 0.35f),
                     contentColor = cs.onErrorContainer,
                     border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("login_disconnect_banner"),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("login_disconnect_banner"),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Row(
@@ -653,9 +779,10 @@ fun LoginScreen(host: ViewerHost) {
                             verticalAlignment = Alignment.Top,
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(top = 4.dp),
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .padding(top = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.Top,
                             ) {
@@ -682,9 +809,10 @@ fun LoginScreen(host: ViewerHost) {
                             }
                             IconButton(
                                 onClick = { host.dismissDisconnectNotice() },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("login_disconnect_dismiss"),
+                                modifier =
+                                    Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("login_disconnect_dismiss"),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
@@ -699,10 +827,11 @@ fun LoginScreen(host: ViewerHost) {
                             },
                             enabled = canReconnect,
                             shape = MaterialTheme.shapes.small,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("login_disconnect_reconnect"),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("login_disconnect_reconnect"),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Refresh,
@@ -727,14 +856,16 @@ fun LoginScreen(host: ViewerHost) {
                         color = cs.onSurfaceVariant,
                     )
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         for (account in savedAccounts) {
-                            val selected = account.gridKey.equals(gridKey, ignoreCase = true) &&
-                                account.residentName.equals(name.trim(), ignoreCase = true)
+                            val selected =
+                                account.gridKey.equals(gridKey, ignoreCase = true) &&
+                                    account.residentName.equals(name.trim(), ignoreCase = true)
                             val accGridLabel = Grid.byKey(account.gridKey, customGrids).label
                             ThemedHudChip(
                                 label = "${account.residentName} · $accGridLabel",
@@ -759,7 +890,10 @@ fun LoginScreen(host: ViewerHost) {
                                         }
                                     }
                                 },
-                                modifier = Modifier.testTag("login_saved_account_${account.gridKey}_${account.residentName}"),
+                                modifier =
+                                    Modifier.testTag(
+                                        "login_saved_account_${account.gridKey}_${account.residentName}",
+                                    ),
                             )
                         }
                     }
@@ -773,10 +907,11 @@ fun LoginScreen(host: ViewerHost) {
                     readOnly = true,
                     label = { Text("Grid") },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(menu) },
-                    modifier = Modifier
-                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth()
-                        .testTag("login_grid_selector"),
+                    modifier =
+                        Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
+                            .testTag("login_grid_selector"),
                 )
                 ExposedDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     for (g in presetGrids) {
@@ -863,7 +998,12 @@ fun LoginScreen(host: ViewerHost) {
                 label = { Text("Password") },
                 singleLine = true,
                 enabled = !working,
-                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                visualTransformation =
+                    if (passwordVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
                     IconButton(
@@ -871,7 +1011,12 @@ fun LoginScreen(host: ViewerHost) {
                         modifier = Modifier.testTag("login_password_visibility_button"),
                     ) {
                         Icon(
-                            imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            imageVector =
+                                if (passwordVisible) {
+                                    Icons.Filled.VisibilityOff
+                                } else {
+                                    Icons.Filled.Visibility
+                                },
                             contentDescription = if (passwordVisible) "Hide password" else "Show password",
                         )
                     }
@@ -880,15 +1025,16 @@ fun LoginScreen(host: ViewerHost) {
             )
             val needsMfa = ui as? LoginUi.NeedsMfa
             val showMfaField = LoginMfaUiLogic.shouldShowMfaField(ui, grid.key, mfa)
-            val canSubmit = LoginMfaUiLogic.canSubmitLogin(
-                ui = ui,
-                name = name,
-                password = password,
-                tosAccepted = tosAccepted,
-                customStartMode = customStartMode,
-                hasSelectedDestination = selectedDest != null,
-                mfaInput = mfa,
-            )
+            val canSubmit =
+                LoginMfaUiLogic.canSubmitLogin(
+                    ui = ui,
+                    name = name,
+                    password = password,
+                    tosAccepted = tosAccepted,
+                    customStartMode = customStartMode,
+                    hasSelectedDestination = selectedDest != null,
+                    mfaInput = mfa,
+                )
             val submitLogin = {
                 host.login(grid, name, password, rememberMe, start, mfa, savePassword, tosAccepted)
             }
@@ -897,9 +1043,10 @@ fun LoginScreen(host: ViewerHost) {
                     text = needsMfa.message,
                     color = if (needsMfa.rejectedCode) cs.error else cs.tertiary,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("login_mfa_status"),
+                    modifier =
+                        Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("login_mfa_status"),
                 )
             }
             if (showMfaField) {
@@ -931,27 +1078,47 @@ fun LoginScreen(host: ViewerHost) {
                     singleLine = true,
                     enabled = !working,
                     isError = needsMfa?.rejectedCode == true && LoginClient.sanitizeMfaToken(mfa).isEmpty(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        autoCorrectEnabled = false,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (canSubmit) submitLogin()
-                        },
-                    ),
+                    keyboardOptions =
+                        KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            autoCorrectEnabled = false,
+                            imeAction = ImeAction.Done,
+                        ),
+                    keyboardActions =
+                        KeyboardActions(
+                            onDone = {
+                                if (canSubmit) submitLogin()
+                            },
+                        ),
                     modifier = Modifier.fillMaxWidth().testTag("login_mfa_input"),
                 )
             }
-            val startLabel = when {
-                customStartMode && selectedDest != null -> selectedDest!!.toDisplayLabel()
-                customStartMode -> "Custom region or SLurl"
-                selectedDest != null -> selectedDest!!.toDisplayLabel()
-                start == "home" -> "Home"
-                start.startsWith("uri:", ignoreCase = true) -> "Region: " + start.removePrefix("uri:").replace("&", " ")
-                else -> "Last location"
-            }
+            val startLabel =
+                when {
+                    customStartMode && selectedDest != null -> {
+                        selectedDest!!.toDisplayLabel()
+                    }
+
+                    customStartMode -> {
+                        "Custom region or SLurl"
+                    }
+
+                    selectedDest != null -> {
+                        selectedDest!!.toDisplayLabel()
+                    }
+
+                    start == "home" -> {
+                        "Home"
+                    }
+
+                    start.startsWith("uri:", ignoreCase = true) -> {
+                        "Region: " + start.removePrefix("uri:").replace("&", " ")
+                    }
+
+                    else -> {
+                        "Last location"
+                    }
+                }
             ExposedDropdownMenuBox(expanded = startMenu, onExpandedChange = { startMenu = it }) {
                 OutlinedTextField(
                     value = startLabel,
@@ -959,10 +1126,11 @@ fun LoginScreen(host: ViewerHost) {
                     readOnly = true,
                     label = { Text("Start at") },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(startMenu) },
-                    modifier = Modifier
-                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth()
-                        .testTag("login_start_selector"),
+                    modifier =
+                        Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
+                            .testTag("login_start_selector"),
                 )
                 ExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
                     DropdownMenuItem(
@@ -1017,10 +1185,13 @@ fun LoginScreen(host: ViewerHost) {
                     isError = customStartInput.isNotBlank() && selectedDest == null,
                     supportingText = {
                         when {
-                            customStartInput.isNotBlank() && selectedDest == null ->
+                            customStartInput.isNotBlank() && selectedDest == null -> {
                                 Text("Enter a valid region name, Region/x/y/z, or SLurl")
-                            selectedDest != null ->
+                            }
+
+                            selectedDest != null -> {
                                 Text("Destination: ${selectedDest!!.toDisplayLabel()}")
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxWidth().testTag("login_custom_start_input"),
@@ -1049,9 +1220,10 @@ fun LoginScreen(host: ViewerHost) {
                             if (checked) rememberMe = true
                         },
                         enabled = !working,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("login_save_password_checkbox"),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .testTag("login_save_password_checkbox"),
                     )
                     if (hasSavedPasswordForAccount) {
                         TextButton(
@@ -1062,9 +1234,10 @@ fun LoginScreen(host: ViewerHost) {
                                 passwordEditedManually = false
                             },
                             enabled = !working,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("login_clear_saved_password_button"),
+                            modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("login_clear_saved_password_button"),
                         ) {
                             Text("Clear saved")
                         }
@@ -1079,9 +1252,10 @@ fun LoginScreen(host: ViewerHost) {
                     TextButton(
                         onClick = { uriHandler.openUri(grid.termsUrl) },
                         enabled = !working,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("login_tos_link"),
+                        modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("login_tos_link"),
                     ) {
                         Text("Read the ${grid.label} Terms of Service")
                     }
@@ -1104,12 +1278,17 @@ fun LoginScreen(host: ViewerHost) {
                 )
             }
             when (val u = ui) {
-                is LoginUi.Failed -> Text(
-                    text = u.message,
-                    color = cs.error,
-                    modifier = Modifier.linkpointAssertiveAlert(),
-                )
-                else -> Unit
+                is LoginUi.Failed -> {
+                    Text(
+                        text = u.message,
+                        color = cs.error,
+                        modifier = Modifier.linkpointAssertiveAlert(),
+                    )
+                }
+
+                else -> {
+                    Unit
+                }
             }
             if (working) {
                 Row(
@@ -1120,10 +1299,11 @@ fun LoginScreen(host: ViewerHost) {
                         onClick = {},
                         enabled = false,
                         shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("login_submit_button"),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("login_submit_button"),
                     ) {
                         CrystalLoader(modifier = Modifier.size(18.dp), variant = CrystalLoaderVariant.Inline)
                         Spacer(Modifier.width(8.dp))
@@ -1132,10 +1312,11 @@ fun LoginScreen(host: ViewerHost) {
                     OutlinedButton(
                         onClick = { host.cancelLogin() },
                         shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("login_cancel_button"),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("login_cancel_button"),
                     ) {
                         val cancelLabel = stringResource(R.string.action_cancel)
                         Text(if (layout.uppercaseHeaders) cancelLabel.uppercase() else cancelLabel)
@@ -1146,23 +1327,26 @@ fun LoginScreen(host: ViewerHost) {
                     onClick = submitLogin,
                     enabled = canSubmit,
                     shape = MaterialTheme.shapes.small,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("login_submit_button"),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("login_submit_button"),
                 ) {
-                    val submitLabel = when {
-                        needsMfa != null && layout.uppercaseHeaders -> "VERIFY & LOG IN"
-                        needsMfa != null -> "Verify & Log in"
-                        layout.uppercaseHeaders -> "LOG IN"
-                        else -> "Log in"
-                    }
+                    val submitLabel =
+                        when {
+                            needsMfa != null && layout.uppercaseHeaders -> "VERIFY & LOG IN"
+                            needsMfa != null -> "Verify & Log in"
+                            layout.uppercaseHeaders -> "LOG IN"
+                            else -> "Log in"
+                        }
                     Text(submitLabel)
                 }
             }
             Text(
                 if (savePassword) {
-                    "Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid."
+                    "Saved passwords and MFA hashes are encrypted at rest in Android Keystore " +
+                        "and sent only to your selected grid."
                 } else {
                     "Passwords are sent only to the grid's login service and are not saved on this device."
                 },
@@ -1170,7 +1354,8 @@ fun LoginScreen(host: ViewerHost) {
                 color = cs.onSurfaceVariant,
             )
             Text(
-                "Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.",
+                "Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, " +
+                    "or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.",
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("login_linden_disclosure"),
@@ -1185,13 +1370,15 @@ fun LoginScreen(host: ViewerHost) {
                     content = formContent,
                 )
             }
+
             NavChrome.LEFT_RAIL -> {
                 Row(modifier = containerMod.height(IntrinsicSize.Min)) {
                     Box(
-                        modifier = Modifier
-                            .width(3.dp)
-                            .fillMaxHeight()
-                            .background(cs.primary),
+                        modifier =
+                            Modifier
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .background(cs.primary),
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(
@@ -1201,6 +1388,7 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
+
             NavChrome.PIP_BOY -> {
                 Surface(
                     modifier = containerMod,
@@ -1216,6 +1404,7 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
+
             NavChrome.STARGATE_COMMAND -> {
                 Surface(
                     modifier = containerMod,
@@ -1231,13 +1420,15 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
+
             NavChrome.LIQUID_GLASS -> {
                 Box(
-                    modifier = containerMod.themedLiquidGlass(
-                        cornerRadius = 28.dp,
-                        alpha = 0.84f,
-                        refractionStrength = 1.0f,
-                    ),
+                    modifier =
+                        containerMod.themedLiquidGlass(
+                            cornerRadius = 28.dp,
+                            alpha = 0.84f,
+                            refractionStrength = 1.0f,
+                        ),
                 ) {
                     Column(
                         modifier = Modifier.padding(22.dp),
@@ -1246,6 +1437,7 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
+
             NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
                 Surface(
                     modifier = containerMod.bevel3DFrame(raised = true, thickness = 2.dp),
@@ -1260,6 +1452,7 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
+
             NavChrome.FRUTIGER_AERO -> {
                 Surface(
                     modifier = containerMod.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh),
@@ -1275,6 +1468,7 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
+
             NavChrome.PSP_XMB -> {
                 Surface(
                     modifier = containerMod,
@@ -1290,6 +1484,7 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
+
             NavChrome.MAC_AQUA -> {
                 Surface(
                     modifier = containerMod,
@@ -1306,6 +1501,7 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
+
             NavChrome.M3_EXPRESSIVE -> {
                 Surface(
                     modifier = containerMod,
@@ -1321,13 +1517,19 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
+
             else -> {
                 Surface(
                     modifier = containerMod,
                     shape = MaterialTheme.shapes.medium,
                     color = cs.surface,
                     contentColor = cs.onSurface,
-                    border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant) else null,
+                    border =
+                        if (layout.borderWidth > 0.dp) {
+                            BorderStroke(layout.borderWidth, cs.outlineVariant)
+                        } else {
+                            null
+                        },
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp),
@@ -1339,28 +1541,31 @@ fun LoginScreen(host: ViewerHost) {
         }
     }
     BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(cs.background)
-            .systemBarsPadding()
-            .imePadding(),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(cs.background)
+                .systemBarsPadding()
+                .imePadding(),
     ) {
         if (layout.navChrome == NavChrome.PSP_XMB) {
             XmbSilkWaveBackdrop(modifier = Modifier.fillMaxSize())
         }
         val wideLayout = maxWidth >= 860.dp
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Startup top bar: Appearance switcher + full Settings access right before login
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = if (wideLayout) 1100.dp else 540.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = if (wideLayout) 1100.dp else 540.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1368,9 +1573,10 @@ fun LoginScreen(host: ViewerHost) {
                     onClick = { showAppearance = true },
                     shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("login_appearance_button"),
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("login_appearance_button"),
                 ) {
                     Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -1385,9 +1591,10 @@ fun LoginScreen(host: ViewerHost) {
                     onClick = { startupOverlay = StartupOverlay.MCP_AGENT },
                     shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("login_mcp_button"),
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("login_mcp_button"),
                 ) {
                     Icon(Icons.Filled.SmartToy, contentDescription = "MCP Agent", modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -1397,9 +1604,10 @@ fun LoginScreen(host: ViewerHost) {
                     onClick = { startupOverlay = StartupOverlay.SETTINGS },
                     shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("login_settings_button"),
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("login_settings_button"),
                 ) {
                     Icon(Icons.Filled.Settings, contentDescription = "Settings", modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -1411,10 +1619,11 @@ fun LoginScreen(host: ViewerHost) {
 
             PostCrashLoginBanner(
                 host = host,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = if (wideLayout) 1100.dp else 520.dp)
-                    .padding(bottom = 12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = if (wideLayout) 1100.dp else 520.dp)
+                        .padding(bottom = 12.dp),
             )
 
             if (wideLayout) {
@@ -1493,22 +1702,24 @@ fun LoginScreen(host: ViewerHost) {
             }
 
             Spacer(Modifier.height(12.dp))
-            val savedCrashCount = savedReports.count {
-                it.severity == BugReportSeverity.FATAL_CRASH || it.severity == BugReportSeverity.NATIVE_OR_ANR
-            }
+            val savedCrashCount =
+                savedReports.count {
+                    it.severity == BugReportSeverity.FATAL_CRASH || it.severity == BugReportSeverity.NATIVE_OR_ANR
+                }
             OutlinedButton(
                 onClick = {
                     openedDiagnosticsDirectly = true
                     startupOverlay = StartupOverlay.DIAGNOSTICS
                 },
                 shape = MaterialTheme.shapes.small,
-                modifier = Modifier
-                    .widthIn(min = 200.dp, max = 520.dp)
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "Send bug report to GitHub or view saved crash reports" }
-                    .testTag("login_send_bug_report_button"),
+                modifier =
+                    Modifier
+                        .widthIn(min = 200.dp, max = 520.dp)
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics { contentDescription = "Send bug report to GitHub or view saved crash reports" }
+                        .testTag("login_send_bug_report_button"),
             ) {
                 Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -1572,7 +1783,8 @@ private fun AddCustomGridDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    "Enter an OpenSim login URI. Linkpoint checks /get_grid_info automatically and falls back to the login URI if unavailable.",
+                    "Enter an OpenSim login URI. Linkpoint checks /get_grid_info automatically " +
+                        "and falls back to the login URI if unavailable.",
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -1612,9 +1824,10 @@ private fun AddCustomGridDialog(
                         msg,
                         color = cs.error,
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier
-                            .testTag("custom_grid_error")
-                            .linkpointAssertiveAlert(),
+                        modifier =
+                            Modifier
+                                .testTag("custom_grid_error")
+                                .linkpointAssertiveAlert(),
                     )
                 }
             }
