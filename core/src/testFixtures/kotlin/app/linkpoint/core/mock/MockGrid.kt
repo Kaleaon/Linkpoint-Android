@@ -46,6 +46,7 @@ class MockGrid(
     val inventoryFolderRequests = java.util.concurrent.CopyOnWriteArrayList<UUID>()
     val extraSkeletonFolders = java.util.concurrent.CopyOnWriteArrayList<MockInventoryFolderSpec>()
     val extraFolderItems = java.util.concurrent.ConcurrentHashMap<UUID, List<MockInventoryItemSpec>>()
+
     @Volatile var failInventoryFetch: Boolean = false
     val packetsReceived = java.util.concurrent.CopyOnWriteArrayList<Int>()
     val lureAccepted = java.util.concurrent.CopyOnWriteArrayList<UUID>()
@@ -54,6 +55,7 @@ class MockGrid(
     val textureRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
     val meshRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
     val soundRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
+
     /** ExtEnvironment request query strings (`?parcelid=...`, or null for the region default), in arrival order. */
     val envQueries = java.util.concurrent.CopyOnWriteArrayList<String?>()
     val touchesReceived = java.util.concurrent.CopyOnWriteArrayList<RecordedTouch>()
@@ -64,10 +66,14 @@ class MockGrid(
     val controlFlagsReceived = java.util.concurrent.CopyOnWriteArrayList<Long>()
     val selectedObjectsReceived = java.util.concurrent.CopyOnWriteArrayList<Long>()
     val deselectedObjectsReceived = java.util.concurrent.CopyOnWriteArrayList<Long>()
+
     @Volatile var pendingSitTargetId: UUID? = null
+
     @Volatile var seatedOnLocalId: Long = 0L
+
     /** Optional hook to customize the `AvatarSitResponse` sent for `AgentRequestSit` (return null to suppress response). */
     @Volatile var sitResponseProvider: ((UUID, Vec3) -> Incoming.AvatarSitResponse?)? = null
+
     /** Number of initial `STAND_UP` AgentUpdate packets to ignore (simulating UDP packet loss). */
     @Volatile var dropInitialStandUpPackets: Int = 0
     private val droppedStandUpPackets = java.util.concurrent.atomic.AtomicInteger()
@@ -111,6 +117,7 @@ class MockGrid(
         val TEX_SCULPT = UUID.fromString("c0c0c0c0-0000-4000-8000-000000000003")
         val TERRAIN_DETAIL = listOf(4, 5, 6, 7).map { UUID.fromString("c0c0c0c0-0000-4000-8000-00000000000$it") }
         val MESH_PYRAMID = UUID.fromString("d0d0d0d0-0000-4000-8000-000000000001")
+
         /** A half-second 440 Hz tone (Ogg Vorbis): the sound the mock region's speaker loops and its trigger plays once. */
         val SOUND_TONE = UUID.fromString("e0e0e0e0-0000-4000-8000-000000000001")
         const val WATER = 20f
@@ -126,12 +133,16 @@ class MockGrid(
         /** The mock region's ground height at a region position. */
         fun height(x: Float, y: Float): Float = 26f + 6f * sin(x / 37f) * cos(y / 29f) + 4f * sin((x + y) / 53f)
 
-        fun resource(name: String): ByteArray =
-            MockGrid::class.java.getResourceAsStream("/mock/$name")?.use { it.readBytes() } ?: error("missing fixture $name")
+        fun resource(name: String): ByteArray = MockGrid::class.java.getResourceAsStream("/mock/$name")?.use { it.readBytes() } ?: error("missing fixture $name")
 
         private val TEXTURE_FILES = mapOf(
-            TEX_CHECKER to "checker.j2k", TEX_PLASMA to "tex_plasma.j2k", TEX_SCULPT to "sculpt_sphere.j2k",
-            TERRAIN_DETAIL[0] to "dirt.j2k", TERRAIN_DETAIL[1] to "grass.j2k", TERRAIN_DETAIL[2] to "mount.j2k", TERRAIN_DETAIL[3] to "rock.j2k",
+            TEX_CHECKER to "checker.j2k",
+            TEX_PLASMA to "tex_plasma.j2k",
+            TEX_SCULPT to "sculpt_sphere.j2k",
+            TERRAIN_DETAIL[0] to "dirt.j2k",
+            TERRAIN_DETAIL[1] to "grass.j2k",
+            TERRAIN_DETAIL[2] to "mount.j2k",
+            TERRAIN_DETAIL[3] to "rock.j2k",
         )
     }
 
@@ -150,35 +161,59 @@ class MockGrid(
             if (eqPolls.getAndIncrement() == 0) {
                 // The first poll carries the events a region sends on arrival: groups and the parcel.
                 val events = listOf(
-                    mapOf("message" to "AgentGroupDataUpdate", "body" to mapOf(
-                        "GroupData" to listOf(
-                            mapOf("GroupID" to GROUP_ID, "GroupName" to "Mock Builders", "AcceptNotices" to true),
-                            mapOf("GroupID" to UUID(7, 7), "GroupName" to "Alpha Club", "AcceptNotices" to false),
-                        ))),
-                    mapOf("message" to "ParcelProperties", "body" to mapOf(
-                        "ParcelData" to listOf(mapOf(
-                            "LocalID" to 3, "Name" to "Mock Parcel", "Desc" to "A parcel for testing", "Area" to 4096, "OwnerID" to agent,
-                            "MaxPrims" to 468, "TotalPrims" to 15, "MusicURL" to "http://music.example/stream",
-                            "MediaURL" to "http://media.example/demo.mp4", "MediaID" to TEX_CHECKER, "MediaAutoScale" to true)),
-                        "MediaData" to listOf(mapOf("MediaDesc" to "Mock demo reel", "MediaType" to "video/mp4", "MediaWidth" to 320, "MediaHeight" to 240, "MediaLoop" to true)))),
+                    mapOf(
+                        "message" to "AgentGroupDataUpdate",
+                        "body" to mapOf(
+                            "GroupData" to listOf(
+                                mapOf("GroupID" to GROUP_ID, "GroupName" to "Mock Builders", "AcceptNotices" to true),
+                                mapOf("GroupID" to UUID(7, 7), "GroupName" to "Alpha Club", "AcceptNotices" to false),
+                            ),
+                        ),
+                    ),
+                    mapOf(
+                        "message" to "ParcelProperties",
+                        "body" to mapOf(
+                            "ParcelData" to listOf(
+                                mapOf(
+                                    "LocalID" to 3, "Name" to "Mock Parcel", "Desc" to "A parcel for testing", "Area" to 4096, "OwnerID" to agent,
+                                    "MaxPrims" to 468, "TotalPrims" to 15, "MusicURL" to "http://music.example/stream",
+                                    "MediaURL" to "http://media.example/demo.mp4", "MediaID" to TEX_CHECKER, "MediaAutoScale" to true,
+                                ),
+                            ),
+                            "MediaData" to listOf(mapOf("MediaDesc" to "Mock demo reel", "MediaType" to "video/mp4", "MediaWidth" to 320, "MediaHeight" to 240, "MediaLoop" to true)),
+                        ),
+                    ),
                 )
                 reply(ex, 200, "application/llsd+xml", Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
             } else {
                 // Long poll: nothing to report; answer after a pause like a real event queue timing out.
-                try { Thread.sleep(8000) } catch (_: InterruptedException) { }
+                try {
+                    Thread.sleep(8000)
+                } catch (_: InterruptedException) { }
                 reply(ex, 200, "application/llsd+xml", Llsd.toXml(mapOf("id" to eqPolls.get(), "events" to emptyList<Any>())).toByteArray())
             }
         }
         http.createContext("/env") { ex ->
             envQueries += ex.requestURI.query
             // A day cycle with a single sunny sky frame and a water frame.
-            val body = mapOf("environment" to mapOf("day_length" to 14400, "day_offset" to 0, "day_cycle" to mapOf(
-                "tracks" to listOf(listOf(mapOf("key_keyframe" to 0.0, "key_name" to "w")), listOf(mapOf("key_keyframe" to 0.0, "key_name" to "s"))),
-                "frames" to mapOf(
-                    "w" to mapOf("type" to "water", "water_fog_color" to listOf(0.05, 0.2, 0.3), "water_fog_density" to 2.0),
-                    "s" to mapOf("type" to "sky", "sunlight_color" to listOf(0.73, 0.78, 0.9), "sun_rotation" to listOf(0.0, -0.5, 0.0, 0.8660254),
-                        "legacy_haze" to mapOf("ambient_color" to listOf(0.25, 0.25, 0.25), "blue_horizon" to listOf(0.5, 0.5, 0.64), "blue_density" to listOf(0.24, 0.45, 0.76), "haze_density" to 0.7, "haze_horizon" to 0.19, "density_multiplier" to 0.0001)),
-                ))))
+            val body = mapOf(
+                "environment" to mapOf(
+                    "day_length" to 14400,
+                    "day_offset" to 0,
+                    "day_cycle" to mapOf(
+                        "tracks" to listOf(listOf(mapOf("key_keyframe" to 0.0, "key_name" to "w")), listOf(mapOf("key_keyframe" to 0.0, "key_name" to "s"))),
+                        "frames" to mapOf(
+                            "w" to mapOf("type" to "water", "water_fog_color" to listOf(0.05, 0.2, 0.3), "water_fog_density" to 2.0),
+                            "s" to mapOf(
+                                "type" to "sky",
+                                "sunlight_color" to listOf(0.73, 0.78, 0.9),
+                                "sun_rotation" to listOf(0.0, -0.5, 0.0, 0.8660254),
+                                "legacy_haze" to mapOf("ambient_color" to listOf(0.25, 0.25, 0.25), "blue_horizon" to listOf(0.5, 0.5, 0.64), "blue_density" to listOf(0.24, 0.45, 0.76), "haze_density" to 0.7, "haze_horizon" to 0.19, "density_multiplier" to 0.0001),
+                            ),
+                        ),
+                    ),
+                ),
+            )
             reply(ex, 200, "application/llsd+xml", Llsd.toXml(body).toByteArray())
         }
         http.createContext("/inv") { ex ->
@@ -196,6 +231,7 @@ class MockGrid(
                     Triple(INV_NOTES, "Notecards", 7),
                     Triple(INV_CARDS, "Calling Cards", 2),
                 )
+
                 else -> emptyList()
             }
             val extraChildren = if (asked != null) {
@@ -211,27 +247,37 @@ class MockGrid(
                     MockInventoryItemSpec(UUID(100, 1), INV_TEXTURES, "Checker board", 0),
                     MockInventoryItemSpec(UUID(100, 2), INV_TEXTURES, "Grass", 0),
                 )
+
                 INV_NOTES -> listOf(MockInventoryItemSpec(UUID(100, 3), INV_NOTES, "Read me", 7))
+
                 INV_OBJECTS -> listOf(MockInventoryItemSpec(UUID(100, 4), INV_OBJECTS, "Red box", 6))
+
                 else -> emptyList()
             }
             val items = defaultItems + (asked?.let { extraFolderItems[it] }.orEmpty())
-            val body = mapOf("folders" to listOf(mapOf(
-                "folder_id" to asked, "owner_id" to agent, "version" to 1, "descendents" to children.size + items.size,
-                "categories" to children.map { (id, name, typeDefault) -> mapOf("category_id" to id, "parent_id" to asked, "name" to name, "type_default" to typeDefault, "version" to 1) },
-                "items" to items.map { item ->
+            val body = mapOf(
+                "folders" to listOf(
                     mapOf(
-                        "item_id" to item.id,
-                        "parent_id" to item.parentId,
-                        "name" to item.name,
-                        "type" to item.assetType,
-                        "inv_type" to item.invType,
-                        "desc" to item.desc,
-                        "asset_id" to item.assetId,
-                        "flags" to item.flags,
-                    )
-                },
-            )))
+                        "folder_id" to asked,
+                        "owner_id" to agent,
+                        "version" to 1,
+                        "descendents" to children.size + items.size,
+                        "categories" to children.map { (id, name, typeDefault) -> mapOf("category_id" to id, "parent_id" to asked, "name" to name, "type_default" to typeDefault, "version" to 1) },
+                        "items" to items.map { item ->
+                            mapOf(
+                                "item_id" to item.id,
+                                "parent_id" to item.parentId,
+                                "name" to item.name,
+                                "type" to item.assetType,
+                                "inv_type" to item.invType,
+                                "desc" to item.desc,
+                                "asset_id" to item.assetId,
+                                "flags" to item.flags,
+                            )
+                        },
+                    ),
+                ),
+            )
             reply(ex, 200, "application/llsd+xml", Llsd.toXml(body).toByteArray())
         }
         http.createContext("/tex") { ex ->
@@ -247,12 +293,14 @@ class MockGrid(
             if (soundId.isNotEmpty()) soundRequests += soundId
             when {
                 soundId == SOUND_TONE.toString() -> reply(ex, 200, "application/ogg", resource("tone.ogg"))
+
                 notecardId == UUID(200, 3).toString() -> {
                     val payload = app.linkpoint.core.inventory.NotecardParser.encodeLindenNotecard(
                         "Welcome to Mock Isle!\n\nThis is a UTF-8 notecard served over ViewerAsset.",
                     )
                     reply(ex, 200, "application/vnd.ll.notecard", payload)
                 }
+
                 else -> reply(ex, 404, "text/plain", ByteArray(0))
             }
         }
@@ -264,7 +312,10 @@ class MockGrid(
         http.start()
 
         udp = DatagramSocket(simPort, java.net.InetAddress.getByName(bindAddress)).apply { soTimeout = 200 }
-        Thread(::udpLoop, "mockgrid-udp").apply { isDaemon = true; start() }
+        Thread(::udpLoop, "mockgrid-udp").apply {
+            isDaemon = true
+            start()
+        }
         return this
     }
 
@@ -340,7 +391,9 @@ class MockGrid(
     private fun send(m: Outgoing) {
         val c = client ?: return
         val b = PacketCodec.encode(++seq, if (m.reliable) PacketFlags.RELIABLE else 0, m.id, m.body)
-        try { udp.send(DatagramPacket(b, b.size, c)) } catch (_: java.io.IOException) { }
+        try {
+            udp.send(DatagramPacket(b, b.size, c))
+        } catch (_: java.io.IOException) { }
     }
 
     private fun send(id: Int, body: ByteArray) = send(Outgoing(id, body, false))
@@ -359,39 +412,86 @@ class MockGrid(
                 packetsReceived += p.messageId
                 if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
                 when (p.messageId) {
-                    Msg.CompleteAgentMovement -> if (scenario == null) scenario = Thread({ runScenario() }, "mockgrid-scenario").apply { isDaemon = true; start() }
+                    Msg.CompleteAgentMovement -> if (scenario == null) {
+                        scenario = Thread({ runScenario() }, "mockgrid-scenario").apply {
+                            isDaemon = true
+                            start()
+                        }
+                    }
+
                     Msg.ChatFromViewer -> {
-                        val r = WireReader(p.body); r.uuid(); r.uuid(); val text = r.str2(); r.u8(); val channel = r.s32()
+                        val r = WireReader(p.body)
+                        r.uuid()
+                        r.uuid()
+                        val text = r.str2()
+                        r.u8()
+                        val channel = r.s32()
                         chatReceived += text
                         chatMessagesWithChannel += channel to text
                         if (text == "give offers") {
-                            fun im(dialog: Int, id: UUID, text: String) = send(Msg.ImprovedInstantMessage, WireWriter().uuid(OTHER_AVATAR).uuid(UUID(0, 0))
-                                .bool(false).uuid(agent).u32(0).uuid(UUID(0, 0)).vec3(0f, 0f, 0f).u8(0).u8(dialog).uuid(id).u32(0).str1("Visiting Avatar").str2(text).bin2(ByteArray(0)).u32(0).toByteArray())
-                            im(22, LURE_ID, "Join me at the beach"); im(38, FRIEND_OFFER_ID, "Be my friend?")
+                            fun im(dialog: Int, id: UUID, text: String) = send(
+                                Msg.ImprovedInstantMessage,
+                                WireWriter().uuid(OTHER_AVATAR).uuid(UUID(0, 0))
+                                    .bool(false).uuid(agent).u32(0).uuid(UUID(0, 0)).vec3(0f, 0f, 0f).u8(0).u8(dialog).uuid(id).u32(0).str1("Visiting Avatar").str2(text).bin2(ByteArray(0)).u32(0).toByteArray(),
+                            )
+                            im(22, LURE_ID, "Join me at the beach")
+                            im(38, FRIEND_OFFER_ID, "Be my friend?")
                         }
                         send(Msg.ChatFromSimulator, WireWriter().str1("Mock Bot").uuid(UUID(1, 1)).uuid(UUID(1, 1)).u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("you said: $text").toByteArray())
                     }
+
                     Msg.UUIDNameRequest -> {
-                        val r = WireReader(p.body); val n = r.u8(); val ids = List(n) { r.uuid() }
+                        val r = WireReader(p.body)
+                        val n = r.u8()
+                        val ids = List(n) { r.uuid() }
                         val w = WireWriter().u8(n)
-                        for (id in ids) when (id) {
-                            FRIEND -> w.uuid(id).str1("Friendly").str1("Pal")
-                            OTHER_AVATAR -> w.uuid(id).str1("Visiting").str1("Avatar")
-                            else -> w.uuid(id).str1("Unknown").str1("Resident")
+                        for (id in ids) {
+                            when (id) {
+                                FRIEND -> w.uuid(id).str1("Friendly").str1("Pal")
+                                OTHER_AVATAR -> w.uuid(id).str1("Visiting").str1("Avatar")
+                                else -> w.uuid(id).str1("Unknown").str1("Resident")
+                            }
                         }
                         send(Msg.UUIDNameReply, w.toByteArray())
                     }
+
                     Msg.AvatarPropertiesRequest -> {
-                        val r = WireReader(p.body); r.uuid(); r.uuid(); val who = r.uuid()
-                        send(Msg.AvatarPropertiesReply, WireWriter().uuid(agent).uuid(who).uuid(UUID(9, 9)).uuid(UUID(0, 0)).uuid(UUID(0, 0))
-                            .str2("About ${if (who == FRIEND) "Friendly Pal" else "this resident"}: I build mock regions.").str1("").str1("2009-03-04").str1("https://profiles.example/$who").bin1(byteArrayOf(0)).u32(0).toByteArray())
+                        val r = WireReader(p.body)
+                        r.uuid()
+                        r.uuid()
+                        val who = r.uuid()
+                        send(
+                            Msg.AvatarPropertiesReply,
+                            WireWriter().uuid(agent).uuid(who).uuid(UUID(9, 9)).uuid(UUID(0, 0)).uuid(UUID(0, 0))
+                                .str2("About ${if (who == FRIEND) "Friendly Pal" else "this resident"}: I build mock regions.").str1("").str1("2009-03-04").str1("https://profiles.example/$who").bin1(byteArrayOf(0)).u32(0).toByteArray(),
+                        )
                     }
-                    Msg.TeleportLureRequest -> { val r = WireReader(p.body); r.uuid(); r.uuid(); lureAccepted += r.uuid() }
-                    Msg.AcceptFriendship -> { val r = WireReader(p.body); r.uuid(); r.uuid(); friendshipAccepted += r.uuid() }
-                    Msg.DeclineFriendship -> { val r = WireReader(p.body); r.uuid(); r.uuid(); friendshipDeclined += r.uuid() }
+
+                    Msg.TeleportLureRequest -> {
+                        val r = WireReader(p.body)
+                        r.uuid()
+                        r.uuid()
+                        lureAccepted += r.uuid()
+                    }
+
+                    Msg.AcceptFriendship -> {
+                        val r = WireReader(p.body)
+                        r.uuid()
+                        r.uuid()
+                        friendshipAccepted += r.uuid()
+                    }
+
+                    Msg.DeclineFriendship -> {
+                        val r = WireReader(p.body)
+                        r.uuid()
+                        r.uuid()
+                        friendshipDeclined += r.uuid()
+                    }
+
                     Msg.LinkInventoryItem -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val callbackId = r.u32()
                         val folderId = r.uuid()
                         val transactionId = r.uuid()
@@ -436,9 +536,11 @@ class MockGrid(
                             ),
                         )
                     }
+
                     Msg.ObjectGrab -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val localId = r.u32()
                         r.vec3() // GrabOffset
                         val count = r.u8()
@@ -457,9 +559,11 @@ class MockGrid(
                             )
                         }
                     }
+
                     Msg.ObjectDeGrab -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val localId = r.u32()
                         val count = r.u8()
                         if (count > 0) {
@@ -477,20 +581,25 @@ class MockGrid(
                             )
                         }
                     }
+
                     Msg.ObjectSelect -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val n = r.u8()
                         val localIds = List(n) { r.u32() }
                         selectedObjectsReceived += localIds
                         sendObjectPropertiesFor(localIds)
                     }
+
                     Msg.ObjectDeselect -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val n = r.u8()
                         deselectedObjectsReceived += List(n) { r.u32() }
                     }
+
                     Msg.RequestPayPrice -> {
                         val r = WireReader(p.body)
                         val objectId = r.uuid()
@@ -499,18 +608,22 @@ class MockGrid(
                         buttons.forEach { w.s32(it) }
                         send(Msg.PayPriceReply, w.toByteArray())
                     }
+
                     Msg.RequestObjectPropertiesFamily -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid() // AgentID, SessionID
+                        r.uuid()
+                        r.uuid() // AgentID, SessionID
                         val reqFlags = r.u32()
                         val objectId = r.uuid()
                         val configured = objectMetadata[objectId]
                         val (ownerId, name, desc) = when {
                             configured != null -> configured
+
                             objectId.mostSignificantBits == 0x1234L -> {
                                 val localId = objectId.leastSignificantBits
                                 Triple(FRIEND, mockObjectName(localId), "Mock scripted prop #$localId")
                             }
+
                             else -> Triple(FRIEND, "Mock Vendor", "Scripted vendor")
                         }
                         val groupId = if (configured == null && objectId.mostSignificantBits == 0x1234L) GROUP_ID else UUID(0, 0)
@@ -523,14 +636,17 @@ class MockGrid(
                         w.s32(10).u8(0).s32(0).u32(0).uuid(ownerId).str1(name).str1(desc)
                         send(Msg.ObjectPropertiesFamily, w.toByteArray())
                     }
+
                     Msg.MoneyTransferRequest -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid() // AgentID, SessionID
+                        r.uuid()
+                        r.uuid() // AgentID, SessionID
                         val sourceId = r.uuid()
                         val destId = r.uuid()
                         r.u8() // Flags
                         val amount = r.s32()
-                        r.u8(); r.u8() // AggregatePermNextOwner, AggregatePermInventory
+                        r.u8()
+                        r.u8() // AggregatePermNextOwner, AggregatePermInventory
                         val txType = r.s32()
                         val desc = r.str1()
                         moneyTransfers += RecordedTransfer(sourceId, destId, amount, txType, desc)
@@ -556,10 +672,13 @@ class MockGrid(
                             )
                         }
                     }
+
                     Msg.MoneyBalanceRequest -> send(Msg.MoneyBalanceReply, WireWriter().uuid(agent).uuid(UUID(0, 0)).bool(true).s32(currentBalance).s32(0).s32(0).str1("").s32(0).uuid(UUID(0, 0)).bool(false).uuid(UUID(0, 0)).bool(false).s32(0).str1("").toByteArray())
+
                     Msg.AgentRequestSit -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val targetId = r.uuid()
                         val off = r.vec3()
                         val offVec = Vec3(off[0], off[1], off[2])
@@ -594,6 +713,7 @@ class MockGrid(
                             )
                         }
                     }
+
                     Msg.AgentSit -> {
                         agentSitCount.incrementAndGet()
                         val target = pendingSitTargetId
@@ -614,12 +734,18 @@ class MockGrid(
                             ),
                         )
                     }
+
                     Msg.AgentUpdate -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
-                        r.bytes(12); r.bytes(12) // BodyRotation, HeadRotation
+                        r.uuid()
+                        r.uuid()
+                        r.bytes(12)
+                        r.bytes(12) // BodyRotation, HeadRotation
                         r.u8() // State
-                        r.vec3(); r.vec3(); r.vec3(); r.vec3() // CameraCenter + 3 axes
+                        r.vec3()
+                        r.vec3()
+                        r.vec3()
+                        r.vec3() // CameraCenter + 3 axes
                         r.f32() // Far
                         val flags = r.u32()
                         if (flags != 0L) controlFlagsReceived += flags
@@ -648,15 +774,20 @@ class MockGrid(
                             )
                         }
                     }
+
                     Msg.LogoutRequest -> send(Msg.LogoutReply, WireWriter().uuid(agent).uuid(session).u8(1).uuid(UUID(0, 0)).toByteArray())
                 }
             } catch (_: java.net.SocketTimeoutException) {
-            } catch (_: java.io.IOException) { if (!running) return }
+            } catch (_: java.io.IOException) {
+                if (!running) return
+            }
             // Move the orbiting object about ten times a second once the scenario has been sent.
             val now = System.currentTimeMillis()
             if (scenarioDone && now - lastOrbit > 100) {
-                lastOrbit = now; orbit += 0.12f
-                val x = 128f + 8f * cos(orbit); val y = 128f + 8f * sin(orbit)
+                lastOrbit = now
+                orbit += 0.12f
+                val x = 128f + 8f * cos(orbit)
+                val y = 128f + 8f * sin(orbit)
                 send(Msg.ImprovedTerseObjectUpdate, ObjectPackets.terse(ORBITER, Vec3(x, y, height(x, y) + 2.5f)))
             }
         }
@@ -756,7 +887,11 @@ class MockGrid(
         send(Msg.ObjectProperties, w.toByteArray())
     }
 
-    private fun sleep(ms: Long) { try { Thread.sleep(ms) } catch (_: InterruptedException) { } }
+    private fun sleep(ms: Long) {
+        try {
+            Thread.sleep(ms)
+        } catch (_: InterruptedException) { }
+    }
 
     override fun close() {
         running = false
@@ -765,4 +900,6 @@ class MockGrid(
     }
 }
 
-private object TerrainDecoder0 { const val LAND = 0x4C }
+private object TerrainDecoder0 {
+    const val LAND = 0x4C
+}

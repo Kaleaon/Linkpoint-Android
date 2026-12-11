@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -21,11 +18,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -35,8 +34,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import java.util.UUID
 import kotlinx.coroutines.delay
+import java.util.UUID
 
 private enum class ParcelAdminTab(val label: String) {
     GENERAL("General"),
@@ -447,7 +446,17 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 )
                             }
                         }
-                        Text(stringResource(R.string.settings_parcel_admin_brush_size, when (brushSize) { 0 -> "Small"; 1 -> "Medium"; else -> "Large" }), style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            stringResource(
+                                R.string.settings_parcel_admin_brush_size,
+                                when (brushSize) {
+                                    0 -> "Small"
+                                    1 -> "Medium"
+                                    else -> "Large"
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                         Row(
                             modifier = Modifier.selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),

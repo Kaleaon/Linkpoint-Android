@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -52,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.PrimPreset
@@ -61,6 +59,7 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -68,12 +67,12 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 enum class BuildStudioTab(val label: String) {
     CREATE("Create"),
@@ -316,10 +315,22 @@ fun BuildStudioSheet(
 
                     ThemedSectionTitle("Prim Flags")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FlagToggle("Physical", physics) { physics = it; session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows) }
-                        FlagToggle("Phantom", phantom) { phantom = it; session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows) }
-                        FlagToggle("Temporary", temporary) { temporary = it; session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows) }
-                        FlagToggle("Shadows", castShadows) { castShadows = it; session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows) }
+                        FlagToggle("Physical", physics) {
+                            physics = it
+                            session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows)
+                        }
+                        FlagToggle("Phantom", phantom) {
+                            phantom = it
+                            session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows)
+                        }
+                        FlagToggle("Temporary", temporary) {
+                            temporary = it
+                            session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows)
+                        }
+                        FlagToggle("Shadows", castShadows) {
+                            castShadows = it
+                            session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows)
+                        }
                     }
 
                     ThemedSectionTitle("For Sale")
@@ -551,11 +562,13 @@ fun BuildStudioSheet(
                             color = cs.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
                         )
+
                         items.isEmpty() -> Text(
                             stringResource(R.string.world_build_studio_object_contains_no_items),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                         )
+
                         else -> for (item in items) {
                             val runStatus = if (item.isScript) scriptStatusMap[objId to item.itemId] else null
                             Surface(
