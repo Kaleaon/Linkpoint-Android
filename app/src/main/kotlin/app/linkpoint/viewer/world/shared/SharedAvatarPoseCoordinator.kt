@@ -116,6 +116,7 @@ class SharedAvatarPoseCoordinator(
         ownAvatarId: UUID? = null,
         cameraPos: Vec3? = null,
         readyAttachmentIds: Set<Long>? = null,
+        pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
     ) {
         val seen = HashSet<Long>()
         val seenAnimesh = HashSet<Long>()
@@ -147,6 +148,7 @@ class SharedAvatarPoseCoordinator(
                 ownAvatarId = ownAvatarId,
                 cameraPos = cameraPos,
                 readyAttachmentIds = readyAttachmentIds,
+                pbrResolver = pbrResolver,
             )
         }
 
@@ -166,6 +168,7 @@ class SharedAvatarPoseCoordinator(
         ownAvatarId: UUID? = null,
         cameraPos: Vec3? = null,
         readyAttachmentIds: Set<Long>? = null,
+        pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
     ) {
         val seen = HashSet<Long>()
         val seenAnimesh = HashSet<Long>()
@@ -188,6 +191,7 @@ class SharedAvatarPoseCoordinator(
                 ownAvatarId = ownAvatarId,
                 cameraPos = cameraPos,
                 readyAttachmentIds = readyAttachmentIds,
+                pbrResolver = pbrResolver,
             )
         }
 
@@ -237,11 +241,16 @@ class SharedAvatarPoseCoordinator(
         ownAvatarId: UUID?,
         cameraPos: Vec3?,
         readyAttachmentIds: Set<Long>?,
+        pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
     ) {
         val wt = scene.worldTransform(o) ?: return
         val pos = wt.first
         val appState = scene.avatarAppearance(o.fullId)
-        val hidden = AvatarAppearanceResolver.hiddenClassicSlots(attachments, readyAttachmentIds = readyAttachmentIds)
+        val hidden = AvatarAppearanceResolver.hiddenClassicSlots(
+            attachments,
+            readyAttachmentIds = readyAttachmentIds,
+            pbrResolver = pbrResolver,
+        )
 
         val isSelf = ownAvatarId != null && o.fullId == ownAvatarId
         val override = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
@@ -424,12 +433,14 @@ class SharedAvatarPoseCoordinator(
     fun refreshHiddenClassicSlots(
         scene: SceneStore,
         readyAttachmentIds: Set<Long>,
+        pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
     ): Set<Long> {
         val changed = HashSet<Long>()
         for ((avatarLocalId, st) in states) {
             val next = AvatarAppearanceResolver.hiddenClassicSlots(
                 scene.bodyAttachmentsOf(avatarLocalId),
                 readyAttachmentIds = readyAttachmentIds,
+                pbrResolver = pbrResolver,
             )
             if (next != st.hiddenClassicSlots) {
                 st.hiddenClassicSlots = next
@@ -447,6 +458,7 @@ class SharedAvatarPoseCoordinator(
         all: List<SimObject>,
         scene: SceneStore,
         readyAttachmentIds: Set<Long>,
+        pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
     ): Set<Long> {
         val bodyAttachments = HashMap<Long, ArrayList<SimObject>>()
         for (o in all) {
@@ -462,6 +474,7 @@ class SharedAvatarPoseCoordinator(
             val next = AvatarAppearanceResolver.hiddenClassicSlots(
                 bodyAttachments[avatarLocalId].orEmpty(),
                 readyAttachmentIds = readyAttachmentIds,
+                pbrResolver = pbrResolver,
             )
             if (next != st.hiddenClassicSlots) {
                 st.hiddenClassicSlots = next
@@ -476,13 +489,7 @@ class SharedAvatarPoseCoordinator(
         skin: LlMesh.MeshSkin,
         pose: AvatarPose,
         out: FloatArray? = null,
-    ): FloatArray {
-        val pal = MeshSkinner.palette(skin, pose)
-        val needed = pal.size * 16
-        val dst = if (out != null && out.size >= needed) out else FloatArray(needed)
-        MeshSkinner.flattenPalette(pal, dst)
-        return dst
-    }
+    ): FloatArray = MeshSkinner.paletteInto(skin, pose, out)
 
     fun attachmentWorldTransform(
         avatar: SimObject,

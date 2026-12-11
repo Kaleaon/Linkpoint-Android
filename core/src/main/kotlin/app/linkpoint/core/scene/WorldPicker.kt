@@ -86,6 +86,24 @@ object WorldPicker {
     }
 
     /**
+     * Compute the target-local sit offset from [hit]'s world-space hit point in [scene],
+     * falling back to [Vec3.ZERO] when no hit point is available.
+     */
+    fun localSitOffset(hit: PickHit?, scene: SceneStore): Vec3 =
+        if (hit == null) Vec3.ZERO else localSitOffset(hit.obj, hit.worldPoint, scene)
+
+    /**
+     * Compute the target-local sit offset from a world-space [worldPoint] relative to [obj]'s
+     * world transform in [scene], falling back to [Vec3.ZERO] when unavailable.
+     */
+    fun localSitOffset(obj: SimObject, worldPoint: Vec3?, scene: SceneStore): Vec3 {
+        if (worldPoint == null) return Vec3.ZERO
+        val (objPos, objRot) = scene.worldTransform(obj) ?: (obj.position to obj.rotation)
+        val local = objRot.inverse().rotate(worldPoint - objPos)
+        return if (local.x.isFinite() && local.y.isFinite() && local.z.isFinite()) local else Vec3.ZERO
+    }
+
+    /**
      * Build a world-space ray passing through normalized screen coordinates `(normX, normY)`
      * where `(0, 0)` is top-left and `(1, 1)` is bottom-right.
      */

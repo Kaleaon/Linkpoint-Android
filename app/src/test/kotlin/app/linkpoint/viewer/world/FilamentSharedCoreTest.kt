@@ -5,15 +5,19 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
@@ -660,8 +664,108 @@ class FilamentSharedCoreTest {
         val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertTrue(
             "GlesWorldRenderer must invalidate retainedDrawCache when refreshHiddenClassicSlots reports changes",
-            glesRenderer.contains("if (avatarTracker.refreshHiddenClassicSlots(session.scene, drawn.keys).isNotEmpty())") &&
+            glesRenderer.contains("if (avatarTracker.refreshHiddenClassicSlots(session.scene, drawn.keys, pbrResolver = ::resolvePbrNoFetch).isNotEmpty())") &&
                 glesRenderer.contains("retainedDrawCache.invalidate()"),
+        )
+    }
+
+    @Test
+    fun sharedAvatarPoseCoordinatorHidesClassicSlotsForReadyPbrBomAttachments() {
+        val scene = SceneStore()
+        val avatarId = UUID.randomUUID()
+        val avatar = SimObject(
+            localId = 100L,
+            fullId = avatarId,
+            pcode = PCode.AVATAR,
+            position = Vec3(128f, 128f, 25f),
+        )
+        val pbrHead = SimObject(
+            localId = 201L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            attachmentPoint = 2, // skull (non-HUD)
+            pcode = PCode.PRIM,
+            textures = TextureEntry(
+                FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                emptyMap(),
+            ),
+            materialIds = listOf(UUID.randomUUID()),
+        )
+        scene.putForTest(avatar)
+        scene.putForTest(pbrHead)
+
+        val pbrBomHead = ResolvedPbr.resolve(
+            base = GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to AvatarTextureSlots.BOM_HEAD)),
+            override = null,
+        )
+        val pbrResolver: (SimObject, Int) -> ResolvedPbr? = { obj, faceIdx ->
+            if (obj.localId == 201L && faceIdx == 0) pbrBomHead else null
+        }
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        // Attachment not ready yet: classic head remains visible.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            readyAttachmentIds = emptySet(),
+            pbrResolver = pbrResolver,
+        )
+        assertFalse(coordinator.isClassicSlotHidden(100L, AvatarTextureSlots.HEAD_BAKED))
+
+        // Attachment finishes loading: refreshHiddenClassicSlots hides classic head immediately.
+        val changed = coordinator.refreshHiddenClassicSlots(
+            scene = scene,
+            readyAttachmentIds = setOf(201L),
+            pbrResolver = pbrResolver,
+        )
+        assertEquals(setOf(100L), changed)
+        assertTrue(coordinator.isClassicSlotHidden(100L, AvatarTextureSlots.HEAD_BAKED))
+        assertFalse(coordinator.isClassicSlotHidden(100L, AvatarTextureSlots.UPPER_BAKED))
+    }
+
+    @Test
+    fun drawnFacesNeedTextureRefreshMatchesDesiredReplacementUuidsOnly() {
+        val oldBase = UUID.randomUUID()
+        val newBase = UUID.randomUUID()
+        val newNormal = UUID.randomUUID()
+        val newMr = UUID.randomUUID()
+        val newEmissive = UUID.randomUUID()
+        val unrelated = UUID.randomUUID()
+
+        fun check(
+            desiredBase: UUID? = null,
+            desiredNormal: UUID? = null,
+            desiredMr: UUID? = null,
+            desiredEmissive: UUID? = null,
+            uploaded: Set<UUID>,
+        ): Boolean = drawnFacesNeedTextureRefresh(
+            faceCount = 1,
+            applied = arrayOf(oldBase),
+            appliedNormal = arrayOf(null),
+            appliedMr = arrayOf(null),
+            appliedEmissive = arrayOf(null),
+            desiredBase = arrayOf(desiredBase),
+            desiredNormal = arrayOf(desiredNormal),
+            desiredMr = arrayOf(desiredMr),
+            desiredEmissive = arrayOf(desiredEmissive),
+            appliedHidden = booleanArrayOf(false),
+            appliedPreview = booleanArrayOf(false),
+            appliedPbrPreview = booleanArrayOf(false),
+            uploaded = uploaded,
+        )
+
+        assertTrue("desiredBase match must trigger refresh", check(desiredBase = newBase, uploaded = setOf(newBase)))
+        assertTrue("desiredNormal match must trigger refresh", check(desiredNormal = newNormal, uploaded = setOf(newNormal)))
+        assertTrue("desiredMr match must trigger refresh", check(desiredMr = newMr, uploaded = setOf(newMr)))
+        assertTrue("desiredEmissive match must trigger refresh", check(desiredEmissive = newEmissive, uploaded = setOf(newEmissive)))
+        assertFalse(
+            "Unrelated upload must not trigger refresh when applied is already bound and desired does not match",
+            check(desiredBase = newBase, desiredNormal = newNormal, uploaded = setOf(unrelated)),
+        )
+        assertFalse(
+            "Fully bound face with no desired UUIDs must not refresh on unrelated upload",
+            check(uploaded = setOf(unrelated)),
         )
     }
 }
