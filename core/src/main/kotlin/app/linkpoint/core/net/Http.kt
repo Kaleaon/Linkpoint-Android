@@ -193,13 +193,13 @@ class UrlConnectionHttp : Http {
         val activeConn = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>(null)
         val activeSocket = java.util.concurrent.atomic.AtomicReference<Socket?>(null)
         cont.invokeOnCancellation {
-            runCatching { activeSocket.getAndSet(null)?.close() }
+            runCatching { activeSocket.getAndSet(null)?.close() }.getOrNull()
             val conn = activeConn.getAndSet(null)
             if (conn != null) {
                 // HttpURLConnection.disconnect() synchronizes on `this`, which can be held by
                 // getResponseCode() until readTimeout; run off-thread so cancellation never stalls.
                 Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext) {
-                    runCatching { conn.disconnect() }
+                    runCatching { conn.disconnect() }.getOrNull()
                 }
             }
         }
@@ -231,7 +231,7 @@ class UrlConnectionHttp : Http {
                 if (cont.isActive) cont.resumeWith(Result.success(response))
             } catch (_: ProtocolException) {
                 activeConn.set(null)
-                runCatching { conn?.disconnect() }
+                runCatching { conn?.disconnect() }.getOrNull()
                 if (!cont.isActive) return@dispatch
                 try {
                     val response = rawSocketRequest(
@@ -252,7 +252,7 @@ class UrlConnectionHttp : Http {
                 if (cont.isActive) cont.resumeWith(Result.failure(t))
             } finally {
                 activeConn.set(null)
-                runCatching { conn?.disconnect() }
+                runCatching { conn?.disconnect() }.getOrNull()
             }
         }
     }
@@ -349,7 +349,7 @@ class UrlConnectionHttp : Http {
             }
         } finally {
             activeSocket?.set(null)
-            runCatching { rawSocket.close() }
+            runCatching { rawSocket.close() }.getOrNull()
         }
     }
 
