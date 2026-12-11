@@ -123,8 +123,8 @@ class MaterialIdsOpenSimLiveTest {
             }
             println("LIVE 0x80 probe: ECHOED — OpenSim 0.9.3 stores and re-sends per-face base material ids")
         } finally {
-            createdLocalId?.let { runCatching { s.currentCircuit?.send(Messages.objectDelete(agentId, sessionId, listOf(it))) } }
-            runCatching { s.logout() }
+            createdLocalId?.let { val _ = runCatching { s.currentCircuit?.send(Messages.objectDelete(agentId, sessionId, listOf(it))) } }
+            val _ = runCatching { s.logout() }
             scope.cancel()
         }
     }

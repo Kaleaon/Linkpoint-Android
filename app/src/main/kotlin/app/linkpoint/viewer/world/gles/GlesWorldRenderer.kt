@@ -2417,7 +2417,7 @@ class GlesWorldRenderer(
         if (surface == null || !surface.isValid || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         if (appliedSurfaceFrameRate == decision.surfaceFrameRateHint && appliedSurfaceFixedCompat == decision.fixedSourceCompatibility) return
         val compat = if (decision.fixedSourceCompatibility) Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE else Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
-        runCatching {
+        val _ = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 surface.setFrameRate(decision.surfaceFrameRateHint, compat, Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS)
             } else {

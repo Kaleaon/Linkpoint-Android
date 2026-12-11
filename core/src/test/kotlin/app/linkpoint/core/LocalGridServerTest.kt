@@ -98,7 +98,7 @@ class LocalGridServerTest {
             val result = LoginClient.login(http, LoginRequest(grid, "A Visitor", "73190428", deviceId = "test-device"))
             DatagramSocket().use { socket ->
                 socket.soTimeout = 250
-                runCatching { socket.receiveBufferSize = 512 * 1024 }
+                val _ = runCatching { socket.receiveBufferSize = 512 * 1024 }
                 val target = InetAddress.getByName(result.simIp)
                 fun send(seq: Int, message: Outgoing, resent: Boolean = false) {
                     var flags = if (message.reliable) PacketFlags.RELIABLE else 0

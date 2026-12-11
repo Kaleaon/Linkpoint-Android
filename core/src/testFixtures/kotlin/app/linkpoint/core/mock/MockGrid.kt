@@ -117,7 +117,7 @@ class MockGrid(
         }
         val eqPolls = java.util.concurrent.atomic.AtomicInteger()
         http.createContext("/eq") { ex ->
-            ex.requestBody.readBytes()
+            val _ = ex.requestBody.readBytes()
             if (eqPolls.getAndIncrement() == 0) {
                 // The first poll carries the events a region sends on arrival: groups and the parcel.
                 val events = listOf(
@@ -602,8 +602,8 @@ class MockGrid(
 
     override fun close() {
         running = false
-        runCatching { udp.close() }
-        runCatching { http.stop(0) }
+        val _ = runCatching { udp.close() }
+        val _ = runCatching { http.stop(0) }
     }
 }
 

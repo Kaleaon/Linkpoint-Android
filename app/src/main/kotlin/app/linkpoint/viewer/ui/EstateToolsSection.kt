@@ -46,7 +46,7 @@ fun EstateToolsSection(
     var confirmAction by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        runCatching { host.session.requestEstateCovenant() }
+        val _ = runCatching { host.session.requestEstateCovenant() }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

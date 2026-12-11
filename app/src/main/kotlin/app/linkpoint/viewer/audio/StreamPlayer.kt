@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.audio
 
 import android.content.Context
-import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -151,8 +151,8 @@ internal class StreamPlayer(
         reconnectAttempt = 0
         pendingSeekMs = null
         player?.let { p ->
-            runCatching { p.stop() }
-            runCatching { p.release() }
+            val _ = runCatching { p.stop() }
+            val _ = runCatching { p.release() }
         }
         player = null
         candidates = emptyList()
@@ -355,7 +355,7 @@ internal class StreamPlayer(
         meta = meta.copy(resolvedUrl = url)
         emit(StreamStatus.PREPARING, null, meta)
 
-        player?.let { runCatching { it.release() } }
+        player?.let { val _ = runCatching { it.release() } }
         val audioAttrs = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -469,7 +469,7 @@ internal class StreamPlayer(
             }
         })
 
-        val mediaItem = MediaItem.fromUri(Uri.parse(url))
+        val mediaItem = MediaItem.fromUri(url.toUri())
         if (isHlsStream || StreamUrlResolver.isHlsUrl(url)) {
             val hlsSource = HlsMediaSource.Factory(dsFactory).createMediaSource(mediaItem)
             exo.setMediaSource(hlsSource)

@@ -76,7 +76,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
     LaunchedEffect(activeTab, p?.localId) {
         if (activeTab == ParcelAdminTab.ACCESS && p != null && p.localId >= 0) {
-            runCatching { host.session.requestParcelAccessLists() }
+            val _ = runCatching { host.session.requestParcelAccessLists() }
         }
     }
 

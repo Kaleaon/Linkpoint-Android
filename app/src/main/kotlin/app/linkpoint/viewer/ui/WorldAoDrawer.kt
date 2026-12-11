@@ -250,7 +250,7 @@ fun WorldAoDrawer(
                         if (animFolder != null && animFolder.id !in inv.loaded) {
                             scope.launch {
                                 loadingAnimFolder = true
-                                runCatching { host.session.fetchInventoryFolder(animFolder.id) }
+                                val _ = runCatching { host.session.fetchInventoryFolder(animFolder.id) }
                                 loadingAnimFolder = false
                             }
                         }
@@ -402,7 +402,7 @@ fun WorldAoDrawer(
                                     onClick = {
                                         scope.launch {
                                             loadingAnimFolder = true
-                                            runCatching { host.session.fetchInventoryFolder(animFolder.id) }
+                                            val _ = runCatching { host.session.fetchInventoryFolder(animFolder.id) }
                                             loadingAnimFolder = false
                                         }
                                     },

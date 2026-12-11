@@ -59,7 +59,7 @@ class ViewerService : Service() {
                 "Linkpoint",
             )?.apply {
                 setReferenceCounted(false)
-                runCatching { acquire() }
+                val _ = runCatching { acquire() }
             }
         } else if (!want) {
             wifiLock?.let { if (it.isHeld) it.release() }
@@ -92,7 +92,11 @@ class ViewerService : Service() {
             .setOngoing(true)
             .build()
 
-        var fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        var fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        } else {
+            0
+        }
         if (mediaActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
         }

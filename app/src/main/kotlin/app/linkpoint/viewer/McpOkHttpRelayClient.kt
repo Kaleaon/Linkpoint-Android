@@ -158,7 +158,7 @@ class McpOkHttpRelayClient(
                 statusText = "$status · retry in ${delaySec}s",
             ),
         )
-        runCatching {
+        val _ = runCatching {
             reconnectScheduler.schedule({
                 if (!closed.get()) dial()
             }, delaySec, TimeUnit.SECONDS)
@@ -167,10 +167,10 @@ class McpOkHttpRelayClient(
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        runCatching { activeSocket?.close(1000, "Stopped") }
+        val _ = runCatching { activeSocket?.close(1000, "Stopped") }
         activeSocket = null
-        runCatching { reconnectScheduler.shutdownNow() }
-        runCatching { workerPool.shutdownNow() }
+        val _ = runCatching { reconnectScheduler.shutdownNow() }
+        val _ = runCatching { workerPool.shutdownNow() }
         onStateChanged(
             McpRelayConnectionState(
                 active = false,

@@ -48,7 +48,7 @@ class OpenSimLiveSessionTest {
     private fun withLive(body: suspend (Live) -> Any?): Unit = runBlocking {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         val l = connected()
-        try { body(l) } finally { l.finish() }
+        try { val _ = body(l) } finally { l.finish() }
     }
 
     private class Live(val http: UrlConnectionHttp, val scope: CoroutineScope, val s: ViewerSession, val notices: MutableList<ViewerNotice>)
@@ -64,7 +64,7 @@ class OpenSimLiveSessionTest {
         return Live(http, scope, s, notices)
     }
 
-    private suspend fun Live.finish() { runCatching { s.logout() }; scope.cancel() }
+    private suspend fun Live.finish() { val _ = runCatching { s.logout() }; scope.cancel() }
 
     /** Skips the test unless live.py (or the caller) says the second region exists: OPENSIM_NEIGHBOUR=<region name>. */
     private fun requireNeighbour() = assumeTrue("OPENSIM_NEIGHBOUR not set (no second region)", System.getenv("OPENSIM_NEIGHBOUR") == neighbour)

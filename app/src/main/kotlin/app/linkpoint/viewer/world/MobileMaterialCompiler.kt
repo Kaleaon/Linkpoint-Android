@@ -146,7 +146,7 @@ object MobileMaterialCompiler {
             val parsed = MatFileParser.parse(matSource)
             val compiledBytes = compileParsedMaterial(parsed, targetApi)
             // Persist atomically so future runs skip compilation.
-            runCatching {
+            val _ = runCatching {
                 cacheDir.mkdirs()
                 // Clean old hashes for this material name.
                 cacheDir.listFiles { f -> f.name.startsWith("${name}_v") && f.name != cacheFile.name }

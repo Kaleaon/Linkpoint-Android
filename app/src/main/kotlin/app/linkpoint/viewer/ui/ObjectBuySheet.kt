@@ -133,8 +133,8 @@ fun ObjectBuySheet(
     var feedbackError by remember(obj.localId) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(obj.localId, targetId) {
-        runCatching { session.requestTaskInventory(obj.localId) }
-        runCatching { session.refreshBalance() }
+        val _ = runCatching { session.requestTaskInventory(obj.localId) }
+        val _ = runCatching { session.refreshBalance() }
     }
 
     val price = props.salePrice.coerceAtLeast(0)

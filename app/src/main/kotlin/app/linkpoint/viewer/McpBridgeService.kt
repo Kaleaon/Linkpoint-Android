@@ -248,7 +248,7 @@ open class McpBridgeService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        runCatching {
+        val _ = runCatching {
             Log.i(TAG, "App task removed; shutting down MCP bridge foreground service.")
         }
         shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true)
@@ -265,7 +265,7 @@ open class McpBridgeService : Service() {
     }
 
     private fun handleForegroundTimeout(startId: Int, fgsType: Int) {
-        runCatching {
+        val _ = runCatching {
             Log.w(
                 TAG,
                 "Foreground service timeout reached (startId=$startId, fgsType=$fgsType); stopping MCP bridge immediately.",
@@ -302,7 +302,7 @@ open class McpBridgeService : Service() {
         }
         idleWatchdogExecutor = executor
         idleWatchdogFuture = executor.scheduleWithFixedDelay(
-            { runCatching { evaluateIdleWatchdogNow() } },
+            { val _ = runCatching { evaluateIdleWatchdogNow() } },
             IDLE_WATCHDOG_CHECK_INTERVAL_MS,
             IDLE_WATCHDOG_CHECK_INTERVAL_MS,
             TimeUnit.MILLISECONDS,
@@ -310,9 +310,9 @@ open class McpBridgeService : Service() {
     }
 
     private fun cancelIdleWatchdog() {
-        runCatching { idleWatchdogFuture?.cancel(false) }
+        val _ = runCatching { idleWatchdogFuture?.cancel(false) }
         idleWatchdogFuture = null
-        runCatching { idleWatchdogExecutor?.shutdown() }
+        val _ = runCatching { idleWatchdogExecutor?.shutdown() }
         idleWatchdogExecutor = null
     }
 
@@ -329,7 +329,7 @@ open class McpBridgeService : Service() {
         val thresholdMs = if (connected) IDLE_CONNECTED_TIMEOUT_MS else IDLE_DISCONNECTED_TIMEOUT_MS
         if (idleMs < thresholdMs) return false
 
-        runCatching {
+        val _ = runCatching {
             Log.i(
                 TAG,
                 "MCP bridge idle for ${idleMs / 1_000L}s (connected=$connected); stopping foreground service to conserve dataSync quota.",
@@ -340,7 +340,7 @@ open class McpBridgeService : Service() {
     }
 
     internal open fun stopForegroundNotification() {
-        runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+        val _ = runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
     }
 
     internal open fun requestStopSelf() {
@@ -352,16 +352,16 @@ open class McpBridgeService : Service() {
     }
 
     internal open fun setMcpEnabledPref(enabled: Boolean) {
-        runCatching { Prefs(this).mcpEnabled = enabled }
+        val _ = runCatching { Prefs(this).mcpEnabled = enabled }
     }
 
     internal open fun nowMs(): Long = System.currentTimeMillis()
 
     private fun stopServerAndRelay() {
-        runCatching { relayClient?.close() }
+        val _ = runCatching { relayClient?.close() }
         relayClient = null
         McpRuntime.updateRelayState(McpRelayConnectionState())
-        runCatching { server?.close() }
+        val _ = runCatching { server?.close() }
         server = null
     }
 
@@ -405,7 +405,7 @@ open class McpBridgeService : Service() {
     }
 
     internal open fun updateNotification(text: String) {
-        runCatching {
+        val _ = runCatching {
             getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(text))
         }
     }

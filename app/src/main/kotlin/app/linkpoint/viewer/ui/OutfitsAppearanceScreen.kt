@@ -153,10 +153,10 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
     LaunchedEffect(cofId, myOutfitsId) {
         loading = true
         if (cofId != null && cofId !in inv.loaded) {
-            runCatching { host.session.fetchInventoryFolder(cofId) }
+            val _ = runCatching { host.session.fetchInventoryFolder(cofId) }
         }
         if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
-            runCatching { host.session.fetchInventoryFolder(myOutfitsId) }
+            val _ = runCatching { host.session.fetchInventoryFolder(myOutfitsId) }
         }
         loading = false
     }
@@ -200,8 +200,8 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         onClick = {
                             scope.launch {
                                 loading = true
-                                if (cofId != null) runCatching { host.session.fetchInventoryFolder(cofId) }
-                                if (myOutfitsId != null) runCatching { host.session.fetchInventoryFolder(myOutfitsId) }
+                                if (cofId != null) { val _ = runCatching { host.session.fetchInventoryFolder(cofId) } }
+                                if (myOutfitsId != null) { val _ = runCatching { host.session.fetchInventoryFolder(myOutfitsId) } }
                                 loading = false
                             }
                         },
@@ -479,7 +479,7 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
     LaunchedEffect(current) {
         if (current in inv.loaded) return@LaunchedEffect
         loading = true
-        runCatching { host.session.fetchInventoryFolder(current) }
+        val _ = runCatching { host.session.fetchInventoryFolder(current) }
         loading = false
     }
 

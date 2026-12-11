@@ -408,7 +408,7 @@ fun ProfileExtrasDialog(
                                             if (safeWebUri != null) {
                                                 TextButton(
                                                     onClick = {
-                                                        runCatching {
+                                                        val _ = runCatching {
                                                             context.startActivity(
                                                                 Intent(Intent.ACTION_VIEW, safeWebUri)
                                                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

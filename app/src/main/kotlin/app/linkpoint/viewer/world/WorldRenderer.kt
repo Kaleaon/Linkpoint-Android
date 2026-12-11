@@ -844,7 +844,7 @@ class WorldRenderer(
         } else {
             Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
         }
-        runCatching {
+        val _ = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 surface.setFrameRate(
                     decision.surfaceFrameRateHint,
@@ -2512,7 +2512,7 @@ class WorldRenderer(
                         val baseApp = d.apps.getOrNull(i) ?: WHITE_APPEARANCE
                         val animated = anim.applyTo(baseApp, faceIdx, elapsedSeconds)
                         val mi = rm.getMaterialInstanceAt(inst, i)
-                        runCatching {
+                        val _ = runCatching {
                             val usesLitSkinnedUvParams =
                                 d.isGpuSkinned && d.appliedShaderPath.getOrNull(i) != "prim_unlit_skinned"
                             if (usesLitSkinnedUvParams) {

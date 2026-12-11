@@ -32,7 +32,7 @@ internal object ColladaDomParser {
             "http://xml.org/sax/features/external-general-entities" to false,
             "http://xml.org/sax/features/external-parameter-entities" to false,
         )) {
-            runCatching { factory.setFeature(feature, value) }.getOrNull()
+            val _ = runCatching { factory.setFeature(feature, value) }
         }
         factory.isExpandEntityReferences = false
         return try {

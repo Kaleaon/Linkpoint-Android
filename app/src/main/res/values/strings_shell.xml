@@ -105,17 +105,6 @@
     <string name="shell_error_recovery_view_chat">View Chat</string>
     <string name="shell_error_recovery_share_bug_report">Share Bug Report</string>
     <string name="shell_error_recovery_return_to_login">Return to Login</string>
-    <string name="shell_grid_splash_start_destination_selected">Start destination selected</string>
-    <string name="shell_grid_splash_this_grid_does_not_publish">This grid does not publish a web splash page. Check the Grid Info tab for live grid endpoints.</string>
-    <string name="shell_grid_splash_tap_any_destination_or_slurl">Tap any destination or SLurl link below to set your login region.</string>
-    <string name="shell_grid_splash_no_destinations_guide_url_is">No Destinations Guide URL is configured for %1$s.</string>
-    <string name="shell_grid_splash_tap_visit_this_location_or">Tap \"Visit this location\" or any secondlife:// / hop:// link to start there on login.</string>
-    <string name="shell_grid_splash_querying_live_grid_status">Querying live grid status…</string>
-    <string name="shell_grid_splash_status">Status: %1$s</string>
-    <string name="shell_grid_splash_note">Note: %1$s</string>
-    <string name="shell_grid_splash_refresh_live_grid_info">Refresh Live Grid Info</string>
-    <string name="shell_grid_splash_reload">Reload</string>
-    <string name="shell_grid_splash_open_in_browser">Open in Browser</string>
     <string name="shell_login_grid_authentication_terminal">// GRID AUTHENTICATION TERMINAL</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL COCKPIT LINK</string>
     <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // SIGN IN ]</string>

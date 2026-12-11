@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import android.os.Build
 import android.os.Environment
@@ -61,7 +62,7 @@ object SnapshotCapture {
         val srcW = surfaceView.width
         val srcH = surfaceView.height
         if (srcW <= 0 || srcH <= 0 || !surfaceView.holder.surface.isValid) return null
-        val bmp = Bitmap.createBitmap(srcW, srcH, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(srcW, srcH)
         val ok = suspendCancellableCoroutine<Boolean> { cont ->
             try {
                 PixelCopy.request(

@@ -232,12 +232,19 @@ class ViewerHost(
             }
         },
         freeSpaceProvider = { dir ->
+            var target: File? = dir
+            while (target != null && !target.exists()) target = target.parentFile
+            val resolved = target ?: app.cacheDir
             runCatching {
-                var target: File? = dir
-                while (target != null && !target.exists()) target = target.parentFile
-                val path = (target ?: app.cacheDir).absolutePath
-                StatFs(path).availableBytes
-            }.getOrElse { dir.usableSpace }
+                val sm = app.getSystemService(android.os.storage.StorageManager::class.java)
+                if (sm != null) {
+                    sm.getAllocatableBytes(sm.getUuidForPath(resolved))
+                } else {
+                    StatFs(resolved.absolutePath).availableBytes
+                }
+            }.getOrElse {
+                runCatching { StatFs(resolved.absolutePath).availableBytes }.getOrDefault(0L)
+            }
         },
     ).also { manager ->
         for (bucket in CacheBucket.entries) {
@@ -461,7 +468,7 @@ class ViewerHost(
 
     /** Delete an unpacked box left in-world after an unconfirmed copy. */
     fun deleteUnpackedBox(boxLocalId: Long) {
-        runCatching { session.deleteObject(boxLocalId) }
+        val _ = runCatching { session.deleteObject(boxLocalId) }
         unpackProgress.value = UnpackProgressState.Idle
     }
     /** One-shot camera focus target requested by Area Search or WorldActionSheet. */
@@ -642,7 +649,7 @@ class ViewerHost(
                 }
                 if (st == ConnectionState.DISCONNECTED) {
                     errorRecoveryManager.clearActiveError()
-                    runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
+                    val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
                     userInitiatedLogout = false
                     hoverSyncJob?.cancel()
                     localHoverHeight.value = 0f
@@ -862,7 +869,7 @@ class ViewerHost(
                                 .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, voiceActive)
                                 .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
                                 .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
-                            runCatching { ContextCompat.startForegroundService(app, intent) }
+                            val _ = runCatching { ContextCompat.startForegroundService(app, intent) }
                         }
                     }
                 }
@@ -986,7 +993,7 @@ class ViewerHost(
             userInitiatedLogout = true
             scope.launch {
                 session.cancelConnection()
-                runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
+                val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
             }
         }
     }
@@ -1298,7 +1305,7 @@ class ViewerHost(
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        runCatching { nm.notify(2000 + (id and 0x3FF), n) }
+        val _ = runCatching { nm.notify(2000 + (id and 0x3FF), n) }
     }
 
     fun logout() {
@@ -1348,7 +1355,7 @@ class ViewerHost(
         val target = regionName.trim()
         if (target.isEmpty()) return
         scope.launch {
-            runCatching { session.teleport(target, x, y, z) }
+            val _ = runCatching { session.teleport(target, x, y, z) }
         }
     }
 
@@ -1356,7 +1363,7 @@ class ViewerHost(
     fun teleportToHistoryLocation(entry: TeleportHistoryEntry) {
         if (session.state.value != ConnectionState.CONNECTED) return
         scope.launch {
-            runCatching {
+            val _ = runCatching {
                 if (!session.teleportToHistoryEntry(entry)) {
                     session.teleport(entry.regionName, entry.x, entry.y, entry.z)
                 }
@@ -1404,7 +1411,7 @@ class ViewerHost(
         val dest = pendingTeleportPrompt.value ?: return
         pendingTeleportPrompt.value = null
         scope.launch {
-            runCatching {
+            val _ = runCatching {
                 session.teleport(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
             }
         }
@@ -2218,7 +2225,7 @@ class ViewerHost(
                 .take(300)
                 .toList()
             if (missing.isNotEmpty()) {
-                runCatching { resolveNamesForObjects(missing, maxRequests = 300, timeoutMs = 1200L) }
+                val _ = runCatching { resolveNamesForObjects(missing, maxRequests = 300, timeoutMs = 1200L) }
             }
         }
 
@@ -2688,7 +2695,7 @@ class ViewerHost(
                 }
 
                 if (contents.isEmpty()) {
-                    runCatching { session.deleteObject(targetObj.localId) }
+                    val _ = runCatching { session.deleteObject(targetObj.localId) }
                     unpackProgress.value = UnpackProgressState.Error(
                         boxName,
                         "No copyable items were found inside \"$boxName\" (it may use a touch-to-unpack script — try wearing or touching it in-world).",
@@ -2711,8 +2718,8 @@ class ViewerHost(
 
                 unpackProgress.value = UnpackProgressState.Working(boxName, "Cleaning up temporary box…")
                 delay(350L)
-                runCatching { session.deleteObject(targetObj.localId) }
-                runCatching { session.fetchInventoryFolder(destFolderId) }
+                val _ = runCatching { session.deleteObject(targetObj.localId) }
+                val _ = runCatching { session.fetchInventoryFolder(destFolderId) }
 
                 unpackProgress.value = UnpackProgressState.Done(
                     boxName,

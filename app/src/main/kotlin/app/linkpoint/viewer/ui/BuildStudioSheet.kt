@@ -127,7 +127,7 @@ fun BuildStudioSheet(
 
     LaunchedEffect(selectedObject?.localId, activeTab) {
         if (selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
-            runCatching { session.requestTaskInventory(selectedObject.localId) }
+            val _ = runCatching { session.requestTaskInventory(selectedObject.localId) }
         }
     }
 

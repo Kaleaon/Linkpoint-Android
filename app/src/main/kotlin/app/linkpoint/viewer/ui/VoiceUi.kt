@@ -89,7 +89,7 @@ fun VoiceCockpitPill(
             host.session.voice.setMicrophoneMuted(true)
         }
         scope.launch {
-            runCatching { host.session.voice.joinLocal() }
+            val _ = runCatching { host.session.voice.joinLocal() }
         }
     }
 
@@ -166,8 +166,8 @@ fun VoiceCockpitPill(
 @Composable
 fun VoiceControlsSheet(
     host: ViewerHost,
-    onClose: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onClose: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -186,7 +186,7 @@ fun VoiceControlsSheet(
         if (!granted) {
             voice.setMicrophoneMuted(true)
         }
-        scope.launch { runCatching { voice.joinLocal() } }
+        scope.launch { val _ = runCatching { voice.joinLocal() } }
     }
 
     val statusSubtitle = when (state) {
@@ -239,7 +239,7 @@ fun VoiceControlsSheet(
                             Manifest.permission.RECORD_AUDIO,
                         ) == PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
-                            scope.launch { runCatching { voice.joinLocal() } }
+                            scope.launch { val _ = runCatching { voice.joinLocal() } }
                         } else {
                             micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }

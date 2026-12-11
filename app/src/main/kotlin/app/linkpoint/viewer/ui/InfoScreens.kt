@@ -1577,7 +1577,7 @@ fun GroupsScreen(host: ViewerHost) {
         val isActive = current.id == activeGroupId
 
         LaunchedEffect(current.id) {
-            runCatching {
+            val _ = runCatching {
                 host.session.requestGroupProfile(current.id)
                 host.session.requestGroupNotices(current.id)
             }
@@ -2091,7 +2091,8 @@ fun ObjectsScreen(host: ViewerHost) {
         selfId?.let { id -> objects.firstOrNull { it.isAvatar && it.fullId == id } }
             ?.let { session.scene.worldTransform(it)?.first }
     }
-    val me = ownAvatarPos ?: session.agentPosition.value
+    val agentPos by session.agentPosition.collectAsState()
+    val me = ownAvatarPos ?: agentPos
 
     val rows = remember(objects, me) {
         objects

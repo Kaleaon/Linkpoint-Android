@@ -252,13 +252,13 @@ class DiskByteCache(
                 val now = System.currentTimeMillis()
                 entry.lastAccessMs = now
                 // Best-effort touch so restarts preserve approximate recency without blocking.
-                runCatching { file.setLastModified(now) }.getOrNull()
+                val _ = runCatching { file.setLastModified(now) }
                 hits++
                 data
             } catch (_: Exception) {
                 entries.remove(fileName)
                 bytesUsed = (bytesUsed - entry.sizeBytes).coerceAtLeast(0L)
-                runCatching { file.delete() }.getOrNull()
+                val _ = runCatching { file.delete() }
                 misses++
                 null
             }
@@ -323,13 +323,13 @@ class DiskByteCache(
                     tmp.copyTo(target, overwrite = true)
                     tmp.delete()
                 }
-                runCatching { target.setLastModified(timestampMs) }.getOrNull()
+                val _ = runCatching { target.setLastModified(timestampMs) }
                 entries[fileName] = Entry(fileName, size, timestampMs)
                 bytesUsed += size
                 trimToSizeLocked(maxBytes)
                 written = true
             } catch (_: Exception) {
-                runCatching { tmp.delete() }
+                val _ = runCatching { tmp.delete() }
             }
         }
         if (written) {
@@ -360,7 +360,7 @@ class DiskByteCache(
             while (it.hasNext()) {
                 val (_, entry) = it.next()
                 if (entry.lastAccessMs < cutoffEpochMs) {
-                    runCatching { File(dir, entry.fileName).delete() }.getOrNull()
+                    val _ = runCatching { File(dir, entry.fileName).delete() }
                     bytesUsed = (bytesUsed - entry.sizeBytes).coerceAtLeast(0L)
                     removed++
                     freed += entry.sizeBytes
@@ -393,7 +393,7 @@ class DiskByteCache(
         for (f in files) {
             if (!f.isFile) continue
             if (f.name.endsWith(".tmp")) {
-                runCatching { f.delete() }.getOrNull()
+                val _ = runCatching { f.delete() }
                 continue
             }
             if (!f.name.endsWith(".dat")) continue
@@ -416,7 +416,7 @@ class DiskByteCache(
         while (bytesUsed > limit && it.hasNext()) {
             val (_, entry) = it.next()
             val file = File(dir, entry.fileName)
-            runCatching { file.delete() }.getOrNull()
+            val _ = runCatching { file.delete() }
             bytesUsed = (bytesUsed - entry.sizeBytes).coerceAtLeast(0L)
             removed++
             freed += entry.sizeBytes
@@ -444,7 +444,7 @@ class DiskByteCache(
                 if (child.isDirectory) {
                     child.deleteRecursively()
                 } else {
-                    runCatching { child.delete() }.getOrNull()
+                    val _ = runCatching { child.delete() }
                 }
             }
         }
@@ -553,7 +553,7 @@ class AssetCacheManager(
             gltfAssets.switchDirectory(File(newRootDir, CacheBucket.GLTF_ASSETS.dirName), clearPreviousDir = clearOldLocation)
             downloads.switchDirectory(File(newRootDir, CacheBucket.DOWNLOADS.dirName), clearPreviousDir = clearOldLocation)
             if (clearOldLocation) {
-                runCatching { oldRoot.deleteRecursively() }.getOrNull()
+                val _ = runCatching { oldRoot.deleteRecursively() }
             }
             recomputeLimitsLocked()
         }

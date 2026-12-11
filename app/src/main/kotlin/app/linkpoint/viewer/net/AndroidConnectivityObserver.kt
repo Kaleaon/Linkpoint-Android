@@ -88,7 +88,7 @@ class AndroidConnectivityObserver(
             networkMonitor.setOnlineStatus(true)
         }
         if (switchedInterface || !wasOnline) {
-            runCatching {
+            val _ = runCatching {
                 Log.i(TAG, "Network ready (handover=$switchedInterface, gen=${networkMonitor.networkGeneration.value})")
             }
         }

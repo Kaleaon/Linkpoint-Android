@@ -60,7 +60,7 @@ class MeshFetcher(
         val done = decoded[key]
         if (done != null) {
             val value = done.completedValueOrNull()
-            if (value != null) synchronized(decodedLruLock) { decodedLru[key] != null }
+            if (value != null) synchronized(decodedLruLock) { val _ = decodedLru[key] }
             return value
         }
         // No decode job yet: if the bytes already landed, decode them synchronously (one-off per LOD).
@@ -82,7 +82,7 @@ class MeshFetcher(
         val done = decoded[key]
         if (done != null) {
             val value = done.completedValueOrNull()
-            if (value != null) synchronized(decodedLruLock) { decodedLru[key] != null }
+            if (value != null) synchronized(decodedLruLock) { val _ = decodedLru[key] }
             return value
         }
         val bytes = downloads.peek(id) ?: return null

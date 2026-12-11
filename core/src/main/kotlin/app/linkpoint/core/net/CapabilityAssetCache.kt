@@ -65,7 +65,7 @@ internal class CapabilityAssetCache<T>(
     fun peek(id: UUID): T? {
         val value = cache[id]?.completedValueOrNull() ?: return null
         if (maxCachedBytes < Long.MAX_VALUE) {
-            synchronized(lruLock) { lruBytes[id]  != null }
+            synchronized(lruLock) { val _ = lruBytes[id] }
         }
         return value
     }
@@ -109,7 +109,7 @@ internal class CapabilityAssetCache<T>(
         cache[id]?.let {
             it.start()
             if (maxCachedBytes < Long.MAX_VALUE && it.isCompletedSuccess()) {
-                synchronized(lruLock) { lruBytes[id]  != null }
+                synchronized(lruLock) { val _ = lruBytes[id] }
             }
             return it
         }

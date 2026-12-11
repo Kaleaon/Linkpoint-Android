@@ -2,8 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -32,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.tools.SlurlDestination
@@ -334,7 +333,7 @@ private fun SlurlWebView(
     DisposableEffect(reloadKey, url, retryCount) {
         onDispose {
             webViewRef?.let { wv ->
-                runCatching {
+                val _ = runCatching {
                     wv.stopLoading()
                     wv.onPause()
                     wv.loadUrl("about:blank")
@@ -377,9 +376,9 @@ private fun SlurlWebView(
                     }
                     Button(
                         onClick = {
-                            runCatching {
+                            val _ = runCatching {
                                 context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                                 )
                             }
                         },
@@ -399,9 +398,7 @@ private fun SlurlWebView(
             factory = { ctx ->
                 WebView(ctx).apply {
                     webViewRef = this
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
-                    }
+                    setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -428,9 +425,7 @@ private fun SlurlWebView(
                             error: WebResourceError?,
                         ) {
                             if (request?.isForMainFrame == true) {
-                                val desc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                    error?.description?.toString().orEmpty()
-                                } else ""
+                                val desc = error?.description?.toString().orEmpty()
                                 crashOrErrorMessage = desc.ifBlank { "Unable to load web preview" }
                             }
                         }
@@ -451,7 +446,7 @@ private fun SlurlWebView(
                         ): Boolean {
                             if (view != null) {
                                 (view.parent as? android.view.ViewGroup)?.removeView(view)
-                                runCatching { view.destroy() }
+                                val _ = runCatching { view.destroy() }
                             }
                             if (webViewRef === view) webViewRef = null
                             crashOrErrorMessage = "Web preview renderer closed — tap Reload or Open in Browser."

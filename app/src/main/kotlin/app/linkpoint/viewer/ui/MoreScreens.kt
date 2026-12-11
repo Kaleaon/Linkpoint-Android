@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -49,16 +50,17 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.annotation.StringRes
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteListCodec
@@ -73,6 +75,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
+import kotlinx.coroutines.launch
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -737,7 +740,8 @@ private fun ContactsScreen(host: ViewerHost) {
             Row(Modifier.padding(start = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (l in c.links.filter { it.url != null }) AssistChip(onClick = {
                     // Only validated http(s) links are ever stored, so this cannot open anything else.
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    val linkUrl = l.url ?: return@AssistChip
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, linkUrl.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }, label = { Text(l.label) })
             }
         }
@@ -1113,7 +1117,8 @@ internal fun SettingsScreen(
 @Composable
 private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.Color) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val prefs = remember(context) { Prefs(context) }
     val status by LocalGridRuntime.status.collectAsState()
     var enabled by remember { mutableStateOf(prefs.localGridEnabled) }
@@ -1182,14 +1187,26 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
         if (loginUrl != null && status is LocalGridStatus.Hosting) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(loginUrl, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { clipboard.setText(AnnotatedString(loginUrl)) }) {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            clipboard.setClipEntry(ClipData.newPlainText("Login URL", loginUrl).toClipEntry())
+                        }
+                    },
+                ) {
                     Text(stringResource(R.string.shell_more_copy))
                 }
             }
             if (shareable && inviteCode != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.shell_more_invite_code, inviteCode), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { clipboard.setText(AnnotatedString(inviteCode)) }) {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                clipboard.setClipEntry(ClipData.newPlainText("Invite Code", inviteCode).toClipEntry())
+                            }
+                        },
+                    ) {
                         Text(stringResource(R.string.shell_more_copy))
                     }
                 }

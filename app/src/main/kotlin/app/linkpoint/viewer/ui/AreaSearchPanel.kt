@@ -65,9 +65,9 @@ import kotlinx.coroutines.delay
 @Composable
 fun AreaSearchPanel(
     host: ViewerHost,
+    modifier: Modifier = Modifier,
     onFocusTarget: (Vec3) -> Unit = { host.focusCameraTarget.value = it },
     onClose: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     val session = host.session
     val activeBeacon by host.activeBeacon.collectAsState()
