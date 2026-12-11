@@ -199,7 +199,7 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedHudChip(
-                    label = if (capturing) "Uploading…" else "Upload to SL",
+                    label = if (capturing) "Uploading…" else "Upload to SL (L$)",
                     icon = Icons.Filled.CloudUpload,
                     onClick = { if (!capturing) onUploadSnapshotToSl() },
                     modifier = Modifier.weight(1f).testTag("phototools_upload_sl"),

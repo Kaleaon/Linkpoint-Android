@@ -3,6 +3,9 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetSourceKind
+import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.model.PaymentValidationResult
+import app.linkpoint.core.model.UploadQuoteExpiredException
 import app.linkpoint.core.scene.ColladaConversionResult
 import app.linkpoint.core.scene.ColladaToGltfConverter
 import app.linkpoint.core.scene.ColladaToGltfOptions
@@ -22,6 +25,7 @@ enum class UploadAssetKind(
     val expectedUploadCostLinden: Int,
     val defaultFolderType: Int,
     val defaultFolderLabel: String,
+    val usesDynamicFeeQuote: Boolean = false,
 ) {
     MESH(
         shortLabel = "3D Mesh",
@@ -31,6 +35,7 @@ enum class UploadAssetKind(
         expectedUploadCostLinden = 10,
         defaultFolderType = 49,
         defaultFolderLabel = "Objects / Meshes",
+        usesDynamicFeeQuote = true,
     ),
     IMAGE(
         shortLabel = "Image",
@@ -87,6 +92,17 @@ enum class MeshConversionStage {
     GLTF_READY,
     DIRECT_GLTF_READY,
     CONVERSION_FAILED,
+}
+
+/** Lifecycle state of simulator upload fee quoting & user payment confirmation. */
+sealed class UploadQuoteState {
+    data object Idle : UploadQuoteState()
+    data object Quoting : UploadQuoteState()
+    data class Quoted(val quote: AssetUploadQuote) : UploadQuoteState()
+    data class Confirming(val quote: AssetUploadQuote) : UploadQuoteState()
+    data class Uploading(val quote: AssetUploadQuote) : UploadQuoteState()
+    data class Expired(val message: String) : UploadQuoteState()
+    data class Failed(val message: String) : UploadQuoteState()
 }
 
 /** Format-specific pre-flight inspection metadata displayed before triggering the grid upload. */
@@ -516,6 +532,61 @@ object AssetUploadLogic {
         bytes < 1024 * 1024 -> "%.1f KB".format(bytes / 1024f)
         else -> "%.2f MB".format(bytes / (1024f * 1024f))
     }
+
+    /**
+     * Resolve the fee to display on the upload button:
+     * - If a simulator quote is active (`Quoted`, `Confirming`, `Uploading`), return `quote.uploadPrice`
+     *   (including `0` on free OpenSimulator grids).
+     * - For dynamic-fee assets (`MESH`) without a quote yet, return `null` so the UI prompts to quote.
+     * - For fixed-fee assets, return the category's default estimate.
+     */
+    fun quoteFeeForDisplay(kind: UploadAssetKind, quoteState: UploadQuoteState): Int? = when (quoteState) {
+        is UploadQuoteState.Quoted -> quoteState.quote.uploadPrice
+        is UploadQuoteState.Confirming -> quoteState.quote.uploadPrice
+        is UploadQuoteState.Uploading -> quoteState.quote.uploadPrice
+        UploadQuoteState.Idle,
+        UploadQuoteState.Quoting,
+        is UploadQuoteState.Expired,
+        is UploadQuoteState.Failed,
+        -> if (kind.usesDynamicFeeQuote) null else kind.expectedUploadCostLinden
+    }
+
+    /** Transition after receiving a simulator upload fee quote result. */
+    fun transitionAfterQuoteResult(result: Result<AssetUploadQuote>): UploadQuoteState =
+        result.fold(
+            onSuccess = { UploadQuoteState.Confirming(it) },
+            onFailure = { err ->
+                UploadQuoteState.Failed(err.message ?: "Could not fetch upload fee quote.")
+            },
+        )
+
+    /** Transition when the user cancels or dismisses the payment confirmation modal. */
+    fun transitionAfterCancel(current: UploadQuoteState): UploadQuoteState = when (current) {
+        is UploadQuoteState.Confirming -> UploadQuoteState.Quoted(current.quote)
+        else -> current
+    }
+
+    /**
+     * Transition after an upload attempt fails. Traverses the cause chain so coroutine stacktrace
+     * recovery cloning [UploadQuoteExpiredException] still routes to [UploadQuoteState.Expired].
+     */
+    fun transitionAfterUploadFailure(error: Throwable): UploadQuoteState {
+        val expired = generateSequence<Throwable>(error) { it.cause }
+            .firstOrNull { it is UploadQuoteExpiredException }
+        if (expired != null) {
+            return UploadQuoteState.Expired(
+                expired.message ?: "Upload quote expired. Tap to request a fresh quote.",
+            )
+        }
+        return UploadQuoteState.Failed(error.message ?: "Asset upload failed.")
+    }
+
+    /** Validate whether the current session L$ balance can cover [quotedFeeLinden]. */
+    fun validateUploadFeeBalance(
+        quotedFeeLinden: Int,
+        currentBalance: Int?,
+    ): PaymentValidationResult =
+        LindenPaymentModalDefaults.evaluateAssetUploadFee(quotedFeeLinden, currentBalance)
 
     private fun isPowerOfTwo(v: Int): Boolean = v > 0 && (v and (v - 1)) == 0
 

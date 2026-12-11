@@ -69,6 +69,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.viewer.ViewerHost
@@ -80,6 +81,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -133,8 +135,9 @@ fun AssetUploadScreen(
     var permTransfer by remember { mutableStateOf(true) }
     var useCurrentFolder by remember(initialFolderId) { mutableStateOf(initialFolderId != null) }
 
-    // Upload execution state
+    // Upload execution & fee quoting state
     var uploading by remember { mutableStateOf(false) }
+    var quoteState by remember { mutableStateOf<UploadQuoteState>(UploadQuoteState.Idle) }
     var uploadError by remember { mutableStateOf<String?>(null) }
     var receipts by remember { mutableStateOf<List<UploadedAssetReceipt>>(emptyList()) }
 
@@ -180,6 +183,7 @@ fun AssetUploadScreen(
         parseError = null
         uploadError = null
         statusNotice = null
+        quoteState = UploadQuoteState.Idle
         scope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 var resolvedName = "asset"
@@ -339,92 +343,260 @@ fun AssetUploadScreen(
         parseError = parseError,
     )
 
-    val triggerUpload: () -> Unit = {
-        val bytes = rawBytes
-        val currentInspection = inspection
-        if (payloadReady && !uploading && bytes != null) {
-            uploadError = null
-            uploading = true
-            scope.launch {
-                try {
-                    val cleanName = assetName.ifBlank { "Uploaded Asset" }.take(63)
-                    val cleanDesc = assetDesc.take(127)
-                    val permMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer)
-                    val assetId = when (kind) {
-                        UploadAssetKind.MESH -> {
-                            val mesh = currentInspection as? AssetInspection.Mesh
-                                ?: error("Mesh conversion incomplete")
-                            host.session.uploadMeshModel(
+    fun executeConfirmedUpload(
+        quote: AssetUploadQuote,
+        bytes: ByteArray,
+        currentInspection: AssetInspection?,
+        cleanName: String,
+        cleanDesc: String,
+        permMask: Int,
+    ) {
+        if (uploading) return
+        uploadError = null
+        uploading = true
+        quoteState = UploadQuoteState.Uploading(quote)
+        scope.launch {
+            try {
+                val assetId = when (kind) {
+                    UploadAssetKind.MESH -> {
+                        val mesh = currentInspection as? AssetInspection.Mesh
+                            ?: error("Mesh conversion incomplete")
+                        host.session.uploadMeshModel(
+                            name = cleanName,
+                            llMeshBytes = mesh.llMeshBytes,
+                            description = cleanDesc,
+                            targetFolderId = targetFolderId,
+                            nextOwnerMask = permMask,
+                            quote = quote,
+                        )
+                    }
+                    UploadAssetKind.IMAGE -> host.session.uploadTexture(
+                        name = cleanName,
+                        imageBytes = bytes,
+                        description = cleanDesc,
+                        targetFolderId = targetFolderId,
+                        nextOwnerMask = permMask,
+                        quote = quote,
+                    )
+                    UploadAssetKind.ANIMATION -> host.session.uploadAnimationAsset(
+                        name = cleanName,
+                        animBytes = bytes,
+                        description = cleanDesc,
+                        targetFolderId = targetFolderId,
+                        nextOwnerMask = permMask,
+                        quote = quote,
+                    )
+                    UploadAssetKind.SOUND -> host.session.uploadSoundAsset(
+                        name = cleanName,
+                        wavBytes = bytes,
+                        description = cleanDesc,
+                        targetFolderId = targetFolderId,
+                        nextOwnerMask = permMask,
+                        quote = quote,
+                    )
+                    UploadAssetKind.MATERIAL -> host.session.uploadMaterialAsset(
+                        name = cleanName,
+                        gltfMaterialBytes = bytes,
+                        description = cleanDesc,
+                        targetFolderId = targetFolderId,
+                        nextOwnerMask = permMask,
+                        quote = quote,
+                    )
+                    UploadAssetKind.TEXT -> {
+                        val textInfo = currentInspection as? AssetInspection.Text
+                        if (textInfo?.isLslScript == true) {
+                            host.session.uploadScriptAsset(
                                 name = cleanName,
-                                llMeshBytes = mesh.llMeshBytes,
+                                scriptBytes = bytes,
                                 description = cleanDesc,
                                 targetFolderId = targetFolderId,
                                 nextOwnerMask = permMask,
+                                quote = quote,
+                            )
+                        } else {
+                            host.session.uploadNotecardAsset(
+                                name = cleanName,
+                                notecardBytes = bytes,
+                                description = cleanDesc,
+                                targetFolderId = targetFolderId,
+                                nextOwnerMask = permMask,
+                                quote = quote,
                             )
                         }
-                        UploadAssetKind.IMAGE -> host.session.uploadTexture(
-                            name = cleanName,
-                            imageBytes = bytes,
-                            description = cleanDesc,
-                            targetFolderId = targetFolderId,
-                            nextOwnerMask = permMask,
-                        )
-                        UploadAssetKind.ANIMATION -> host.session.uploadAnimationAsset(
-                            name = cleanName,
-                            animBytes = bytes,
-                            description = cleanDesc,
-                            targetFolderId = targetFolderId,
-                            nextOwnerMask = permMask,
-                        )
-                        UploadAssetKind.SOUND -> host.session.uploadSoundAsset(
-                            name = cleanName,
-                            wavBytes = bytes,
-                            description = cleanDesc,
-                            targetFolderId = targetFolderId,
-                            nextOwnerMask = permMask,
-                        )
-                        UploadAssetKind.MATERIAL -> host.session.uploadMaterialAsset(
-                            name = cleanName,
-                            gltfMaterialBytes = bytes,
-                            description = cleanDesc,
-                            targetFolderId = targetFolderId,
-                            nextOwnerMask = permMask,
-                        )
-                        UploadAssetKind.TEXT -> {
-                            val textInfo = currentInspection as? AssetInspection.Text
-                            if (textInfo?.isLslScript == true) {
-                                host.session.uploadScriptAsset(
+                    }
+                }
+                val wasCollada = (currentInspection as? AssetInspection.Mesh)?.isColladaSource == true
+                receipts = listOf(
+                    UploadedAssetReceipt(
+                        kind = kind,
+                        name = cleanName,
+                        assetId = assetId,
+                        convertedFromCollada = wasCollada,
+                    ),
+                ) + receipts.take(9)
+                quoteState = UploadQuoteState.Idle
+                statusNotice = "Uploaded \"$cleanName\" to $targetFolderName (L$ ${quote.uploadPrice})."
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                val nextState = AssetUploadLogic.transitionAfterUploadFailure(e)
+                quoteState = nextState
+                uploadError = when (nextState) {
+                    is UploadQuoteState.Expired -> nextState.message
+                    is UploadQuoteState.Failed -> nextState.message
+                    else -> e.message ?: "Asset upload failed"
+                }
+            } finally {
+                uploading = false
+            }
+        }
+    }
+
+    fun openUploadPaymentConfirmation(
+        quote: AssetUploadQuote,
+        bytes: ByteArray,
+        currentInspection: AssetInspection?,
+        cleanName: String,
+        cleanDesc: String,
+        permMask: Int,
+    ) {
+        quoteState = UploadQuoteState.Confirming(quote)
+        host.openPaymentModal(
+            PaymentTarget.AssetUploadFee(
+                assetName = cleanName,
+                assetTypeLabel = kind.shortLabel,
+                quotedFeeLinden = quote.uploadPrice,
+                targetFolderName = targetFolderName,
+                onConfirmUpload = {
+                    executeConfirmedUpload(
+                        quote = quote,
+                        bytes = bytes,
+                        currentInspection = currentInspection,
+                        cleanName = cleanName,
+                        cleanDesc = cleanDesc,
+                        permMask = permMask,
+                    )
+                },
+                onCancelUpload = {
+                    quoteState = AssetUploadLogic.transitionAfterCancel(quoteState)
+                    statusNotice = "Upload cancelled — no L$ was charged."
+                },
+            ),
+        )
+    }
+
+    val requestQuoteAndConfirmUpload: () -> Unit = {
+        val bytes = rawBytes
+        val currentInspection = inspection
+        if (payloadReady && !uploading && quoteState !is UploadQuoteState.Quoting && bytes != null) {
+            uploadError = null
+            statusNotice = null
+            val cleanName = assetName.ifBlank { "Uploaded Asset" }.take(63)
+            val cleanDesc = assetDesc.take(127)
+            val permMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer)
+            val existingQuote = (quoteState as? UploadQuoteState.Quoted)?.quote
+            if (existingQuote != null) {
+                openUploadPaymentConfirmation(
+                    quote = existingQuote,
+                    bytes = bytes,
+                    currentInspection = currentInspection,
+                    cleanName = cleanName,
+                    cleanDesc = cleanDesc,
+                    permMask = permMask,
+                )
+            } else {
+                quoteState = UploadQuoteState.Quoting
+                scope.launch {
+                    try {
+                        val quote = when (kind) {
+                            UploadAssetKind.MESH -> {
+                                val mesh = currentInspection as? AssetInspection.Mesh
+                                    ?: error("Mesh conversion incomplete")
+                                host.session.requestMeshUploadQuote(
                                     name = cleanName,
-                                    scriptBytes = bytes,
-                                    description = cleanDesc,
-                                    targetFolderId = targetFolderId,
-                                    nextOwnerMask = permMask,
-                                )
-                            } else {
-                                host.session.uploadNotecardAsset(
-                                    name = cleanName,
-                                    notecardBytes = bytes,
+                                    llMeshBytes = mesh.llMeshBytes,
                                     description = cleanDesc,
                                     targetFolderId = targetFolderId,
                                     nextOwnerMask = permMask,
                                 )
                             }
+                            UploadAssetKind.IMAGE -> host.session.requestAssetUploadQuote(
+                                assetType = "texture",
+                                inventoryType = "texture",
+                                typeDefaultFolder = 0,
+                                name = cleanName,
+                                description = cleanDesc,
+                                targetFolderId = targetFolderId,
+                                nextOwnerMask = permMask,
+                                expectedCost = kind.expectedUploadCostLinden,
+                                fallbackUploadPrice = kind.expectedUploadCostLinden,
+                            )
+                            UploadAssetKind.ANIMATION -> host.session.requestAssetUploadQuote(
+                                assetType = "animation",
+                                inventoryType = "animation",
+                                typeDefaultFolder = 20,
+                                name = cleanName,
+                                description = cleanDesc,
+                                targetFolderId = targetFolderId,
+                                nextOwnerMask = permMask,
+                                expectedCost = kind.expectedUploadCostLinden,
+                                fallbackUploadPrice = kind.expectedUploadCostLinden,
+                            )
+                            UploadAssetKind.SOUND -> host.session.requestAssetUploadQuote(
+                                assetType = "sound",
+                                inventoryType = "sound",
+                                typeDefaultFolder = 1,
+                                name = cleanName,
+                                description = cleanDesc,
+                                targetFolderId = targetFolderId,
+                                nextOwnerMask = permMask,
+                                expectedCost = kind.expectedUploadCostLinden,
+                                fallbackUploadPrice = kind.expectedUploadCostLinden,
+                            )
+                            UploadAssetKind.MATERIAL -> host.session.requestAssetUploadQuote(
+                                assetType = "material",
+                                inventoryType = "material",
+                                typeDefaultFolder = 57,
+                                name = cleanName,
+                                description = cleanDesc,
+                                targetFolderId = targetFolderId,
+                                nextOwnerMask = permMask,
+                                expectedCost = kind.expectedUploadCostLinden,
+                                fallbackUploadPrice = kind.expectedUploadCostLinden,
+                            )
+                            UploadAssetKind.TEXT -> {
+                                val textInfo = currentInspection as? AssetInspection.Text
+                                val isScript = textInfo?.isLslScript == true
+                                host.session.requestAssetUploadQuote(
+                                    assetType = if (isScript) "lsltext" else "notecard",
+                                    inventoryType = if (isScript) "script" else "notecard",
+                                    typeDefaultFolder = if (isScript) 10 else 7,
+                                    name = cleanName,
+                                    description = cleanDesc,
+                                    targetFolderId = targetFolderId,
+                                    nextOwnerMask = permMask,
+                                    expectedCost = kind.expectedUploadCostLinden,
+                                    fallbackUploadPrice = kind.expectedUploadCostLinden,
+                                )
+                            }
                         }
+                        openUploadPaymentConfirmation(
+                            quote = quote,
+                            bytes = bytes,
+                            currentInspection = currentInspection,
+                            cleanName = cleanName,
+                            cleanDesc = cleanDesc,
+                            permMask = permMask,
+                        )
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        val failedState = AssetUploadLogic.transitionAfterQuoteResult(Result.failure(e))
+                        quoteState = failedState
+                        uploadError = (failedState as? UploadQuoteState.Failed)?.message
+                            ?: e.message
+                            ?: "Could not fetch upload fee quote."
                     }
-                    val wasCollada = (currentInspection as? AssetInspection.Mesh)?.isColladaSource == true
-                    receipts = listOf(
-                        UploadedAssetReceipt(
-                            kind = kind,
-                            name = cleanName,
-                            assetId = assetId,
-                            convertedFromCollada = wasCollada,
-                        ),
-                    ) + receipts.take(9)
-                    statusNotice = "Uploaded \"$cleanName\" to $targetFolderName."
-                } catch (e: Exception) {
-                    uploadError = e.message ?: "Asset upload failed"
-                } finally {
-                    uploading = false
                 }
             }
         }
@@ -454,6 +626,7 @@ fun AssetUploadScreen(
                                 parseError = null
                                 uploadError = null
                                 statusNotice = null
+                                quoteState = UploadQuoteState.Idle
                                 meshStage = MeshConversionStage.NO_FILE
                             }
                         },
@@ -545,6 +718,7 @@ fun AssetUploadScreen(
                     meshInspection = inspection as? AssetInspection.Mesh,
                     onOptionsChanged = { nextOpts ->
                         colladaOptions = nextOpts
+                        quoteState = UploadQuoteState.Idle
                         if (rawBytes != null && AssetUploadLogic.isColladaSource(fileName, rawBytes!!)) {
                             meshStage = MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION
                             statusNotice = "Conversion options updated — tap Convert .dae → glTF 2.0 before uploading."
@@ -616,13 +790,19 @@ fun AssetUploadScreen(
                     ThemedHudChip(
                         label = stringResource(R.string.upload_folder_current),
                         active = useCurrentFolder,
-                        onClick = { useCurrentFolder = true },
+                        onClick = {
+                            useCurrentFolder = true
+                            quoteState = UploadQuoteState.Idle
+                        },
                         modifier = Modifier.testTag("upload_folder_current"),
                     )
                     ThemedHudChip(
                         label = stringResource(R.string.upload_folder_default, kind.defaultFolderLabel),
                         active = !useCurrentFolder,
-                        onClick = { useCurrentFolder = false },
+                        onClick = {
+                            useCurrentFolder = false
+                            quoteState = UploadQuoteState.Idle
+                        },
                         modifier = Modifier.testTag("upload_folder_default"),
                     )
                 }
@@ -630,7 +810,10 @@ fun AssetUploadScreen(
 
             OutlinedTextField(
                 value = assetName,
-                onValueChange = { assetName = it.take(63) },
+                onValueChange = {
+                    assetName = it.take(63)
+                    quoteState = UploadQuoteState.Idle
+                },
                 label = { Text(stringResource(R.string.commerce_mesh_upload_inventory_item_name)) },
                 singleLine = true,
                 modifier = Modifier
@@ -640,7 +823,10 @@ fun AssetUploadScreen(
             )
             OutlinedTextField(
                 value = assetDesc,
-                onValueChange = { assetDesc = it.take(127) },
+                onValueChange = {
+                    assetDesc = it.take(127)
+                    quoteState = UploadQuoteState.Idle
+                },
                 label = { Text(stringResource(R.string.commerce_mesh_upload_description)) },
                 singleLine = true,
                 modifier = Modifier
@@ -661,7 +847,10 @@ fun AssetUploadScreen(
                 ThemedHudChip(
                     label = stringResource(R.string.upload_perm_modify),
                     active = permModify,
-                    onClick = { permModify = !permModify },
+                    onClick = {
+                        permModify = !permModify
+                        quoteState = UploadQuoteState.Idle
+                    },
                     modifier = Modifier.testTag("upload_perm_modify"),
                 )
                 ThemedHudChip(
@@ -670,6 +859,7 @@ fun AssetUploadScreen(
                     onClick = {
                         permCopy = !permCopy
                         if (!permCopy && !permTransfer) permTransfer = true
+                        quoteState = UploadQuoteState.Idle
                     },
                     modifier = Modifier.testTag("upload_perm_copy"),
                 )
@@ -679,6 +869,7 @@ fun AssetUploadScreen(
                     onClick = {
                         permTransfer = !permTransfer
                         if (!permCopy && !permTransfer) permCopy = true
+                        quoteState = UploadQuoteState.Idle
                     },
                     modifier = Modifier.testTag("upload_perm_transfer"),
                 )
@@ -690,6 +881,14 @@ fun AssetUploadScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.primary,
                     modifier = Modifier.linkpointPoliteStatus().testTag("upload_status_notice"),
+                )
+            }
+
+            if (quoteState is UploadQuoteState.Quoting) {
+                LinkpointLoadingState(
+                    modifier = Modifier.fillMaxWidth().testTag("upload_quoting_state"),
+                    layout = LinkpointLoadingLayout.Block,
+                    label = stringResource(R.string.upload_quoting_label, kind.shortLabel),
                 )
             }
 
@@ -710,14 +909,15 @@ fun AssetUploadScreen(
                 )
             }
 
-            val costLabel = if (kind.expectedUploadCostLinden > 0) {
-                pluralStringResource(
+            val displayedFee = AssetUploadLogic.quoteFeeForDisplay(kind, quoteState)
+            val costLabel = when {
+                displayedFee == null -> stringResource(R.string.upload_cost_quote_fee)
+                displayedFee > 0 -> pluralStringResource(
                     R.plurals.upload_cost_linden,
-                    kind.expectedUploadCostLinden,
-                    kind.expectedUploadCostLinden,
+                    displayedFee,
+                    displayedFee,
                 )
-            } else {
-                stringResource(R.string.upload_cost_free)
+                else -> stringResource(R.string.upload_cost_free)
             }
             val buttonLabel = when {
                 kind == UploadAssetKind.MESH && meshStage == MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION ->
@@ -730,8 +930,8 @@ fun AssetUploadScreen(
             }
 
             Button(
-                onClick = triggerUpload,
-                enabled = payloadReady && !uploading && hasUploadCap,
+                onClick = requestQuoteAndConfirmUpload,
+                enabled = payloadReady && !uploading && quoteState !is UploadQuoteState.Quoting && hasUploadCap,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)

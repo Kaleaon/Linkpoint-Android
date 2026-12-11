@@ -11,6 +11,8 @@
     <string name="upload_perm_copy">Copy</string>
     <string name="upload_perm_transfer">Transfer</string>
     <string name="upload_progress_label">Uploading %1$s to grid…</string>
+    <string name="upload_quoting_label">Quoting %1$s upload fee…</string>
+    <string name="upload_cost_quote_fee">Quote Fee</string>
     <plurals name="upload_cost_linden">
         <item quantity="one">L$%1$d</item>
         <item quantity="other">L$%1$d</item>
@@ -52,8 +54,11 @@
     <string name="commerce_linden_payment_modal_enter_positive_l_integer">Enter positive L$ integer</string>
     <string name="commerce_linden_payment_modal_payment_note_optional">Payment note (optional)</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">Please confirm exact payment details</string>
+    <string name="commerce_linden_payment_modal_confirm_upload_fee">Confirm Upload Fee</string>
+    <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Please confirm quoted L$ upload fee</string>
     <string name="commerce_linden_payment_modal_back">Back</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">Confirm Pay L$ %1$s</string>
+    <string name="commerce_linden_payment_modal_confirm_upload_l">Confirm Upload (L$ %1$s)</string>
     <string name="commerce_linden_payment_modal_current_balance">Current Balance</string>
     <string name="commerce_linden_payment_modal_refresh">Refresh</string>
     <string name="commerce_mesh_upload_photo_picker">Photo Picker</string>

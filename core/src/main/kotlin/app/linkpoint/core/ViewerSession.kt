@@ -6021,8 +6021,153 @@ class ViewerSession(
         _state.value == ConnectionState.CONNECTED && !_capabilities.value["NewFileAgentInventory"].isNullOrBlank()
 
     /**
+     * Step 1 of SL/OpenSim asset upload: query `NewFileAgentInventory` (or `MeshUploadFlag` fallback
+     * for mesh uploads) to obtain the simulator's quoted `upload_price` (L$) and one-time `uploader`
+     * capability URL without uploading asset bytes or debiting L$ yet.
+     */
+    suspend fun requestAssetUploadQuote(
+        assetType: String,
+        inventoryType: String,
+        typeDefaultFolder: Int,
+        name: String,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+        expectedCost: Int? = null,
+        fallbackUploadPrice: Int = 10,
+        assetResources: Map<String, Any?>? = null,
+    ): AssetUploadQuote {
+        requireConnected()
+        val cap = _capabilities.value["NewFileAgentInventory"]?.takeIf { it.isNotBlank() }
+            ?: if (assetType == "mesh") {
+                _capabilities.value["MeshUploadFlag"]?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            ?: throw java.io.IOException("This region does not advertise NewFileAgentInventory")
+        val targetFolder = targetFolderId
+            ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == typeDefaultFolder }?.id
+            ?: _inventory.value.rootId
+            ?: UUID(0, 0)
+        val cleanName = name.take(63)
+        val bodyMap = linkedMapOf<String, Any?>(
+            "asset_type" to assetType,
+            "inventory_type" to inventoryType,
+            "folder_id" to targetFolder,
+            "name" to cleanName,
+            "description" to description.take(127),
+            "everyone_mask" to 0,
+            "group_mask" to 0,
+            "next_owner_mask" to nextOwnerMask,
+        )
+        if (expectedCost != null) {
+            bodyMap["expected_upload_cost"] = expectedCost
+        }
+        if (assetResources != null) {
+            bodyMap["asset_resources"] = assetResources
+        }
+        val reqBody = Llsd.toXml(bodyMap)
+        val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+        if (!step1.ok) throw java.io.IOException("Upload quote request failed (HTTP ${step1.status})")
+        val m1 = Llsd.parseXml(step1.body).asLlsdMap()
+            ?: throw java.io.IOException("Malformed upload response")
+        val state = m1["state"]?.toString().orEmpty()
+        val uploader = m1["uploader"]?.toString()
+        if ((state != "upload" && state != "complete") || uploader.isNullOrBlank()) {
+            val err = m1["error"].asLlsdMap()?.get("message")?.toString()
+                ?: m1["message"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: state.ifBlank { "Upload denied" }
+            throw java.io.IOException(err)
+        }
+        val quotedPrice = (
+            (m1["upload_price"] as? Number)?.toInt()
+                ?: (m1["upload_fee"] as? Number)?.toInt()
+                ?: expectedCost
+                ?: fallbackUploadPrice
+            ).coerceAtLeast(0)
+        return AssetUploadQuote(
+            assetType = assetType,
+            inventoryType = inventoryType,
+            assetName = cleanName,
+            uploadPrice = quotedPrice,
+            uploaderUrl = uploader,
+            resourceCost = (m1["resource_cost"] as? Number)?.toDouble(),
+            streamingCost = (m1["mesh_streaming_cost"] as? Number)?.toDouble()
+                ?: (m1["streaming_cost"] as? Number)?.toDouble(),
+            physicsCost = (m1["physics_cost"] as? Number)?.toDouble(),
+            quotedAtMs = clock(),
+        )
+    }
+
+    /**
+     * Request a dynamic 3D mesh upload fee quote via `NewFileAgentInventory` (or `MeshUploadFlag`
+     * fallback) before asking the user to confirm L$ charges.
+     */
+    suspend fun requestMeshUploadQuote(
+        name: String,
+        llMeshBytes: ByteArray,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): AssetUploadQuote = requestAssetUploadQuote(
+        assetType = "mesh",
+        inventoryType = "mesh",
+        typeDefaultFolder = 49,
+        name = name,
+        description = description,
+        targetFolderId = targetFolderId,
+        nextOwnerMask = nextOwnerMask,
+        expectedCost = null,
+        fallbackUploadPrice = 10,
+        assetResources = mapOf(
+            "mesh_list" to listOf(llMeshBytes),
+        ),
+    )
+
+    /**
+     * Step 2 of SL/OpenSim asset upload: POST raw asset bytes to the quoted one-time `uploader`
+     * capability URL after explicit user confirmation. Throws [UploadQuoteExpiredException] if
+     * the uploader URL has expired (HTTP 404/410 or expired-uploader simulator error).
+     */
+    suspend fun completeAssetUpload(
+        quote: AssetUploadQuote,
+        payload: ByteArray,
+    ): UUID {
+        requireConnected()
+        val step2 = http.post(
+            quote.uploaderUrl,
+            payload,
+            "application/octet-stream",
+            mapOf("Accept" to "application/llsd+xml"),
+            60_000,
+        )
+        if (step2.status == 404 || step2.status == 410) {
+            throw UploadQuoteExpiredException(
+                "Upload quote expired (HTTP ${step2.status}). Request a fresh quote and try again.",
+            )
+        }
+        if (!step2.ok) throw java.io.IOException("Asset upload failed (HTTP ${step2.status})")
+        val m2 = Llsd.parseXml(step2.body).asLlsdMap()
+        val state = m2?.get("state")?.toString()
+        if (state == "error") {
+            val errMsg = m2["error"].asLlsdMap()?.get("message")?.toString()
+                ?: m2["message"]?.toString()
+                ?: "Asset upload rejected"
+            if (errMsg.contains("expired", ignoreCase = true) || errMsg.contains("invalid uploader", ignoreCase = true)) {
+                throw UploadQuoteExpiredException(errMsg)
+            }
+            throw java.io.IOException(errMsg)
+        }
+        if (quote.uploadPrice > 0) {
+            refreshBalance()
+        }
+        return (m2?.get("new_asset") as? UUID) ?: (m2?.get("new_inventory_item") as? UUID) ?: UUID(0, 0)
+    }
+
+    /**
      * Two-step SL inventory asset upload via the region's `NewFileAgentInventory` capability:
-     * (1) POST LLSD metadata to obtain an `uploader` URL; (2) POST raw asset bytes.
+     * (1) POST LLSD metadata to obtain an `uploader` URL (or reuse a confirmed [quote]);
+     * (2) POST raw asset bytes.
      */
     private suspend fun uploadNewFileAgentInventory(
         assetType: String,
@@ -6031,44 +6176,23 @@ class ViewerSession(
         name: String,
         payload: ByteArray,
         description: String = "Uploaded from Linkpoint",
-        expectedCost: Int = 10,
+        expectedCost: Int? = 10,
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        quote: AssetUploadQuote? = null,
     ): UUID {
-        requireConnected()
-        val cap = _capabilities.value["NewFileAgentInventory"]
-            ?: throw java.io.IOException("This region does not advertise NewFileAgentInventory")
-        val targetFolder = targetFolderId
-            ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == typeDefaultFolder }?.id
-            ?: _inventory.value.rootId
-            ?: UUID(0, 0)
-        val reqBody = Llsd.toXml(
-            mapOf(
-                "asset_type" to assetType,
-                "inventory_type" to inventoryType,
-                "folder_id" to targetFolder,
-                "name" to name.take(63),
-                "description" to description.take(127),
-                "everyone_mask" to 0,
-                "group_mask" to 0,
-                "next_owner_mask" to nextOwnerMask,
-                "expected_upload_cost" to expectedCost,
-            ),
+        val activeQuote = quote ?: requestAssetUploadQuote(
+            assetType = assetType,
+            inventoryType = inventoryType,
+            typeDefaultFolder = typeDefaultFolder,
+            name = name,
+            description = description,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = nextOwnerMask,
+            expectedCost = expectedCost,
+            fallbackUploadPrice = expectedCost ?: 10,
         )
-        val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
-        if (!step1.ok) throw java.io.IOException("Upload request failed (HTTP ${step1.status})")
-        val m1 = Llsd.parseXml(step1.body).asLlsdMap()
-            ?: throw java.io.IOException("Malformed upload response")
-        val state = m1["state"]?.toString().orEmpty()
-        val uploader = m1["uploader"]?.toString()
-        if (state != "upload" || uploader.isNullOrBlank()) {
-            val err = m1["error"].asLlsdMap()?.get("message")?.toString() ?: state.ifBlank { "Upload denied" }
-            throw java.io.IOException(err)
-        }
-        val step2 = http.post(uploader, payload, "application/octet-stream", mapOf("Accept" to "application/llsd+xml"), 60_000)
-        if (!step2.ok) throw java.io.IOException("Asset upload failed (HTTP ${step2.status})")
-        val m2 = Llsd.parseXml(step2.body).asLlsdMap()
-        return (m2?.get("new_asset") as? UUID) ?: (m2?.get("new_inventory_item") as? UUID) ?: UUID(0, 0)
+        return completeAssetUpload(activeQuote, payload)
     }
 
     /**
@@ -6080,6 +6204,7 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        quote: AssetUploadQuote? = null,
     ): UUID {
         val newAsset = uploadNewFileAgentInventory(
             assetType = "texture",
@@ -6088,9 +6213,10 @@ class ViewerSession(
             name = name,
             payload = imageBytes,
             description = description,
-            expectedCost = 10,
+            expectedCost = quote?.uploadPrice ?: 10,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
+            quote = quote,
         )
         system("Uploaded texture \"$name\"")
         return newAsset
@@ -6103,18 +6229,16 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        quote: AssetUploadQuote? = null,
     ): UUID {
-        val newAsset = uploadNewFileAgentInventory(
-            assetType = "mesh",
-            inventoryType = "mesh",
-            typeDefaultFolder = 49,
+        val activeQuote = quote ?: requestMeshUploadQuote(
             name = name,
-            payload = llMeshBytes,
+            llMeshBytes = llMeshBytes,
             description = description,
-            expectedCost = 10,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
         )
+        val newAsset = completeAssetUpload(activeQuote, llMeshBytes)
         system("Uploaded 3D mesh \"$name\"")
         return newAsset
     }
@@ -6126,6 +6250,7 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        quote: AssetUploadQuote? = null,
     ): UUID {
         val newAsset = uploadNewFileAgentInventory(
             assetType = "sound",
@@ -6134,9 +6259,10 @@ class ViewerSession(
             name = name,
             payload = wavBytes,
             description = description,
-            expectedCost = 10,
+            expectedCost = quote?.uploadPrice ?: 10,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
+            quote = quote,
         )
         system("Uploaded sound \"$name\"")
         return newAsset
@@ -6149,6 +6275,7 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        quote: AssetUploadQuote? = null,
     ): UUID {
         val newAsset = uploadNewFileAgentInventory(
             assetType = "animation",
@@ -6157,9 +6284,10 @@ class ViewerSession(
             name = name,
             payload = animBytes,
             description = description,
-            expectedCost = 10,
+            expectedCost = quote?.uploadPrice ?: 10,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
+            quote = quote,
         )
         system("Uploaded animation \"$name\"")
         return newAsset
@@ -6172,6 +6300,7 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        quote: AssetUploadQuote? = null,
     ): UUID {
         val newAsset = uploadNewFileAgentInventory(
             assetType = "material",
@@ -6180,9 +6309,10 @@ class ViewerSession(
             name = name,
             payload = gltfMaterialBytes,
             description = description,
-            expectedCost = 0,
+            expectedCost = quote?.uploadPrice ?: 0,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
+            quote = quote,
         )
         system("Uploaded PBR material \"$name\"")
         return newAsset
@@ -6195,6 +6325,7 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        quote: AssetUploadQuote? = null,
     ): UUID {
         val newAsset = uploadNewFileAgentInventory(
             assetType = "notecard",
@@ -6203,9 +6334,10 @@ class ViewerSession(
             name = name,
             payload = notecardBytes,
             description = description,
-            expectedCost = 0,
+            expectedCost = quote?.uploadPrice ?: 0,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
+            quote = quote,
         )
         system("Uploaded notecard \"$name\"")
         return newAsset
@@ -6218,6 +6350,7 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        quote: AssetUploadQuote? = null,
     ): UUID {
         val newAsset = uploadNewFileAgentInventory(
             assetType = "lsltext",
@@ -6226,9 +6359,10 @@ class ViewerSession(
             name = name,
             payload = scriptBytes,
             description = description,
-            expectedCost = 0,
+            expectedCost = quote?.uploadPrice ?: 0,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
+            quote = quote,
         )
         system("Uploaded LSL script \"$name\"")
         return newAsset

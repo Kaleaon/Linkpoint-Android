@@ -164,10 +164,13 @@ import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.OpenXrSessionManager
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1024,6 +1027,86 @@ fun WorldScreen(
             performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
             captureStatus = if (saved != null) "Saved $saved to Pictures/Linkpoint" else "Snapshot failed"
             capturingPhoto = false
+        }
+    }
+
+    fun triggerUploadSnapshotToSl() {
+        val sv = surfaceViewRef ?: return
+        if (!host.session.hasUploadCapability()) {
+            performHaptic(HapticEffect.REJECT)
+            captureStatus = "Grid upload unavailable in this region"
+            return
+        }
+        capturingPhoto = true
+        captureStatus = "Capturing snapshot & quoting upload fee…"
+        scope.launch {
+            try {
+                val bytes = SnapshotCapture.capture2dBytes(sv)
+                if (bytes == null || bytes.isEmpty()) {
+                    performHaptic(HapticEffect.REJECT)
+                    captureStatus = "Snapshot capture failed"
+                    capturingPhoto = false
+                    return@launch
+                }
+                val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
+                val snapshotName = "Snapshot $stamp"
+                val quote = host.session.requestAssetUploadQuote(
+                    assetType = "texture",
+                    inventoryType = "texture",
+                    typeDefaultFolder = 0,
+                    name = snapshotName,
+                    description = "Snapshot captured in Linkpoint",
+                    expectedCost = UploadAssetKind.IMAGE.expectedUploadCostLinden,
+                    fallbackUploadPrice = UploadAssetKind.IMAGE.expectedUploadCostLinden,
+                )
+                capturingPhoto = false
+                captureStatus = "Confirm L$ ${quote.uploadPrice} upload fee…"
+                host.openPaymentModal(
+                    PaymentTarget.AssetUploadFee(
+                        assetName = snapshotName,
+                        assetTypeLabel = "Snapshot Texture",
+                        quotedFeeLinden = quote.uploadPrice,
+                        targetFolderName = "Textures",
+                        onConfirmUpload = {
+                            capturingPhoto = true
+                            captureStatus = "Uploading snapshot to inventory…"
+                            scope.launch {
+                                try {
+                                    host.session.uploadTexture(
+                                        name = snapshotName,
+                                        imageBytes = bytes,
+                                        description = "Snapshot captured in Linkpoint",
+                                        quote = quote,
+                                    )
+                                    performHaptic(HapticEffect.CONFIRM)
+                                    captureStatus = "Uploaded \"$snapshotName\" (L$ ${quote.uploadPrice})"
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (e: Exception) {
+                                    performHaptic(HapticEffect.REJECT)
+                                    val failed = AssetUploadLogic.transitionAfterUploadFailure(e)
+                                    captureStatus = when (failed) {
+                                        is UploadQuoteState.Expired -> failed.message
+                                        is UploadQuoteState.Failed -> failed.message
+                                        else -> e.message ?: "Snapshot upload failed"
+                                    }
+                                } finally {
+                                    capturingPhoto = false
+                                }
+                            }
+                        },
+                        onCancelUpload = {
+                            captureStatus = "Snapshot upload cancelled — no L$ charged"
+                        },
+                    ),
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                performHaptic(HapticEffect.REJECT)
+                captureStatus = e.message ?: "Could not quote snapshot upload fee"
+                capturingPhoto = false
+            }
         }
     }
 
@@ -2399,6 +2482,7 @@ fun WorldScreen(
                         capturing = capturingPhoto,
                         captureStatus = captureStatus,
                         onCapture2d = { trigger2dSnapshot() },
+                        onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
                         onCapture360 = { trigger360Panorama() },
                         onHideHud = {
                             activeTool = ActiveWorldTool.NONE

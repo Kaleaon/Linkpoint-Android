@@ -1239,6 +1239,25 @@ sealed class PaymentSubmissionResult {
     data object Disconnected : PaymentSubmissionResult()
 }
 
+/**
+ * Pre-upload fee quote returned by the simulator's `NewFileAgentInventory` (or `MeshUploadFlag`)
+ * capability before committing raw asset bytes and debiting L$.
+ */
+data class AssetUploadQuote(
+    val assetType: String,
+    val inventoryType: String,
+    val assetName: String,
+    val uploadPrice: Int,
+    val uploaderUrl: String,
+    val resourceCost: Double? = null,
+    val streamingCost: Double? = null,
+    val physicsCost: Double? = null,
+    val quotedAtMs: Long = 0L,
+)
+
+/** Raised when a one-time simulator `uploader` capability URL has expired and a fresh quote is required. */
+class UploadQuoteExpiredException(message: String) : java.io.IOException(message)
+
 /** Official Second Life mute entry types (`LLMute::EType` in `llmutelist.h`). */
 enum class MuteType(val code: Int, val label: String) {
     BY_NAME(0, "By name"),
