@@ -151,6 +151,7 @@ jobs:
           key: opensim-big-oar-furniture-vault-v1
 
       - name: Run OpenSim live test suite
+        id: run-opensim-live
         env:
           BIG_OAR: ${{ needs.changes.outputs.big_oar }}
         run: |
@@ -159,6 +160,16 @@ jobs:
           else
             python3 tools/opensim/live.py
           fi
+
+      - name: Publish JUnit test summary and failure annotations
+        if: always()
+        env:
+          STEP_OUTCOME: ${{ steps.run-opensim-live.outcome }}
+        run: |
+          python3 tools/opensim/report_junit.py \
+            --results-dir core/build/test-results/test \
+            --opensim-log /tmp/linkpoint-opensim/opensim.log \
+            --step-outcome "$STEP_OUTCOME"
 
       - name: Upload OpenSim console log and JUnit reports on failure
         if: failure()
