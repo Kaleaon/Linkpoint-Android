@@ -6,6 +6,22 @@ import app.linkpoint.core.model.InventoryState
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
+/** Policy controlling which object owners are allowed to issue RLVa `@commands`. */
+enum class RlvaOwnerVerificationMode {
+    /** Only execute RLVa commands from objects owned by the local agent (default). */
+    OWNER_ONLY,
+    /** Allow commands from the local agent or explicitly trusted owner UUIDs. */
+    TRUSTED_OWNERS,
+    /** Disable the owner check so RLVa commands from any object are accepted. */
+    ALLOW_ALL,
+    ;
+
+    companion object {
+        fun fromKey(raw: String?): RlvaOwnerVerificationMode =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: OWNER_ONLY
+    }
+}
+
 /** One active RLVa restriction entry owned by an in-world object. */
 data class RlvaRestriction(
     val objectId: UUID,
@@ -76,11 +92,33 @@ sealed class RlvaEffect {
  */
 class RlvaEngine(
     @Volatile var enabled: Boolean = false,
+    @Volatile var ownerVerificationMode: RlvaOwnerVerificationMode = RlvaOwnerVerificationMode.OWNER_ONLY,
 ) {
     /** Map of issuing object UUID -> set of active `"behaviour"` or `"behaviour:option"` keys. */
     private val byObject = ConcurrentHashMap<UUID, MutableSet<String>>()
     private val objectNames = ConcurrentHashMap<UUID, String>()
     private val sphereParamsByObject = ConcurrentHashMap<UUID, RlvaVisionSphereState>()
+    @Volatile private var trustedOwnerIds: Set<UUID> = emptySet()
+
+    /** Snapshot of explicitly trusted foreign owner UUIDs (used when [ownerVerificationMode] is [RlvaOwnerVerificationMode.TRUSTED_OWNERS]). */
+    fun trustedOwners(): Set<UUID> = trustedOwnerIds
+
+    /** Replace the allowlist of trusted foreign owner UUIDs, discarding the null UUID. */
+    fun setTrustedOwners(owners: Set<UUID>) {
+        trustedOwnerIds = owners.filterTo(LinkedHashSet()) { it != NULL_UUID }
+    }
+
+    /**
+     * Return true if an incoming RLVa command from an object owned by [ownerId] is authorized
+     * for the local [agentId] under the current [ownerVerificationMode].
+     */
+    fun isAuthorizedOwner(ownerId: UUID, agentId: UUID): Boolean = when (ownerVerificationMode) {
+        RlvaOwnerVerificationMode.ALLOW_ALL -> true
+        RlvaOwnerVerificationMode.OWNER_ONLY ->
+            ownerId != NULL_UUID && ownerId == agentId
+        RlvaOwnerVerificationMode.TRUSTED_OWNERS ->
+            ownerId != NULL_UUID && (ownerId == agentId || ownerId in trustedOwnerIds)
+    }
 
     /** True if [rawMessage] looks like an RLVa owner-say command (`@cmd=param,...`). */
     fun isRlvaCommand(rawMessage: String): Boolean =
@@ -524,8 +562,8 @@ class RlvaEngine(
     /** Locate the `#RLV` root folder directly under `inv.rootId`, or null if absent. */
     fun findSharedRootFolder(inv: InventoryState): InventoryFolder? {
         val rootId = inv.rootId ?: return null
-        return inv.folders.values.firstOrNull {
-            it.parentId == rootId && it.name.equals(SHARED_ROOT_NAME, ignoreCase = true)
+        return inv.children(rootId).firstOrNull {
+            it.name.equals(SHARED_ROOT_NAME, ignoreCase = true)
         }
     }
 
@@ -540,8 +578,8 @@ class RlvaEngine(
         var current = rlvRoot
         for (seg in segments) {
             if (seg.startsWith(".")) return null
-            val next = inv.folders.values.firstOrNull {
-                it.parentId == current.id && !it.name.startsWith(".") && it.name.equals(seg, ignoreCase = true)
+            val next = inv.children(current.id).firstOrNull {
+                !it.name.startsWith(".") && it.name.equals(seg, ignoreCase = true)
             } ?: return null
             current = next
         }
@@ -727,6 +765,7 @@ class RlvaEngine(
     val activeCount: Int get() = if (!enabled) 0 else byObject.values.sumOf { it.size }
 
     companion object {
+        val NULL_UUID: UUID = UUID(0L, 0L)
         const val SHARED_ROOT_NAME = "#RLV"
         const val RLV_VERSION_STRING = "RestrainedLove viewer v2.9.28 (Linkpoint RLVa 2.4.2)"
         const val RLVA_VERSION_NEW_STRING = "RestrainedLove viewer v2.9.28 (Linkpoint RLVa 2.4.2.0)"

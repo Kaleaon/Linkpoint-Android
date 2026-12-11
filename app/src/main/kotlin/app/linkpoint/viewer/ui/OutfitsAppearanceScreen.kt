@@ -1,23 +1,29 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -25,18 +31,16 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -61,10 +65,15 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Runs an outfit Wear/Add coroutine action at the UI boundary so recoverable inventory or network
@@ -139,6 +148,7 @@ fun OutfitsAppearanceScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OutfitsAndWornTab(host: ViewerHost) {
     val inv by host.session.inventory.collectAsState()
@@ -290,54 +300,66 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 color = cs.surfaceContainerLow,
                 border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary)
-                    Text(
-                        text = folder.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ThemedHudChip(
-                        label = "Wear",
-                        icon = Icons.Filled.Checkroom,
-                        active = true,
-                        onClick = {
-                            scope.launch {
-                                status = executeOutfitWearAction(folder.name, replace = true) {
-                                    host.session.wearOutfitFolder(folder.id, replace = true)
-                                }
-                            }
-                        },
-                        modifier = Modifier.testTag("outfit_wear_${folder.id}"),
-                    )
-                    ThemedHudChip(
-                        label = "Add",
-                        onClick = {
-                            scope.launch {
-                                status = executeOutfitWearAction(folder.name, replace = false) {
-                                    host.session.wearOutfitFolder(folder.id, replace = false)
-                                }
-                            }
-                        },
-                        modifier = Modifier.testTag("outfit_add_${folder.id}"),
-                    )
-                    IconButton(
-                        onClick = { renameTarget = folder },
-                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_rename_${folder.id}"),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Rename outfit", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary)
+                        Text(
+                            text = folder.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
-                    IconButton(
-                        onClick = { deleteTarget = folder },
-                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_delete_${folder.id}"),
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete outfit", tint = cs.error, modifier = Modifier.size(18.dp))
+                        ThemedHudChip(
+                            label = "Wear",
+                            icon = Icons.Filled.Checkroom,
+                            active = true,
+                            onClick = {
+                                scope.launch {
+                                    status = executeOutfitWearAction(folder.name, replace = true) {
+                                        host.session.wearOutfitFolder(folder.id, replace = true)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_wear_${folder.id}"),
+                        )
+                        ThemedHudChip(
+                            label = "Add",
+                            onClick = {
+                                scope.launch {
+                                    status = executeOutfitWearAction(folder.name, replace = false) {
+                                        host.session.wearOutfitFolder(folder.id, replace = false)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_add_${folder.id}"),
+                        )
+                        IconButton(
+                            onClick = { renameTarget = folder },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfit_rename_${folder.id}"),
+                        ) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Rename outfit", modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(
+                            onClick = { deleteTarget = folder },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfit_delete_${folder.id}"),
+                        ) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete outfit", tint = cs.error, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
@@ -426,7 +448,9 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
                         onClick = {
-                            val ok = host.session.detachInventoryItem(item.assetId ?: item.id)
+                            val targetId = item.assetId ?: item.id
+                            val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
+                            val ok = host.session.detachInventoryItem(targetId, pointName)
                             status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
                         },
                         modifier = Modifier.testTag("cof_detach_${item.id}"),
@@ -481,7 +505,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             title = { Text(stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name)) },
             text = { Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and)) },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         try {
                             host.session.purgeInventoryFolder(pendingDelete.id)
@@ -496,7 +520,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 ) { Text(stringResource(R.string.settings_outfits_appearance_delete_2)) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+                ThemedButton(onClick = { deleteTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
         )
     }
@@ -507,9 +531,21 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
     val selfId = host.session.selfId
     var params by remember(selfId) {
         val current = host.session.scene.avatarAppearance(selfId)?.visualParams
-        mutableStateOf(if (current != null && current.isNotEmpty()) current.copyOf() else VisualParams.defaultParams())
+        val initial = if (current != null && current.size >= VisualParams.STANDARD_PARAM_COUNT) {
+            current.copyOf()
+        } else {
+            VisualParams.defaultParams().also { padded ->
+                if (current != null && current.isNotEmpty()) {
+                    current.copyInto(padded, endIndex = minOf(current.size, padded.size))
+                }
+            }
+        }
+        mutableStateOf(initial)
     }
     var syncStatus by remember { mutableStateOf<String?>(null) }
+    val categories = remember { VisualParams.SHAPE_CATEGORIES }
+    var selectedCategory by rememberSaveable { mutableStateOf(categories.firstOrNull() ?: "Body") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     val cs = MaterialTheme.colorScheme
 
     fun applyParams(next: ByteArray) {
@@ -528,6 +564,17 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
     }
 
     val grouped = remember { VisualParams.EDITABLE_SLIDERS.groupBy { it.category } }
+    val trimmedQuery = searchQuery.trim()
+    val visibleSliders = remember(selectedCategory, trimmedQuery) {
+        if (trimmedQuery.isNotEmpty()) {
+            VisualParams.EDITABLE_SLIDERS.filter { spec ->
+                spec.label.contains(trimmedQuery, ignoreCase = true) ||
+                    spec.category.contains(trimmedQuery, ignoreCase = true)
+            }
+        } else {
+            grouped[selectedCategory].orEmpty()
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -537,22 +584,30 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
         item(key = "shape_header") {
             ThemedToolPanel(
                 title = "Live Shape Morphs",
-                subtitle = "Updates fitted-mesh collision volumes locally & syncs VisualParams to the grid",
+                subtitle = "Edits all ${VisualParams.EDITABLE_SLIDERS.size} Second Life shape parameters & syncs 249-byte VisualParams to the grid",
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = {
                             applyParams(VisualParams.defaultParams())
                             syncStatus = "Reset local shape sliders"
                         },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.settings_outfits_appearance_reset_neutral)) }
-                    Button(
+                    ThemedButton(
                         onClick = {
-                            host.session.syncAvatarAppearance(params)
+                            val wirePayload = if (params.size >= VisualParams.STANDARD_PARAM_COUNT) {
+                                params
+                            } else {
+                                VisualParams.defaultParams().also { padded ->
+                                    params.copyInto(padded, endIndex = minOf(params.size, padded.size))
+                                }
+                            }
+                            host.session.syncAvatarAppearance(wirePayload)
                             syncStatus = "Synced body shape to grid"
                         },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("shape_sync_grid"),
@@ -562,6 +617,36 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                         Text(stringResource(R.string.settings_outfits_appearance_sync_to_grid))
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput).testTag("shape_search"),
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            pluralStringResource(
+                                R.plurals.settings_outfits_appearance_shape_search_placeholder,
+                                VisualParams.EDITABLE_SLIDERS.size,
+                                VisualParams.EDITABLE_SLIDERS.size,
+                            ),
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.settings_outfits_appearance_shape_search_clear_cd),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                )
                 syncStatus?.let {
                     Text(
                         text = it,
@@ -572,14 +657,47 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                 }
             }
         }
-        for ((category, sliders) in grouped) {
-            item(key = "shape_cat_$category") {
-                ThemedSectionTitle(category)
+        item(key = "shape_category_chips") {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().testTag("shape_category_row"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(categories, key = { it }) { category ->
+                    val count = grouped[category]?.size ?: 0
+                    ThemedChip(
+                        selected = trimmedQuery.isEmpty() && selectedCategory == category,
+                        onClick = {
+                            selectedCategory = category
+                            if (searchQuery.isNotEmpty()) searchQuery = ""
+                        },
+                        label = { Text("$category ($count)") },
+                        modifier = Modifier.testTag("shape_cat_chip_$category"),
+                    )
+                }
             }
-            items(sliders, key = { it.id }) { spec ->
+        }
+        item(key = "shape_cat_title") {
+            val heading = if (trimmedQuery.isNotEmpty()) {
+                "Matches (${visibleSliders.size})"
+            } else {
+                "$selectedCategory (${visibleSliders.size})"
+            }
+            ThemedSectionTitle(heading)
+        }
+        if (visibleSliders.isEmpty()) {
+            item(key = "shape_empty_search") {
+                Text(
+                    text = stringResource(R.string.settings_outfits_appearance_shape_search_empty, trimmedQuery),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
+        } else {
+            items(visibleSliders, key = { it.id }) { spec ->
                 val value = VisualParams.readSlider(params, spec)
                 ThemedLabeledSlider(
-                    label = spec.label,
+                    label = if (trimmedQuery.isNotEmpty()) "${spec.label} (${spec.category})" else spec.label,
                     value = value,
                     onValueChange = { applyParams(VisualParams.writeSlider(params, spec, it)) },
                     valueRange = 0f..1f,

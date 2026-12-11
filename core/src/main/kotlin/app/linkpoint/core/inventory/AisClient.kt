@@ -1,17 +1,22 @@
 package app.linkpoint.core.inventory
 
 import app.linkpoint.core.llsd.Llsd
-import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.net.Http
+import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
+import kotlinx.serialization.json.longOrNull
 
 open class AisHttpException(
     val statusCode: Int,
@@ -29,6 +34,7 @@ class AisCapabilityUnavailableException(
 data class AisEmbeddedItem(
     val item_id: String? = null,
     val category_id: String? = null,
+    val folder_id: String? = null,
     val id: String? = null,
     val asset_id: String? = null,
     val name: String? = null,
@@ -54,6 +60,7 @@ data class AisEmbeddedResponse(
     val _embedded: AisEmbeddedPayload? = null,
     val item_id: String? = null,
     val category_id: String? = null,
+    val folder_id: String? = null,
     val id: String? = null,
     val version: Int? = null,
     val _updated_category_versions: Map<String, Int>? = null,
@@ -107,6 +114,10 @@ interface AisOperations {
         description: String = "",
     ): String {
         throw AisCapabilityUnavailableException(501, "createLink not implemented by ${this::class.simpleName}")
+    }
+
+    suspend fun getItem(itemId: String): String {
+        throw AisCapabilityUnavailableException(501, "getItem not implemented by ${this::class.simpleName}")
     }
 
     suspend fun createLinkWithVersions(
@@ -203,7 +214,8 @@ class HttpAisTransport(
 
 class AisClient(
     private val transport: AisTransport,
-    capabilityUrl: String
+    capabilityUrl: String,
+    private val onFolderVersionsUpdated: ((Map<String, Int>) -> Unit)? = null,
 ) : AisOperations {
 
     private val baseUrl: String = capabilityUrl.trimEnd('/')
@@ -214,36 +226,45 @@ class AisClient(
     }
 
     override suspend fun copyCategory(folderId: String, targetFolderId: String): String {
-        val response = transport.execute(
-            method = "COPY",
-            url = "$baseUrl/category/$folderId",
-            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
+        throw AisCapabilityUnavailableException(
+            501,
+            "AISv3 does not support copying inventory categories ($folderId -> $targetFolderId).",
         )
-        return extractIdFromResponse(response.body, folderId)
     }
 
     override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
-        val response = transport.execute(
-            method = "MOVE",
-            url = "$baseUrl/category/$folderId",
-            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
+        val bodyPayload = Llsd.toXml(
+            mapOf("parent_id" to parseUuidOrString(targetFolderId)),
         )
+        val response = transport.execute(
+            method = "PATCH",
+            url = "$baseUrl/category/$folderId",
+            body = bodyPayload,
+            headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
+        )
+        notifyFolderVersions(response.body, targetFolderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
     override suspend fun createFolder(parentId: String, name: String, folderType: Int): String {
-        val bodyPayload = buildJsonObject {
-            put("name", name)
-            put("folder_type", folderType)
-            put("type_default", folderType)
-            put("parent_id", parentId)
-        }.toString()
+        val tid = UUID.randomUUID().toString()
+        val bodyPayload = Llsd.toXml(
+            mapOf(
+                "categories" to listOf(
+                    mapOf(
+                        "name" to name,
+                        "type_default" to folderType,
+                    ),
+                ),
+            ),
+        )
         val response = transport.execute(
             method = "POST",
-            url = "$baseUrl/category/$parentId",
+            url = "$baseUrl/category/$parentId?tid=$tid",
             body = bodyPayload,
-            headers = mapOf("Content-Type" to "application/json")
+            headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
         )
+        notifyFolderVersions(response.body, parentId)
         val createdId = extractIdFromResponse(response.body, "")
         if (createdId.isBlank() || createdId.equals(parentId, ignoreCase = true)) {
             throw AisHttpException(response.statusCode, "AIS folder creation response did not include a new folder ID")
@@ -252,42 +273,45 @@ class AisClient(
     }
 
     override suspend fun renameFolder(folderId: String, newName: String): String {
-        val bodyPayload = buildJsonObject {
-            put("name", newName)
-        }.toString()
+        val bodyPayload = Llsd.toXml(mapOf("name" to newName))
         val response = transport.execute(
             method = "PATCH",
             url = "$baseUrl/category/$folderId",
             body = bodyPayload,
-            headers = mapOf("Content-Type" to "application/json")
+            headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
         )
+        notifyFolderVersions(response.body, folderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
     override suspend fun renameItem(itemId: String, newName: String): String {
-        val bodyPayload = buildJsonObject {
-            put("name", newName)
-        }.toString()
+        val bodyPayload = Llsd.toXml(mapOf("name" to newName))
         val response = transport.execute(
             method = "PATCH",
             url = "$baseUrl/item/$itemId",
             body = bodyPayload,
-            headers = mapOf("Content-Type" to "application/json")
+            headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
         )
+        notifyFolderVersions(response.body)
         return extractIdFromResponse(response.body, itemId)
     }
 
     override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String {
-        val response = transport.execute(
-            method = "MOVE",
-            url = "$baseUrl/item/$itemId",
-            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
-        )
-        val resolvedId = extractIdFromResponse(response.body, itemId)
-        if (newName.isNotBlank()) {
-            renameItem(resolvedId, newName)
+        val fields = LinkedHashMap<String, Any>().apply {
+            put("parent_id", parseUuidOrString(targetFolderId))
+            if (newName.isNotBlank()) {
+                put("name", newName)
+            }
         }
-        return resolvedId
+        val bodyPayload = Llsd.toXml(fields)
+        val response = transport.execute(
+            method = "PATCH",
+            url = "$baseUrl/item/$itemId",
+            body = bodyPayload,
+            headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
+        )
+        notifyFolderVersions(response.body, targetFolderId)
+        return extractIdFromResponse(response.body, itemId)
     }
 
     override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String {
@@ -296,6 +320,7 @@ class AisClient(
             url = "$baseUrl/item/$itemId",
             headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
         )
+        notifyFolderVersions(response.body, targetFolderId)
         val copiedId = extractIdFromResponse(response.body, "")
         val resolvedId = copiedId.ifBlank { itemId }
         if (newName.isNotBlank() && copiedId.isNotBlank() && !copiedId.equals(itemId, ignoreCase = true)) {
@@ -309,6 +334,7 @@ class AisClient(
             method = "DELETE",
             url = "$baseUrl/category/$folderId"
         )
+        notifyFolderVersions(response.body, folderId)
         return response.statusCode in 200..299
     }
 
@@ -317,6 +343,7 @@ class AisClient(
             method = "DELETE",
             url = "$baseUrl/category/$folderId/children"
         )
+        notifyFolderVersions(response.body, folderId)
         return response.statusCode in 200..299
     }
 
@@ -329,16 +356,31 @@ class AisClient(
             url = "$baseUrl/item/$itemId"
         )
         val versions = extractUpdatedCategoryVersions(response.body)
+        if (versions.isNotEmpty()) {
+            onFolderVersionsUpdated?.invoke(versions)
+        }
         return AisMutationResult(response.statusCode in 200..299, versions)
     }
 
+    override suspend fun getItem(itemId: String): String {
+        val response = transport.execute(
+            method = "GET",
+            url = "$baseUrl/item/$itemId",
+            headers = mapOf("Accept" to "application/llsd+xml")
+        )
+        return response.body
+    }
+
     override suspend fun postInventory(folderId: String, jsonPayload: String): String {
+        val tid = UUID.randomUUID().toString()
+        val bodyPayload = normalizePayloadToLlsdXml(jsonPayload)
         val response = transport.execute(
             method = "POST",
-            url = "$baseUrl/category/$folderId",
-            body = jsonPayload,
-            headers = mapOf("Content-Type" to "application/json")
+            url = "$baseUrl/category/$folderId?tid=$tid",
+            body = bodyPayload,
+            headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
         )
+        notifyFolderVersions(response.body, folderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
@@ -359,25 +401,50 @@ class AisClient(
         name: String,
         description: String,
     ): AisMutationResult<String> {
-        val linkEntry = buildJsonObject {
-            put("linked_id", targetId)
-            put("type", assetType)
-            put("inv_type", invType)
-            put("name", name)
-            put("desc", description)
-        }
-        val bodyPayload = buildJsonObject {
-            put("links", JsonArray(listOf(linkEntry)))
-        }.toString()
+        val tid = UUID.randomUUID().toString()
+        val bodyPayload = Llsd.toXml(
+            mapOf(
+                "links" to listOf(
+                    mapOf(
+                        "linked_id" to parseUuidOrString(targetId),
+                        "type" to assetType,
+                        "inv_type" to invType,
+                        "name" to name,
+                        "desc" to description,
+                    ),
+                ),
+            ),
+        )
         val response = transport.execute(
             method = "POST",
-            url = "$baseUrl/category/$folderId",
+            url = "$baseUrl/category/$folderId?tid=$tid",
             body = bodyPayload,
-            headers = mapOf("Content-Type" to "application/json")
+            headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
         )
         val versions = extractUpdatedCategoryVersions(response.body, defaultFolderId = folderId)
-        val linkId = extractLinkIdFromResponse(response.body, folderId, targetId)
+        if (versions.isNotEmpty()) {
+            onFolderVersionsUpdated?.invoke(versions)
+        }
+        val linkId = extractLinkIdFromResponse(response.body, folderId, "")
+        if (linkId.isBlank() || linkId.equals(targetId, ignoreCase = true)) {
+            throw AisHttpException(response.statusCode, "AIS link creation response did not include a new link ID")
+        }
         return AisMutationResult(linkId, versions)
+    }
+
+    /**
+     * Extract folder UUID -> version mappings from an AISv3 JSON or LLSD XML response body.
+     * Delegates to [extractUpdatedCategoryVersions].
+     */
+    fun extractFolderVersions(responseBody: String, fallbackFolderId: String? = null): Map<String, Int> =
+        extractUpdatedCategoryVersions(responseBody, defaultFolderId = fallbackFolderId)
+
+    private fun notifyFolderVersions(responseBody: String, fallbackFolderId: String? = null) {
+        val cb = onFolderVersionsUpdated ?: return
+        val versions = extractUpdatedCategoryVersions(responseBody, defaultFolderId = fallbackFolderId)
+        if (versions.isNotEmpty()) {
+            cb(versions)
+        }
     }
 
     fun parseEmbeddedPayload(responseBody: String): AisEmbeddedResponse {
@@ -396,84 +463,108 @@ class AisClient(
             extractIdFromLlsdXml(trimmed)?.let { return it }
         }
         val decoded = parseEmbeddedPayload(responseBody)
-        decoded.item_id?.takeIf { it.isNotEmpty() }?.let { return it }
-        decoded.category_id?.takeIf { it.isNotEmpty() }?.let { return it }
-        decoded.id?.takeIf { it.isNotEmpty() }?.let { return it }
-
         decoded._embedded?.let { embedded ->
-            embedded.items?.firstOrNull()?.let { item ->
-                item.item_id?.takeIf { it.isNotEmpty() }?.let { return it }
-                item.id?.takeIf { it.isNotEmpty() }?.let { return it }
-            }
-            embedded.links?.firstOrNull()?.let { link ->
-                link.item_id?.takeIf { it.isNotEmpty() }?.let { return it }
-                link.id?.takeIf { it.isNotEmpty() }?.let { return it }
-            }
-            embedded.categories?.firstOrNull()?.let { cat ->
+            embedded.categories?.forEach { cat ->
                 cat.category_id?.takeIf { it.isNotEmpty() }?.let { return it }
                 cat.id?.takeIf { it.isNotEmpty() }?.let { return it }
                 cat.item_id?.takeIf { it.isNotEmpty() }?.let { return it }
             }
+            embedded.links?.forEach { link ->
+                link.item_id?.takeIf { it.isNotEmpty() }?.let { return it }
+                link.id?.takeIf { it.isNotEmpty() }?.let { return it }
+            }
+            embedded.items?.forEach { item ->
+                item.item_id?.takeIf { it.isNotEmpty() }?.let { return it }
+                item.id?.takeIf { it.isNotEmpty() }?.let { return it }
+            }
         }
 
-        // Try map-based decoding fallback for custom vendor formats
-        return try {
+        // Check map-based _embedded (e.g. UUID-keyed maps or custom vendor keys) before root IDs.
+        try {
             val mapResponse = json.decodeFromString<AisItemEmbeddedMap>(responseBody)
             mapResponse._embedded?.let { map ->
-                for ((_, element) in map) {
-                    if (element is JsonArray) {
-                        for (item in element) {
-                            val obj = item.jsonObject
-                            val idVal = obj["item_id"]?.jsonPrimitive?.content
-                                ?: obj["category_id"]?.jsonPrimitive?.content
-                                ?: obj["id"]?.jsonPrimitive?.content
-                                ?: obj["asset_id"]?.jsonPrimitive?.content
-                            if (!idVal.isNullOrEmpty()) return idVal
-                        }
-                    } else if (element is kotlinx.serialization.json.JsonObject) {
-                        for ((key, child) in element) {
-                            if (child is kotlinx.serialization.json.JsonObject) {
-                                val idVal = child["category_id"]?.jsonPrimitive?.content
-                                    ?: child["item_id"]?.jsonPrimitive?.content
-                                    ?: child["id"]?.jsonPrimitive?.content
-                                    ?: key.takeIf { it.isNotEmpty() }
-                                if (!idVal.isNullOrEmpty()) return idVal
-                            }
-                        }
-                    }
+                val orderedKeys = EMBEDDED_GROUP_KEYS.filter { it in map } +
+                    map.keys.filter { it !in EMBEDDED_GROUP_KEYS }
+                for (groupKey in orderedKeys) {
+                    val element = map[groupKey] ?: continue
+                    extractIdFromJsonElement(element)?.let { return it }
                 }
             }
-            fallbackId
-        } catch (e: Exception) {
-            fallbackId
+        } catch (_: Exception) {
+            // Fall through to root-level ID extraction.
         }
+
+        decoded.item_id?.takeIf { it.isNotEmpty() }?.let { return it }
+        decoded.category_id?.takeIf { it.isNotEmpty() }?.let { return it }
+        decoded.id?.takeIf { it.isNotEmpty() }?.let { return it }
+
+        // Root-level fallback if typed AisEmbeddedResponse decode failed (e.g. map-shaped _embedded was empty).
+        try {
+            val rootObj = json.parseToJsonElement(responseBody).jsonObject
+            for (key in ROOT_ID_KEYS) {
+                val idVal = (rootObj[key] as? JsonPrimitive)?.content
+                if (!idVal.isNullOrEmpty()) return idVal
+            }
+        } catch (_: Exception) {
+            // Ignore non-JSON bodies.
+        }
+
+        return fallbackId
+    }
+
+    private fun extractIdFromJsonElement(element: JsonElement): String? {
+        if (element is JsonArray) {
+            for (item in element) {
+                val obj = item as? JsonObject ?: continue
+                val idVal = (obj["category_id"] as? JsonPrimitive)?.content
+                    ?: (obj["item_id"] as? JsonPrimitive)?.content
+                    ?: (obj["id"] as? JsonPrimitive)?.content
+                    ?: (obj["asset_id"] as? JsonPrimitive)?.content
+                if (!idVal.isNullOrEmpty()) return idVal
+            }
+        } else if (element is JsonObject) {
+            for ((key, child) in element) {
+                if (child is JsonObject) {
+                    val idVal = (child["category_id"] as? JsonPrimitive)?.content
+                        ?: (child["item_id"] as? JsonPrimitive)?.content
+                        ?: (child["id"] as? JsonPrimitive)?.content
+                        ?: key.takeIf { it.isNotEmpty() }
+                    if (!idVal.isNullOrEmpty()) return idVal
+                }
+            }
+        }
+        return null
     }
 
     private fun extractIdFromLlsdXml(xml: String): String? = runCatching {
         val root = Llsd.parseXml(xml.toByteArray(Charsets.UTF_8)).asLlsdMap() ?: return null
-        for (key in listOf("category_id", "item_id", "folder_id", "id")) {
-            root[key]?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
-        }
-        val embedded = root["_embedded"].asLlsdMap() ?: return null
-        for (groupKey in listOf("categories", "items", "links")) {
-            val group = embedded[groupKey]
-            when {
-                group is List<*> -> {
-                    val first = group.firstOrNull().asLlsdMap()
-                    for (key in listOf("category_id", "item_id", "folder_id", "id")) {
-                        first?.get(key)?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
-                    }
-                }
-                group is Map<*, *> -> {
-                    for ((mapKey, entryVal) in group) {
-                        val entry = entryVal.asLlsdMap()
-                        for (key in listOf("category_id", "item_id", "folder_id", "id")) {
-                            entry?.get(key)?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
+        val embedded = root["_embedded"].asLlsdMap()
+        if (embedded != null) {
+            for (groupKey in EMBEDDED_GROUP_KEYS) {
+                val group = embedded[groupKey]
+                when (group) {
+                    is List<*> -> {
+                        for (entryVal in group) {
+                            val entry = entryVal.asLlsdMap() ?: continue
+                            for (key in ROOT_ID_KEYS) {
+                                entry[key]?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
+                            }
                         }
-                        mapKey?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
+                    }
+                    is Map<*, *> -> {
+                        for ((mapKey, entryVal) in group) {
+                            val entry = entryVal.asLlsdMap()
+                            for (key in ROOT_ID_KEYS) {
+                                entry?.get(key)?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
+                            }
+                            mapKey?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
+                        }
                     }
                 }
             }
+        }
+        for (key in ROOT_ID_KEYS) {
+            root[key]?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
         }
         null
     }.getOrNull()
@@ -650,4 +741,41 @@ class AisClient(
         }
         result
     }.getOrDefault(emptyMap())
+
+    private fun parseUuidOrString(value: String): Any =
+        runCatching { UUID.fromString(value) }.getOrDefault(value)
+
+    private fun normalizePayloadToLlsdXml(payload: String): String {
+        val trimmed = payload.trimStart()
+        if (trimmed.startsWith("<")) return payload
+        return runCatching {
+            val element = json.parseToJsonElement(payload)
+            Llsd.toXml(jsonElementToLlsd(element))
+        }.getOrElse {
+            Llsd.toXml(payload)
+        }
+    }
+
+    private fun jsonElementToLlsd(element: JsonElement): Any? = when (element) {
+        is JsonNull -> null
+        is JsonPrimitive -> {
+            if (element.isString) {
+                element.content
+            } else {
+                element.booleanOrNull
+                    ?: element.intOrNull
+                    ?: element.longOrNull
+                    ?: element.doubleOrNull
+                    ?: element.content
+            }
+        }
+        is JsonArray -> element.map { jsonElementToLlsd(it) }
+        is JsonObject -> element.entries.associate { (k, v) -> k to jsonElementToLlsd(v) }
+    }
+
+    companion object {
+        const val CONTENT_TYPE_LLSD_XML = "application/llsd+xml"
+        private val EMBEDDED_GROUP_KEYS = listOf("categories", "links", "items")
+        private val ROOT_ID_KEYS = listOf("category_id", "item_id", "folder_id", "id")
+    }
 }

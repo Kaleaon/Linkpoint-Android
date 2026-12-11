@@ -45,12 +45,9 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.image.J2kEncodeOptions
+import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
@@ -88,9 +86,13 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Decode an Android image file (PNG/JPEG/WebP/BMP) or pass through an existing `.j2c` codestream,
@@ -503,8 +505,8 @@ fun AssetUploadScreen(
                 val cleanName = assetName.ifBlank { "Uploaded Asset" }.take(63)
                 val cleanDesc = assetDesc.take(127)
                 val permMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer)
-                val res = runCatching {
-                    when (kind) {
+                try {
+                    val quote = when (kind) {
                         UploadAssetKind.MESH -> {
                             val mesh = currentInspection as? AssetInspection.Mesh
                                 ?: error("Mesh packaging incomplete")
@@ -564,13 +566,52 @@ fun AssetUploadScreen(
                             }
                         }
                     }
-                }
-                res.onSuccess { quote ->
                     quoteState = UploadQuoteState.Quoted(quote)
                     statusNotice = "Server quoted ${AssetUploadLogic.formatLindenOrPlaceholder(quote.uploadPrice)} for \"$cleanName\"."
-                }.onFailure { err ->
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (err: Exception) {
                     quoteState = UploadQuoteState.Failed(err.message ?: "Could not obtain upload fee quote from grid.")
                 }
+            }
+        }
+    }
+
+    fun executeConfirmedUpload(
+        quote: AssetUploadQuote,
+        payloadBytes: ByteArray,
+        currentInspection: AssetInspection?,
+    ) {
+        if (uploading) return
+        uploadError = null
+        uploading = true
+        quoteState = UploadQuoteState.Uploading(quote)
+        scope.launch {
+            try {
+                val result = host.session.confirmAssetUpload(quote = quote, payload = payloadBytes)
+                val wasCollada = (currentInspection as? AssetInspection.Mesh)?.isColladaSource == true
+                receipts = listOf(
+                    UploadedAssetReceipt(
+                        kind = kind,
+                        name = quote.name,
+                        assetId = result.assetId,
+                        convertedFromCollada = wasCollada,
+                    ),
+                ) + receipts.take(9)
+                quoteState = UploadQuoteState.Idle
+                statusNotice = "Uploaded \"${quote.name}\" to $targetFolderName (inventory & L$ balance refreshed)."
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                val nextState = AssetUploadLogic.transitionAfterUploadFailure(e)
+                quoteState = nextState
+                uploadError = when (nextState) {
+                    is UploadQuoteState.Expired -> nextState.message
+                    is UploadQuoteState.Failed -> nextState.message
+                    else -> e.message ?: "Asset upload failed"
+                }
+            } finally {
+                uploading = false
             }
         }
     }
@@ -590,28 +631,26 @@ fun AssetUploadScreen(
             if (payloadBytes == null || payloadBytes.isEmpty()) {
                 uploadError = "Encoded payload is empty; re-select the asset file."
             } else {
-                uploadError = null
-                uploading = true
-                scope.launch {
-                    try {
-                        val result = host.session.confirmAssetUpload(currentQuote, payloadBytes)
-                        val wasCollada = (currentInspection as? AssetInspection.Mesh)?.isColladaSource == true
-                        receipts = listOf(
-                            UploadedAssetReceipt(
-                                kind = kind,
-                                name = currentQuote.name,
-                                assetId = result.assetId,
-                                convertedFromCollada = wasCollada,
-                            ),
-                        ) + receipts.take(9)
-                        quoteState = UploadQuoteState.Idle
-                        statusNotice = "Uploaded \"${currentQuote.name}\" to $targetFolderName (inventory & L$ balance refreshed)."
-                    } catch (e: Exception) {
-                        uploadError = e.message ?: "Asset upload failed"
-                    } finally {
-                        uploading = false
-                    }
-                }
+                quoteState = UploadQuoteState.Confirming(currentQuote)
+                host.openPaymentModal(
+                    PaymentTarget.AssetUploadFee(
+                        assetName = currentQuote.name,
+                        assetTypeLabel = kind.shortLabel,
+                        quotedFeeLinden = currentQuote.uploadPrice,
+                        targetFolderName = targetFolderName,
+                        onConfirmUpload = {
+                            executeConfirmedUpload(
+                                quote = currentQuote,
+                                payloadBytes = payloadBytes,
+                                currentInspection = currentInspection,
+                            )
+                        },
+                        onCancelUpload = {
+                            quoteState = AssetUploadLogic.transitionAfterCancel(quoteState)
+                            statusNotice = "Upload cancelled — no L$ was charged."
+                        },
+                    ),
+                )
             }
         }
     }
@@ -641,7 +680,7 @@ fun AssetUploadScreen(
                                 uploadError = null
                                 statusNotice = null
                                 meshStage = MeshConversionStage.NO_FILE
-                                quoteState = UploadQuoteState.Idle
+                                invalidateQuote()
                             }
                         },
                         modifier = Modifier.testTag("upload_kind_${assetKind.name.lowercase()}"),
@@ -666,7 +705,7 @@ fun AssetUploadScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
+                    ThemedButton(
                         onClick = {
                             photoPicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
@@ -681,11 +720,12 @@ fun AssetUploadScreen(
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.commerce_mesh_upload_photo_picker))
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = { documentPicker.launch(arrayOf("image/*", "*/*")) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("upload_pick_file_btn"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -693,12 +733,13 @@ fun AssetUploadScreen(
                     }
                 }
             } else {
-                OutlinedButton(
+                ThemedButton(
                     onClick = { documentPicker.launch(mimeFilterForKind(kind)) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("upload_pick_file_btn"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -840,7 +881,7 @@ fun AssetUploadScreen(
                 }
             }
 
-            OutlinedTextField(
+            ThemedTextField(
                 value = assetName,
                 onValueChange = {
                     assetName = it.take(63)
@@ -853,7 +894,7 @@ fun AssetUploadScreen(
                     .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
                     .testTag("upload_name_input"),
             )
-            OutlinedTextField(
+            ThemedTextField(
                 value = assetDesc,
                 onValueChange = {
                     assetDesc = it.take(127)
@@ -913,6 +954,14 @@ fun AssetUploadScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.primary,
                     modifier = Modifier.linkpointPoliteStatus().testTag("upload_status_notice"),
+                )
+            }
+
+            if (quoteState is UploadQuoteState.Quoting) {
+                LinkpointLoadingState(
+                    modifier = Modifier.fillMaxWidth().testTag("upload_quoting_state"),
+                    layout = LinkpointLoadingLayout.Block,
+                    label = stringResource(R.string.upload_quoting_label, kind.shortLabel),
                 )
             }
 
