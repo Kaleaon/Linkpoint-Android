@@ -1,13 +1,13 @@
 package app.linkpoint.viewer.data
 
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
-import android.content.Context
-import android.content.SharedPreferences
-import androidx.core.content.edit
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import app.linkpoint.core.tools.RlvaEngine
@@ -15,7 +15,9 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import java.util.UUID
 
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
-class Prefs(private val sp: SharedPreferences) {
+class Prefs(
+    private val sp: SharedPreferences,
+) {
     constructor(context: Context) : this(context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE))
 
     var paletteKey: String
@@ -24,10 +26,12 @@ class Prefs(private val sp: SharedPreferences) {
     var layoutKey: String
         get() = sp.getString("layout", "polished") ?: "polished"
         set(v) = sp.edit().putString("layout", v).apply()
+
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     var crtEffectsEnabled: Boolean
         get() = sp.getBoolean("crt_effects_enabled", true)
         set(v) = sp.edit().putBoolean("crt_effects_enabled", v).apply()
+
     /** Optional Liquid Glass AGSL refractive shader, frosted blur, and wave atmosphere effects. */
     var glassEffectsEnabled: Boolean
         get() = sp.getBoolean("glass_effects_enabled", true)
@@ -58,7 +62,12 @@ class Prefs(private val sp: SharedPreferences) {
     val localGridAccessCode: String
         get() {
             secrets.get(LOCAL_GRID_ACCESS_CODE).takeIf { it.isNotBlank() }?.let { return it }
-            val generated = java.security.SecureRandom().nextInt(100_000_000).toString().padStart(8, '0')
+            val generated =
+                java.security
+                    .SecureRandom()
+                    .nextInt(100_000_000)
+                    .toString()
+                    .padStart(8, '0')
             secrets.put(LOCAL_GRID_ACCESS_CODE, generated)
             return secrets.get(LOCAL_GRID_ACCESS_CODE).takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("Secure storage is unavailable for the local region invite code")
@@ -104,34 +113,39 @@ class Prefs(private val sp: SharedPreferences) {
 
     // WebRTC voice audio processing settings (AEC, AGC, 5-level noise suppression).
     var voiceEchoCancellation: Boolean
-        get() = sp.getBoolean(
-            "voice_echo_cancellation",
-            app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.echoCancellation,
-        )
+        get() =
+            sp.getBoolean(
+                "voice_echo_cancellation",
+                app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.echoCancellation,
+            )
         set(v) = sp.edit { putBoolean("voice_echo_cancellation", v) }
     var voiceAutomaticGainControl: Boolean
-        get() = sp.getBoolean(
-            "voice_automatic_gain_control",
-            app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.automaticGainControl,
-        )
+        get() =
+            sp.getBoolean(
+                "voice_automatic_gain_control",
+                app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.automaticGainControl,
+            )
         set(v) = sp.edit { putBoolean("voice_automatic_gain_control", v) }
     var voiceNoiseSuppressionLevel: Int
-        get() = sp.getInt(
-            "voice_noise_suppression_level",
-            app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.noiseSuppressionLevel,
-        ).coerceIn(
-            app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
-            app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
-        )
-        set(v) = sp.edit {
-            putInt(
-                "voice_noise_suppression_level",
-                v.coerceIn(
+        get() =
+            sp
+                .getInt(
+                    "voice_noise_suppression_level",
+                    app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.noiseSuppressionLevel,
+                ).coerceIn(
                     app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
                     app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
-                ),
-            )
-        }
+                )
+        set(v) =
+            sp.edit {
+                putInt(
+                    "voice_noise_suppression_level",
+                    v.coerceIn(
+                        app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
+                        app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
+                    ),
+                )
+            }
 
     fun loadVoiceProcessingSettings(): app.linkpoint.core.voice.VoiceProcessingSettings =
         app.linkpoint.core.voice.VoiceProcessingSettings(
@@ -141,10 +155,11 @@ class Prefs(private val sp: SharedPreferences) {
         )
 
     fun saveVoiceProcessingSettings(settings: app.linkpoint.core.voice.VoiceProcessingSettings) {
-        val clampedNs = settings.noiseSuppressionLevel.coerceIn(
-            app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
-            app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
-        )
+        val clampedNs =
+            settings.noiseSuppressionLevel.coerceIn(
+                app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
+                app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
+            )
         sp.edit {
             putBoolean("voice_echo_cancellation", settings.echoCancellation)
             putBoolean("voice_automatic_gain_control", settings.automaticGainControl)
@@ -189,12 +204,27 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** A random id for this install, hashed into the login's id0/mac fields. */
     val deviceId: String
-        get() = sp.getString("device", null) ?: UUID.randomUUID().toString().also { sp.edit().putString("device", it).apply() }
+        get() =
+            sp.getString("device", null)
+                ?: UUID.randomUUID().toString().also { sp.edit().putString("device", it).apply() }
 
     private val secrets = SecretStore(sp)
-    fun mfaHash(grid: String, name: String): String = secrets.get(AccountKey.mfaStorageKey(grid, name))
-    fun saveMfaHash(grid: String, name: String, hash: String) = secrets.put(AccountKey.mfaStorageKey(grid, name), hash)
-    fun clearMfaHash(grid: String, name: String) {
+
+    fun mfaHash(
+        grid: String,
+        name: String,
+    ): String = secrets.get(AccountKey.mfaStorageKey(grid, name))
+
+    fun saveMfaHash(
+        grid: String,
+        name: String,
+        hash: String,
+    ) = secrets.put(AccountKey.mfaStorageKey(grid, name), hash)
+
+    fun clearMfaHash(
+        grid: String,
+        name: String,
+    ) {
         if (grid.isBlank() || name.isBlank()) return
         secrets.remove(AccountKey.mfaStorageKey(grid, name))
     }
@@ -213,25 +243,37 @@ class Prefs(private val sp: SharedPreferences) {
      * been shown that grid's ToS on the login screen and explicitly accepted it. Login may
      * assert `agree_to_tos` for a grid only while this is set for that grid.
      */
-    fun tosAccepted(gridKey: String): Boolean =
-        gridKey.isNotBlank() && sp.getBoolean("tos_accepted_$gridKey", false)
+    fun tosAccepted(gridKey: String): Boolean = gridKey.isNotBlank() && sp.getBoolean("tos_accepted_$gridKey", false)
 
-    fun setTosAccepted(gridKey: String, accepted: Boolean) {
+    fun setTosAccepted(
+        gridKey: String,
+        accepted: Boolean,
+    ) {
         if (gridKey.isBlank()) return
         sp.edit().putBoolean("tos_accepted_$gridKey", accepted).apply()
     }
 
-    fun savedPassword(grid: String, name: String): String {
+    fun savedPassword(
+        grid: String,
+        name: String,
+    ): String {
         if (grid.isBlank() || name.isBlank()) return ""
         return secrets.get(AccountKey.passwordStorageKey(grid, name))
     }
 
-    fun savePassword(grid: String, name: String, password: String) {
+    fun savePassword(
+        grid: String,
+        name: String,
+        password: String,
+    ) {
         if (grid.isBlank() || name.isBlank()) return
         secrets.put(AccountKey.passwordStorageKey(grid, name), password)
     }
 
-    fun clearSavedPassword(grid: String, name: String) {
+    fun clearSavedPassword(
+        grid: String,
+        name: String,
+    ) {
         if (grid.isBlank() || name.isBlank()) return
         secrets.remove(AccountKey.passwordStorageKey(grid, name))
     }
@@ -247,6 +289,7 @@ class Prefs(private val sp: SharedPreferences) {
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
+
     fun saveCustomGrids(list: List<Grid>) = sp.edit().putString("custom_grids", Grid.encodeCustomList(list)).apply()
 
     fun addCustomGrid(grid: Grid): List<Grid> {
@@ -275,6 +318,7 @@ class Prefs(private val sp: SharedPreferences) {
     }
 
     fun loadContacts(): List<Contact> = Contacts.decode(sp.getString("contacts", null))
+
     fun saveContacts(list: List<Contact>) = sp.edit().putString("contacts", Contacts.encode(list)).apply()
 
     /** Firestorm-compatible RLVa protocol support — strictly OFF by default. */
@@ -290,17 +334,19 @@ class Prefs(private val sp: SharedPreferences) {
     fun loadRlvaTrustedOwners(): Set<UUID> {
         val raw = sp.getString("rlva_trusted_owners", null).orEmpty()
         if (raw.isBlank()) return emptySet()
-        return raw.split(',')
+        return raw
+            .split(',')
             .mapNotNull { token -> runCatching { UUID.fromString(token.trim()) }.getOrNull() }
             .filterTo(LinkedHashSet()) { it != RlvaEngine.NULL_UUID }
     }
 
     fun saveRlvaTrustedOwners(owners: Set<UUID>) {
-        val encoded = owners
-            .filter { it != RlvaEngine.NULL_UUID }
-            .map { it.toString() }
-            .sorted()
-            .joinToString(",")
+        val encoded =
+            owners
+                .filter { it != RlvaEngine.NULL_UUID }
+                .map { it.toString() }
+                .sorted()
+                .joinToString(",")
         sp.edit { putString("rlva_trusted_owners", encoded) }
     }
 
@@ -310,22 +356,29 @@ class Prefs(private val sp: SharedPreferences) {
         set(v) = sp.edit { putBoolean("lovense_enabled", v) }
 
     var lovenseHost: String
-        get() = sp.getString("lovense_host", app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST)
-            ?.trim()
-            ?.ifBlank { app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST }
-            ?: app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST
-        set(v) = sp.edit {
-            putString("lovense_host", v.trim().ifBlank { app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST })
-        }
+        get() =
+            sp
+                .getString("lovense_host", app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST)
+                ?.trim()
+                ?.ifBlank { app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST }
+                ?: app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST
+        set(v) =
+            sp.edit {
+                putString("lovense_host", v.trim().ifBlank { app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST })
+            }
 
     var lovenseHttpPort: Int
-        get() = sp.getInt("lovense_http_port", app.linkpoint.core.tools.LovenseConfig.DEFAULT_HTTP_PORT)
-            .coerceIn(1, 65535)
+        get() =
+            sp
+                .getInt("lovense_http_port", app.linkpoint.core.tools.LovenseConfig.DEFAULT_HTTP_PORT)
+                .coerceIn(1, 65535)
         set(v) = sp.edit { putInt("lovense_http_port", v.coerceIn(1, 65535)) }
 
     var lovenseHttpsPort: Int
-        get() = sp.getInt("lovense_https_port", app.linkpoint.core.tools.LovenseConfig.DEFAULT_HTTPS_PORT)
-            .coerceIn(1, 65535)
+        get() =
+            sp
+                .getInt("lovense_https_port", app.linkpoint.core.tools.LovenseConfig.DEFAULT_HTTPS_PORT)
+                .coerceIn(1, 65535)
         set(v) = sp.edit { putInt("lovense_https_port", v.coerceIn(1, 65535)) }
 
     var lovenseUseHttps: Boolean
@@ -333,25 +386,29 @@ class Prefs(private val sp: SharedPreferences) {
         set(v) = sp.edit { putBoolean("lovense_use_https", v) }
 
     var lovenseIntensityCap: Int
-        get() = sp.getInt("lovense_intensity_cap", app.linkpoint.core.tools.LovenseConfig.DEFAULT_INTENSITY_CAP)
-            .coerceIn(
-                app.linkpoint.core.tools.LovenseConfig.MIN_INTENSITY_CAP,
-                app.linkpoint.core.tools.LovenseConfig.MAX_INTENSITY_CAP,
-            )
-        set(v) = sp.edit {
-            putInt(
-                "lovense_intensity_cap",
-                v.coerceIn(
+        get() =
+            sp
+                .getInt("lovense_intensity_cap", app.linkpoint.core.tools.LovenseConfig.DEFAULT_INTENSITY_CAP)
+                .coerceIn(
                     app.linkpoint.core.tools.LovenseConfig.MIN_INTENSITY_CAP,
                     app.linkpoint.core.tools.LovenseConfig.MAX_INTENSITY_CAP,
-                ),
-            )
-        }
+                )
+        set(v) =
+            sp.edit {
+                putInt(
+                    "lovense_intensity_cap",
+                    v.coerceIn(
+                        app.linkpoint.core.tools.LovenseConfig.MIN_INTENSITY_CAP,
+                        app.linkpoint.core.tools.LovenseConfig.MAX_INTENSITY_CAP,
+                    ),
+                )
+            }
 
     fun loadLovenseTrustedOwners(): Set<UUID> {
         val raw = sp.getString("lovense_trusted_owners", null).orEmpty()
         if (raw.isBlank()) return emptySet()
-        return raw.split(',')
+        return raw
+            .split(',')
             .mapNotNull { token -> runCatching { UUID.fromString(token.trim()) }.getOrNull() }
             .toSet()
     }
@@ -362,15 +419,16 @@ class Prefs(private val sp: SharedPreferences) {
     }
 
     fun loadLovenseConfig(): app.linkpoint.core.tools.LovenseConfig =
-        app.linkpoint.core.tools.LovenseConfig(
-            enabled = lovenseEnabled,
-            host = lovenseHost,
-            httpPort = lovenseHttpPort,
-            httpsPort = lovenseHttpsPort,
-            useHttps = lovenseUseHttps,
-            intensityCap = lovenseIntensityCap,
-            trustedOwners = loadLovenseTrustedOwners(),
-        ).normalized()
+        app.linkpoint.core.tools
+            .LovenseConfig(
+                enabled = lovenseEnabled,
+                host = lovenseHost,
+                httpPort = lovenseHttpPort,
+                httpsPort = lovenseHttpsPort,
+                useHttps = lovenseUseHttps,
+                intensityCap = lovenseIntensityCap,
+                trustedOwners = loadLovenseTrustedOwners(),
+            ).normalized()
 
     /** Configurable GPU texture VRAM budget in megabytes (64..1024 MB, default 256 MB). */
     var vramBudgetMb: Int
@@ -379,8 +437,10 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** Max avatar render complexity (ARC) before JellyDoll fallback (20k..350k, default 120k). */
     var maxAvatarComplexity: Int
-        get() = sp.getInt("max_avatar_complexity", app.linkpoint.core.scene.AvatarComplexity.DEFAULT_MAX_COMPLEXITY)
-            .coerceIn(20_000, 350_000)
+        get() =
+            sp
+                .getInt("max_avatar_complexity", app.linkpoint.core.scene.AvatarComplexity.DEFAULT_MAX_COMPLEXITY)
+                .coerceIn(20_000, 350_000)
         set(v) = sp.edit().putInt("max_avatar_complexity", v.coerceIn(20_000, 350_000)).apply()
 
     /** OpenXR-ready stereoscopic side-by-side preview toggle (off by default). */
@@ -400,51 +460,63 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** 3D viewport draw distance in meters (64..256 m, default 160 m). */
     var drawDistanceMeters: Float
-        get() = sp.getFloat(
-            "draw_distance_meters",
-            app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS,
-        ).coerceIn(
-            app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAW_DISTANCE_METERS,
-            app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS,
-        )
-        set(v) = sp.edit {
-            putFloat(
-                "draw_distance_meters",
-                app.linkpoint.viewer.world.WorldRenderOptimization.clampDrawDistance(v),
-            )
-        }
+        get() =
+            sp
+                .getFloat(
+                    "draw_distance_meters",
+                    app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS,
+                ).coerceIn(
+                    app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAW_DISTANCE_METERS,
+                    app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS,
+                )
+        set(v) =
+            sp.edit {
+                putFloat(
+                    "draw_distance_meters",
+                    app.linkpoint.viewer.world.WorldRenderOptimization
+                        .clampDrawDistance(v),
+                )
+            }
 
     /** Maximum rendered objects in the 3D scene (300..2000, default 1200). */
     var maxDrawnObjects: Int
-        get() = sp.getInt(
-            "max_drawn_objects",
-            app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_DRAWN_OBJECTS,
-        ).coerceIn(
-            app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAWN_OBJECTS,
-            app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAWN_OBJECTS,
-        )
-        set(v) = sp.edit {
-            putInt(
-                "max_drawn_objects",
-                app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxObjects(v),
-            )
-        }
+        get() =
+            sp
+                .getInt(
+                    "max_drawn_objects",
+                    app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_DRAWN_OBJECTS,
+                ).coerceIn(
+                    app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAWN_OBJECTS,
+                    app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAWN_OBJECTS,
+                )
+        set(v) =
+            sp.edit {
+                putInt(
+                    "max_drawn_objects",
+                    app.linkpoint.viewer.world.WorldRenderOptimization
+                        .clampMaxObjects(v),
+                )
+            }
 
     /** Mesh Level-of-Detail bias factor (`RenderVolumeLODFactor`, 0.5x..2.0x, default 1.0x). */
     var lodFactor: Float
-        get() = sp.getFloat(
-            "mesh_lod_factor",
-            app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_LOD_FACTOR,
-        ).coerceIn(
-            app.linkpoint.viewer.world.WorldRenderOptimization.MIN_LOD_FACTOR,
-            app.linkpoint.viewer.world.WorldRenderOptimization.MAX_LOD_FACTOR,
-        )
-        set(v) = sp.edit {
-            putFloat(
-                "mesh_lod_factor",
-                app.linkpoint.viewer.world.WorldRenderOptimization.clampLodFactor(v),
-            )
-        }
+        get() =
+            sp
+                .getFloat(
+                    "mesh_lod_factor",
+                    app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_LOD_FACTOR,
+                ).coerceIn(
+                    app.linkpoint.viewer.world.WorldRenderOptimization.MIN_LOD_FACTOR,
+                    app.linkpoint.viewer.world.WorldRenderOptimization.MAX_LOD_FACTOR,
+                )
+        set(v) =
+            sp.edit {
+                putFloat(
+                    "mesh_lod_factor",
+                    app.linkpoint.viewer.world.WorldRenderOptimization
+                        .clampLodFactor(v),
+                )
+            }
 
     /** Filament GPU-timed dynamic resolution scaling (on by default for smoother mobile framerates). */
     var dynamicResolutionEnabled: Boolean
@@ -458,9 +530,18 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** V-Sync & frame pacing policy (`adaptive`, `strict`, `low_latency`; default `adaptive`). */
     var vsyncModeKey: String
-        get() = sp.getString("vsync_mode", app.linkpoint.viewer.world.VSyncMode.DEFAULT.key)
-            ?: app.linkpoint.viewer.world.VSyncMode.DEFAULT.key
-        set(v) = sp.edit { putString("vsync_mode", app.linkpoint.viewer.world.VSyncMode.byKey(v).key) }
+        get() =
+            sp.getString("vsync_mode", app.linkpoint.viewer.world.VSyncMode.DEFAULT.key)
+                ?: app.linkpoint.viewer.world.VSyncMode.DEFAULT.key
+        set(v) =
+            sp.edit {
+                putString(
+                    "vsync_mode",
+                    app.linkpoint.viewer.world.VSyncMode
+                        .byKey(v)
+                        .key,
+                )
+            }
 
     /** Predictive frustum mipmap preloading: preloads low-res mipmaps before objects enter the viewport. */
     var predictiveTexturePreloading: Boolean
@@ -469,11 +550,16 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** User-saved named Second Life–style graphics presets (JSON). */
     fun loadSavedGraphicsPresets(): List<app.linkpoint.viewer.world.SavedGraphicsPreset> =
-        app.linkpoint.viewer.world.SavedGraphicsPresetCodec.decode(sp.getString("saved_graphics_presets_v1", null))
+        app.linkpoint.viewer.world.SavedGraphicsPresetCodec
+            .decode(sp.getString("saved_graphics_presets_v1", null))
 
     fun saveSavedGraphicsPresets(presets: List<app.linkpoint.viewer.world.SavedGraphicsPreset>) {
         sp.edit {
-            putString("saved_graphics_presets_v1", app.linkpoint.viewer.world.SavedGraphicsPresetCodec.encode(presets))
+            putString(
+                "saved_graphics_presets_v1",
+                app.linkpoint.viewer.world.SavedGraphicsPresetCodec
+                    .encode(presets),
+            )
         }
     }
 
@@ -503,9 +589,10 @@ class Prefs(private val sp: SharedPreferences) {
     /** Per-pack LpLayoutPackSwitcher namespaced panel/slot override map (versioned JSON). */
     var layoutPackOverrides: Map<String, String>
         get() = LayoutPackOverridesCodec.decode(sp.getString("layout_pack_overrides_v1", null))
-        set(v) = sp.edit {
-            putString("layout_pack_overrides_v1", LayoutPackOverridesCodec.encode(v))
-        }
+        set(v) =
+            sp.edit {
+                putString("layout_pack_overrides_v1", LayoutPackOverridesCodec.encode(v))
+            }
 
     /** OpenXR stereo Interpupillary Distance in millimeters (55..74 mm, default 64 mm). */
     var xrIpdMm: Float
@@ -515,17 +602,17 @@ class Prefs(private val sp: SharedPreferences) {
     /** Use hardware IMU rotation vector sensor for stereo/OpenXR head tracking. */
     var xrHeadTrackingEnabled: Boolean
         get() = sp.getBoolean("xr_head_tracking_enabled", true)
-        set(v) = sp.edit().putBoolean("xr_head_tracking_enabled", v).apply()
+        set(v) = sp.edit { putBoolean("xr_head_tracking_enabled", v) }
 
     /** Serialized editable keyboard & game controller InputConfig. */
     var inputConfigRaw: String?
         get() = sp.getString("input_config_v1", null)
-        set(v) = sp.edit().putString("input_config_v1", v).apply()
+        set(v) = sp.edit { putString("input_config_v1", v) }
 
     /** Automatic local crash, native-exit/ANR, and error capture (enabled by default). */
     var bugAutoCaptureEnabled: Boolean
         get() = sp.getBoolean("bug_auto_capture", true)
-        set(v) = sp.edit().putBoolean("bug_auto_capture", v).apply()
+        set(v) = sp.edit { putBoolean("bug_auto_capture", v) }
 
     /** Automatic background HTTPS upload of sanitized bug reports to [bugUploadEndpoint] (enabled by default). */
     var bugAutoUploadEnabled: Boolean
@@ -542,17 +629,18 @@ class Prefs(private val sp: SharedPreferences) {
      * when unset, while permitting explicit user overrides or clearing to disable upload.
      */
     var bugUploadEndpoint: String
-        get() = if (!sp.contains("bug_upload_endpoint")) {
-            app.linkpoint.viewer.BuildConfig.BUG_REPORT_ENDPOINT
-        } else {
-            sp.getString("bug_upload_endpoint", "") ?: ""
-        }
+        get() =
+            if (!sp.contains("bug_upload_endpoint")) {
+                app.linkpoint.viewer.BuildConfig.BUG_REPORT_ENDPOINT
+            } else {
+                sp.getString("bug_upload_endpoint", "") ?: ""
+            }
         set(v) = sp.edit { putString("bug_upload_endpoint", v) }
 
     /** Tag of a GitHub release the user chose to skip ("" = none). A newer release has a different tag and still pops up. */
     var updateSkippedTag: String
         get() = sp.getString("update_skipped_tag", "") ?: ""
-        set(v) = sp.edit().putString("update_skipped_tag", v).apply()
+        set(v) = sp.edit { putString("update_skipped_tag", v) }
 
     /** When the last GitHub update check ran; automatic checks throttle to one per 6 h. */
     var updateLastCheckMs: Long
@@ -619,8 +707,7 @@ class Prefs(private val sp: SharedPreferences) {
         set(v) = sp.edit { putLong("last_mute_crc", v and 0xFFFFFFFFL) }
 
     /** Cached `MuteCRC` for [agentId], or `0L` if none has been saved yet. */
-    fun cachedMuteCrc(agentId: UUID): Long =
-        sp.getLong("mute_crc_$agentId", 0L) and 0xFFFFFFFFL
+    fun cachedMuteCrc(agentId: UUID): Long = sp.getLong("mute_crc_$agentId", 0L) and 0xFFFFFFFFL
 
     /** Load the cached pipe-delimited mute list and CRC for [agentId], or null when uncached. */
     fun loadCachedMuteList(agentId: UUID): app.linkpoint.core.model.CachedMuteList? {
@@ -628,12 +715,22 @@ class Prefs(private val sp: SharedPreferences) {
         val crcKey = "mute_crc_$agentId"
         if (!sp.contains(rawKey) && !sp.contains(crcKey)) return null
         val raw = sp.getString(rawKey, "") ?: ""
-        val crc = sp.getLong(crcKey, app.linkpoint.core.model.MuteListCodec.crc32(raw)) and 0xFFFFFFFFL
-        return app.linkpoint.core.model.CachedMuteList(raw, crc)
+        val crc =
+            sp.getLong(
+                crcKey,
+                app.linkpoint.core.model.MuteListCodec
+                    .crc32(raw),
+            ) and 0xFFFFFFFFL
+        return app.linkpoint.core.model
+            .CachedMuteList(raw, crc)
     }
 
     /** Persist the pipe-delimited mute list text and its `LLCRC` for [agentId]. */
-    fun saveCachedMuteList(agentId: UUID, rawText: String, crc: Long) {
+    fun saveCachedMuteList(
+        agentId: UUID,
+        rawText: String,
+        crc: Long,
+    ) {
         val u32 = crc and 0xFFFFFFFFL
         sp.edit {
             putString("mute_raw_$agentId", rawText)
@@ -643,49 +740,71 @@ class Prefs(private val sp: SharedPreferences) {
     }
 
     /** [app.linkpoint.core.model.MuteCacheStore] backed by SharedPreferences. */
-    val muteCacheStore: app.linkpoint.core.model.MuteCacheStore = object : app.linkpoint.core.model.MuteCacheStore {
-        override fun load(agentId: UUID) = loadCachedMuteList(agentId)
-        override fun save(agentId: UUID, rawText: String, crc: Long) = saveCachedMuteList(agentId, rawText, crc)
-    }
+    val muteCacheStore: app.linkpoint.core.model.MuteCacheStore =
+        object : app.linkpoint.core.model.MuteCacheStore {
+            override fun load(agentId: UUID) = loadCachedMuteList(agentId)
+
+            override fun save(
+                agentId: UUID,
+                rawText: String,
+                crc: Long,
+            ) = saveCachedMuteList(agentId, rawText, crc)
+        }
 
     /** Load persisted per-agent Notification Center items and Do Not Disturb state. */
     fun loadNotifications(agentId: UUID): app.linkpoint.core.model.PersistedNotifications? {
         val raw = sp.getString("notifications_$agentId", null) ?: return null
-        return app.linkpoint.core.model.NotificationCodec.decode(raw)
+        return app.linkpoint.core.model.NotificationCodec
+            .decode(raw)
     }
 
     /** Persist per-agent Notification Center items (capped at 200) and Do Not Disturb state. */
-    fun saveNotifications(agentId: UUID, state: app.linkpoint.core.model.PersistedNotifications) {
-        val encoded = app.linkpoint.core.model.NotificationCodec.encode(state)
+    fun saveNotifications(
+        agentId: UUID,
+        state: app.linkpoint.core.model.PersistedNotifications,
+    ) {
+        val encoded =
+            app.linkpoint.core.model.NotificationCodec
+                .encode(state)
         sp.edit { putString("notifications_$agentId", encoded) }
     }
 
     /** [app.linkpoint.core.model.NotificationStore] backed by SharedPreferences. */
-    val notificationStore: app.linkpoint.core.model.NotificationStore = object : app.linkpoint.core.model.NotificationStore {
-        override fun load(agentId: UUID) = loadNotifications(agentId)
-        override fun save(agentId: UUID, state: app.linkpoint.core.model.PersistedNotifications) = saveNotifications(agentId, state)
-    }
+    val notificationStore: app.linkpoint.core.model.NotificationStore =
+        object : app.linkpoint.core.model.NotificationStore {
+            override fun load(agentId: UUID) = loadNotifications(agentId)
+
+            override fun save(
+                agentId: UUID,
+                state: app.linkpoint.core.model.PersistedNotifications,
+            ) = saveNotifications(agentId, state)
+        }
 
     /** Total disk cache cap across sounds, streaming, textures, meshes/assets, & downloads (256 MB .. 100 GB). */
     var cacheTotalLimitMb: Int
-        get() = sp.getInt("cache_total_limit_mb", AssetCacheManager.DEFAULT_TOTAL_CACHE_MB)
-            .coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB)
-        set(v) = sp.edit {
-            putInt(
-                "cache_total_limit_mb",
-                v.coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB),
-            )
-        }
+        get() =
+            sp
+                .getInt("cache_total_limit_mb", AssetCacheManager.DEFAULT_TOTAL_CACHE_MB)
+                .coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB)
+        set(v) =
+            sp.edit {
+                putInt(
+                    "cache_total_limit_mb",
+                    v.coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB),
+                )
+            }
 
     /** Whether caches are stored in app-private external cache dir (`context.externalCacheDir`) instead of internal cache. */
     var cacheLocationExternal: Boolean
         get() = sp.getBoolean("cache_location_external", false)
         set(v) = sp.edit { putBoolean("cache_location_external", v) }
 
-    fun isCacheBucketEnabled(bucket: CacheBucket): Boolean =
-        sp.getBoolean("cache_bucket_${bucket.dirName}", true)
+    fun isCacheBucketEnabled(bucket: CacheBucket): Boolean = sp.getBoolean("cache_bucket_${bucket.dirName}", true)
 
-    fun setCacheBucketEnabled(bucket: CacheBucket, enabled: Boolean) {
+    fun setCacheBucketEnabled(
+        bucket: CacheBucket,
+        enabled: Boolean,
+    ) {
         sp.edit { putBoolean("cache_bucket_${bucket.dirName}", enabled) }
     }
 
@@ -696,20 +815,23 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** Minimum free disk space headroom (in MiB) preserved before auto-purging older cached assets. */
     var cacheMinFreeDiskMb: Int
-        get() = sp.getInt("cache_min_free_disk_mb", app.linkpoint.core.cache.DiskSpacePolicy.DEFAULT_MIN_FREE_DISK_MB)
-            .coerceIn(
-                app.linkpoint.core.cache.DiskSpacePolicy.MIN_FREE_DISK_MB,
-                app.linkpoint.core.cache.DiskSpacePolicy.MAX_FREE_DISK_MB,
-            )
-        set(v) = sp.edit {
-            putInt(
-                "cache_min_free_disk_mb",
-                v.coerceIn(
+        get() =
+            sp
+                .getInt("cache_min_free_disk_mb", app.linkpoint.core.cache.DiskSpacePolicy.DEFAULT_MIN_FREE_DISK_MB)
+                .coerceIn(
                     app.linkpoint.core.cache.DiskSpacePolicy.MIN_FREE_DISK_MB,
                     app.linkpoint.core.cache.DiskSpacePolicy.MAX_FREE_DISK_MB,
-                ),
-            )
-        }
+                )
+        set(v) =
+            sp.edit {
+                putInt(
+                    "cache_min_free_disk_mb",
+                    v.coerceIn(
+                        app.linkpoint.core.cache.DiskSpacePolicy.MIN_FREE_DISK_MB,
+                        app.linkpoint.core.cache.DiskSpacePolicy.MAX_FREE_DISK_MB,
+                    ),
+                )
+            }
 
     /** Lumiya-style recovery: silently re-login at last location after an unexpected disconnect. */
     var autoReconnect: Boolean
@@ -738,11 +860,18 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** Selected 3D rendering backend (`filament` or `opengl_es`; default `filament`). */
     var renderEngineBackendKey: String
-        get() = sp.getString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.DEFAULT.key)
-            ?: app.linkpoint.viewer.world.RenderEngineBackend.DEFAULT.key
-        set(v) = sp.edit {
-            putString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.byKey(v).key)
-        }
+        get() =
+            sp.getString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.DEFAULT.key)
+                ?: app.linkpoint.viewer.world.RenderEngineBackend.DEFAULT.key
+        set(v) =
+            sp.edit {
+                putString(
+                    "render_engine_backend",
+                    app.linkpoint.viewer.world.RenderEngineBackend
+                        .byKey(v)
+                        .key,
+                )
+            }
 
     /** Sun/moon radial god rays shader pass toggle. */
     var auroraGodRaysEnabled: Boolean
@@ -780,10 +909,12 @@ class Prefs(private val sp: SharedPreferences) {
         set(v) = sp.edit { putBoolean("aurora_progressive_avatar_streaming", v) }
 
     /** Saved quick hover-height offset in meters (`-0.50..+0.50`) per avatar UUID. */
-    fun avatarHoverHeight(avatarId: UUID): Float =
-        sp.getFloat("avatar_hover_z_$avatarId", 0f).coerceIn(-0.5f, 0.5f)
+    fun avatarHoverHeight(avatarId: UUID): Float = sp.getFloat("avatar_hover_z_$avatarId", 0f).coerceIn(-0.5f, 0.5f)
 
-    fun setAvatarHoverHeight(avatarId: UUID, zMeters: Float) {
+    fun setAvatarHoverHeight(
+        avatarId: UUID,
+        zMeters: Float,
+    ) {
         sp.edit { putFloat("avatar_hover_z_$avatarId", zMeters.coerceIn(-0.5f, 0.5f)) }
     }
 
@@ -804,14 +935,16 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** Custom Away IM auto-response text. */
     var awayMessage: String
-        get() = sp.getString("presence_away_message", app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE)
-            ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE
+        get() =
+            sp.getString("presence_away_message", app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE)
+                ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE
         set(v) = sp.edit { putString("presence_away_message", v.take(500)) }
 
     /** Custom Busy (Do Not Disturb) IM auto-response text. */
     var busyMessage: String
-        get() = sp.getString("presence_busy_message", app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE)
-            ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE
+        get() =
+            sp.getString("presence_busy_message", app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE)
+                ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE
         set(v) = sp.edit { putString("presence_busy_message", v.take(500)) }
 
     /** Automatically decline teleport offers while in Busy mode. */
@@ -827,12 +960,22 @@ class Prefs(private val sp: SharedPreferences) {
     /** Per-account client-side Animation Overrider (AO) sets & toggle. */
     fun loadAoProfile(accountKey: String): app.linkpoint.core.tools.AoProfile {
         val safe = ChatLogStore.sanitizeKey(accountKey)
-        return app.linkpoint.core.tools.AoCodec.decode(sp.getString("ao_profile_$safe", null))
+        return app.linkpoint.core.tools.AoCodec
+            .decode(sp.getString("ao_profile_$safe", null))
     }
 
-    fun saveAoProfile(accountKey: String, profile: app.linkpoint.core.tools.AoProfile) {
+    fun saveAoProfile(
+        accountKey: String,
+        profile: app.linkpoint.core.tools.AoProfile,
+    ) {
         val safe = ChatLogStore.sanitizeKey(accountKey)
-        sp.edit { putString("ao_profile_$safe", app.linkpoint.core.tools.AoCodec.encode(profile)) }
+        sp.edit {
+            putString(
+                "ao_profile_$safe",
+                app.linkpoint.core.tools.AoCodec
+                    .encode(profile),
+            )
+        }
     }
 
     /** Saved account metadata list for Linkpoint's one-tap Alt Switcher (passwords stay in SecretStore). */
@@ -841,14 +984,18 @@ class Prefs(private val sp: SharedPreferences) {
 
     fun upsertSavedAccount(profile: SavedAccountProfile): List<SavedAccountProfile> {
         val id = profile.normalizedIdentity()
-        val updated = (loadSavedAccounts().filterNot { it.normalizedIdentity() == id } + profile)
-            .sortedByDescending { it.lastLoginMs }
-            .take(16)
+        val updated =
+            (loadSavedAccounts().filterNot { it.normalizedIdentity() == id } + profile)
+                .sortedByDescending { it.lastLoginMs }
+                .take(16)
         sp.edit { putString("saved_account_profiles", SavedAccountCodec.encode(updated)) }
         return updated
     }
 
-    fun removeSavedAccount(gridKey: String, residentName: String): List<SavedAccountProfile> {
+    fun removeSavedAccount(
+        gridKey: String,
+        residentName: String,
+    ): List<SavedAccountProfile> {
         val targetId = SavedAccountProfile(gridKey, gridKey, residentName).normalizedIdentity()
         val updated = loadSavedAccounts().filterNot { it.normalizedIdentity() == targetId }
         sp.edit { putString("saved_account_profiles", SavedAccountCodec.encode(updated)) }
@@ -867,9 +1014,13 @@ class Prefs(private val sp: SharedPreferences) {
     var mcpAccessScope: app.linkpoint.core.mcp.McpAccessScope
         get() {
             val saved = sp.getString("mcp_access_scope", null)
-            val parsed = saved?.let { raw ->
-                runCatching { app.linkpoint.core.mcp.McpAccessScope.valueOf(raw) }.getOrNull()
-            }
+            val parsed =
+                saved?.let { raw ->
+                    runCatching {
+                        app.linkpoint.core.mcp.McpAccessScope
+                            .valueOf(raw)
+                    }.getOrNull()
+                }
             if (parsed != null) return parsed
             return if (mcpLanEnabled) {
                 app.linkpoint.core.mcp.McpAccessScope.LAN
@@ -877,10 +1028,15 @@ class Prefs(private val sp: SharedPreferences) {
                 app.linkpoint.core.mcp.McpAccessScope.LOOPBACK
             }
         }
-        set(v) = sp.edit {
-            putString("mcp_access_scope", v.name)
-            putBoolean("mcp_lan_enabled", v == app.linkpoint.core.mcp.McpAccessScope.LAN || v == app.linkpoint.core.mcp.McpAccessScope.REMOTE_PUBLIC)
-        }
+        set(v) =
+            sp.edit {
+                putString("mcp_access_scope", v.name)
+                putBoolean(
+                    "mcp_lan_enabled",
+                    v == app.linkpoint.core.mcp.McpAccessScope.LAN ||
+                        v == app.linkpoint.core.mcp.McpAccessScope.REMOTE_PUBLIC,
+                )
+            }
 
     var mcpPublicEndpointUrl: String
         get() = sp.getString("mcp_public_endpoint_url", "")?.trim().orEmpty()
@@ -897,13 +1053,17 @@ class Prefs(private val sp: SharedPreferences) {
     val mcpBearerToken: String
         get() {
             secrets.get(MCP_BEARER_TOKEN).takeIf { it.length >= 16 }?.let { return it }
-            val generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
+            val generated =
+                app.linkpoint.core.mcp.McpLocalServer
+                    .generateBearerToken()
             secrets.put(MCP_BEARER_TOKEN, generated)
             return secrets.get(MCP_BEARER_TOKEN).takeIf { it.length >= 16 } ?: generated
         }
 
     fun rotateMcpBearerToken(): String {
-        val generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
+        val generated =
+            app.linkpoint.core.mcp.McpLocalServer
+                .generateBearerToken()
         secrets.put(MCP_BEARER_TOKEN, generated)
         return secrets.get(MCP_BEARER_TOKEN).takeIf { it.length >= 16 } ?: generated
     }
@@ -916,7 +1076,8 @@ class Prefs(private val sp: SharedPreferences) {
     val mcpRelayToken: String
         get() {
             val existingBearer = secrets.get(MCP_BEARER_TOKEN)
-            secrets.get(MCP_RELAY_TOKEN)
+            secrets
+                .get(MCP_RELAY_TOKEN)
                 .takeIf { it.length >= 16 && it != existingBearer }
                 ?.let { return it }
             return rotateMcpRelayToken()
@@ -924,9 +1085,13 @@ class Prefs(private val sp: SharedPreferences) {
 
     fun rotateMcpRelayToken(): String {
         val existingBearer = secrets.get(MCP_BEARER_TOKEN)
-        var generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
+        var generated =
+            app.linkpoint.core.mcp.McpLocalServer
+                .generateBearerToken()
         while (generated == existingBearer) {
-            generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
+            generated =
+                app.linkpoint.core.mcp.McpLocalServer
+                    .generateBearerToken()
         }
         secrets.put(MCP_RELAY_TOKEN, generated)
         return secrets.get(MCP_RELAY_TOKEN).takeIf { it.length >= 16 && it != existingBearer } ?: generated
@@ -935,10 +1100,12 @@ class Prefs(private val sp: SharedPreferences) {
     fun loadMcpToolPermissions(): Map<String, String> {
         val raw = sp.getString("mcp_tool_permissions", null).orEmpty()
         if (raw.isBlank()) return emptyMap()
-        return raw.split(';').mapNotNull { entry ->
-            val idx = entry.indexOf('=')
-            if (idx > 0) entry.substring(0, idx) to entry.substring(idx + 1) else null
-        }.toMap()
+        return raw
+            .split(';')
+            .mapNotNull { entry ->
+                val idx = entry.indexOf('=')
+                if (idx > 0) entry.substring(0, idx) to entry.substring(idx + 1) else null
+            }.toMap()
     }
 
     fun saveMcpToolPermissions(perms: Map<String, String>) {
@@ -947,8 +1114,9 @@ class Prefs(private val sp: SharedPreferences) {
     }
 
     var weatherPresetKey: String
-        get() = sp.getString("weather_preset_key", app.linkpoint.core.env.WeatherPreset.CLEAR.name)
-            ?: app.linkpoint.core.env.WeatherPreset.CLEAR.name
+        get() =
+            sp.getString("weather_preset_key", app.linkpoint.core.env.WeatherPreset.CLEAR.name)
+                ?: app.linkpoint.core.env.WeatherPreset.CLEAR.name
         set(v) = sp.edit { putString("weather_preset_key", v) }
 
     var miniMapVisible: Boolean
@@ -972,17 +1140,23 @@ class Prefs(private val sp: SharedPreferences) {
         set(v) = sp.edit { putString("phototools_saved_look_presets_json", v) }
 
     fun loadCinematicLook(): app.linkpoint.core.scene.CinematicLookSettings =
-        app.linkpoint.core.scene.CinematicLookCodec.decodeSettings(cinematicLookJson)
+        app.linkpoint.core.scene.CinematicLookCodec
+            .decodeSettings(cinematicLookJson)
 
     fun saveCinematicLook(settings: app.linkpoint.core.scene.CinematicLookSettings) {
-        cinematicLookJson = app.linkpoint.core.scene.CinematicLookCodec.encodeSettings(settings)
+        cinematicLookJson =
+            app.linkpoint.core.scene.CinematicLookCodec
+                .encodeSettings(settings)
     }
 
     fun loadSavedLookPresets(): List<app.linkpoint.core.scene.SavedLookPreset> =
-        app.linkpoint.core.scene.CinematicLookCodec.decodePresets(savedLookPresetsJson)
+        app.linkpoint.core.scene.CinematicLookCodec
+            .decodePresets(savedLookPresetsJson)
 
     fun saveSavedLookPresets(presets: List<app.linkpoint.core.scene.SavedLookPreset>) {
-        savedLookPresetsJson = app.linkpoint.core.scene.CinematicLookCodec.encodePresets(presets)
+        savedLookPresetsJson =
+            app.linkpoint.core.scene.CinematicLookCodec
+                .encodePresets(presets)
     }
 
     /** Per-grid persisted recent teleport history for the searchable dropdown picker. */
@@ -996,7 +1170,9 @@ class Prefs(private val sp: SharedPreferences) {
         entries: List<app.linkpoint.core.model.TeleportHistoryEntry>,
     ) {
         val safe = ChatLogStore.sanitizeKey(gridKey.ifBlank { "default" })
-        val normalized = app.linkpoint.core.model.TeleportHistoryFilter.mergeRecent(entries, emptyList())
+        val normalized =
+            app.linkpoint.core.model.TeleportHistoryFilter
+                .mergeRecent(entries, emptyList())
         sp.edit { putString("recent_teleports_$safe", RecentTeleportCodec.encode(normalized)) }
     }
 

@@ -23,9 +23,13 @@ android {
         versionCode = (findProperty("linkpointVersionCode") as? String)?.toIntOrNull() ?: 1
         versionName = (findProperty("linkpointVersionName") as? String) ?: "2.0.0"
 
-        fun readDotEnvValue(envFile: java.io.File, key: String): String? {
+        fun readDotEnvValue(
+            envFile: java.io.File,
+            key: String,
+        ): String? {
             if (!envFile.isFile) return null
-            return envFile.readLines(Charsets.UTF_8)
+            return envFile
+                .readLines(Charsets.UTF_8)
                 .asSequence()
                 .map { it.trim() }
                 .filter { it.isNotEmpty() && !it.startsWith("#") }
@@ -35,32 +39,36 @@ android {
                         null
                     } else {
                         val k = line.substring(0, idx).trim()
-                        val v = line.substring(idx + 1).trim()
-                            .removeSurrounding("\"")
-                            .removeSurrounding("'")
+                        val v =
+                            line
+                                .substring(idx + 1)
+                                .trim()
+                                .removeSurrounding("\"")
+                                .removeSurrounding("'")
                         k to v
                     }
-                }
-                .firstOrNull { it.first == key }
+                }.firstOrNull { it.first == key }
                 ?.second
         }
 
         fun escapeBuildConfigString(value: String): String =
             "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-        val dotEnvFile = file("${rootDir}/.env")
-        val rawBugReportKey = (
-            providers.gradleProperty("bugReportKey").orNull?.takeIf { it.isNotBlank() }
-                ?: providers.environmentVariable("BUG_REPORT_KEY").orNull?.takeIf { it.isNotBlank() }
-                ?: readDotEnvValue(dotEnvFile, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() }
-                ?: ""
+        val dotEnvFile = file("$rootDir/.env")
+        val rawBugReportKey =
+            (
+                providers.gradleProperty("bugReportKey").orNull?.takeIf { it.isNotBlank() }
+                    ?: providers.environmentVariable("BUG_REPORT_KEY").orNull?.takeIf { it.isNotBlank() }
+                    ?: readDotEnvValue(dotEnvFile, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() }
+                    ?: ""
             ).trim()
         val bugReportKey = if (rawBugReportKey == "BUG_REPORT_KEY_DEFAULT_VALUE") "" else rawBugReportKey
-        val bugReportEndpoint = (
-            providers.gradleProperty("bugReportEndpoint").orNull?.takeIf { it.isNotBlank() }
-                ?: providers.environmentVariable("BUG_REPORT_ENDPOINT").orNull?.takeIf { it.isNotBlank() }
-                ?: readDotEnvValue(dotEnvFile, "BUG_REPORT_ENDPOINT")?.takeIf { it.isNotBlank() }
-                ?: "https://bug-report-endpoint.kalaeon.workers.dev/report"
+        val bugReportEndpoint =
+            (
+                providers.gradleProperty("bugReportEndpoint").orNull?.takeIf { it.isNotBlank() }
+                    ?: providers.environmentVariable("BUG_REPORT_ENDPOINT").orNull?.takeIf { it.isNotBlank() }
+                    ?: readDotEnvValue(dotEnvFile, "BUG_REPORT_ENDPOINT")?.takeIf { it.isNotBlank() }
+                    ?: "https://bug-report-endpoint.kalaeon.workers.dev/report"
             ).trim()
         buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(bugReportKey))
         buildConfigField("String", "BUG_REPORT_ENDPOINT", escapeBuildConfigString(bugReportEndpoint))
@@ -72,31 +80,42 @@ android {
     // (app-release-unsigned.apk). Pass -PrequireReleaseSigning=true in CI
     // publish workflows to fail closed if any signing variable is missing.
     val releaseKeystorePath = providers.environmentVariable("RELEASE_KEYSTORE_PATH").orNull?.takeIf { it.isNotBlank() }
-    val releaseStorePassword = providers.environmentVariable("RELEASE_STORE_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+    val releaseStorePassword =
+        providers
+            .environmentVariable(
+                "RELEASE_STORE_PASSWORD",
+            ).orNull
+            ?.takeIf { it.isNotBlank() }
     val releaseKeyAlias = providers.environmentVariable("RELEASE_KEY_ALIAS").orNull?.takeIf { it.isNotBlank() }
     val releaseKeyPassword = providers.environmentVariable("RELEASE_KEY_PASSWORD").orNull?.takeIf { it.isNotBlank() }
-    val requireReleaseSigning = providers.gradleProperty("requireReleaseSigning").orNull.equals("true", ignoreCase = true)
+    val requireReleaseSigning =
+        providers
+            .gradleProperty(
+                "requireReleaseSigning",
+            ).orNull
+            .equals("true", ignoreCase = true)
 
-    val missingReleaseSigningVars = buildList {
-        if (releaseKeystorePath == null) add("RELEASE_KEYSTORE_PATH")
-        if (releaseStorePassword == null) add("RELEASE_STORE_PASSWORD")
-        if (releaseKeyAlias == null) add("RELEASE_KEY_ALIAS")
-        if (releaseKeyPassword == null) add("RELEASE_KEY_PASSWORD")
-    }
+    val missingReleaseSigningVars =
+        buildList {
+            if (releaseKeystorePath == null) add("RELEASE_KEYSTORE_PATH")
+            if (releaseStorePassword == null) add("RELEASE_STORE_PASSWORD")
+            if (releaseKeyAlias == null) add("RELEASE_KEY_ALIAS")
+            if (releaseKeyPassword == null) add("RELEASE_KEY_PASSWORD")
+        }
     val hasReleaseSigning = missingReleaseSigningVars.isEmpty()
 
     if (requireReleaseSigning) {
         if (!hasReleaseSigning) {
             throw org.gradle.api.GradleException(
                 "Release signing is required (-PrequireReleaseSigning=true), " +
-                    "but missing environment variable(s): ${missingReleaseSigningVars.joinToString(", ")}"
+                    "but missing environment variable(s): ${missingReleaseSigningVars.joinToString(", ")}",
             )
         }
         val keystoreFile = rootProject.file(releaseKeystorePath!!)
         if (!keystoreFile.isFile) {
             throw org.gradle.api.GradleException(
                 "Release signing is required (-PrequireReleaseSigning=true), " +
-                    "but RELEASE_KEYSTORE_PATH does not point to an existing file."
+                    "but RELEASE_KEYSTORE_PATH does not point to an existing file.",
             )
         }
     }
@@ -138,7 +157,10 @@ android {
         }
     }
 
-    buildFeatures { compose = true; buildConfig = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     testOptions { unitTests.isReturnDefaultValues = true }
 
@@ -146,6 +168,9 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
+        // androidx.lifecycle:lifecycle-runtime:2.9.1 bundles a lint.jar calling
+        // KtLightModifierList#getKotlinOrigin(), which is obsolete under AGP 9.5.3's Lint UAST.
+        disable += "ObsoleteLintCustomCheck"
         informational += "LintBaseline"
         error += "LintBaselineFixed"
         baseline = file("lint-baseline.xml")
