@@ -34,8 +34,12 @@ check_exec_file() {
 
 check_exec_file "gradlew"
 check_exec_file ".githooks/pre-commit"
+check_exec_file "tools/ci/check_pinned_actions.sh"
 
-# 2. Guard against UTF-8 replacement-character (EF BF BD) corruption in staged J2K PNM fixtures.
+# 2. Enforce 40-character SHA pinning on all external GitHub Actions references.
+./tools/ci/check_pinned_actions.sh
+
+# 3. Guard against UTF-8 replacement-character (EF BF BD) corruption in staged J2K PNM fixtures.
 STAGED_PNM_FILES="$(git diff --cached --name-only --diff-filter=ACMR -- 'core/src/test/resources/j2k/*.pgm' 'core/src/test/resources/j2k/*.ppm' || true)"
 if [ -n "$STAGED_PNM_FILES" ]; then
     while IFS= read -r pnm_file; do
@@ -47,7 +51,7 @@ if [ -n "$STAGED_PNM_FILES" ]; then
     done <<< "$STAGED_PNM_FILES"
 fi
 
-# 3. Skip Gradle build/test gates only when staged changes exist and are exclusively Markdown/docs.
+# 4. Skip Gradle build/test gates only when staged changes exist and are exclusively Markdown/docs.
 ALL_STAGED="$(git diff --cached --name-only --diff-filter=ACMRD || true)"
 if [ -n "$ALL_STAGED" ]; then
     NON_DOC_STAGED="$(printf '%s\n' "$ALL_STAGED" | grep -vE '(\.md$|^docs/)' || true)"
@@ -57,7 +61,7 @@ if [ -n "$ALL_STAGED" ]; then
     fi
 fi
 
-# 4. Auto-discover Android SDK when ANDROID_HOME / local.properties is not explicitly set.
+# 5. Auto-discover Android SDK when ANDROID_HOME / local.properties is not explicitly set.
 has_local_sdk_dir=false
 if [ -f "local.properties" ] && grep -Eq '^[[:space:]]*sdk\.dir[[:space:]]*=' "local.properties"; then
     has_local_sdk_dir=true
