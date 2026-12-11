@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.StatFs
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.audio.SoundFetcher
