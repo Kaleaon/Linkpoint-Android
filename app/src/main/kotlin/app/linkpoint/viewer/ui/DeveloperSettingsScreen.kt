@@ -29,10 +29,8 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +57,8 @@ import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 /**
  * Dedicated Developer Settings screen under the main Settings menu.
@@ -295,7 +295,7 @@ internal fun DeveloperSettingsScreen(
                         onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
                         modifier = Modifier.testTag("dev_settings_auto_capture_toggle"),
                     )
-                    FilledTonalButton(
+                    ThemedButton(
                         onClick = {
                             val extraLines = listOf(
                                 "3D Diagnostic HUD=$diagnosticHudEnabled, Performance Overlay=$perfMonitorEnabled, Hide Self in Mouselook=$hideSelfMouselook",
@@ -315,12 +315,13 @@ internal fun DeveloperSettingsScreen(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .semantics { contentDescription = "Export current session and telemetry log file to Downloads" }
                             .testTag("dev_settings_export_session_log_button"),
+                        variant = ThemedButtonVariant.TONAL,
                     ) {
                         Icon(Icons.Filled.Description, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.settings_developer_settings_export_session_telemetry_log_to))
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         enabled = reports.isNotEmpty(),
                         onClick = {
                             handleSaveResult(host.bugReporter.saveAllReportsToDownloads(ctx))
@@ -332,12 +333,13 @@ internal fun DeveloperSettingsScreen(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .semantics { contentDescription = "Export all captured bug reports to Downloads" }
                             .testTag("dev_settings_export_all_reports_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.settings_developer_settings_export_all_bug_reports_to, reports.size))
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = onOpenBugReports,
                         shape = buttonShape,
                         modifier = Modifier
@@ -346,6 +348,7 @@ internal fun DeveloperSettingsScreen(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .semantics { contentDescription = "Open full Bug Reports and shader diagnostics view" }
                             .testTag("dev_settings_open_bug_reports_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))

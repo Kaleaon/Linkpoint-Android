@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -30,10 +29,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,6 +58,8 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import java.util.UUID
 
@@ -317,7 +316,7 @@ internal fun LandmarkCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Button(
+                ThemedButton(
                     onClick = onTeleport,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                     modifier = Modifier
@@ -331,8 +330,9 @@ internal fun LandmarkCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                OutlinedButton(
+                ThemedButton(
                     onClick = onViewOnMap,
+                    variant = ThemedButtonVariant.OUTLINED,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -345,11 +345,12 @@ internal fun LandmarkCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                OutlinedButton(
+                ThemedButton(
                     onClick = {
                         onSave()
                         saved = true
                     },
+                    variant = ThemedButtonVariant.OUTLINED,
                     enabled = !saved,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                     modifier = Modifier
@@ -450,7 +451,7 @@ internal fun LureCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Button(
+                ThemedButton(
                     onClick = onAccept,
                     modifier = Modifier
                         .weight(1f)
@@ -459,8 +460,9 @@ internal fun LureCard(
                 ) {
                     Text(stringResource(R.string.social_chat_accept))
                 }
-                OutlinedButton(
+                ThemedButton(
                     onClick = onDecline,
+                    variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -502,11 +504,12 @@ internal fun ChatMessageActionSheet(
                 .testTag("chat_message_action_sheet"),
         ) {
             if (target.senderId != null) {
-                TextButton(
+                ThemedButton(
                     onClick = {
                         onOpenProfile(target.senderId, target.senderName.ifBlank { "Resident" })
                         onDismiss()
                     },
+                    variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -527,11 +530,12 @@ internal fun ChatMessageActionSheet(
                     }
                 }
             }
-            TextButton(
+            ThemedButton(
                 onClick = {
                     onCopyMessage(target.bodyText)
                     onDismiss()
                 },
+                variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -553,11 +557,12 @@ internal fun ChatMessageActionSheet(
             }
             if (target.canBlock && target.senderId != null) {
                 val actionColor = if (target.isMuted) cs.primary else cs.error
-                TextButton(
+                ThemedButton(
                     onClick = {
                         onToggleBlock(target.senderId, target.senderName, target.isObject, target.isMuted)
                         onDismiss()
                     },
+                    variant = ThemedButtonVariant.TEXT,
                     colors = ButtonDefaults.textButtonColors(contentColor = actionColor),
                     modifier = Modifier
                         .fillMaxWidth()

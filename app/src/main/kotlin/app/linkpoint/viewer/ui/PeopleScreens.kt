@@ -67,6 +67,7 @@ import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -83,6 +84,9 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 
 internal object RadarAccessibility {
     const val EMPTY_SUMMARY = "Region radar: 0 other avatars nearby"
@@ -258,11 +262,12 @@ fun AutoPilotStatusBanner(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            FilledTonalButton(
+            ThemedButton(
                 onClick = onStop,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("autopilot_stop_button"),
+                variant = ThemedButtonVariant.TONAL,
             ) {
                 Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
@@ -386,7 +391,7 @@ fun FriendsScreen(host: ViewerHost) {
                 Text(stringResource(R.string.social_people_remove_from_your_friends_list, friend.name ?: "this resident"))
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         host.session.removeFriend(friend.id)
                         if (selectedFriendId == friend.id) selectedFriendId = null
@@ -401,9 +406,10 @@ fun FriendsScreen(host: ViewerHost) {
                 }
             },
             dismissButton = {
-                TextButton(
+                ThemedButton(
                     onClick = { confirmRemoveFriend = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.social_info_cancel))
                 }
@@ -564,11 +570,12 @@ fun FriendsScreen(host: ViewerHost) {
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    FilledTonalButton(
+                    ThemedButton(
                         onClick = host::openOwnProfile,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("people_my_profile_button"),
+                        variant = ThemedButtonVariant.TONAL,
                     ) {
                         Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -723,7 +730,7 @@ fun RadarScreen(host: ViewerHost) {
             title = { Text(stringResource(R.string.social_people_remove_friend)) },
             text = { Text(stringResource(R.string.social_people_remove_from_your_friends_list, fname)) },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         host.session.removeFriend(fid)
                         confirmRemoveFriendId = null
@@ -733,9 +740,10 @@ fun RadarScreen(host: ViewerHost) {
                 ) { Text(stringResource(R.string.social_people_remove)) }
             },
             dismissButton = {
-                TextButton(
+                ThemedButton(
                     onClick = { confirmRemoveFriendId = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.TEXT,
                 ) { Text(stringResource(R.string.social_info_cancel)) }
             },
         )
@@ -761,38 +769,23 @@ fun RadarScreen(host: ViewerHost) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(
+                ThemedChip(
                     selected = showMapBackdrop,
                     onClick = { showMapBackdrop = !showMapBackdrop },
                     label = { Text(stringResource(R.string.social_people_map_backdrop)) },
                     modifier = Modifier.testTag("radar_toggle_map_backdrop"),
                 )
-                FilterChip(
+                ThemedChip(
                     selected = tapToTeleportMode,
                     onClick = { tapToTeleportMode = !tapToTeleportMode },
                     label = { Text(if (tapToTeleportMode) "Tap Radar: Teleport" else "Tap Radar: Walk To") },
                     modifier = Modifier.testTag("radar_toggle_tap_mode"),
                 )
             }
-            val radarShape = when (navChrome) {
-                NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> MaterialTheme.shapes.medium
-                else -> MaterialTheme.shapes.small
-            }
-            val radarSurfaceColor = when (navChrome) {
-                NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL, NavChrome.WINAMP_CLASSIC -> cs.background
-                NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO -> cs.surfaceContainerLow.copy(alpha = 0.78f)
-                NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.72f)
-                NavChrome.M3_EXPRESSIVE, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
-                else -> cs.surfaceContainerLow
-            }
-            val radarBorder = when (navChrome) {
-                NavChrome.PIP_BOY, NavChrome.WINAMP_CLASSIC -> BorderStroke(1.5.dp, primary)
-                NavChrome.STARGATE_COMMAND -> BorderStroke(1.5.dp, reticleStroke)
-                NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, outline)
-                NavChrome.PSP_XMB -> BorderStroke(1.dp, reticleStroke)
-                NavChrome.M3_EXPRESSIVE, NavChrome.MAC_AQUA -> BorderStroke(1.25.dp, reticleStroke)
-                else -> BorderStroke(1.dp, outline)
-            }
+            val look = LocalLinkpointLook.current
+            val radarShape = look.cardShape
+            val radarSurfaceColor = look.tileSurface
+            val radarBorder = look.cardBorder ?: BorderStroke(1.dp, outline)
             Surface(
                 modifier = Modifier
                     .weight(1f)
