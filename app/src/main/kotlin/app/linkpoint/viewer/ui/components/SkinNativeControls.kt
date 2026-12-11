@@ -21,8 +21,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -783,11 +785,20 @@ fun SkinSlider(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
 
+    val sliderState = remember(valueRange, steps) {
+        SliderState(
+            value = value,
+            steps = steps,
+            trackRange = valueRange,
+        )
+    }
+    if (sliderState.value != value) {
+        sliderState.value = value
+    }
+
     Slider(
-        value = value,
+        state = sliderState,
         onValueChange = onValueChange,
-        valueRange = valueRange,
-        steps = steps,
         onValueChangeFinished = onValueChangeFinished,
         enabled = enabled,
         modifier = modifier,
@@ -911,9 +922,9 @@ fun SkinSlider(
                 }
             }
         },
-        track = { state ->
-            val span = state.valueRange.endInclusive - state.valueRange.start
-            val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
+        track = {
+            val span = valueRange.endInclusive - valueRange.start
+            val frac = if (span > 0f) ((value - valueRange.start) / span).coerceIn(0f, 1f) else 0f
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()

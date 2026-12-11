@@ -91,6 +91,7 @@ class ViewportTouchController(
                 val touchExploration = worldSv?.isTouchExplorationEnabled() == true
                 val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
                 if (handlePointerUp(pid, x, y, upTimeMs)) {
+                    v.performClick()
                     dispatchTap(v, worldSv, x, y)
                 }
             }
