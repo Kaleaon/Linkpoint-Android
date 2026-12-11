@@ -7,6 +7,8 @@ plugins {
     alias(libs.plugins.spotless)
 }
 
+val ktlintVersion = "1.8.0"
+
 spotless {
     if (layout.projectDirectory
             .file(".git")
@@ -18,12 +20,12 @@ spotless {
     kotlin {
         target("**/*.kt")
         targetExclude("**/build/**")
-        ktlint(libs.versions.ktlint.get())
+        ktlint(ktlintVersion)
     }
     kotlinGradle {
         target("**/*.kts")
         targetExclude("**/build/**")
-        ktlint(libs.versions.ktlint.get())
+        ktlint(ktlintVersion)
     }
 }
 
