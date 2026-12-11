@@ -455,6 +455,7 @@ class ViewerHost(
             .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, voiceActive)
             .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
             .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
+            .putExtra(ViewerService.EXTRA_MASTER_MUTED, audioSettings.value.masterMuted)
             .apply {
                 if (!statusOverride.isNullOrBlank()) {
                     putExtra(ViewerService.EXTRA_STATUS, statusOverride)
@@ -1015,15 +1016,16 @@ class ViewerHost(
                 }
             }
         }
-        // Keep ViewerService foreground type synchronized with live WebRTC voice & parcel media playback.
+        // Keep ViewerService foreground type and notification mute action synchronized with live WebRTC voice, parcel media, and master mute.
         scope.launch {
-            kotlinx.coroutines.flow.combine(session.voice.state, parcelAudio.state) { vs, pa -> vs to pa }
-                .collect { (vs, pa) ->
-                    bugReporter.recordBreadcrumb("voice", "Voice=${vs.name} Music=${pa.music.name}")
-                    if (session.state.value == ConnectionState.CONNECTED || session.state.value == ConnectionState.RECONNECTING) {
-                        syncForegroundService()
-                    }
+            kotlinx.coroutines.flow.combine(session.voice.state, parcelAudio.state, audioSettings) { vs, pa, audio ->
+                Triple(vs, pa, audio.masterMuted)
+            }.collect { (vs, pa, masterMuted) ->
+                bugReporter.recordBreadcrumb("voice", "Voice=${vs.name} Music=${pa.music.name} Muted=$masterMuted")
+                if (session.state.value == ConnectionState.CONNECTED || session.state.value == ConnectionState.RECONNECTING) {
+                    syncForegroundService()
                 }
+            }
         }
     }
 
@@ -1591,6 +1593,10 @@ class ViewerHost(
                 session.teleport(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
             }
         }
+    }
+
+    fun toggleMasterMute() {
+        setAudio { it.copy(masterMuted = !it.masterMuted) }
     }
 
     fun setAudio(change: (AudioSettings) -> AudioSettings) {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Close
@@ -68,6 +69,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
@@ -86,7 +88,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedTextField
 
-private enum class StartupOverlay { NONE, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT }
+private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
 
 /**
@@ -277,13 +279,14 @@ fun LoginScreen(host: ViewerHost) {
                 }
             }
             StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS -> StartupOverlay.SETTINGS
-            StartupOverlay.SETTINGS, StartupOverlay.MCP_AGENT -> StartupOverlay.NONE
+            StartupOverlay.SOUND, StartupOverlay.SETTINGS, StartupOverlay.MCP_AGENT -> StartupOverlay.NONE
             StartupOverlay.NONE -> StartupOverlay.NONE
         }
     }
 
     if (startupOverlay != StartupOverlay.NONE) {
         val overlayTitle = when (startupOverlay) {
+            StartupOverlay.SOUND -> "Sound & Audio Mixer"
             StartupOverlay.SETTINGS -> "Settings & Appearance"
             StartupOverlay.CONTROLS -> "Controls & Keybindings"
             StartupOverlay.DEVELOPER_SETTINGS -> "Developer Settings"
@@ -317,7 +320,7 @@ fun LoginScreen(host: ViewerHost) {
                                     else -> StartupOverlay.SETTINGS
                                 }
                             }
-                            StartupOverlay.SETTINGS, StartupOverlay.MCP_AGENT -> StartupOverlay.NONE
+                            StartupOverlay.SOUND, StartupOverlay.SETTINGS, StartupOverlay.MCP_AGENT -> StartupOverlay.NONE
                             else -> StartupOverlay.SETTINGS
                         }
                     },
@@ -331,6 +334,7 @@ fun LoginScreen(host: ViewerHost) {
             }
             HorizontalDivider(color = cs.outlineVariant)
             when (startupOverlay) {
+                StartupOverlay.SOUND -> SoundScreen(host)
                 StartupOverlay.SETTINGS -> SettingsScreen(
                     host = host,
                     onOpenControls = { startupOverlay = StartupOverlay.CONTROLS },
@@ -1261,7 +1265,7 @@ fun LoginScreen(host: ViewerHost) {
             XmbSilkWaveBackdrop(modifier = Modifier.fillMaxSize())
         }
         val wideLayout = maxWidth >= 860.dp
-        val wrapTopBar = LocalDensity.current.fontScale >= 1.3f || maxWidth < 340.dp
+        val wrapTopBar = LocalDensity.current.fontScale >= 1.3f || maxWidth < 480.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1269,12 +1273,39 @@ fun LoginScreen(host: ViewerHost) {
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Startup top bar: Appearance switcher + MCP + full Settings access right before login.
-            // Measure MCP and Settings at their natural single-line width first; let the longer
-            // layout/palette chip absorb remaining space (or wrap cleanly via FlowRow at large font scales).
+            // Startup top bar: Master audio mute first (WCAG 1.4.2 / G170) + Sound mixer + Appearance + MCP + Settings.
+            // Measure fixed chips at their natural single-line width first; let the longer
+            // layout/palette chip absorb remaining space (or wrap cleanly via FlowRow on narrow screens / large font scales).
+            val audioSettings by host.audioSettings.collectAsState()
             val topBarModifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = if (wideLayout) 1100.dp else 540.dp)
+            val masterMuteButton: @Composable () -> Unit = {
+                MasterAudioMuteButton(
+                    muted = audioSettings.masterMuted,
+                    onToggle = host::toggleMasterMute,
+                    modifier = Modifier.testTag("login_master_mute_button"),
+                )
+            }
+            val soundButton: @Composable () -> Unit = {
+                OutlinedButton(
+                    onClick = { startupOverlay = StartupOverlay.SOUND },
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("login_sound_button"),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Sound",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
             val appearanceButton: @Composable (Modifier) -> Unit = { btnMod ->
                 ThemedButton(
                     onClick = { showAppearance = true },
@@ -1342,6 +1373,8 @@ fun LoginScreen(host: ViewerHost) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    masterMuteButton()
+                    soundButton()
                     appearanceButton(Modifier)
                     mcpButton()
                     settingsButton()
@@ -1352,6 +1385,8 @@ fun LoginScreen(host: ViewerHost) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    masterMuteButton()
+                    soundButton()
                     appearanceButton(Modifier.weight(1f, fill = false))
                     mcpButton()
                     settingsButton()

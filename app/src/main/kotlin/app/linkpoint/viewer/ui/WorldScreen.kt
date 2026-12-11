@@ -156,8 +156,10 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -213,6 +215,7 @@ fun WorldScreen(
     val focusManager = LocalFocusManager.current
     val hostWindowView = LocalView.current
     val scope = rememberCoroutineScope()
+    val audioSettings by host.audioSettings.collectAsState()
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val engineHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
@@ -921,6 +924,9 @@ fun WorldScreen(
                         voice.setMicrophoneMuted(!voice.microphoneMuted.value)
                     }
                 }
+                WorldAction.TOGGLE_MASTER_MUTE -> {
+                    host.toggleMasterMute()
+                }
                 WorldAction.FOCUS_CHAT -> {
                     if (diagnosticPickMode) {
                         renderer.pickDiagnosticCenter()
@@ -1518,6 +1524,11 @@ fun WorldScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        AudioMuteHudChip(
+                            muted = audioSettings.masterMuted,
+                            onToggle = host::toggleMasterMute,
+                            modifier = Modifier.testTag("world_audio_mute_chip"),
+                        )
                         VoiceCockpitPill(
                             host = host,
                             onOpenControls = {
@@ -1635,6 +1646,12 @@ fun WorldScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (zenMode) {
+                    MasterAudioMuteButton(
+                        muted = audioSettings.masterMuted,
+                        onToggle = host::toggleMasterMute,
+                        tonalFloating = true,
+                        modifier = Modifier.testTag("world_zen_master_mute_button"),
+                    )
                     NotificationBellButton(
                         host = host,
                         onClick = host::openNotificationDrawer,
