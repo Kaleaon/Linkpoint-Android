@@ -741,6 +741,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("presence_busy_auto_decline_tp", true)
         set(v) = sp.edit { putBoolean("presence_busy_auto_decline_tp", v) }
 
+    /** Automatically decline live inventory offers while in Busy mode. */
+    var busyAutoDeclineInventory: Boolean
+        get() = sp.getBoolean("presence_busy_auto_decline_inventory", true)
+        set(v) = sp.edit { putBoolean("presence_busy_auto_decline_inventory", v) }
+
     /** Per-account client-side Animation Overrider (AO) sets & toggle. */
     fun loadAoProfile(accountKey: String): app.linkpoint.core.tools.AoProfile {
         val safe = ChatLogStore.sanitizeKey(accountKey)

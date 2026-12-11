@@ -25,6 +25,16 @@ enum class NotificationKind {
     SIMULATOR_ALERT,
 }
 
+/** Specific offer subtype for [NotificationKind.OFFER] records so resolved/dismissed history cards retain their icon. */
+@Serializable
+enum class NotificationOfferSubtype {
+    LURE,
+    TELEPORT_REQUEST,
+    FRIEND,
+    INVENTORY,
+    GROUP_INVITATION,
+}
+
 /** Lifecycle status of a notification card in the Notification Center. */
 @Serializable
 enum class NotificationStatus {
@@ -67,6 +77,8 @@ data class NotificationRecord(
     val referenceId: String? = null,
     /** True for notifications tied to a live simulator session channel (e.g. script dialogs/permissions). */
     val sessionBound: Boolean = false,
+    /** Optional offer subtype for [NotificationKind.OFFER] entries so resolved/dismissed cards retain their original icon. */
+    val offerSubtype: NotificationOfferSubtype? = null,
 ) {
     val isActive: Boolean get() = status == NotificationStatus.UNREAD || status == NotificationStatus.READ
     val isHistory: Boolean get() = !isActive
