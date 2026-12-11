@@ -4659,6 +4659,9 @@ class ViewerSession(
         }
     }
 
+    /** Alias for [requestGroupProfileAsync] used by directory search inspectors. */
+    suspend fun awaitGroupProfile(groupId: UUID): GroupProfile? = requestGroupProfileAsync(groupId)
+
     /** Request to join an open-enrollment group (`JoinGroupRequest` -> `JoinGroupReply`). */
     suspend fun joinGroup(groupId: UUID): Boolean {
         requireConnected()
@@ -6280,6 +6283,40 @@ class ViewerSession(
             withTimeoutOrNull(8_000) { wait.await() }
         } finally {
             parcelInfoWaits.remove(parcelId, wait)
+        }
+    }
+
+    /**
+     * Resolve a directory parcel UUID via `ParcelInfoRequest` and teleport to its global
+     * coordinates (or simulator name fallback). Respects RLVa location teleport restrictions.
+     */
+    suspend fun teleportToParcel(parcelId: UUID): Boolean {
+        requireConnected()
+        if (!rlva.canTeleportLocation()) {
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            return false
+        }
+        val info = requestParcelInfo(parcelId) ?: run {
+            _notices.tryEmit(ViewerNotice.Error("Parcel details unavailable for teleport"))
+            return false
+        }
+        val label = "${info.name.ifBlank { info.simName }} (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})"
+        return when {
+            info.regionHandle != 0L -> teleportByRegionHandle(
+                regionHandle = info.regionHandle,
+                x = info.localX,
+                y = info.localY,
+                z = info.localZ,
+                destinationLabel = label,
+            )
+            info.simName.isNotBlank() -> {
+                teleport(info.simName, info.localX, info.localY, info.localZ)
+                true
+            }
+            else -> {
+                _notices.tryEmit(ViewerNotice.Error("Destination coordinates unavailable for ${info.name}"))
+                false
+            }
         }
     }
 

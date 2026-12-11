@@ -1308,6 +1308,35 @@ class ViewerHost(
         }
     }
 
+    /** Launch a coordinate teleport by 64-bit [regionHandle] on [scope] so closing a dialog does not cancel it. */
+    fun teleportByRegionHandle(
+        regionHandle: Long,
+        x: Float,
+        y: Float,
+        z: Float,
+        destinationLabel: String = "Map Destination",
+    ) {
+        if (regionHandle == 0L) return
+        scope.launch {
+            runCatching {
+                session.teleportByRegionHandle(
+                    regionHandle = regionHandle,
+                    x = x,
+                    y = y,
+                    z = z,
+                    destinationLabel = destinationLabel,
+                )
+            }
+        }
+    }
+
+    /** Resolve a directory parcel UUID and teleport on [scope] so closing a dialog does not cancel it. */
+    fun teleportToParcel(parcelId: UUID) {
+        scope.launch {
+            runCatching { session.teleportToParcel(parcelId) }
+        }
+    }
+
     /** Launch a teleport to a saved recent location entry from the searchable dropdown. */
     fun teleportToHistoryLocation(entry: TeleportHistoryEntry) {
         if (session.state.value != ConnectionState.CONNECTED) return
