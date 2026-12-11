@@ -42,6 +42,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -49,11 +50,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -72,10 +75,14 @@ import app.linkpoint.viewer.input.GamepadButtonCatalog
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private enum class ControlsSectionFilter(val label: String) {
     ALL("All"),
@@ -104,6 +111,11 @@ fun ControlsSettingsScreen(host: ViewerHost) {
     val config by host.worldInput.config.collectAsState()
     val gamepads by host.worldInput.connectedGamepads.collectAsState()
     val gamepadLive by host.worldInput.gamepadLive.collectAsState()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val hostSnack = LocalSnackbarHostState.current
+    val fallbackSnack = remember { SnackbarHostState() }
+    val snack = hostSnack ?: fallbackSnack
     var sectionFilter by rememberSaveable { mutableStateOf(ControlsSectionFilter.ALL) }
     var selectedPadButtonCode by remember { mutableStateOf<Int?>(null) }
     var captureTarget by remember { mutableStateOf<CaptureTarget?>(null) }
@@ -311,9 +323,17 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         onApplyPreset = { preset -> host.updateInputConfig(config.withGamepadPreset(preset)) },
                         onChangeLeftStickMode = { mode -> host.updateInputConfig(config.copy(leftStickMode = mode)) },
                         onClearAllGamepad = {
+                            val previousConfig = config
                             host.updateInputConfig(
                                 config.copy(gamepadBindings = WorldAction.entries.associateWith { 0 }),
                             )
+                            val msg = ctx.getString(R.string.settings_controls_clear_pad_undo)
+                            val undoLabel = ctx.getString(R.string.shell_undo_action)
+                            scope.launch {
+                                showUndoSnackbar(snack, msg, undoLabel) {
+                                    host.updateInputConfig(previousConfig)
+                                }
+                            }
                         },
                     )
                 }
@@ -444,7 +464,17 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             color = cs.onSurfaceVariant,
                         )
                         OutlinedButton(
-                            onClick = { host.updateInputConfig(InputConfig.DEFAULT) },
+                            onClick = {
+                                val previousConfig = config
+                                host.updateInputConfig(InputConfig.DEFAULT)
+                                val msg = ctx.getString(R.string.settings_controls_reset_defaults_undo)
+                                val undoLabel = ctx.getString(R.string.shell_undo_action)
+                                scope.launch {
+                                    showUndoSnackbar(snack, msg, undoLabel) {
+                                        host.updateInputConfig(previousConfig)
+                                    }
+                                }
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("controls_reset_defaults_button"),
@@ -478,6 +508,12 @@ fun ControlsSettingsScreen(host: ViewerHost) {
             }
 
             item(key = "controls_bottom_spacer") { Spacer(Modifier.height(24.dp)) }
+        }
+        if (hostSnack == null) {
+            LinkpointSnackbarHost(
+                hostState = fallbackSnack,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 

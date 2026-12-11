@@ -48,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,8 +87,12 @@ import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -565,6 +570,10 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
     var expandedReportId by remember { mutableStateOf<String?>(null) }
     var statusNotice by remember { mutableStateOf<String?>(null) }
     var cacheBytes by remember { mutableStateOf(MobileMaterialCompiler.cacheSizeBytes(ctx)) }
+    var showClearShaderCacheConfirm by remember { mutableStateOf(false) }
+    val hostSnack = LocalSnackbarHostState.current
+    val fallbackSnack = remember { SnackbarHostState() }
+    val snack = hostSnack ?: fallbackSnack
     var pendingSafExport by remember { mutableStateOf<BugReportSaveResult.NeedsDocumentPicker?>(null) }
     val createDocLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(BugReportExporter.MARKDOWN_MIME_TYPE),
@@ -685,11 +694,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         }
                     }
                     OutlinedButton(
-                        onClick = {
-                            val removed = MobileMaterialCompiler.clearCache(ctx)
-                            cacheBytes = MobileMaterialCompiler.cacheSizeBytes(ctx)
-                            statusNotice = "Cleared $removed cached mobile .filamat file(s). They will recompile on next 3D view load."
-                        },
+                        onClick = { showClearShaderCacheConfirm = true },
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -1223,7 +1228,18 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                             Text(stringResource(R.string.shell_bug_report_save_all))
                         }
                         TextButton(
-                            onClick = { host.bugReporter.clearAll() },
+                            onClick = {
+                                val snapshot = host.bugReporter.snapshotReports()
+                                val clearedCount = snapshot.reports.size
+                                host.bugReporter.clearAll()
+                                val msg = ctx.getString(R.string.shell_bug_report_cleared_undo, clearedCount)
+                                val undoLabel = ctx.getString(R.string.shell_undo_action)
+                                scope.launch {
+                                    showUndoSnackbar(snack, msg, undoLabel) {
+                                        host.bugReporter.restoreReports(snapshot)
+                                    }
+                                }
+                            },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1313,6 +1329,28 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                 }
             }
         }
+        if (hostSnack == null) {
+            LinkpointSnackbarHost(
+                hostState = fallbackSnack,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+    }
+
+    if (showClearShaderCacheConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.shell_bug_report_confirm_clear_shader_cache_title),
+            message = stringResource(R.string.shell_bug_report_confirm_clear_shader_cache_message),
+            confirmLabel = stringResource(R.string.shell_bug_report_confirm_clear_shader_cache_action),
+            onConfirm = {
+                showClearShaderCacheConfirm = false
+                val removed = MobileMaterialCompiler.clearCache(ctx)
+                cacheBytes = MobileMaterialCompiler.cacheSizeBytes(ctx)
+                statusNotice = "Cleared $removed cached mobile .filamat file(s). They will recompile on next 3D view load."
+            },
+            onDismiss = { showClearShaderCacheConfirm = false },
+            confirmTestTag = "filamat_clear_cache_confirm",
+        )
     }
 }
 

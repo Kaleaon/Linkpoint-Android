@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryScrollableTabRow
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -71,12 +73,15 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -645,6 +650,11 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
 @Composable
 private fun BodyShapeSlidersTab(host: ViewerHost) {
     val selfId = host.session.selfId
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val hostSnack = LocalSnackbarHostState.current
+    val fallbackSnack = remember { SnackbarHostState() }
+    val snack = hostSnack ?: fallbackSnack
     var params by remember(selfId) {
         val current = host.session.scene.avatarAppearance(selfId)?.visualParams
         mutableStateOf(if (current != null && current.isNotEmpty()) current.copyOf() else VisualParams.defaultParams())
@@ -669,6 +679,7 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
 
     val grouped = remember { VisualParams.EDITABLE_SLIDERS.groupBy { it.category } }
 
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(14.dp),
@@ -685,8 +696,17 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                 ) {
                     OutlinedButton(
                         onClick = {
+                            val previousParams = params.copyOf()
                             applyParams(VisualParams.defaultParams())
                             syncStatus = "Reset local shape sliders"
+                            val msg = ctx.getString(R.string.settings_outfits_reset_shape_undo)
+                            val undoLabel = ctx.getString(R.string.shell_undo_action)
+                            scope.launch {
+                                showUndoSnackbar(snack, msg, undoLabel) {
+                                    applyParams(previousParams)
+                                    syncStatus = "Restored previous shape sliders"
+                                }
+                            }
                         },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
                     ) { Text(stringResource(R.string.settings_outfits_appearance_reset_neutral)) }
@@ -727,6 +747,13 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                     sliderModifier = Modifier.testTag("shape_slider_${spec.id}"),
                 )
             }
+        }
+        }
+        if (hostSnack == null) {
+            LinkpointSnackbarHost(
+                hostState = fallbackSnack,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }

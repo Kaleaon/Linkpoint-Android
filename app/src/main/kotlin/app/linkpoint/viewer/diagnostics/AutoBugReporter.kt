@@ -541,6 +541,45 @@ class AutoBugReporter(
         }
     }
 
+    /** Immutable pre-clear snapshot of captured reports and their backing files for Undo. */
+    data class ReportsSnapshot(
+        val reports: List<BugReport>,
+        val pendingCrashId: String?,
+        val fileContents: Map<String, ByteArray>,
+    )
+
+    fun snapshotReports(): ReportsSnapshot = synchronized(storeLock) {
+        val files = LinkedHashMap<String, ByteArray>()
+        reportsDir.listFiles()?.forEach { file ->
+            if (file.isFile) {
+                runCatching { file.readBytes() }.getOrNull()?.let { bytes ->
+                    files[file.name] = bytes
+                }
+            }
+        }
+        ReportsSnapshot(
+            reports = _reports.value.toList(),
+            pendingCrashId = prefs.unacknowledgedCrashId,
+            fileContents = files,
+        )
+    }
+
+    fun restoreReports(snapshot: ReportsSnapshot) {
+        synchronized(storeLock) {
+            if (!reportsDir.exists()) reportsDir.mkdirs()
+            for ((fileName, bytes) in snapshot.fileContents) {
+                runCatching { File(reportsDir, fileName).writeBytes(bytes) }
+            }
+            val merged = (snapshot.reports + _reports.value)
+                .distinctBy { it.id }
+                .sortedByDescending { it.timestampMs }
+            _reports.value = merged
+            val nextPending = selectPendingCrash(merged, preferredId = snapshot.pendingCrashId)
+            _pendingCrashPrompt.value = nextPending
+            prefs.setUnacknowledgedCrashIdSync(nextPending?.id)
+        }
+    }
+
     fun clearAll() {
         synchronized(storeLock) {
             reportsDir.listFiles()?.forEach { it.delete() }

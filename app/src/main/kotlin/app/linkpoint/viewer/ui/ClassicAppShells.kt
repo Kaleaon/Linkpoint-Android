@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
@@ -109,7 +110,7 @@ internal fun WinampClassicShell(
         Scaffold(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = { LinkpointSnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -383,7 +384,7 @@ internal fun Win95ClassicShell(
         Scaffold(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = { LinkpointSnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -653,7 +654,7 @@ internal fun FrutigerAeroShell(
         Scaffold(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = { LinkpointSnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -894,7 +895,7 @@ internal fun PspXmbShell(
             Scaffold(
                 modifier = Modifier.weight(1f),
                 containerColor = Color.Transparent,
-                snackbarHost = { SnackbarHost(snack) },
+                snackbarHost = { LinkpointSnackbarHost(snack) },
                 topBar = {
                     Column(
                         modifier = Modifier
@@ -1098,7 +1099,7 @@ internal fun MacAquaShell(
         Scaffold(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = { LinkpointSnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier

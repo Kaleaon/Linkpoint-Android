@@ -249,6 +249,9 @@ class ViewerSession(
     val groupNotices: StateFlow<List<GroupNotice>> = _groupNotices
     private val _parcel = MutableStateFlow<ParcelInfo?>(null)
     val parcel: StateFlow<ParcelInfo?> = _parcel
+    private val _parcelPropertiesRevision = MutableStateFlow(0L)
+    /** Monotonically incremented each time an authoritative `ParcelProperties` event arrives from the simulator. */
+    val parcelPropertiesRevision: StateFlow<Long> = _parcelPropertiesRevision
     private val _offers = MutableStateFlow<List<PendingOffer>>(emptyList())
     val offers: StateFlow<List<PendingOffer>> = _offers
     private val _dialogs = MutableStateFlow<List<ScriptDialog>>(emptyList())
@@ -1798,6 +1801,7 @@ class ViewerSession(
                     passHours = floatVal("PassHours"),
                     landingType = int("LandingType") ?: 0,
                 ).also { info ->
+                    _parcelPropertiesRevision.update { it + 1L }
                     val old = _parcelMedia.value
                     _parcelMedia.value = info.media
                     if (info.media == null || old?.url != info.media.url) _mediaPlayback.value = MediaPlayback()
@@ -3165,6 +3169,18 @@ class ViewerSession(
 
     // ---- Land / Parcel Management & Terraform --------------------------------------------------
 
+    /**
+     * Returns true when the current agent is authorized to modify [parcel] properties,
+     * access/ban lists, or return objects (parcel owner, authorized group officer, or estate owner).
+     */
+    fun canManageParcel(parcel: ParcelInfo? = _parcel.value): Boolean =
+        app.linkpoint.core.model.canManageParcel(
+            parcel = parcel,
+            selfId = selfId,
+            groups = _groups.value,
+            estateOwnerId = _estateCovenant.value?.estateOwnerId,
+        )
+
     fun updateParcelProperties(
         name: String,
         description: String,
@@ -3174,10 +3190,10 @@ class ViewerSession(
         salePrice: Int = _parcel.value?.salePrice ?: 0,
         passPrice: Int = _parcel.value?.passPrice ?: 0,
         passHours: Float = _parcel.value?.passHours ?: 0f,
-    ) {
+    ): Boolean {
+        val cur = _parcel.value ?: return false
+        if (cur.localId < 0 || !canManageParcel(cur)) return false
         requireConnected()
-        val cur = _parcel.value ?: return
-        if (cur.localId < 0) return
         val updateFlags = 0xFFFFFFFFL
         circuit!!.send(
             Messages.parcelPropertiesUpdate(
@@ -3199,17 +3215,7 @@ class ViewerSession(
                 landingType = cur.landingType,
             ),
         )
-        _parcel.value = cur.copy(
-            name = name.trim(),
-            description = description.trim(),
-            musicUrl = musicUrl.trim(),
-            mediaUrl = mediaUrl.trim(),
-            parcelFlags = parcelFlags,
-            salePrice = salePrice,
-            passPrice = passPrice,
-            passHours = passHours,
-        )
-        system("Updated parcel \"${name.trim().ifBlank { "Parcel" }}\"")
+        return true
     }
 
     fun requestParcelAccessLists() {
@@ -3220,23 +3226,24 @@ class ViewerSession(
         circuit!!.send(Messages.parcelAccessListRequest(agentId, sessionId, localId, flags = 2L, sequenceId = 2))
     }
 
-    fun updateParcelAccessList(isBanList: Boolean, entries: List<ParcelAccessEntry>) {
+    fun updateParcelAccessList(isBanList: Boolean, entries: List<ParcelAccessEntry>): Boolean {
+        val cur = _parcel.value ?: return false
+        if (cur.localId < 0 || !canManageParcel(cur)) return false
         requireConnected()
-        val localId = _parcel.value?.localId ?: return
-        if (localId < 0) return
         val flags = if (isBanList) 2L else 1L
-        circuit!!.send(Messages.parcelAccessListUpdate(agentId, sessionId, localId, flags, entries))
-        if (isBanList) _parcelBannedList.value = entries else _parcelAllowedList.value = entries
-        system(if (isBanList) "Updated parcel ban list (${entries.size})" else "Updated parcel access list (${entries.size})")
+        circuit!!.send(Messages.parcelAccessListUpdate(agentId, sessionId, cur.localId, flags, entries))
+        requestParcelAccessLists()
+        return true
     }
 
     /** Return objects on the current parcel (returnType: 2=Owner, 4=Group, 8=Other). */
-    fun returnParcelObjects(returnType: Long) {
+    fun returnParcelObjects(returnType: Long): Boolean {
+        val cur = _parcel.value ?: return false
+        if (cur.localId < 0 || !canManageParcel(cur)) return false
         requireConnected()
-        val localId = _parcel.value?.localId ?: return
-        if (localId < 0) return
-        circuit!!.send(Messages.parcelReturnObjects(agentId, sessionId, localId, returnType))
+        circuit!!.send(Messages.parcelReturnObjects(agentId, sessionId, cur.localId, returnType))
         system("Requested object return on parcel")
+        return true
     }
 
     /** Apply a terraform brush centered on our avatar's current region position. */
@@ -7636,7 +7643,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y

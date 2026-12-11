@@ -39,6 +39,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
 /**
@@ -192,7 +193,7 @@ internal fun PipBoyConsoleShell(
             Scaffold(
                 modifier = Modifier.weight(1f),
                 containerColor = cs.background,
-                snackbarHost = { SnackbarHost(snack) },
+                snackbarHost = { LinkpointSnackbarHost(snack) },
                 topBar = {
                     Column(
                         modifier = Modifier
@@ -538,7 +539,7 @@ internal fun StargateCommandShell(
         Scaffold(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = { LinkpointSnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -824,7 +825,7 @@ internal fun LiquidGlassShell(
         Scaffold(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = { LinkpointSnackbarHost(snack) },
             topBar = {
                 Box(
                     modifier = Modifier
@@ -1023,7 +1024,7 @@ internal fun M3ExpressiveShell(
         Scaffold(
             modifier = Modifier.weight(1f),
             containerColor = cs.surfaceContainerLow,
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = { LinkpointSnackbarHost(snack) },
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(

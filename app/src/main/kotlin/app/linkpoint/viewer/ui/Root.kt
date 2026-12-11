@@ -62,7 +62,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.update.UpdateGate
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -377,13 +380,14 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         }
     }
 
+    CompositionLocalProvider(LocalSnackbarHostState provides snack) {
     BackHandler(enabled = zenMode && tab == Tab.WORLD) {
         zenMode = false
     }
 
     if (zenMode && tab == Tab.WORLD) {
         Scaffold(
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = { LinkpointSnackbarHost(snack) },
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) { pad ->
             Column(Modifier.keyboardSafeScaffoldBody(pad)) {
@@ -722,6 +726,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         )
     }
     LoadUrlCautionModal(host)
+    }
 }
 
 @Composable
@@ -796,6 +801,7 @@ internal fun HeaderActionIcons(
     var showAccountHub by rememberSaveable { mutableStateOf(false) }
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
+    var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
 
     // Anchor 1: Compact L$ Balance pill
     Surface(
@@ -1068,7 +1074,7 @@ internal fun HeaderActionIcons(
                 OutlinedButton(
                     onClick = {
                         showAccountHub = false
-                        onLogout()
+                        showLogoutConfirm = true
                     },
                     shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, cs.error.copy(alpha = 0.65f)),
@@ -1084,6 +1090,20 @@ internal fun HeaderActionIcons(
                 }
             }
         }
+    }
+
+    if (showLogoutConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.shell_root_confirm_logout_title),
+            message = stringResource(R.string.shell_root_confirm_logout_message),
+            confirmLabel = stringResource(R.string.shell_root_log_out),
+            onConfirm = {
+                showLogoutConfirm = false
+                onLogout()
+            },
+            onDismiss = { showLogoutConfirm = false },
+            confirmTestTag = "topbar_logout_confirm",
+        )
     }
 
     if (host != null && showAltSwitcher) {
@@ -1193,7 +1213,7 @@ private fun PolishedGlassShell(
                     )
                 }
             },
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = { LinkpointSnackbarHost(snack) },
             bottomBar = {
                 val imeVisible = rememberImeVisible()
                 if (!isWide && !imeVisible) {
@@ -1387,7 +1407,7 @@ private fun TerminalWireframeShell(
                     HorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.65f))
                 }
             },
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = { LinkpointSnackbarHost(snack) },
             bottomBar = {
                 val imeVisible = rememberImeVisible()
                 if (!isWide && !imeVisible) {
@@ -1489,7 +1509,7 @@ private fun LcarsSplitFrameShell(
 
     Scaffold(
         containerColor = Color.Black,
-        snackbarHost = { SnackbarHost(snack) },
+        snackbarHost = { LinkpointSnackbarHost(snack) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { pad ->
         Column(
@@ -1755,7 +1775,7 @@ private fun MetroPivotShell(
     val imeVisible = rememberImeVisible()
     Scaffold(
         containerColor = cs.background,
-        snackbarHost = { SnackbarHost(snack) },
+        snackbarHost = { LinkpointSnackbarHost(snack) },
         topBar = {
             Column(
                 modifier = Modifier
@@ -1976,7 +1996,7 @@ private fun RuleAndRailShell(
         Scaffold(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = { LinkpointSnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -2089,7 +2109,7 @@ private fun PressEditorialShell(
         Scaffold(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = { LinkpointSnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -2282,7 +2302,7 @@ private fun OrbitalHudShell(
         Scaffold(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = { LinkpointSnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -2475,7 +2495,7 @@ private fun CompactDockShell(
         Scaffold(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = { LinkpointSnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier

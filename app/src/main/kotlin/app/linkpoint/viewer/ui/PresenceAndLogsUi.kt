@@ -47,6 +47,7 @@ import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -585,6 +586,7 @@ fun AltAccountSwitcherDialog(
     val activeName = host.activeAccountLabel()
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
+    var pendingRemoveProfile by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -665,7 +667,7 @@ fun AltAccountSwitcherDialog(
                                     onDismiss()
                                     host.switchToSavedAccount(profile)
                                 },
-                                onRemove = { host.removeSavedAccount(profile) },
+                                onRemove = { pendingRemoveProfile = profile to gridLabel },
                             )
                         }
                     }
@@ -682,6 +684,24 @@ fun AltAccountSwitcherDialog(
             }
         },
     )
+
+    pendingRemoveProfile?.let { (profile, gridLabel) ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.social_confirm_remove_account_title),
+            message = stringResource(
+                R.string.social_confirm_remove_account_message,
+                profile.residentName,
+                gridLabel,
+            ),
+            confirmLabel = stringResource(R.string.social_confirm_remove_account_action),
+            onConfirm = {
+                pendingRemoveProfile = null
+                host.removeSavedAccount(profile)
+            },
+            onDismiss = { pendingRemoveProfile = null },
+            confirmTestTag = "alt_remove_confirm",
+        )
+    }
 }
 
 @Composable

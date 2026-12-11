@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
@@ -74,6 +73,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
@@ -225,6 +225,8 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         }
         var confirmClearAll by remember { mutableStateOf(false) }
         var confirmClearPasswords by remember { mutableStateOf(false) }
+        var pendingExternalLocation by remember { mutableStateOf<Boolean?>(null) }
+        var pendingClearBucket by remember { mutableStateOf<CacheBucket?>(null) }
         val cs = MaterialTheme.colorScheme
         val lp = LocalLinkpoint.current
         val storageAccent = SettingsThemeStyle.sectionAccent(
@@ -431,7 +433,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     Switch(
                         checked = overview.externalLocation,
                         enabled = host.hasExternalCacheDir,
-                        onCheckedChange = { host.setCacheLocationExternal(it) },
+                        onCheckedChange = { pendingExternalLocation = it },
                         modifier = Modifier.testTag("settings_cache_external_switch"),
                     )
                 }
@@ -596,7 +598,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                                 )
                             }
                             TextButton(
-                                onClick = { host.clearCacheBucket(bucket) },
+                                onClick = { pendingClearBucket = bucket },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_clear_${bucket.dirName}"),
                             ) {
                                 Text(stringResource(R.string.settings_cache_settings_clear))
@@ -666,36 +668,62 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         }
 
         if (confirmClearAll) {
-            AlertDialog(
-                onDismissRequest = { confirmClearAll = false },
-                title = { Text(stringResource(R.string.settings_cache_settings_clear_all_caches_2)) },
-                text = { Text(stringResource(R.string.settings_cache_settings_this_deletes_cached_local_sounds, AssetCacheManager.formatBytes(overview.totalBytesUsed))) },
-                confirmButton = {
-                    Button(onClick = {
-                        confirmClearAll = false
-                        host.clearAllCaches()
-                    }) { Text(stringResource(R.string.settings_cache_settings_clear_all)) }
+            ConfirmDestructiveDialog(
+                title = stringResource(R.string.settings_cache_settings_clear_all_caches_2),
+                message = stringResource(
+                    R.string.settings_cache_settings_this_deletes_cached_local_sounds,
+                    AssetCacheManager.formatBytes(overview.totalBytesUsed),
+                ),
+                confirmLabel = stringResource(R.string.settings_cache_settings_clear_all),
+                onConfirm = {
+                    confirmClearAll = false
+                    host.clearAllCaches()
                 },
-                dismissButton = {
-                    TextButton(onClick = { confirmClearAll = false }) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+                onDismiss = { confirmClearAll = false },
+                confirmTestTag = "settings_cache_clear_all_confirm",
+            )
+        }
+
+        pendingExternalLocation?.let { targetExternal ->
+            val targetLabel = if (targetExternal) "app-private external storage" else "internal app cache"
+            ConfirmDestructiveDialog(
+                title = stringResource(R.string.settings_cache_confirm_switch_root_title),
+                message = stringResource(R.string.settings_cache_confirm_switch_root_message, targetLabel),
+                confirmLabel = stringResource(R.string.settings_cache_confirm_switch_root_action),
+                onConfirm = {
+                    pendingExternalLocation = null
+                    host.setCacheLocationExternal(targetExternal)
                 },
+                onDismiss = { pendingExternalLocation = null },
+                confirmTestTag = "settings_cache_switch_root_confirm",
+            )
+        }
+
+        pendingClearBucket?.let { bucket ->
+            ConfirmDestructiveDialog(
+                title = stringResource(R.string.settings_cache_confirm_clear_bucket_title, bucket.label),
+                message = stringResource(R.string.settings_cache_confirm_clear_bucket_message, bucket.label),
+                confirmLabel = stringResource(R.string.settings_cache_settings_clear),
+                onConfirm = {
+                    pendingClearBucket = null
+                    host.clearCacheBucket(bucket)
+                },
+                onDismiss = { pendingClearBucket = null },
+                confirmTestTag = "settings_cache_clear_bucket_confirm",
             )
         }
 
         if (confirmClearPasswords) {
-            AlertDialog(
-                onDismissRequest = { confirmClearPasswords = false },
-                title = { Text(stringResource(R.string.settings_cache_settings_clear_saved_passwords)) },
-                text = { Text(stringResource(R.string.settings_cache_settings_removes_all_saved_encrypted_passwords)) },
-                confirmButton = {
-                    Button(onClick = {
-                        confirmClearPasswords = false
-                        host.clearAllSavedPasswords()
-                    }) { Text(stringResource(R.string.settings_cache_settings_remove_passwords)) }
+            ConfirmDestructiveDialog(
+                title = stringResource(R.string.settings_cache_settings_clear_saved_passwords),
+                message = stringResource(R.string.settings_cache_settings_removes_all_saved_encrypted_passwords),
+                confirmLabel = stringResource(R.string.settings_cache_settings_remove_passwords),
+                onConfirm = {
+                    confirmClearPasswords = false
+                    host.clearAllSavedPasswords()
                 },
-                dismissButton = {
-                    TextButton(onClick = { confirmClearPasswords = false }) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
-                },
+                onDismiss = { confirmClearPasswords = false },
+                confirmTestTag = "settings_clear_saved_passwords_confirm",
             )
         }
     }

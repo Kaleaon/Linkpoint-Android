@@ -62,6 +62,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -106,6 +107,7 @@ fun BuildStudioSheet(
 
     val objId = selectedObject?.fullId
     val inspectInfo = if (objId != null) propsMap[objId] else null
+    var showDeleteConfirm by remember(selectedObject?.localId) { mutableStateOf(false) }
 
     val availableTabs = if (selectedObject == null) {
         listOf(BuildStudioTab.CREATE)
@@ -207,10 +209,7 @@ fun BuildStudioSheet(
                                 label = "Delete",
                                 icon = Icons.Filled.Delete,
                                 accent = cs.error,
-                                onClick = {
-                                    session.deleteObject(selectedObject.localId)
-                                    onClose()
-                                },
+                                onClick = { showDeleteConfirm = true },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delete"),
                             )
                         }
@@ -512,6 +511,22 @@ fun BuildStudioSheet(
         statusMsg?.let {
             Text(it, style = MaterialTheme.typography.labelMedium, color = cs.primary)
         }
+    }
+
+    if (showDeleteConfirm && selectedObject != null) {
+        val objectLabel = inspectInfo?.name?.takeIf { it.isNotBlank() } ?: "Object #${selectedObject.localId}"
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_confirm_delete_object_title),
+            message = stringResource(R.string.world_confirm_delete_object_message, objectLabel),
+            confirmLabel = stringResource(R.string.world_confirm_delete_action),
+            onConfirm = {
+                showDeleteConfirm = false
+                session.deleteObject(selectedObject.localId)
+                onClose()
+            },
+            onDismiss = { showDeleteConfirm = false },
+            confirmTestTag = "build_delete_confirm",
+        )
     }
 
     val openScript = editingScript

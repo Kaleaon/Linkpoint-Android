@@ -74,6 +74,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import java.text.SimpleDateFormat
@@ -108,6 +109,8 @@ fun McpControlCenterScreen(
     val killEngaged by host.mcpKillSwitchEngaged.collectAsState()
 
     var showToken by remember { mutableStateOf(false) }
+    var showRotateTokenConfirm by remember { mutableStateOf(false) }
+    var showClearAuditConfirm by remember { mutableStateOf(false) }
     var copiedNotice by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf<McpToolCategory?>(null) }
     var publicUrlInput by remember(publicUrlStored) { mutableStateOf(publicUrlStored) }
@@ -536,10 +539,7 @@ fun McpControlCenterScreen(
                             Text(if (showToken) "Hide Token" else "Reveal Token")
                         }
                         OutlinedButton(
-                            onClick = {
-                                host.rotateMcpBearerToken()
-                                copiedNotice = "Bearer token rotated"
-                            },
+                            onClick = { showRotateTokenConfirm = true },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("mcp_rotate_token_button"),
@@ -704,7 +704,7 @@ fun McpControlCenterScreen(
                 ThemedSectionTitle("Live Audit Trail (${auditLog.size})")
                 if (auditLog.isNotEmpty()) {
                     OutlinedButton(
-                        onClick = { host.clearMcpAuditLog() },
+                        onClick = { showClearAuditConfirm = true },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("mcp_clear_audit_button"),
@@ -770,5 +770,34 @@ fun McpControlCenterScreen(
         }
 
         item { Spacer(Modifier.height(24.dp)) }
+    }
+
+    if (showRotateTokenConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.settings_mcp_confirm_rotate_token_title),
+            message = stringResource(R.string.settings_mcp_confirm_rotate_token_message),
+            confirmLabel = stringResource(R.string.settings_mcp_control_center_rotate_token),
+            onConfirm = {
+                showRotateTokenConfirm = false
+                host.rotateMcpBearerToken()
+                copiedNotice = "Bearer token rotated"
+            },
+            onDismiss = { showRotateTokenConfirm = false },
+            confirmTestTag = "mcp_rotate_token_confirm",
+        )
+    }
+
+    if (showClearAuditConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.settings_mcp_confirm_clear_audit_title),
+            message = stringResource(R.string.settings_mcp_confirm_clear_audit_message, auditLog.size),
+            confirmLabel = stringResource(R.string.settings_cache_settings_clear),
+            onConfirm = {
+                showClearAuditConfirm = false
+                host.clearMcpAuditLog()
+            },
+            onDismiss = { showClearAuditConfirm = false },
+            confirmTestTag = "mcp_clear_audit_confirm",
+        )
     }
 }

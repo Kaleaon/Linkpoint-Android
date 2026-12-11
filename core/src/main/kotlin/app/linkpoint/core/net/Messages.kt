@@ -2046,12 +2046,12 @@ object Messages {
                 val groups = ArrayList<GroupInfo>(n)
                 repeat(n) {
                     val gid = r.uuid()
-                    r.u64() // GroupPowers
+                    val powers = r.u64() // GroupPowers
                     val acceptNotices = r.bool()
                     r.uuid() // GroupInsigniaID
                     r.s32() // Contribution
                     val name = r.str1()
-                    if (gid != NULL_UUID) groups += GroupInfo(gid, name, acceptNotices)
+                    if (gid != NULL_UUID) groups += GroupInfo(gid, name, acceptNotices, powers)
                 }
                 Incoming.AgentGroupData(agent, groups)
             }

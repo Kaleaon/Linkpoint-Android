@@ -225,4 +225,12 @@
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Regions you teleport from or arrive in appear here.</string>
     <string name="shell_teleport_history_dropd_no_locations_match">No locations match \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_show_all">Show all (%1$s)</string>
+    <string name="shell_undo_action">Undo</string>
+    <string name="shell_root_confirm_logout_title">Log Out?</string>
+    <string name="shell_root_confirm_logout_message">Disconnect from the current Second Life / OpenSim session and return to the login screen?</string>
+    <string name="shell_more_contact_deleted_undo">Deleted contact \"%1$s\"</string>
+    <string name="shell_bug_report_cleared_undo">Cleared %1$d captured report(s)</string>
+    <string name="shell_bug_report_confirm_clear_shader_cache_title">Clear Shader Cache?</string>
+    <string name="shell_bug_report_confirm_clear_shader_cache_message">Deletes all compiled mobile .filamat shader cache files. They will be recompiled on the next 3D view load.</string>
+    <string name="shell_bug_report_confirm_clear_shader_cache_action">Clear Cache</string>
 </resources>

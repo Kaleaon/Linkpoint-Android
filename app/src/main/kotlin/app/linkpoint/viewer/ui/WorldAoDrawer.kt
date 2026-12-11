@@ -52,6 +52,7 @@ import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -79,6 +80,7 @@ fun WorldAoDrawer(
     val activeSet = profile.activeSet()
     var selectedSlot by remember { mutableStateOf(AoSlot.STAND) }
     var showCreateSetDialog by remember { mutableStateOf(false) }
+    var showDeleteSetConfirm by remember { mutableStateOf(false) }
     var newSetName by remember { mutableStateOf("") }
     var showAnimPicker by remember { mutableStateOf(false) }
     var animSearch by remember { mutableStateOf("") }
@@ -149,7 +151,7 @@ fun WorldAoDrawer(
                 )
                 if (profile.sets.size > 1) {
                     IconButton(
-                        onClick = { host.deleteAoSet(activeSet.id) },
+                        onClick = { showDeleteSetConfirm = true },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("ao_delete_set_button"),
@@ -323,6 +325,20 @@ fun WorldAoDrawer(
                 }
             }
         }
+    }
+
+    if (showDeleteSetConfirm && profile.sets.size > 1) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_ao_confirm_delete_set_title),
+            message = stringResource(R.string.world_ao_confirm_delete_set_message, activeSet.name),
+            confirmLabel = stringResource(R.string.world_confirm_delete_action),
+            onConfirm = {
+                showDeleteSetConfirm = false
+                host.deleteAoSet(activeSet.id)
+            },
+            onDismiss = { showDeleteSetConfirm = false },
+            confirmTestTag = "ao_delete_set_confirm",
+        )
     }
 
     if (showCreateSetDialog) {

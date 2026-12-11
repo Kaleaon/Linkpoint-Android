@@ -37,17 +37,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.PoseBoneGroup
+import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import kotlinx.coroutines.launch
 
 /**
  * Black Dragon–inspired **Avatar Poser Studio** drawer docked inside the 3D World viewport.
@@ -61,12 +68,16 @@ fun PoserDrawer(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snack = LocalSnackbarHostState.current
     val poseState by host.avatarPoseState.collectAsState()
     val customPresets by host.customPosePresets.collectAsState()
 
     var selectedGroup by remember { mutableStateOf(PoseBoneGroup.HEAD_SPINE) }
     var selectedBone by remember { mutableStateOf(selectedGroup.joints.first().boneName) }
     var saveName by remember { mutableStateOf("") }
+    var pendingDeletePreset by remember { mutableStateOf<PosePreset?>(null) }
 
     val activeJoint = selectedGroup.joints.firstOrNull { it.boneName == selectedBone } ?: selectedGroup.joints.first()
     val currentRot = poseState.rotations[activeJoint.boneName] ?: BoneRotationDeg.ZERO
@@ -138,10 +149,12 @@ fun PoserDrawer(
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                             IconButton(
-                                onClick = { host.deleteCustomPosePreset(preset.id) },
-                                modifier = Modifier.size(36.dp),
+                                onClick = { pendingDeletePreset = preset },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("poser_delete_preset_${preset.id}"),
                             ) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Delete preset ${preset.name}", modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.Delete, contentDescription = "Delete preset ${preset.name}", modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -228,7 +241,19 @@ fun PoserDrawer(
                 ThemedHudChip(
                     label = "Reset All",
                     icon = Icons.Filled.RestartAlt,
-                    onClick = { host.resetAvatarPose() },
+                    onClick = {
+                        val previousPose = poseState
+                        host.resetAvatarPose()
+                        if (snack != null && previousPose.rotations.isNotEmpty()) {
+                            val msg = ctx.getString(R.string.world_poser_reset_all_undo)
+                            val undoLabel = ctx.getString(R.string.shell_undo_action)
+                            scope.launch {
+                                showUndoSnackbar(snack, msg, undoLabel) {
+                                    host.restoreAvatarPose(previousPose)
+                                }
+                            }
+                        }
+                    },
                     modifier = Modifier.testTag("poser_reset_all_button"),
                 )
             }
@@ -264,5 +289,19 @@ fun PoserDrawer(
                 }
             }
         }
+    }
+
+    pendingDeletePreset?.let { preset ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_poser_confirm_delete_preset_title),
+            message = stringResource(R.string.world_poser_confirm_delete_preset_message, preset.name),
+            confirmLabel = stringResource(R.string.world_confirm_delete_action),
+            onConfirm = {
+                pendingDeletePreset = null
+                host.deleteCustomPosePreset(preset.id)
+            },
+            onDismiss = { pendingDeletePreset = null },
+            confirmTestTag = "poser_delete_preset_confirm",
+        )
     }
 }

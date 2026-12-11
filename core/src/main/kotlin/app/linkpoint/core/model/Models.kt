@@ -454,7 +454,85 @@ data class InventoryState(
     }
 }
 
-data class GroupInfo(val id: UUID, val name: String, val acceptNotices: Boolean)
+data class GroupInfo(
+    val id: UUID,
+    val name: String,
+    val acceptNotices: Boolean,
+    val powers: Long = 0L,
+)
+
+/**
+ * Second Life group power bitmasks (`llgroupmgr.h`) that authorize land/parcel management
+ * on group-owned parcels.
+ */
+object ParcelGroupPowers {
+    const val LAND_CHANGE_IDENTITY = 1L shl 15
+    const val LAND_SET_LANDING_POINT = 1L shl 16
+    const val LAND_CHANGE_MEDIA = 1L shl 17
+    const val LAND_EDIT = 1L shl 18
+    const val LAND_OPTIONS = 1L shl 19
+    const val LAND_ALLOW_EDIT_LAND = 1L shl 20
+    const val LAND_ALLOW_FLY = 1L shl 21
+    const val LAND_ALLOW_CREATE = 1L shl 22
+    const val LAND_ALLOW_LANDMARK = 1L shl 23
+    const val LAND_ALLOW_SET_HOME = 1L shl 25
+    const val LAND_MANAGE_ALLOWED = 1L shl 26
+    const val LAND_MANAGE_BANNED = 1L shl 27
+    const val LAND_MANAGE_PASSES = 1L shl 28
+    const val LAND_ADMIN = 1L shl 29
+    const val LAND_RETURN_GROUP_SET = 1L shl 33
+    const val LAND_RETURN_NON_GROUP = 1L shl 34
+    const val SESSION_MODERATOR = 1L shl 37
+    const val LAND_RETURN_GROUP_OWNED = 1L shl 48
+
+    const val MANAGE_PARCEL_MASK: Long =
+        LAND_CHANGE_IDENTITY or
+            LAND_SET_LANDING_POINT or
+            LAND_CHANGE_MEDIA or
+            LAND_EDIT or
+            LAND_OPTIONS or
+            LAND_ALLOW_EDIT_LAND or
+            LAND_ALLOW_FLY or
+            LAND_ALLOW_CREATE or
+            LAND_ALLOW_LANDMARK or
+            LAND_ALLOW_SET_HOME or
+            LAND_MANAGE_ALLOWED or
+            LAND_MANAGE_BANNED or
+            LAND_MANAGE_PASSES or
+            LAND_ADMIN or
+            LAND_RETURN_GROUP_SET or
+            LAND_RETURN_NON_GROUP or
+            LAND_RETURN_GROUP_OWNED
+}
+
+/**
+ * Returns true when the resident identified by [selfId] is authorized to modify [parcel]
+ * properties, access/ban lists, or return objects:
+ * - Godlike agents
+ * - Estate owners of the current region
+ * - Direct parcel owners (`parcel.ownerId == selfId`)
+ * - Members of the owning group who hold at least one parcel-management group power
+ *
+ * Public/unowned parcels (`ownerId == null` or nil UUID) and parcels owned by another
+ * resident return `false` for non-god, non-estate-owner visitors.
+ */
+fun canManageParcel(
+    parcel: ParcelInfo?,
+    selfId: UUID?,
+    groups: List<GroupInfo>,
+    estateOwnerId: UUID? = null,
+    isGodlike: Boolean = false,
+): Boolean {
+    if (parcel == null || parcel.localId < 0) return false
+    if (isGodlike) return true
+    if (selfId == null || (selfId.mostSignificantBits == 0L && selfId.leastSignificantBits == 0L)) return false
+    if (estateOwnerId != null && estateOwnerId == selfId) return true
+    val owner = parcel.ownerId ?: return false
+    if (owner.mostSignificantBits == 0L && owner.leastSignificantBits == 0L) return false
+    if (owner == selfId) return true
+    val owningGroup = groups.firstOrNull { it.id == owner } ?: return false
+    return (owningGroup.powers and ParcelGroupPowers.MANAGE_PARCEL_MASK) != 0L
+}
 
 data class ParcelInfo(
     val localId: Int, val name: String, val description: String, val areaSqm: Int, val ownerId: UUID?,

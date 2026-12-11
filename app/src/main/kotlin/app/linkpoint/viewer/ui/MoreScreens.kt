@@ -43,6 +43,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -76,7 +77,10 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
@@ -699,47 +703,75 @@ private fun ContactsScreen(host: ViewerHost) {
     val contacts by host.contacts.collectAsState()
     var editing by remember { mutableStateOf<Contact?>(null) }
     val ctx = LocalContext.current
-    if (contacts.isEmpty()) { Empty("Save friends from the People tab to keep them here."); return }
-    val e = editing
-    if (e != null) { ContactEditor(e, onSave = { host.saveContact(it); editing = null }, onCancel = { editing = null }); return }
-    LazyColumn(Modifier.fillMaxSize()) {
-        items(contacts.sortedBy { it.name.lowercase() }, key = { it.id }) { c ->
-            val contactUuid = remember(c.id) { runCatching { java.util.UUID.fromString(c.id) }.getOrNull() }
-            SafeListItem(
-                headlineContent = {
-                    Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
-                supportingContent = {
-                    Text(
-                        text = listOf(
-                            c.note.takeIf { it.isNotBlank() },
-                            c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() },
-                        ).filterNotNull().joinToString(" · ").ifBlank { "No note or links" },
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                trailingContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (contactUuid != null) {
-                            IconButton(
-                                onClick = { host.openProfile(contactUuid, c.name) },
-                                modifier = Modifier.testTag("contact_open_profile_${c.id}"),
-                            ) {
-                                Icon(Icons.Filled.Person, contentDescription = "Open profile for ${c.name}")
+    val scope = rememberCoroutineScope()
+    val hostSnack = LocalSnackbarHostState.current
+    val fallbackSnack = remember { SnackbarHostState() }
+    val snack = hostSnack ?: fallbackSnack
+
+    Box(Modifier.fillMaxSize()) {
+        val e = editing
+        when {
+            e != null -> ContactEditor(e, onSave = { host.saveContact(it); editing = null }, onCancel = { editing = null })
+            contacts.isEmpty() -> Empty("Save friends from the People tab to keep them here.")
+            else -> LazyColumn(Modifier.fillMaxSize()) {
+                items(contacts.sortedBy { it.name.lowercase() }, key = { it.id }) { c ->
+                    val contactUuid = remember(c.id) { runCatching { java.util.UUID.fromString(c.id) }.getOrNull() }
+                    SafeListItem(
+                        headlineContent = {
+                            Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        },
+                        supportingContent = {
+                            Text(
+                                text = listOf(
+                                    c.note.takeIf { it.isNotBlank() },
+                                    c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() },
+                                ).filterNotNull().joinToString(" · ").ifBlank { "No note or links" },
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        trailingContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (contactUuid != null) {
+                                    IconButton(
+                                        onClick = { host.openProfile(contactUuid, c.name) },
+                                        modifier = Modifier.testTag("contact_open_profile_${c.id}"),
+                                    ) {
+                                        Icon(Icons.Filled.Person, contentDescription = "Open profile for ${c.name}")
+                                    }
+                                }
+                                IconButton(
+                                    onClick = {
+                                        val removed = c
+                                        host.deleteContact(removed.id)
+                                        val msg = ctx.getString(R.string.shell_more_contact_deleted_undo, removed.name)
+                                        val undoLabel = ctx.getString(R.string.shell_undo_action)
+                                        scope.launch {
+                                            showUndoSnackbar(snack, msg, undoLabel) {
+                                                host.saveContact(removed)
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("contact_delete_${c.id}"),
+                                ) { Icon(Icons.Filled.Delete, "Delete") }
                             }
-                        }
-                        IconButton({ host.deleteContact(c.id) }) { Icon(Icons.Filled.Delete, "Delete") }
+                        },
+                        modifier = Modifier.clickable(role = Role.Button) { editing = c },
+                    )
+                    Row(Modifier.padding(start = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (l in c.links.filter { it.url != null }) AssistChip(onClick = {
+                            // Only validated http(s) links are ever stored, so this cannot open anything else.
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }, label = { Text(l.label) })
                     }
-                },
-                modifier = Modifier.clickable(role = Role.Button) { editing = c },
-            )
-            Row(Modifier.padding(start = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (l in c.links.filter { it.url != null }) AssistChip(onClick = {
-                    // Only validated http(s) links are ever stored, so this cannot open anything else.
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }, label = { Text(l.label) })
+                }
             }
+        }
+        if (hostSnack == null) {
+            LinkpointSnackbarHost(
+                hostState = fallbackSnack,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }

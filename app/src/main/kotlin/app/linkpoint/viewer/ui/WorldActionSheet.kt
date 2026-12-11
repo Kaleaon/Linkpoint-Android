@@ -65,6 +65,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -165,6 +166,7 @@ fun WorldActionSheet(
 
     var showDetails by remember(hit) { mutableStateOf(false) }
     var showBuyConfirm by remember(hit) { mutableStateOf(false) }
+    var showDeleteConfirm by remember(hit) { mutableStateOf(false) }
     var showEdit by remember(hit) { mutableStateOf(false) }
     var editName by remember(hit, props?.name) { mutableStateOf(props?.name?.ifBlank { displayName } ?: displayName) }
     var editDesc by remember(hit, props?.description) { mutableStateOf(props?.description.orEmpty()) }
@@ -471,10 +473,7 @@ fun WorldActionSheet(
                     label = "Delete",
                     icon = Icons.Filled.Delete,
                     accent = cs.error,
-                    onClick = {
-                        session.deleteObject(obj.localId)
-                        onDismiss()
-                    },
+                    onClick = { showDeleteConfirm = true },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_delete"),
                 )
                 if (targetId != null) {
@@ -628,6 +627,21 @@ fun WorldActionSheet(
             )
         }
         }
+    }
+
+    if (showDeleteConfirm && !hit.isAvatar) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_confirm_delete_object_title),
+            message = stringResource(R.string.world_confirm_delete_object_message, displayName),
+            confirmLabel = stringResource(R.string.world_confirm_delete_action),
+            onConfirm = {
+                showDeleteConfirm = false
+                session.deleteObject(obj.localId)
+                onDismiss()
+            },
+            onDismiss = { showDeleteConfirm = false },
+            confirmTestTag = "world_action_delete_confirm",
+        )
     }
 
     if (showProfile && targetId != null) {

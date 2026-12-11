@@ -69,6 +69,7 @@ import app.linkpoint.core.model.MediaState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -93,6 +94,7 @@ fun SoundScreen(host: ViewerHost) {
 
     var customUrlDraft by remember(audio.customMusicUrl) { mutableStateOf(audio.customMusicUrl) }
     var videoPlayerUrl by remember { mutableStateOf<String?>(null) }
+    var pendingClearBucket by remember { mutableStateOf<CacheBucket?>(null) }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -460,17 +462,31 @@ fun SoundScreen(host: ViewerHost) {
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
-                            onClick = { host.clearCacheBucket(CacheBucket.SOUNDS) },
+                            onClick = { pendingClearBucket = CacheBucket.SOUNDS },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_clear_sounds_cache"),
                         ) { Text(stringResource(R.string.world_sound_clear_sounds)) }
                         OutlinedButton(
-                            onClick = { host.clearCacheBucket(CacheBucket.STREAMING) },
+                            onClick = { pendingClearBucket = CacheBucket.STREAMING },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_clear_streaming_cache"),
                         ) { Text(stringResource(R.string.world_sound_clear_streams)) }
                     }
                 }
             }
         }
+    }
+
+    pendingClearBucket?.let { bucket ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.settings_cache_confirm_clear_bucket_title, bucket.label),
+            message = stringResource(R.string.settings_cache_confirm_clear_bucket_message, bucket.label),
+            confirmLabel = stringResource(R.string.settings_cache_settings_clear),
+            onConfirm = {
+                pendingClearBucket = null
+                host.clearCacheBucket(bucket)
+            },
+            onDismiss = { pendingClearBucket = null },
+            confirmTestTag = "sound_clear_cache_confirm",
+        )
     }
 
     videoPlayerUrl?.let { url ->
