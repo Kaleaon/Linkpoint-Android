@@ -277,6 +277,12 @@ fun MapScreen(host: ViewerHost) {
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     var destination by rememberSaveable { mutableStateOf("") }
+    val pendingMapDest by host.pendingMapDestination.collectAsState()
+    LaunchedEffect(pendingMapDest) {
+        val target = pendingMapDest ?: return@LaunchedEffect
+        destination = target.toCoordinatePath()
+        host.consumePendingMapDestination()
+    }
     val r = region
     if (r == null || r.handle == 0L) {
         Empty("Waiting for region data.")
