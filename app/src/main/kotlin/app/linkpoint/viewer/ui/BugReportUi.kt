@@ -40,18 +40,14 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -103,6 +99,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 private val reportTimeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
@@ -175,7 +174,7 @@ fun CrashDetectedDialog(
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
-            OutlinedTextField(
+            ThemedTextField(
                 value = notes,
                 onValueChange = { notes = it.take(1000) },
                 label = { Text(stringResource(R.string.shell_bug_report_what_were_you_doing_optional)) },
@@ -184,12 +183,13 @@ fun CrashDetectedDialog(
                     .fillMaxWidth()
                     .testTag("crash_dialog_notes_input"),
             )
-            TextButton(
+            ThemedButton(
                 onClick = { showTrace = !showTrace },
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("crash_dialog_toggle_trace"),
+                variant = ThemedButtonVariant.TEXT,
             ) {
                 Text(if (showTrace) "Hide Sanitized Stack Trace" else "Inspect Sanitized Stack Trace")
             }
@@ -237,7 +237,7 @@ fun CrashDetectedDialog(
                     modifier = Modifier.testTag("crash_dialog_truncation_notice"),
                 )
             }
-            Button(
+            ThemedButton(
                 onClick = {
                     host.bugReporter.sendBugReportToGitHub(
                         ctx = ctx,
@@ -261,7 +261,7 @@ fun CrashDetectedDialog(
                 Text(stringResource(R.string.shell_bug_report_send_bug_report), fontWeight = FontWeight.SemiBold)
             }
             if (AutoBugReporter.isValidEndpoint(endpoint)) {
-                Button(
+                ThemedButton(
                     enabled = !uploadingReports,
                     onClick = {
                         if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
@@ -292,7 +292,7 @@ fun CrashDetectedDialog(
                     )
                 }
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = {
                     val res = host.bugReporter.saveReportToDownloads(
                         ctx = ctx,
@@ -319,6 +319,7 @@ fun CrashDetectedDialog(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics { contentDescription = "Save crash report to Downloads folder" }
                     .testTag("crash_dialog_save_downloads"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(Icons.Filled.Download, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
@@ -332,7 +333,7 @@ fun CrashDetectedDialog(
                     modifier = Modifier.linkpointPoliteStatus(),
                 )
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = {
                     if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
                     val latest = host.bugReporter.reports.value.firstOrNull { it.id == report.id } ?: report
@@ -344,6 +345,7 @@ fun CrashDetectedDialog(
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("crash_dialog_share"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(Icons.Filled.Share, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
@@ -353,7 +355,7 @@ fun CrashDetectedDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                TextButton(
+                ThemedButton(
                     onClick = {
                         if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
                         val latest = host.bugReporter.reports.value.firstOrNull { it.id == report.id } ?: report
@@ -364,16 +366,18 @@ fun CrashDetectedDialog(
                         .heightIn(min = 48.dp)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("crash_dialog_copy"),
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.shell_bug_report_copy_markdown))
                 }
-                TextButton(
+                ThemedButton(
                     onClick = { host.bugReporter.dismissCrashPrompt(report.id) },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .semantics { contentDescription = "Dismiss crash report prompt" }
                         .testTag("crash_dialog_dismiss"),
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.shell_bug_report_not_now))
                 }
@@ -447,7 +451,7 @@ fun PostCrashLoginBanner(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(
+            ThemedButton(
                 onClick = { host.bugReporter.sendBugReportToGitHub(ctx, crashReport) },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = cs.error,
@@ -464,7 +468,7 @@ fun PostCrashLoginBanner(
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.shell_bug_report_send_bug_report))
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = {
                     when (val res = host.bugReporter.saveReportToDownloads(ctx, crashReport, markAsReviewed = false)) {
                         is BugReportSaveResult.Saved -> saveNotice = "Saved to ${res.locationLabel}"
@@ -480,23 +484,25 @@ fun PostCrashLoginBanner(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics { contentDescription = "Save crash report to Downloads folder" }
                     .testTag("login_banner_save_downloads_button"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(Icons.Filled.Download, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.shell_bug_report_save))
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = { host.bugReporter.reopenCrashPrompt(crashReport.id) },
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("login_review_crash_button"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Text(stringResource(R.string.shell_bug_report_details))
             }
         }
         if (AutoBugReporter.isValidEndpoint(endpoint)) {
-            Button(
+            ThemedButton(
                 enabled = !uploadingReports,
                 onClick = {
                     scope.launch {
@@ -693,12 +699,13 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                             }
                         }
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = { showClearShaderCacheConfirm = true },
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("filamat_clear_cache_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
@@ -752,7 +759,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = endpointDraft,
                         onValueChange = { endpointDraft = it },
                         label = { Text(stringResource(R.string.shell_bug_report_bug_collector_https_endpoint)) },
@@ -775,7 +782,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 if (endpointDraft.isBlank() || AutoBugReporter.isValidEndpoint(endpointDraft)) {
                                     host.bugReporter.setUploadEndpoint(endpointDraft)
@@ -787,10 +794,11 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                 .heightIn(min = 48.dp)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("bug_save_endpoint"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.shell_bug_report_save_endpoint))
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 host.bugReporter.captureEvent(
                                     severity = BugReportSeverity.NON_FATAL_ERROR,
@@ -805,6 +813,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                 .heightIn(min = 48.dp)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("bug_test_capture"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.BugReport, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
@@ -812,7 +821,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         }
                     }
                     if (AutoBugReporter.isValidEndpoint(savedEndpoint)) {
-                        Button(
+                        ThemedButton(
                             enabled = !uploadingReports && (pendingCount + failedCount) > 0,
                             onClick = {
                                 host.bugReporter.uploadPendingReportsAsync()
@@ -872,14 +881,14 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                     title = "Report a Bug",
                     subtitle = "Sends sanitized diagnostics (plus optional 3D scene and snapshot) to reporting endpoint, GitHub, or Downloads",
                 ) {
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = manualTitle,
                         onValueChange = { manualTitle = it.take(120) },
                         label = { Text(stringResource(R.string.shell_bug_report_short_summary)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("manual_bug_title"),
                     )
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = manualNotes,
                         onValueChange = { manualNotes = it.take(1500) },
                         label = { Text(stringResource(R.string.shell_bug_report_steps_to_reproduce_what_happened)) },
@@ -910,7 +919,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 pickSnapshotLauncher.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
@@ -922,19 +931,21 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .semantics { contentDescription = "Pick snapshot image from device gallery" }
                                 .testTag("manual_bug_pick_snapshot"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.CameraAlt, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
                             Text(if (pickedSnapshot != null) "Replace Snapshot" else "Pick Snapshot")
                         }
                         if (pickedSnapshot != null) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = { pickedSnapshot = null },
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .semantics { contentDescription = "Clear selected snapshot image" }
                                     .testTag("manual_bug_clear_snapshot"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Icon(Icons.Filled.Clear, contentDescription = null)
                                 Spacer(Modifier.width(4.dp))
@@ -973,11 +984,11 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         }
                     }
                     if (AutoBugReporter.isValidEndpoint(savedEndpoint)) {
-                        Button(
+                        ThemedButton(
                             enabled = !submittingManualReport && !uploadingReports &&
                                 (manualTitle.isNotBlank() || manualNotes.isNotBlank() || includeFull3dScene || (includeSnapshotAttachment && activeSnapshot != null)),
                             onClick = {
-                                if (submittingManualReport) return@Button
+                                if (submittingManualReport) return@ThemedButton
                                 submittingManualReport = true
                                 val titleSnap = manualTitle.trim()
                                 val notesSnap = manualNotes.trim()
@@ -1036,10 +1047,10 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                             Text(if (submittingManualReport) "Capturing & Sending..." else "Send to Reporting Endpoint")
                         }
                     }
-                    Button(
+                    ThemedButton(
                         enabled = !submittingManualReport,
                         onClick = {
-                            if (submittingManualReport) return@Button
+                            if (submittingManualReport) return@ThemedButton
                             submittingManualReport = true
                             val titleSnap = manualTitle
                             val notesSnap = manualNotes
@@ -1093,10 +1104,10 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedButton(
+                        ThemedButton(
                             enabled = !submittingManualReport,
                             onClick = {
-                                if (submittingManualReport) return@OutlinedButton
+                                if (submittingManualReport) return@ThemedButton
                                 submittingManualReport = true
                                 val titleSnap = manualTitle
                                 val notesSnap = manualNotes
@@ -1137,16 +1148,17 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .semantics { contentDescription = "Save manual bug report to Downloads folder" }
                                 .testTag("manual_bug_save_downloads"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.Download, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.shell_bug_report_save_to_downloads))
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             enabled = !submittingManualReport &&
                                 (manualTitle.isNotBlank() || manualNotes.isNotBlank() || includeFull3dScene || (includeSnapshotAttachment && activeSnapshot != null)),
                             onClick = {
-                                if (submittingManualReport) return@OutlinedButton
+                                if (submittingManualReport) return@ThemedButton
                                 submittingManualReport = true
                                 val titleSnap = manualTitle.trim()
                                 val notesSnap = manualNotes.trim()
@@ -1198,6 +1210,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                 .heightIn(min = 48.dp)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("manual_bug_submit"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.shell_bug_report_save_snapshot))
                         }
@@ -1213,7 +1226,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                 ) {
                     ThemedSectionTitle("Captured Reports (${filteredReports.size})", Modifier.weight(1f))
                     if (reports.isNotEmpty()) {
-                        TextButton(
+                        ThemedButton(
                             onClick = {
                                 handleDownloadsResult(host.bugReporter.saveAllReportsToDownloads(ctx))
                             },
@@ -1222,12 +1235,13 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .semantics { contentDescription = "Save all captured bug reports to Downloads folder" }
                                 .testTag("bug_export_all_downloads"),
+                            variant = ThemedButtonVariant.TEXT,
                         ) {
                             Icon(Icons.Filled.Download, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.shell_bug_report_save_all))
                         }
-                        TextButton(
+                        ThemedButton(
                             onClick = {
                                 val snapshot = host.bugReporter.snapshotReports()
                                 val clearedCount = snapshot.reports.size
@@ -1244,6 +1258,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                 .heightIn(min = 48.dp)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("bug_clear_all"),
+                            variant = ThemedButtonVariant.TEXT,
                         ) {
                             Text(stringResource(R.string.shell_bug_report_clear_all), color = cs.error)
                         }
@@ -1506,7 +1521,7 @@ private fun BugReportCard(
                 )
             }
         }
-        Button(
+        ThemedButton(
             onClick = onSendGitHub,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1520,7 +1535,7 @@ private fun BugReportCard(
             Text(stringResource(R.string.shell_bug_report_send_bug_report))
         }
         if (canUpload) {
-            Button(
+            ThemedButton(
                 enabled = !uploadingReports,
                 onClick = onUpload,
                 colors = ButtonDefaults.buttonColors(
@@ -1546,11 +1561,12 @@ private fun BugReportCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            TextButton(
+            ThemedButton(
                 onClick = onToggleExpand,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                variant = ThemedButtonVariant.TEXT,
             ) {
                 Text(if (expanded) "Hide Details" else "Details")
             }
@@ -1623,7 +1639,7 @@ fun MeshAssetIntegrityScannerPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(
+            ThemedButton(
                 onClick = {
                     val result = host.scanLoaded3DMeshes(includePrimsAndAvatar = includePrimsAndAvatar)
                     scanSummary = result
@@ -1740,7 +1756,7 @@ fun MeshAssetIntegrityScannerPanel(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(
+                ThemedButton(
                     onClick = {
                         val md = MeshAssetDiagnostics.formatMarkdownReport(summary)
                         val created = host.bugReporter.captureEvent(
@@ -1758,12 +1774,13 @@ fun MeshAssetIntegrityScannerPanel(
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mesh_diag_copy_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.ContentCopy, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.shell_bug_report_copy_report))
                 }
-                Button(
+                ThemedButton(
                     onClick = {
                         val md = MeshAssetDiagnostics.formatMarkdownReport(summary)
                         val created = host.bugReporter.captureEvent(
@@ -1788,7 +1805,7 @@ fun MeshAssetIntegrityScannerPanel(
                 }
             }
             if (AutoBugReporter.isValidEndpoint(savedEndpoint)) {
-                Button(
+                ThemedButton(
                     enabled = !uploadingReports,
                     onClick = {
                         val md = MeshAssetDiagnostics.formatMarkdownReport(summary)
@@ -1865,9 +1882,10 @@ private fun MeshAssetReportRow(
                         color = cs.onSurfaceVariant,
                     )
                 }
-                TextButton(
+                ThemedButton(
                     onClick = onToggleExpand,
                     modifier = Modifier.heightIn(min = 48.dp).defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(if (expanded) "Hide" else "Metadata")
                 }

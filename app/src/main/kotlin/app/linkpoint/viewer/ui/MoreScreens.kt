@@ -80,6 +80,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -104,6 +105,10 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import java.io.File
 import java.time.*
 import java.time.format.DateTimeParseException
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import java.util.UUID
 import kotlinx.coroutines.launch
 
@@ -281,84 +286,27 @@ fun MoreScreen(
     if (s == null) {
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
+        val look = LocalLinkpointLook.current
         val navChrome = layout.navChrome
         val presence by host.session.presenceConfig.collectAsState()
         val quickTiles = remember { MoreScreen.entries.filter { it.isQuickTile } }
         val openItem: (MoreScreen) -> Unit = { target -> openRoute(target) }
 
-        val hubSpacing = SettingsThemeStyle.listSpacing(layout)
-        val profileShape = when (navChrome) {
-            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-            NavChrome.PIP_BOY -> RoundedCornerShape(3.dp)
-            NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(6.dp)
-            NavChrome.LIQUID_GLASS -> RoundedCornerShape(26.dp)
-            NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(14.dp)
-            NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
-            NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(24.dp)
-            else -> MaterialTheme.shapes.large
-        }
-        val tileShape = when (navChrome) {
-            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-            NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
-            NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(5.dp)
-            NavChrome.LIQUID_GLASS -> RoundedCornerShape(20.dp)
-            NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(12.dp)
-            NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
-            NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(18.dp)
-            else -> MaterialTheme.shapes.medium
-        }
-        val sectionShape = when (navChrome) {
-            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-            NavChrome.PIP_BOY -> RoundedCornerShape(3.dp)
-            NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(6.dp)
-            NavChrome.LIQUID_GLASS -> RoundedCornerShape(22.dp)
-            NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(14.dp)
-            NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
-            NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(20.dp)
-            else -> MaterialTheme.shapes.medium
-        }
-        val profileSurfaceColor = when (navChrome) {
-            NavChrome.PIP_BOY -> cs.background
-            NavChrome.STARGATE_COMMAND -> cs.surfaceContainer
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
-            NavChrome.LIQUID_GLASS -> Color.Transparent
-            NavChrome.FRUTIGER_AERO -> cs.surfaceContainerHigh.copy(alpha = 0.84f)
-            NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.78f)
-            NavChrome.MAC_AQUA -> cs.surface
-            NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerHigh
-            else -> cs.surfaceContainerHigh
-        }
-        val tileSurfaceColor = when (navChrome) {
-            NavChrome.PIP_BOY -> cs.background
-            NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
-            NavChrome.LIQUID_GLASS -> Color.Transparent
-            NavChrome.FRUTIGER_AERO -> cs.surfaceContainerHigh.copy(alpha = 0.80f)
-            NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.72f)
-            NavChrome.MAC_AQUA -> cs.surfaceContainerLow
-            NavChrome.M3_EXPRESSIVE -> cs.surfaceContainer
-            else -> cs.surfaceContainer
-        }
-        val sectionSurfaceColor = when (navChrome) {
-            NavChrome.PIP_BOY -> cs.background
-            NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
-            NavChrome.LIQUID_GLASS -> cs.surfaceContainerLow.copy(alpha = 0.76f)
-            NavChrome.FRUTIGER_AERO -> cs.surfaceContainerLow.copy(alpha = 0.82f)
-            NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.70f)
-            NavChrome.MAC_AQUA -> cs.surface
-            NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerLow
-            else -> cs.surfaceContainerLow
-        }
-        val cardBorder = when (navChrome) {
-            NavChrome.PIP_BOY -> BorderStroke(1.25.dp, cs.primary.copy(alpha = 0.70f))
-            NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, cs.primary.copy(alpha = 0.48f))
-            NavChrome.LIQUID_GLASS, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> null
-            NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, Color.White.copy(alpha = 0.40f))
-            NavChrome.PSP_XMB -> BorderStroke(0.75.dp, cs.primary.copy(alpha = 0.34f))
-            NavChrome.MAC_AQUA -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f))
-            NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f))
-            else -> if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant) else null
+        val hubSpacing = look.listSpacing
+        val profileShape = look.cardShape
+        val tileShape = look.tileShape
+        val sectionShape = look.cardShape
+        val profileSurfaceColor = if (navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else look.cardSurface
+        val tileSurfaceColor = if (navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else look.tileSurface
+        val sectionSurfaceColor = look.sectionSurface
+        val cardBorder = if (
+            navChrome == NavChrome.LIQUID_GLASS ||
+            navChrome == NavChrome.WINAMP_CLASSIC ||
+            navChrome == NavChrome.WIN95_CLASSIC
+        ) {
+            null
+        } else {
+            look.cardBorder
         }
 
         LazyColumn(
@@ -664,7 +612,7 @@ fun MoreScreen(
             Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
             if (returnTab != null && routeStack.size == 1) {
                 Spacer(Modifier.weight(1f))
-                AssistChip(
+                ThemedChip(
                     onClick = navigateBack,
                     label = { Text("Return to ${returnTab.name.lowercase().replaceFirstChar { it.uppercase() }}") },
                     modifier = Modifier
@@ -775,7 +723,7 @@ internal fun ContactsScreen(host: ViewerHost) {
                         modifier = Modifier.clickable(role = Role.Button) { editing = c },
                     )
                     Row(Modifier.padding(start = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (l in c.links.filter { it.url != null }) AssistChip(onClick = {
+                        for (l in c.links.filter { it.url != null }) ThemedChip(onClick = {
                             // Only validated http(s) links are ever stored, so this cannot open anything else.
                             ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         }, label = { Text(l.label) })
@@ -801,19 +749,19 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(c.name, style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(note, { note = it.take(Contacts.MAX_NOTE) }, label = { Text(stringResource(R.string.shell_more_note)) }, modifier = Modifier.fillMaxWidth())
+        ThemedTextField(note, { note = it.take(Contacts.MAX_NOTE) }, label = { Text(stringResource(R.string.shell_more_note)) }, modifier = Modifier.fillMaxWidth())
         Text(stringResource(R.string.shell_more_links), style = MaterialTheme.typography.labelLarge)
         for (l in links) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${l.service.name.lowercase()}: ${l.label}", Modifier.weight(1f))
-            TextButton({ links = links - l }) { Text(stringResource(R.string.shell_more_remove)) }
+            ThemedButton({ links = links - l }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.shell_more_remove)) }
         }
         Row(
             modifier = Modifier.selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            for (s in LinkService.entries) FilterChip(service == s, { service = s }, label = { Text(s.name.lowercase()) })
+            for (s in LinkService.entries) ThemedChip(selected = service == s, onClick = { service = s }, label = { Text(s.name.lowercase()) })
         }
-        OutlinedTextField(
+        ThemedTextField(
             value = input,
             onValueChange = { input = it; error = null },
             label = { Text(stringResource(R.string.shell_more_username_id_or_address)) },
@@ -826,15 +774,15 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
             },
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedButton({
+        ThemedButton({
             when (val r = Contacts.normalizeLink(service, input)) {
                 is LinkResult.Ok -> { links = links.filter { it.service != service } + r.link; input = "" }
                 is LinkResult.Error -> error = r.message
             }
-        }) { Text(stringResource(R.string.shell_more_add_link)) }
+        }, variant = ThemedButtonVariant.OUTLINED) { Text(stringResource(R.string.shell_more_add_link)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ onSave(c.copy(note = note, links = links, updatedAt = System.currentTimeMillis())) }) { Text(stringResource(R.string.shell_bug_report_save)) }
-            TextButton(onCancel) { Text(stringResource(R.string.shell_login_cancel)) }
+            ThemedButton({ onSave(c.copy(note = note, links = links, updatedAt = System.currentTimeMillis())) }) { Text(stringResource(R.string.shell_bug_report_save)) }
+            ThemedButton(onCancel, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.shell_login_cancel)) }
         }
     }
 }
@@ -850,11 +798,11 @@ private fun CalendarScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.shell_more_turn_an_event_you_read), style = MaterialTheme.typography.bodyMedium)
-        OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.shell_more_title)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(start, { start = it; error = null }, label = { Text(stringResource(R.string.shell_more_start_local_e_g_2026)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, label = { Text(stringResource(R.string.shell_more_length_in_minutes)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(where, { where = it }, label = { Text(stringResource(R.string.shell_more_where_region_slurl)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(details, { details = it }, label = { Text(stringResource(R.string.shell_bug_report_details)) }, modifier = Modifier.fillMaxWidth())
+        ThemedTextField(title, { title = it }, label = { Text(stringResource(R.string.shell_more_title)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        ThemedTextField(start, { start = it; error = null }, label = { Text(stringResource(R.string.shell_more_start_local_e_g_2026)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        ThemedTextField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, label = { Text(stringResource(R.string.shell_more_length_in_minutes)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        ThemedTextField(where, { where = it }, label = { Text(stringResource(R.string.shell_more_where_region_slurl)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        ThemedTextField(details, { details = it }, label = { Text(stringResource(R.string.shell_bug_report_details)) }, modifier = Modifier.fillMaxWidth())
         error?.let {
             Text(
                 text = it,
@@ -862,7 +810,7 @@ private fun CalendarScreen() {
                 modifier = Modifier.linkpointPoliteStatus(),
             )
         }
-        Button(enabled = title.isNotBlank() && start.isNotBlank(), onClick = {
+        ThemedButton(enabled = title.isNotBlank() && start.isNotBlank(), onClick = {
             try {
                 val startAt = LocalDateTime.parse(start.trim().replace(' ', 'T')).atZone(ZoneId.systemDefault()).toInstant()
                 val len = minutes.toLongOrNull()?.takeIf { it > 0 } ?: throw IllegalArgumentException("Enter a length in minutes.")
@@ -1053,13 +1001,14 @@ internal fun SettingsScreen(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
-                    FilledTonalButton(
+                    ThemedButton(
                         onClick = onOpenControls,
                         shape = buttonShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("settings_open_controls"),
+                        variant = ThemedButtonVariant.TONAL,
                     ) {
                         Icon(Icons.Filled.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -1089,7 +1038,7 @@ internal fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            FilterChip(
+                            ThemedChip(
                                 selected = rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.OWNER_ONLY,
                                 onClick = { host.setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.OWNER_ONLY) },
                                 label = { Text(stringResource(R.string.settings_rlva_mode_owner_only)) },
@@ -1097,7 +1046,7 @@ internal fun SettingsScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("settings_rlva_mode_owner_only"),
                             )
-                            FilterChip(
+                            ThemedChip(
                                 selected = rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.TRUSTED_OWNERS,
                                 onClick = { host.setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.TRUSTED_OWNERS) },
                                 label = { Text(stringResource(R.string.settings_rlva_mode_trusted_owners)) },
@@ -1105,7 +1054,7 @@ internal fun SettingsScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("settings_rlva_mode_trusted_owners"),
                             )
-                            FilterChip(
+                            ThemedChip(
                                 selected = rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.ALLOW_ALL,
                                 onClick = { host.setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.ALLOW_ALL) },
                                 label = { Text(stringResource(R.string.settings_rlva_mode_allow_all)) },
@@ -1142,7 +1091,7 @@ internal fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                OutlinedTextField(
+                                ThemedTextField(
                                     value = rlvaTrustedOwnerInput,
                                     onValueChange = {
                                         rlvaTrustedOwnerInput = it
@@ -1155,7 +1104,7 @@ internal fun SettingsScreen(
                                         .weight(1f)
                                         .testTag("settings_rlva_trusted_owner_input"),
                                 )
-                                Button(
+                                ThemedButton(
                                     onClick = {
                                         val parsed = runCatching { UUID.fromString(rlvaTrustedOwnerInput.trim()) }.getOrNull()
                                         if (parsed != null && host.addRlvaTrustedOwner(parsed)) {
@@ -1227,13 +1176,14 @@ internal fun SettingsScreen(
                                 }
                             }
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = { showRlvaAudit = !showRlvaAudit },
                             shape = buttonShape,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("settings_rlva_audit_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(if (showRlvaAudit) "Hide Active Restrictions" else "Inspect Active Restrictions (${rlvaRestrictions.size})")
                         }
@@ -1278,7 +1228,7 @@ internal fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = { host.discoverLovenseToys() },
                             enabled = lovenseConfig.enabled,
                             shape = buttonShape,
@@ -1286,13 +1236,14 @@ internal fun SettingsScreen(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("settings_lovense_discover_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             val discoverLabel = "Discover Toys"
                             Text(text = discoverLabel)
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = { host.sendLovenseTestPulse() },
                             enabled = lovenseConfig.enabled && !lovenseStatus.panicStopped,
                             shape = buttonShape,
@@ -1300,6 +1251,7 @@ internal fun SettingsScreen(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("settings_lovense_test_pulse_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -1308,13 +1260,14 @@ internal fun SettingsScreen(
                         }
                     }
                     if (lovenseStatus.panicStopped) {
-                        FilledTonalButton(
+                        ThemedButton(
                             onClick = { host.lovenseResume() },
                             shape = buttonShape,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("settings_lovense_resume_button"),
+                            variant = ThemedButtonVariant.TONAL,
                         ) {
                             val resumeLabel = "Resume Lovense Output"
                             Text(text = resumeLabel)
@@ -1329,13 +1282,14 @@ internal fun SettingsScreen(
                     subtitle = "${reportCount.size} recorded · ${if (autoCapture) "auto-capture on" else "auto-capture off"}",
                     accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.DIAGNOSTICS, activeGroup, cs, lp),
                 ) {
-                    FilledTonalButton(
+                    ThemedButton(
                         onClick = onOpenDeveloperSettings,
                         shape = buttonShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("settings_open_developer_settings"),
+                        variant = ThemedButtonVariant.TONAL,
                     ) {
                         Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -1422,7 +1376,7 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
         if (loginUrl != null && status is LocalGridStatus.Hosting) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(loginUrl, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                TextButton(
+                ThemedButton(
                     onClick = {
                         scope.launch {
                             clipboard.setClipEntry(
@@ -1430,6 +1384,7 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
                             )
                         }
                     },
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.shell_more_copy))
                 }
@@ -1437,7 +1392,7 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
             if (shareable && inviteCode != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.shell_more_invite_code, inviteCode), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton(
+                    ThemedButton(
                         onClick = {
                             scope.launch {
                                 clipboard.setClipEntry(
@@ -1445,6 +1400,7 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
                                 )
                             }
                         },
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Text(stringResource(R.string.shell_more_copy))
                     }
@@ -1519,7 +1475,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     for (f in BlockFilter.entries) {
-                        FilterChip(
+                        ThemedChip(
                             selected = filter == f,
                             onClick = { filter = f },
                             label = { Text(f.label) },
@@ -1528,12 +1484,13 @@ internal fun BlockedListScreen(host: ViewerHost) {
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                OutlinedButton(
+                ThemedButton(
                     onClick = { showAddDialog = true },
                     modifier = Modifier.testTag("blocked_add_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) { Text(stringResource(R.string.shell_more_add_block)) }
             }
-            OutlinedTextField(
+            ThemedTextField(
                 value = search,
                 onValueChange = { search = it },
                 label = { Text(stringResource(R.string.shell_more_filter_blocked_residents_objects)) },
@@ -1571,9 +1528,10 @@ internal fun BlockedListScreen(host: ViewerHost) {
                             Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         },
                         trailingContent = {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = { host.session.unmuteEntry(entry) },
                                 modifier = Modifier.testTag("blocked_unblock_${entry.id}_${entry.name}"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) { Text(stringResource(R.string.shell_more_unblock)) }
                         },
                     )
@@ -1621,14 +1579,14 @@ private fun AddBlockDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (t in listOf(MuteType.AGENT, MuteType.OBJECT, MuteType.BY_NAME)) {
-                        FilterChip(
+                        ThemedChip(
                             selected = selectedType == t,
                             onClick = { selectedType = t; error = null },
                             label = { Text(t.label) },
                         )
                     }
                 }
-                OutlinedTextField(
+                ThemedTextField(
                     value = name,
                     onValueChange = { name = it; error = null },
                     label = { Text(if (selectedType == MuteType.BY_NAME) "Exact object/resident name" else "Display name (optional)") },
@@ -1636,7 +1594,7 @@ private fun AddBlockDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (selectedType != MuteType.BY_NAME) {
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = uuidInput,
                         onValueChange = { uuidInput = it; error = null },
                         label = { Text("UUID") },
@@ -1655,7 +1613,7 @@ private fun AddBlockDialog(
             }
         },
         confirmButton = {
-            Button(
+            ThemedButton(
                 onClick = {
                     if (selectedType == MuteType.BY_NAME) {
                         if (name.isBlank()) {
@@ -1675,7 +1633,7 @@ private fun AddBlockDialog(
             ) { Text(stringResource(R.string.shell_more_block)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.shell_login_cancel)) }
+            ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.shell_login_cancel)) }
         },
     )
 }

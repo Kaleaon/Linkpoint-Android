@@ -38,16 +38,12 @@ import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,6 +77,10 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Full **MCP Agent Control Center** (accessible pre-login & in-world):
@@ -195,7 +195,7 @@ fun McpControlCenterScreen(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (killEngaged) {
-                            Button(
+                            ThemedButton(
                                 onClick = { host.resetMcpKillSwitch() },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -204,7 +204,7 @@ fun McpControlCenterScreen(
                                 Text(stringResource(R.string.settings_mcp_control_center_re_arm_mcp_server))
                             }
                         } else {
-                            Button(
+                            ThemedButton(
                                 onClick = { host.triggerMcpKillSwitch("Control Center") },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = cs.error,
@@ -305,7 +305,7 @@ fun McpControlCenterScreen(
                                 McpAccessScope.REMOTE_PUBLIC -> Icons.Filled.Public
                                 McpAccessScope.INTERNET_RELAY -> Icons.Filled.Cloud
                             }
-                            FilterChip(
+                            ThemedChip(
                                 selected = accessScope == scopeMode,
                                 onClick = { host.setMcpAccessScope(scopeMode) },
                                 leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
@@ -343,7 +343,7 @@ fun McpControlCenterScreen(
                     if (accessScope == McpAccessScope.REMOTE_PUBLIC) {
                         val validation = McpRelayProtocol.validatePublicEndpointUrl(publicUrlInput)
                         val isError = publicUrlInput.isNotBlank() && validation is McpUrlValidation.Invalid
-                        OutlinedTextField(
+                        ThemedTextField(
                             value = publicUrlInput,
                             onValueChange = { publicUrlInput = it },
                             label = { Text(stringResource(R.string.settings_mcp_control_center_public_https_url_tunnel_reverse)) },
@@ -366,7 +366,7 @@ fun McpControlCenterScreen(
                                 .testTag("mcp_public_url_input"),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {
                                     host.setMcpPublicEndpointUrl(publicUrlInput)
                                     copiedNotice = "Public HTTPS endpoint updated"
@@ -375,6 +375,7 @@ fun McpControlCenterScreen(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_apply_public_url_button"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.settings_mcp_control_center_apply_public_url))
                             }
@@ -384,7 +385,7 @@ fun McpControlCenterScreen(
                     if (accessScope == McpAccessScope.INTERNET_RELAY) {
                         val validation = McpRelayProtocol.validateRelayUrl(relayUrlInput)
                         val isError = relayUrlInput.isNotBlank() && validation is McpUrlValidation.Invalid
-                        OutlinedTextField(
+                        ThemedTextField(
                             value = relayUrlInput,
                             onValueChange = { relayUrlInput = it },
                             label = { Text(stringResource(R.string.settings_mcp_control_center_encrypted_relay_websocket_url_wss)) },
@@ -406,7 +407,7 @@ fun McpControlCenterScreen(
                                 .testTag("mcp_relay_url_input"),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {
                                     host.setMcpRelayUrl(relayUrlInput)
                                     copiedNotice = "WSS Relay URL updated"
@@ -415,6 +416,7 @@ fun McpControlCenterScreen(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_apply_relay_url_button"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.settings_mcp_control_center_apply_relay_url))
                             }
@@ -469,8 +471,9 @@ fun McpControlCenterScreen(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = { copyText("TLS SHA-256 Fingerprint", tlsFingerprint) },
+                                variant = ThemedButtonVariant.OUTLINED,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_copy_tls_fingerprint_button"),
@@ -523,8 +526,9 @@ fun McpControlCenterScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = { copyText("Relay Registration Token", relayToken) },
+                                variant = ThemedButtonVariant.OUTLINED,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_copy_relay_token_button"),
@@ -533,11 +537,12 @@ fun McpControlCenterScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.settings_mcp_control_center_copy_relay_token))
                             }
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {
                                     host.rotateMcpRelayToken()
                                     copiedNotice = "Relay registration token rotated"
                                 },
+                                variant = ThemedButtonVariant.OUTLINED,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_rotate_relay_token_button"),
@@ -555,27 +560,29 @@ fun McpControlCenterScreen(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = { copyText("MCP URL", primaryDisplayUrl) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("mcp_copy_url_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.settings_mcp_control_center_copy_url))
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = { copyText("Bearer Token", token) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("mcp_copy_token_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.settings_mcp_control_center_copy_token))
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 val snippet = if (accessScope == McpAccessScope.INTERNET_RELAY) {
                                     """
@@ -617,17 +624,19 @@ fun McpControlCenterScreen(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("mcp_copy_snippet_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.settings_mcp_control_center_copy_client_config))
                         }
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = { showToken = !showToken },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("mcp_reveal_token_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(
                                 if (showToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
@@ -637,11 +646,12 @@ fun McpControlCenterScreen(
                             Spacer(Modifier.width(6.dp))
                             Text(if (showToken) "Hide Token" else "Reveal Token")
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = { showRotateTokenConfirm = true },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("mcp_rotate_token_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -684,7 +694,7 @@ fun McpControlCenterScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         for (profile in McpPermissionProfile.entries) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {
                                     host.applyMcpPermissionProfile(profile)
                                     copiedNotice = "Applied preset: ${profile.label}"
@@ -692,6 +702,7 @@ fun McpControlCenterScreen(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_profile_${profile.name.lowercase()}"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(profile.label)
                             }
@@ -711,14 +722,14 @@ fun McpControlCenterScreen(
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                FilterChip(
+                ThemedChip(
                     selected = selectedCategory == null,
                     onClick = { selectedCategory = null },
                     label = { Text(stringResource(R.string.settings_controller_mapping_dia_all)) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 )
                 for (cat in McpToolCategory.entries) {
-                    FilterChip(
+                    ThemedChip(
                         selected = selectedCategory == cat,
                         onClick = { selectedCategory = cat },
                         label = { Text(cat.label) },
@@ -771,7 +782,7 @@ fun McpControlCenterScreen(
                     ) {
                         for (perm in McpToolPermission.entries) {
                             val disabledAllow = tool.requireConfirmationFloor && perm == McpToolPermission.ALLOW
-                            FilterChip(
+                            ThemedChip(
                                 selected = currentPerm == perm,
                                 enabled = !disabledAllow,
                                 onClick = { host.setMcpToolPermission(tool.name, perm) },
@@ -802,11 +813,12 @@ fun McpControlCenterScreen(
             ) {
                 ThemedSectionTitle("Live Audit Trail (${auditLog.size})")
                 if (auditLog.isNotEmpty()) {
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = { showClearAuditConfirm = true },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("mcp_clear_audit_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))

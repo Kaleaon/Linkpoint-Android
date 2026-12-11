@@ -31,18 +31,13 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -82,6 +77,11 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import kotlinx.coroutines.launch
 
 private enum class ControlsSectionFilter(val label: String) {
@@ -206,7 +206,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     for (tab in ControlsSectionFilter.entries) {
-                        FilterChip(
+                        ThemedChip(
                             selected = sectionFilter == tab,
                             onClick = { sectionFilter = tab },
                             label = { Text(tab.label) },
@@ -265,7 +265,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 )
                             }
                         }
-                        Switch(
+                        ThemedSwitch(
                             checked = config.keyboardEnabled,
                             onCheckedChange = null,
                         )
@@ -304,7 +304,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 )
                             }
                         }
-                        Switch(
+                        ThemedSwitch(
                             checked = config.gamepadEnabled,
                             onCheckedChange = null,
                         )
@@ -413,7 +413,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(stringResource(R.string.settings_controls_settings_invert_look_y_pitch), style = MaterialTheme.typography.bodyMedium)
-                            Switch(
+                            ThemedSwitch(
                                 checked = config.invertLookY,
                                 onCheckedChange = null,
                             )
@@ -436,7 +436,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(stringResource(R.string.settings_controls_settings_invert_look_x_yaw), style = MaterialTheme.typography.bodyMedium)
-                            Switch(
+                            ThemedSwitch(
                                 checked = config.invertLookX,
                                 onCheckedChange = null,
                             )
@@ -457,7 +457,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                         )
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 val previousConfig = config
                                 host.updateInputConfig(InputConfig.DEFAULT)
@@ -472,6 +472,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("controls_reset_defaults_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -559,19 +560,21 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = { applyCapturedKeyboardChord(activeCapture, KeyChord(KeyEvent.KEYCODE_ESCAPE)) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .onFocusChanged { trackButtonFocus("bind_esc", it.isFocused) }
                                     .testTag("controls_capture_bind_esc"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) { Text(stringResource(R.string.settings_controls_settings_bind_esc)) }
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = { applyCapturedKeyboardChord(activeCapture, KeyChord(KeyEvent.KEYCODE_TAB)) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .onFocusChanged { trackButtonFocus("bind_tab", it.isFocused) }
                                     .testTag("controls_capture_bind_tab"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) { Text(stringResource(R.string.settings_controls_settings_bind_tab)) }
                         }
                     } else if (activeCapture is CaptureTarget.GamepadSlot) {
@@ -585,7 +588,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 }
             },
             dismissButton = {
-                TextButton(
+                ThemedButton(
                     onClick = {
                         when (activeCapture) {
                             is CaptureTarget.KeyboardSlot -> host.updateInputConfig(
@@ -601,15 +604,17 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         .defaultMinSize(minHeight = 48.dp)
                         .onFocusChanged { trackButtonFocus("clear", it.isFocused) }
                         .testTag("controls_capture_clear"),
+                    variant = ThemedButtonVariant.TEXT,
                 ) { Text(stringResource(R.string.settings_controls_settings_clear_binding)) }
             },
             confirmButton = {
-                TextButton(
+                ThemedButton(
                     onClick = { captureTarget = null },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .onFocusChanged { trackButtonFocus("cancel", it.isFocused) }
                         .testTag("controls_capture_cancel"),
+                    variant = ThemedButtonVariant.TEXT,
                 ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
         )
@@ -632,13 +637,14 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 )
             },
             dismissButton = {
-                TextButton(
+                ThemedButton(
                     onClick = { conflict = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.TEXT,
                 ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         when (val t = activeConflict.target) {
                             is CaptureTarget.KeyboardSlot -> {

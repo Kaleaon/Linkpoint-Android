@@ -28,20 +28,14 @@ import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -81,6 +75,12 @@ import app.linkpoint.viewer.ui.components.TrackSegment
 import java.util.Locale
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 private val CACHE_PRESETS_MB = listOf(
     512 to "512 MB",
@@ -328,7 +328,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = limitInput,
                         onValueChange = { limitInput = it },
                         label = { Text(if (inputInGb) "Cache limit (GB, max 100)" else "Cache limit (MB, max 102400)") },
@@ -352,7 +352,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            FilterChip(
+                            ThemedChip(
                                 selected = inputInGb,
                                 onClick = {
                                     inputInGb = true
@@ -361,7 +361,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                                 label = { Text("GB") },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_gb"),
                             )
-                            FilterChip(
+                            ThemedChip(
                                 selected = !inputInGb,
                                 onClick = {
                                     inputInGb = false
@@ -371,7 +371,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_mb"),
                             )
                         }
-                        Button(
+                        ThemedButton(
                             onClick = applyTypedLimit,
                             enabled = parsedInputMb != null && parsedInputMb != limitMb,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_limit_apply"),
@@ -423,7 +423,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             color = cs.onSurfaceVariant,
                         )
                     }
-                    Switch(
+                    ThemedSwitch(
                         checked = overview.externalLocation,
                         enabled = host.hasExternalCacheDir,
                         onCheckedChange = { pendingExternalLocation = it },
@@ -434,9 +434,10 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = { confirmClearAll = true },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("settings_cache_clear_all"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
@@ -470,7 +471,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         )
                     }
                     Spacer(Modifier.width(10.dp))
-                    Switch(
+                    ThemedSwitch(
                         checked = autoPurgeEnabled,
                         onCheckedChange = { next ->
                             LinkpointHaptics.performToggle(view, next, hapticsEnabled)
@@ -534,7 +535,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         modifier = Modifier.testTag("settings_cache_purge_history"),
                     )
                 }
-                OutlinedButton(
+                ThemedButton(
                     onClick = {
                         LinkpointHaptics.perform(view, HapticEffect.CONFIRM, hapticsEnabled)
                         host.runBackgroundCacheMaintenanceNow()
@@ -543,6 +544,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("settings_cache_purge_now"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.DeleteSweep, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
@@ -569,7 +571,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Switch(
+                            ThemedSwitch(
                                 checked = bucketStat.enabled,
                                 onCheckedChange = { host.setCacheBucketEnabled(bucket, it) },
                                 modifier = Modifier.testTag("settings_cache_toggle_${bucket.dirName}"),
@@ -590,9 +592,10 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                                     color = cs.onSurfaceVariant,
                                 )
                             }
-                            TextButton(
+                            ThemedButton(
                                 onClick = { pendingClearBucket = bucket },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_clear_${bucket.dirName}"),
+                                variant = ThemedButtonVariant.TEXT,
                             ) {
                                 Text(stringResource(R.string.settings_cache_settings_clear))
                             }
@@ -646,11 +649,12 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
-                    OutlinedButton(
+                    ThemedButton(
                         enabled = savedPwdCount > 0,
                         onClick = { confirmClearPasswords = true },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("settings_clear_saved_passwords"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.LockReset, contentDescription = null)
                         Spacer(Modifier.width(6.dp))

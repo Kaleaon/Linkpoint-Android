@@ -42,6 +42,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import kotlinx.coroutines.delay
 
 private enum class ParcelAdminTab(val label: String) {
@@ -243,14 +247,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     ParcelAdminTab.GENERAL -> {
                         ThemedSectionTitle("Parcel Details & Media Streams")
                         val ownerLabel = p.ownerId?.takeIf { it != Messages.NULL_UUID }?.let { oid ->
-                            knownNames[oid]?.takeIf { it.isNotBlank() } ?: "Loading resident..."
+                            resolveResidentDisplayName(knownNames[oid].orEmpty(), "Loading resident...")
                         } ?: "—"
                         Text(
                             stringResource(R.string.settings_parcel_admin_owner_uuid, ownerLabel),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        OutlinedTextField(
+                        ThemedTextField(
                             value = name,
                             onValueChange = { if (canManage) name = it },
                             readOnly = !canManage,
@@ -261,7 +265,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("parcel_name_input"),
                         )
-                        OutlinedTextField(
+                        ThemedTextField(
                             value = description,
                             onValueChange = { if (canManage) description = it },
                             readOnly = !canManage,
@@ -271,7 +275,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 .fillMaxWidth()
                                 .worldTextInputFocus(host.worldInput),
                         )
-                        OutlinedTextField(
+                        ThemedTextField(
                             value = musicUrl,
                             onValueChange = { if (canManage) musicUrl = it },
                             readOnly = !canManage,
@@ -281,7 +285,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 .fillMaxWidth()
                                 .worldTextInputFocus(host.worldInput),
                         )
-                        OutlinedTextField(
+                        ThemedTextField(
                             value = mediaUrl,
                             onValueChange = { if (canManage) mediaUrl = it },
                             readOnly = !canManage,
@@ -291,7 +295,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 .fillMaxWidth()
                                 .worldTextInputFocus(host.worldInput),
                         )
-                        Button(
+                        ThemedButton(
                             onClick = { saveParcelProperties(R.string.settings_parcel_admin_saved_confirmed) },
                             enabled = canManage && !saving,
                             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("parcel_save_general"),
@@ -329,7 +333,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 enabled = canManage,
                             )
                         }
-                        Button(
+                        ThemedButton(
                             onClick = { saveParcelProperties(R.string.settings_parcel_admin_permissions_confirmed) },
                             enabled = canManage && !saving,
                             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("parcel_save_flags"),
@@ -340,7 +344,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
                     ParcelAdminTab.ACCESS -> {
                         ThemedSectionTitle("Allowed & Banned Residents")
-                        OutlinedTextField(
+                        ThemedTextField(
                             value = residentQuery,
                             onValueChange = { if (canManage) residentQuery = it },
                             readOnly = !canManage,
@@ -382,7 +386,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                OutlinedButton(
+                                ThemedButton(
                                     onClick = {
                                         if (host.session.updateParcelAccessList(
                                                 false,
@@ -395,8 +399,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         }
                                     },
                                     enabled = canManage,
+                                    variant = ThemedButtonVariant.OUTLINED,
                                 ) { Text(stringResource(R.string.settings_parcel_admin_add_allowed)) }
-                                OutlinedButton(
+                                ThemedButton(
                                     onClick = {
                                         if (host.session.updateParcelAccessList(
                                                 true,
@@ -409,11 +414,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         }
                                     },
                                     enabled = canManage,
+                                    variant = ThemedButtonVariant.OUTLINED,
                                 ) { Text(stringResource(R.string.settings_parcel_admin_ban_resident)) }
                             }
                         }
 
-                        OutlinedTextField(
+                        ThemedTextField(
                             value = addUuidText,
                             onValueChange = { if (canManage) addUuidText = it },
                             readOnly = !canManage,
@@ -425,7 +431,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 .testTag("parcel_resident_uuid_fallback"),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {
                                     val uid = parseFallbackUuid(addUuidText) ?: parseFallbackUuid(residentQuery)
                                     if (uid == null) {
@@ -439,8 +445,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 },
                                 enabled = canManage,
                                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) { Text(stringResource(R.string.settings_parcel_admin_add_allowed)) }
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {
                                     val uid = parseFallbackUuid(addUuidText) ?: parseFallbackUuid(residentQuery)
                                     if (uid == null) {
@@ -454,6 +461,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 },
                                 enabled = canManage,
                                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) { Text(stringResource(R.string.settings_parcel_admin_ban_resident)) }
                         }
 
@@ -494,15 +502,17 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         ThemedSectionTitle("Return Objects on Parcel")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = { pendingReturnType = 8L },
                                 enabled = canManage,
                                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("parcel_return_others"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) { Text(stringResource(R.string.settings_parcel_admin_return_others)) }
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = { pendingReturnType = 4L },
                                 enabled = canManage,
                                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("parcel_return_group"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) { Text(stringResource(R.string.settings_parcel_admin_return_group)) }
                         }
                     }
@@ -522,7 +532,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             for (act in TerraformAction.entries) {
-                                FilterChip(
+                                ThemedChip(
                                     selected = terraformAction == act,
                                     onClick = { terraformAction = act },
                                     label = { Text(act.label) },
@@ -535,7 +545,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             listOf(0 to "Small", 1 to "Medium", 2 to "Large").forEach { (sz, lbl) ->
-                                FilterChip(selected = brushSize == sz, onClick = { brushSize = sz }, label = { Text(lbl) })
+                                ThemedChip(selected = brushSize == sz, onClick = { brushSize = sz }, label = { Text(lbl) })
                             }
                         }
                         ThemedLabeledSlider(
@@ -545,7 +555,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             valueRange = 2f..12f,
                             unit = SliderValueUnit.METERS,
                         )
-                        Button(
+                        ThemedButton(
                             onClick = {
                                 host.session.terraformLand(terraformAction, brushSize = brushSize, radiusMeters = brushRadius)
                                 statusText = "Applied ${terraformAction.label} brush around avatar."
