@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -313,7 +316,7 @@ fun LslScriptEditorDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_reset_button"),
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                        Text("Reset")
+                        Text(stringResource(R.string.world_lsl_script_editor_reset))
                     }
                     Button(
                         enabled = !saving && !loading,

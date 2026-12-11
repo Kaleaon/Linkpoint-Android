@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -376,7 +379,7 @@ fun MapScreen(host: ViewerHost) {
                         ) {
                             is MapTapResult.OnlineRegion -> {
                                 selectedTarget = hit
-                                val curZ = (curRegion.position?.getOrNull(2) ?: 30f).toInt()
+                                val curZ = (host.session.agentPosition.value?.z ?: 30f).toInt()
                                 destination = "${hit.regionName}/${hit.localX.toInt()}/${hit.localY.toInt()}/$curZ"
                             }
                             is MapTapResult.OfflineWater -> {
@@ -470,7 +473,7 @@ fun MapScreen(host: ViewerHost) {
                                 }
                             } else if (viewport.tileSizePx >= 96f && (gx + gy) % 2 == 0) {
                                 Text(
-                                    text = "Offline / Water",
+                                    text = stringResource(R.string.world_map_offline_water),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant.copy(alpha = 0.42f),
                                     modifier = Modifier.align(Alignment.Center),
@@ -484,7 +487,7 @@ fun MapScreen(host: ViewerHost) {
             // 2. Live avatar radar dots, YOU reticle, and selected destination pin
             val reticleHalo = cs.surface
             val reticleInk = cs.primary
-            val selfPos = r.position
+            val agentPosState = host.session.agentPosition.collectAsState()
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -503,8 +506,9 @@ fun MapScreen(host: ViewerHost) {
                 }
 
                 // Current avatar reticle
-                val selfGridX = r.gridX + (selfPos?.getOrNull(0)?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
-                val selfGridY = r.gridY + (selfPos?.getOrNull(1)?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
+                val selfPos = agentPosState.value
+                val selfGridX = r.gridX + (selfPos?.x?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
+                val selfGridY = r.gridY + (selfPos?.y?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
                 val selfPt = viewport.gridToScreen(selfGridX, selfGridY, cw, ch)
                 val ringRadius = (viewport.tileSizePx * 0.14f).coerceIn(8f, 18f)
                 val tickOuter = ringRadius * 1.5f
@@ -527,8 +531,9 @@ fun MapScreen(host: ViewerHost) {
             }
 
             // "YOU" badge anchored below current avatar reticle
-            val selfGridX = r.gridX + (selfPos?.getOrNull(0)?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
-            val selfGridY = r.gridY + (selfPos?.getOrNull(1)?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
+            val badgeSelfPos = agentPosState.value
+            val selfGridX = r.gridX + (badgeSelfPos?.x?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
+            val selfGridY = r.gridY + (badgeSelfPos?.y?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
             val selfScreen = viewport.gridToScreen(
                 selfGridX,
                 selfGridY,
@@ -737,14 +742,14 @@ fun MapScreen(host: ViewerHost) {
                 )
 
                 val sel = selectedTarget
-                val curZ = (r.position?.getOrNull(2) ?: 30f).toInt()
+                val agentPos by host.session.agentPosition.collectAsState()
+                val curZ = (agentPos?.z ?: 30f).toInt()
                 val headerTitle = sel?.regionName ?: (r.name ?: "—")
                 val headerSubtitle = if (sel != null) {
                     "${sel.regionName} (${sel.localX.toInt()}, ${sel.localY.toInt()}, $curZ) · ${MapTiles.ratingName(sel.access)} · region ${sel.gridX}, ${sel.gridY}"
                 } else {
-                    val pos = r.position
-                    val posText = if (pos != null && pos.size >= 3) {
-                        " (${pos[0].toInt()}, ${pos[1].toInt()}, ${pos[2].toInt()})"
+                    val posText = if (agentPos != null) {
+                        " (${agentPos!!.x.toInt()}, ${agentPos!!.y.toInt()}, ${agentPos!!.z.toInt()})"
                     } else ""
                     "${r.name ?: "—"}$posText · ${MapTiles.ratingName(r.access)} · region ${r.gridX}, ${r.gridY}"
                 }
@@ -774,18 +779,18 @@ fun MapScreen(host: ViewerHost) {
                         value = destination,
                         onValueChange = { destination = it },
                         modifier = Modifier.weight(1f).testTag("map_destination_input"),
-                        label = { Text("Teleport to region or SLurl") },
-                        placeholder = { Text("Region/128/128/30 or secondlife://…") },
+                        label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) },
+                        placeholder = { Text(stringResource(R.string.world_map_region_128_128_30_or)) },
                         isError = destination.isNotBlank() && parsedDestination == null,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { if (destination.isNotBlank()) triggerTeleport() }),
                         singleLine = true,
                         trailingIcon = {
                             val slurlToCopy = destination.trim().ifBlank {
-                                val pos = r.position
-                                val sx = pos?.getOrNull(0)?.toInt() ?: 128
-                                val sy = pos?.getOrNull(1)?.toInt() ?: 128
-                                val sz = pos?.getOrNull(2)?.toInt() ?: 30
+                                val pos = host.session.agentPosition.value
+                                val sx = pos?.x?.toInt() ?: 128
+                                val sy = pos?.y?.toInt() ?: 128
+                                val sz = pos?.z?.toInt() ?: 30
                                 "${r.name ?: "Region"}/$sx/$sy/$sz"
                             }
                             IconButton(
@@ -804,7 +809,7 @@ fun MapScreen(host: ViewerHost) {
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_teleport_button"),
                         onClick = triggerTeleport,
-                    ) { Text("Go") }
+                    ) { Text(stringResource(R.string.world_map_go)) }
                 }
                 if (destination.isNotBlank()) {
                     Text(
@@ -819,7 +824,7 @@ fun MapScreen(host: ViewerHost) {
                 if (sel != null) {
                     Button(
                         onClick = {
-                            val tz = r.position?.getOrNull(2) ?: 30f
+                            val tz = host.session.agentPosition.value?.z ?: 30f
                             val label = "${sel.regionName} (${sel.localX.toInt()}, ${sel.localY.toInt()}, ${tz.toInt()})"
                             host.session.teleportByRegionHandle(
                                 regionHandle = sel.regionHandle,
@@ -838,7 +843,7 @@ fun MapScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Teleport to ${sel.regionName}")
+                        Text(stringResource(R.string.world_map_teleport_to, sel.regionName))
                     }
                 }
 
@@ -858,7 +863,7 @@ fun MapScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Back")
+                        Text(stringResource(R.string.world_map_back))
                     }
                     OutlinedButton(
                         enabled = teleportHistory.canGoForward,
@@ -870,7 +875,7 @@ fun MapScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Fwd")
+                        Text(stringResource(R.string.world_map_fwd))
                     }
                     OutlinedButton(
                         onClick = { host.session.teleportHome() },
@@ -882,7 +887,7 @@ fun MapScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.Home, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Teleport Home")
+                        Text(stringResource(R.string.world_map_teleport_home))
                     }
                 }
 
@@ -907,7 +912,7 @@ fun MapScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Set Home")
+                        Text(stringResource(R.string.world_map_set_home))
                     }
                     FilledTonalButton(
                         onClick = {
@@ -924,7 +929,7 @@ fun MapScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Bookmark")
+                        Text(stringResource(R.string.world_map_bookmark))
                     }
                 }
 

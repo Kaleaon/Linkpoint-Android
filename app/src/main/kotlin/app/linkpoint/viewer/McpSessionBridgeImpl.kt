@@ -1065,16 +1065,16 @@ class McpSessionBridgeImpl(
     private fun buildSessionStatusJson(): String {
         val s = host.session
         val r = s.region.value
-        val p = r?.position
+        val p = s.agentPosition.value
         val rlvaCount = s.rlvaRestrictions.value.size
         return buildJsonObject {
             put("connectionState", s.state.value.name)
             put("regionName", r?.name ?: "—")
-            if (p != null && p.size >= 3) {
+            if (p != null) {
                 put("position", buildJsonObject {
-                    put("x", p[0].toDouble())
-                    put("y", p[1].toDouble())
-                    put("z", p[2].toDouble())
+                    put("x", p.x.toDouble())
+                    put("y", p.y.toDouble())
+                    put("z", p.z.toDouble())
                 })
             }
             put("rlvaEnabled", s.rlva.enabled)
@@ -1100,7 +1100,7 @@ class McpSessionBridgeImpl(
     private fun buildNearbyAvatarsJson(): String {
         val s = host.session
         val list = s.nearby.value
-        val myZ = s.region.value?.position?.getOrNull(2) ?: 0f
+        val myZ = s.agentPosition.value?.z ?: 0f
         return buildJsonObject {
             put("count", list.size)
             put("avatars", buildJsonArray {
@@ -1124,10 +1124,10 @@ class McpSessionBridgeImpl(
         val query = arguments["query"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         val maxDist = (arguments["maxDistanceMeters"]?.jsonPrimitive?.doubleOrNull ?: 64.0).coerceIn(1.0, 256.0)
         val limit = (arguments["limit"]?.jsonPrimitive?.intOrNull ?: 25).coerceIn(1, 50)
-        val rp = s.region.value?.position
-        val myX = rp?.getOrNull(0) ?: 128f
-        val myY = rp?.getOrNull(1) ?: 128f
-        val myZ = rp?.getOrNull(2) ?: 30f
+        val rp = s.agentPosition.value
+        val myX = rp?.x ?: 128f
+        val myY = rp?.y ?: 128f
+        val myZ = rp?.z ?: 30f
         val propsMap = s.objectProperties.value
 
         val matches = s.scene.snapshot()

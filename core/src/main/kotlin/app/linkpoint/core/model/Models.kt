@@ -35,7 +35,6 @@ data class RegionInfo(
     val name: String?,
     val access: Int?,
     val handle: Long,
-    val position: FloatArray?,
     /** Region water level in metres, from the region handshake. */
     val waterHeight: Float? = null,
     val terrain: TerrainInfo? = null,
@@ -72,6 +71,20 @@ data class InventoryItem(
     /** Asset type: 0 texture, 1 sound, 3 landmark, 5 clothing, 6 object, 7 notecard, 10 script, 13 body part, 20 animation, 21 gesture, 24 link, 25 link_folder, 49 mesh. */
     val assetType: Int, val invType: Int, val description: String, val assetId: UUID?,
     val flags: Int = 0,
+    val creatorId: UUID = UUID(0L, 0L),
+    val ownerId: UUID = UUID(0L, 0L),
+    val lastOwnerId: UUID = UUID(0L, 0L),
+    val groupId: UUID = UUID(0L, 0L),
+    val groupOwned: Boolean = false,
+    val baseMask: Long = 0x7FFFFFFFL,
+    val ownerMask: Long = 0x7FFFFFFFL,
+    val groupMask: Long = 0L,
+    val everyoneMask: Long = 0L,
+    val nextOwnerMask: Long = 0x7FFFFFFFL,
+    val saleType: Int = 0,
+    val salePrice: Int = 0,
+    val creationDate: Int = 0,
+    val crc32: Long = 0L,
 ) {
     /** True when this entry is an inventory link (`AT_LINK = 24` or `AT_LINK_FOLDER = 25`). */
     val isLink: Boolean get() = assetType == 24 || assetType == 25
@@ -79,6 +92,105 @@ data class InventoryItem(
     /** Classic/BoM wearable slot index (`flags and 0xFF`) when [assetType] is Clothing (5) or Bodypart (13). */
     val wearableType: WearableType?
         get() = if (assetType == 5 || assetType == 13) WearableType.fromCode(flags and 0xFF) else null
+
+    /** Authentic CRC32 for UDP messages (`RezObject` / `UpdateCreateInventoryItem`), computed per `LLInventoryItem::getCRC32()` when [crc32] is 0. */
+    val effectiveCrc32: Long
+        get() = if (crc32 != 0L) crc32 else computeCrc32()
+
+    /** Compute the Second Life `LLInventoryItem::getCRC32()` unsigned 32-bit checksum. */
+    fun computeCrc32(): Long = computeCrc32(
+        itemId = id,
+        parentId = parentId,
+        creatorId = creatorId,
+        ownerId = ownerId,
+        lastOwnerId = lastOwnerId,
+        groupId = groupId,
+        baseMask = baseMask,
+        ownerMask = ownerMask,
+        everyoneMask = everyoneMask,
+        groupMask = groupMask,
+        nextOwnerMask = nextOwnerMask,
+        assetId = assetId ?: UUID(0L, 0L),
+        assetType = assetType,
+        invType = invType,
+        flags = flags,
+        salePrice = salePrice,
+        saleType = saleType,
+        creationDate = creationDate,
+    )
+
+    companion object {
+        private const val SALE_TYPE_CRC_MULTIPLIER = 0x07073096L
+
+        private fun uuidCrc32(id: UUID): Long {
+            val msb = id.mostSignificantBits
+            val lsb = id.leastSignificantBits
+            // LLUUID::getCRC32() sums the four little-endian U32 words of the 16-byte big-endian UUID array.
+            val w0 = Integer.reverseBytes((msb ushr 32).toInt()).toLong() and 0xFFFFFFFFL
+            val w1 = Integer.reverseBytes(msb.toInt()).toLong() and 0xFFFFFFFFL
+            val w2 = Integer.reverseBytes((lsb ushr 32).toInt()).toLong() and 0xFFFFFFFFL
+            val w3 = Integer.reverseBytes(lsb.toInt()).toLong() and 0xFFFFFFFFL
+            return (w0 + w1 + w2 + w3) and 0xFFFFFFFFL
+        }
+
+        /** Pure-JVM implementation of `LLInventoryItem::getCRC32()` (`llinventory.cpp`). */
+        fun computeCrc32(
+            itemId: UUID,
+            parentId: UUID,
+            creatorId: UUID,
+            ownerId: UUID,
+            lastOwnerId: UUID,
+            groupId: UUID,
+            baseMask: Long,
+            ownerMask: Long,
+            everyoneMask: Long,
+            groupMask: Long,
+            nextOwnerMask: Long,
+            assetId: UUID,
+            assetType: Int,
+            invType: Int,
+            flags: Int,
+            salePrice: Int,
+            saleType: Int,
+            creationDate: Int,
+        ): Long {
+            var crc = 0L
+            crc = (crc + uuidCrc32(itemId)) and 0xFFFFFFFFL
+            crc = (crc + uuidCrc32(parentId)) and 0xFFFFFFFFL
+            crc = (crc + uuidCrc32(creatorId)) and 0xFFFFFFFFL
+            crc = (crc + uuidCrc32(ownerId)) and 0xFFFFFFFFL
+            crc = (crc + uuidCrc32(lastOwnerId)) and 0xFFFFFFFFL
+            crc = (crc + uuidCrc32(groupId)) and 0xFFFFFFFFL
+            crc = (crc + (baseMask and 0xFFFFFFFFL)) and 0xFFFFFFFFL
+            crc = (crc + (ownerMask and 0xFFFFFFFFL)) and 0xFFFFFFFFL
+            crc = (crc + (everyoneMask and 0xFFFFFFFFL)) and 0xFFFFFFFFL
+            crc = (crc + (groupMask and 0xFFFFFFFFL)) and 0xFFFFFFFFL
+            crc = (crc + (nextOwnerMask and 0xFFFFFFFFL)) and 0xFFFFFFFFL
+            crc = (crc + uuidCrc32(assetId)) and 0xFFFFFFFFL
+            crc = (crc + (assetType.toLong() and 0xFFFFFFFFL)) and 0xFFFFFFFFL
+            crc = (crc + (invType.toLong() and 0xFFFFFFFFL)) and 0xFFFFFFFFL
+            crc = (crc + (flags.toLong() and 0xFFFFFFFFL)) and 0xFFFFFFFFL
+            crc = (crc + (salePrice.toLong() and 0xFFFFFFFFL)) and 0xFFFFFFFFL
+            crc = (crc + (((saleType and 0xFF).toLong() * SALE_TYPE_CRC_MULTIPLIER) and 0xFFFFFFFFL)) and 0xFFFFFFFFL
+            crc = (crc + (creationDate.toLong() and 0xFFFFFFFFL)) and 0xFFFFFFFFL
+            return crc
+        }
+    }
+}
+
+/** Live inventory delivery notification emitted when `UpdateCreateInventoryItem` or `BulkUpdateInventory` arrives. */
+data class InventoryDeliveryEvent(
+    val folderIds: Set<UUID>,
+    val folders: List<InventoryFolder> = emptyList(),
+    val items: List<InventoryItem> = emptyList(),
+)
+
+/** Outcome of `ViewerSession.buyObject` / `buyObjectAsync`. */
+sealed class BuyObjectResult {
+    data class Sent(val destinationFolderId: UUID, val notice: PaymentNotice?) : BuyObjectResult()
+    data class InsufficientBalance(val balance: Int, val price: Int) : BuyObjectResult()
+    data class InvalidSale(val reason: String) : BuyObjectResult()
+    data object Disconnected : BuyObjectResult()
 }
 
 /** Standard Second Life / OpenSim wearable slots (including Bakes on Mesh Tattoo, Alpha, Physics, Universal). */
@@ -916,6 +1028,8 @@ object AttachmentPoints {
     )
 
     fun nameOf(point: Int): String = ALL.firstOrNull { it.first == point }?.second ?: "Point $point"
+
+    fun isHud(point: Int): Boolean = point in 31..38
 }
 
 /** Category tabs for Grid Directory Search (Dir*Query / Dir*Reply). */

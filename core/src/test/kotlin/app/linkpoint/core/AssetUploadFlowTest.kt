@@ -144,8 +144,12 @@ class AssetUploadFlowTest {
         val uploaderUrl = "http://fake.grid/cap/uploader/1"
 
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -153,6 +157,7 @@ class AssetUploadFlowTest {
                 contentType: String,
                 headers: Map<String, String>,
                 timeoutMs: Int,
+                maxResponseBytes: Int,
             ): HttpResponse = when (url) {
                 seedUrl -> HttpResponse(
                     200,
@@ -281,7 +286,10 @@ class AssetUploadFlowTest {
                     sim.received.count { it == Msg.MoneyBalanceRequest } > balanceReqsBefore,
                 )
             } finally {
-                runCatching { session.logout() }
+                try {
+                    session.logout()
+                } catch (_: Throwable) {
+                }
                 scope.cancel()
             }
         }

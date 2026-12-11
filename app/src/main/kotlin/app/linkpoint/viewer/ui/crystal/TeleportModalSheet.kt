@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui.crystal
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -53,9 +56,6 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.logo.LinkpointLogo
-import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
-import app.linkpoint.viewer.ui.logo.linkpointLogoColours
 
 data class TeleportMilestone(
     val key: String,
@@ -119,7 +119,7 @@ object TeleportBannerTransitionDefaults {
  * - Same-region jumps (`TeleportPresentationMode.SILENT_LOCAL`) render nothing at all so the
  *   3D viewport stays uninterrupted with zero loading screen.
  * - Cross-region transfers (`TeleportPresentationMode.BANNER_REMOTE`) slide in cleanly from the
- *   top with the animated Linkpoint pyramid logo without dimming or blocking interaction, and
+ *   top with the progress-driven [TeleportCrystalHero] without dimming or blocking interaction, and
  *   dissolve with a smooth fade-out once arrival completes or the banner is dismissed.
  */
 @Composable
@@ -192,18 +192,6 @@ fun TeleportModalSheetContent(
     )
     val cs = MaterialTheme.colorScheme
     val errColor = cs.error
-    val baseLogoColours = linkpointLogoColours()
-    val logoColours = if (isFailed) {
-        baseLogoColours.copy(
-            pri = errColor,
-            priC = cs.errorContainer,
-            sec = errColor.copy(alpha = 0.78f),
-            sec2 = cs.onErrorContainer,
-            outv = errColor.copy(alpha = 0.6f),
-        )
-    } else {
-        baseLogoColours
-    }
 
     Box(
         modifier = modifier
@@ -251,19 +239,16 @@ fun TeleportModalSheetContent(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .padding(4.dp),
+                                .size(40.dp)
+                                .padding(2.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            LinkpointLogo(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .testTag("teleport_banner_pyramid_logo"),
-                                variant = LinkpointLogoVariant.Mark,
-                                animated = !isFailed,
-                                plate = false,
-                                colours = logoColours,
+                            TeleportCrystalHero(
+                                stepPercent = percent.toFloat(),
+                                phase = teleport.phase,
+                                size = 36.dp,
                                 contentDescription = null,
+                                modifier = Modifier.testTag("teleport_banner_crystal_hero"),
                             )
                         }
                     }
@@ -450,7 +435,7 @@ fun TeleportModalSheetContent(
                             ),
                             shape = MaterialTheme.shapes.small,
                         ) {
-                            Text("Retry", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.shell_error_recovery_retry), fontWeight = FontWeight.SemiBold)
                         }
                         OutlinedButton(
                             onClick = onRetryHome,
@@ -459,7 +444,7 @@ fun TeleportModalSheetContent(
                                 .defaultMinSize(minHeight = 48.dp),
                             shape = MaterialTheme.shapes.small,
                         ) {
-                            Text("Home", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.shell_login_home), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

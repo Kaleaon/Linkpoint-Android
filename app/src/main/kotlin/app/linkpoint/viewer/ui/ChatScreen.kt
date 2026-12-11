@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +38,7 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NoticeAttachmentState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.draw.clip
@@ -125,9 +128,9 @@ fun ChatScreen(host: ViewerHost) {
                 }
             }
             SecondaryTabRow(selectedTabIndex = mode) {
-                Tab(mode == 0, { mode = 0 }, text = { Text("Local") }, modifier = Modifier.testTag("chat_tab_local"))
-                Tab(mode == 1, { mode = 1 }, text = { Text("Messages") }, modifier = Modifier.testTag("chat_tab_messages"))
-                Tab(mode == 2, { mode = 2 }, text = { Text("Groups") }, modifier = Modifier.testTag("chat_tab_groups"))
+                Tab(mode == 0, { mode = 0 }, text = { Text(stringResource(R.string.social_chat_local)) }, modifier = Modifier.testTag("chat_tab_local"))
+                Tab(mode == 1, { mode = 1 }, text = { Text(stringResource(R.string.social_chat_messages)) }, modifier = Modifier.testTag("chat_tab_messages"))
+                Tab(mode == 2, { mode = 2 }, text = { Text(stringResource(R.string.social_chat_groups)) }, modifier = Modifier.testTag("chat_tab_groups"))
             }
             when (mode) {
                 0 -> LocalChat(host, chat.filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM })
@@ -297,7 +300,7 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("im_open_profile_button"),
             ) {
-                Icon(Icons.Filled.Person, contentDescription = "Open profile")
+                Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.chat_open_profile_cd))
             }
             if (id != me) {
                 TextButton(
@@ -307,7 +310,7 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
                     },
                 ) {
                     Text(
-                        text = if (blocked) "Unblock" else "Block",
+                        text = if (blocked) stringResource(R.string.chat_action_unblock) else stringResource(R.string.chat_action_block),
                         color = if (blocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     )
                 }
@@ -316,7 +319,7 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
         Transcript(lines, Modifier.weight(1f))
         if (peerIsTyping) {
             Text(
-                text = "$openName is typing…",
+                text = stringResource(R.string.social_chat_is_typing, openName),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
@@ -327,7 +330,7 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
         Composer(
             text = text,
             onText = { text = it },
-            hint = "Message $openName",
+            hint = stringResource(R.string.chat_message_hint, openName),
             onFocusChange = { host.worldInput.textInputFocused = it },
         ) { host.session.sendInstantMessage(id, text); text = "" }
     }
@@ -373,7 +376,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
         }
 
         if (allGroups.isEmpty()) {
-            Empty("No groups yet. Join a group or wait for the grid to send your group list.")
+            Empty(stringResource(R.string.chat_group_empty))
             return
         }
 
@@ -385,8 +388,8 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                 val noticeCount = groupNotices.count { it.groupId == g.id }
                 val preview = when {
                     last != null -> "${last.fromName}: ${last.text}"
-                    isActive -> "Session active — tap to send a message"
-                    else -> "Tap to join group chat on demand"
+                    isActive -> stringResource(R.string.chat_group_session_active_preview)
+                    else -> stringResource(R.string.chat_group_tap_to_join_preview)
                 }
                 SafeListItem(
                     leadingContent = {
@@ -420,7 +423,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                     ) {
                                         Text(
-                                            text = "$noticeCount notice${if (noticeCount == 1) "" else "s"}",
+                                            text = pluralStringResource(R.plurals.chat_group_notice_count, noticeCount, noticeCount),
                                             style = MaterialTheme.typography.labelSmall,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                         )
@@ -433,7 +436,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     ) {
                                         Text(
-                                            text = "Live",
+                                            text = stringResource(R.string.social_chat_live),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -483,7 +486,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                 onClick = { openGroupId = null },
                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -493,7 +496,11 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (gid in activeSessions) "Group session active" else "Starting group session…",
+                    text = if (gid in activeSessions) {
+                        stringResource(R.string.chat_group_session_active)
+                    } else {
+                        stringResource(R.string.chat_group_session_starting)
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.linkpointPoliteStatus(),
@@ -507,7 +514,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
             ) {
                 Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Notices (${sessionNotices.size})")
+                Text(pluralStringResource(R.plurals.chat_group_notices_button, sessionNotices.size, sessionNotices.size))
             }
             if (gid in activeSessions) {
                 TextButton(
@@ -519,7 +526,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("group_session_leave_button"),
                 ) {
-                    Text("Leave")
+                    Text(stringResource(R.string.social_chat_leave))
                 }
             }
         }
@@ -534,7 +541,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
             ) {
                 if (sessionNotices.isEmpty()) {
                     Text(
-                        text = "No notices received in $resolvedGroupName during this session.",
+                        text = stringResource(R.string.social_chat_no_notices_received_in_during, resolvedGroupName),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(14.dp),
@@ -561,7 +568,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
         Composer(
             text = text,
             onText = { text = it },
-            hint = "Message $resolvedGroupName",
+            hint = stringResource(R.string.chat_message_hint, resolvedGroupName),
             onFocusChange = { host.worldInput.textInputFocused = it },
         ) {
             host.session.sendGroupChat(gid, text)

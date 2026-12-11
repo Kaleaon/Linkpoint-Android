@@ -503,10 +503,10 @@ class AdaptiveOptimizationPipelineTest {
     @Test
     fun `concurrent isResidentFull checks on GpuTextures and GlesTextureCache are thread-safe`() {
         val dummyHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
                 HttpResponse(404, ByteArray(0))
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
                 HttpResponse(404, ByteArray(0))
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

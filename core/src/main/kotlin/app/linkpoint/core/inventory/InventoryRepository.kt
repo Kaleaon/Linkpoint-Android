@@ -46,6 +46,12 @@ class InventoryRepository(
             udpCall = { udpDataSource.moveItem(itemId, targetFolderId, newName) },
         )
 
+    suspend fun copyItem(itemId: String, targetFolderId: String, newName: String = ""): String =
+        withFallback(
+            aisCall = { it.copyItem(itemId, targetFolderId, newName) },
+            udpCall = { udpDataSource.copyItem(itemId, targetFolderId, newName) },
+        )
+
     suspend fun renameItem(itemId: String, currentFolderId: String, newName: String): String =
         withFallback(
             aisCall = { it.renameItem(itemId, newName) },

@@ -95,6 +95,8 @@ import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.data.AvatarOverrideCodec
+import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -105,6 +107,10 @@ import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.layout.LayoutPackStateController
+import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
+import app.linkpoint.viewer.layout.LpLayoutState
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.PaymentTarget
@@ -124,10 +130,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -186,8 +194,7 @@ class ViewerHost(
         return File(base, "linkpoint_cache").apply { mkdirs() }
     }
 
-    lateinit var streamingCache: StreamingCacheController
-        private set
+    private var streamingCacheRef: StreamingCacheController? = null
 
     val caches: AssetCacheManager = AssetCacheManager(
         initialRootDir = resolveCacheRoot(prefs.cacheLocationExternal),
@@ -197,18 +204,20 @@ class ViewerHost(
             autoPurgeEnabled = prefs.cacheAutoPurgeEnabled,
         ),
         externalBytesProvider = { bucket ->
-            if (!::streamingCache.isInitialized) 0L
+            val sc = streamingCacheRef
+            if (sc == null) 0L
             else when (bucket) {
-                CacheBucket.STREAMING -> streamingCache.streamingBytesUsed()
-                CacheBucket.DOWNLOADS -> streamingCache.downloadsExtraBytesUsed()
+                CacheBucket.STREAMING -> sc.streamingBytesUsed()
+                CacheBucket.DOWNLOADS -> sc.downloadsExtraBytesUsed()
                 else -> 0L
             }
         },
         externalClearer = { bucket ->
-            if (::streamingCache.isInitialized) {
+            val sc = streamingCacheRef
+            if (sc != null) {
                 when (bucket) {
-                    CacheBucket.STREAMING -> streamingCache.clearStreamingCache()
-                    CacheBucket.DOWNLOADS -> streamingCache.clearDownloadsExtraCache()
+                    CacheBucket.STREAMING -> sc.clearStreamingCache()
+                    CacheBucket.DOWNLOADS -> sc.clearDownloadsExtraCache()
                     else -> Unit
                 }
             }
@@ -225,15 +234,16 @@ class ViewerHost(
         for (bucket in CacheBucket.entries) {
             manager.setBucketEnabled(bucket, prefs.isCacheBucketEnabled(bucket))
         }
-        streamingCache = StreamingCacheController(
-            context = app,
-            initialRootDir = manager.rootDirectory(),
-            initialStreamingLimitBytes = manager.bucketLimitBytes(CacheBucket.STREAMING),
-            initialDownloadsLimitBytes = manager.bucketLimitBytes(CacheBucket.DOWNLOADS),
-            initialStreamingEnabled = prefs.isCacheBucketEnabled(CacheBucket.STREAMING),
-            initialDownloadsEnabled = prefs.isCacheBucketEnabled(CacheBucket.DOWNLOADS),
-        )
     }
+
+    val streamingCache: StreamingCacheController = StreamingCacheController(
+        context = app,
+        initialRootDir = caches.rootDirectory(),
+        initialStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
+        initialDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
+        initialStreamingEnabled = prefs.isCacheBucketEnabled(CacheBucket.STREAMING),
+        initialDownloadsEnabled = prefs.isCacheBucketEnabled(CacheBucket.DOWNLOADS),
+    ).also { streamingCacheRef = it }
 
     /** Cached HTTP GET client for general asset/tile/download traffic. */
     val cachingHttp: Http = CachingHttp(http, caches.downloads)
@@ -327,6 +337,20 @@ class ViewerHost(
     val unpackProgress = MutableStateFlow<UnpackProgressState>(UnpackProgressState.Idle)
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
+    /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
+    val layoutPackSwitcher: LpLayoutPackSwitcher = LpLayoutPackSwitcher
+    private val layoutPackController = LayoutPackStateController(
+        initialPackKey = layout.value,
+        initialPaletteKey = palette.value,
+        loadOverrides = { prefs.layoutPackOverrides },
+        saveOverrides = { prefs.layoutPackOverrides = it },
+        switcher = layoutPackSwitcher,
+    )
+    /** Active structural [LayoutPack] synchronized with [layout] and [layoutPackSwitcher]. */
+    private val _activeLayoutPack = MutableStateFlow(LayoutPacks.byKey(layout.value))
+    val activeLayoutPack: StateFlow<LayoutPack> = _activeLayoutPack.asStateFlow()
+    /** Active per-pack [LpLayoutState] managed by [LpLayoutPackSwitcher] and persisted via `mergeSave`. */
+    val layoutState: StateFlow<LpLayoutState> = layoutPackController.layoutState
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
     /** Shadow detail (design §6, E-3 spot shadows): 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. */
@@ -339,8 +363,8 @@ class ViewerHost(
     val vramBudgetMb = MutableStateFlow(prefs.vramBudgetMb)
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
-    /** Per-avatar JellyDoll / Always-Render overrides. */
-    val avatarOverrides = MutableStateFlow<Map<UUID, AvatarRenderOverride>>(emptyMap())
+    /** Per-avatar JellyDoll / Always-Render overrides (persisted in [Prefs], LRU-bounded to 500). */
+    val avatarOverrides = MutableStateFlow<Map<UUID, AvatarRenderOverride>>(prefs.loadAvatarOverrides())
     /** OpenXR-ready stereoscopic side-by-side preview toggle. */
     val stereoPreviewEnabled = MutableStateFlow(prefs.stereoPreviewEnabled)
     /** Hardware GPU bone skinning toggle (default on). */
@@ -417,8 +441,8 @@ class ViewerHost(
     val xrHeadTrackingEnabled = MutableStateFlow(prefs.xrHeadTrackingEnabled)
     /** Active 3D in-world Area Search beacon, or null when cleared. */
     val activeBeacon = MutableStateFlow<WorldBeacon?>(null)
-    /** Saved Phototools camera bookmarks. */
-    val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(emptyList())
+    /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
+    val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(prefs.loadCameraBookmarks())
     /** One-shot camera focus target requested by Area Search or WorldActionSheet. */
     val focusCameraTarget = MutableStateFlow<Vec3?>(null)
     /** Quick-touch mode toggle: short 3D taps send ObjectGrab/ObjectDeGrab directly instead of opening the sheet. */
@@ -721,9 +745,8 @@ class ViewerHost(
             }
         }
         scope.launch {
-            // RegionInfo.position is a FloatArray (reference equality), so every
-            // ~1 s position sync re-emits an "unequal" region. Breadcrumb only
-            // actual region changes, not position updates (issue #50).
+            // Breadcrumb only actual region changes: the region flow re-emits
+            // on handshake/movement updates for the same region (issue #50).
             session.region
                 .map { r -> r?.let { it.handle to it.name } }
                 .distinctUntilChanged()
@@ -1386,12 +1409,19 @@ class ViewerHost(
         val resolved = Palettes.byKey(key).key
         prefs.paletteKey = resolved
         palette.value = resolved
+        layoutPackController.updatePalette(resolved)
     }
 
     fun setLayout(key: String) {
-        val resolved = LayoutPacks.byKey(key).key
-        prefs.layoutKey = resolved
-        layout.value = resolved
+        val pack = LayoutPacks.byKey(key)
+        layoutPackController.switchPack(pack.key, palette.value)
+        prefs.layoutKey = pack.key
+        layout.value = pack.key
+        _activeLayoutPack.value = pack
+    }
+
+    fun setLayoutPanelVisible(panelId: String, visible: Boolean) {
+        layoutPackController.setPanelVisible(panelId, visible)
     }
 
     fun setCrtEffectsEnabled(enabled: Boolean) {
@@ -1426,9 +1456,10 @@ class ViewerHost(
     }
 
     fun setAvatarOverride(avatarId: UUID, override: AvatarRenderOverride) {
-        avatarOverrides.update { map ->
-            if (override == AvatarRenderOverride.AUTO) map - avatarId else map + (avatarId to override)
+        val updated = avatarOverrides.updateAndGet { map ->
+            AvatarOverrideCodec.applyLruUpdate(map, avatarId, override)
         }
+        prefs.saveAvatarOverrides(updated)
     }
 
     fun setStereoPreviewEnabled(on: Boolean) {
@@ -1582,6 +1613,7 @@ class ViewerHost(
     fun setMiniMapVisible(visible: Boolean) {
         prefs.miniMapVisible = visible
         miniMapState.update { it.copy(visible = visible) }
+        layoutPackController.setPanelVisible("map", visible)
     }
 
     fun cycleMiniMapZoom() {
@@ -1595,7 +1627,7 @@ class ViewerHost(
     fun startWalkToWaypoint(x: Float, y: Float, z: Float? = null, label: String? = null): Boolean {
         val cx = x.coerceIn(1f, 255f)
         val cy = y.coerceIn(1f, 255f)
-        val targetZ = z ?: session.region.value?.position?.getOrNull(2) ?: 25f
+        val targetZ = z ?: session.agentPosition.value?.z ?: 25f
         val ok = session.startAutoPilotTo(cx, cy, targetZ, label = label)
         if (ok) {
             miniMapState.update { it.copy(activeWaypoint = WaypointTarget(cx, cy, z, label)) }
@@ -1783,6 +1815,7 @@ class ViewerHost(
 
     fun reportZenMode(enabled: Boolean) {
         zenModeActive.value = enabled
+        layoutPackController.setZen(enabled)
     }
 
     fun consumeZenModeRequest(requestId: Long) {
@@ -2039,11 +2072,17 @@ class ViewerHost(
     }
 
     fun addCameraBookmark(bookmark: CameraBookmark) {
-        cameraBookmarks.update { list -> list.filterNot { it.name == bookmark.name } + bookmark }
+        val updated = cameraBookmarks.updateAndGet { list ->
+            CameraBookmarkCodec.addOrReplace(list, bookmark)
+        }
+        prefs.saveCameraBookmarks(updated)
     }
 
     fun removeCameraBookmark(name: String) {
-        cameraBookmarks.update { list -> list.filterNot { it.name == name } }
+        val updated = cameraBookmarks.updateAndGet { list ->
+            list.filterNot { it.name == name }
+        }
+        prefs.saveCameraBookmarks(updated)
     }
 
     fun updateInputConfig(newConfig: InputConfig) {

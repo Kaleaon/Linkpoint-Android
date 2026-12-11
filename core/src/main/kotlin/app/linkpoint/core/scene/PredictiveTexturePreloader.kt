@@ -163,7 +163,7 @@ class PredictiveTexturePreloader(
     )
 
     private fun updateCameraMotionLocked(pose: CameraPose, nowMs: Long): CameraMotion {
-        val fwd = normalize(pose.center - pose.eye)
+        val fwd = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
         val pe = prevEye
         val pf = prevForward
         val dtSec = if (prevPoseMs > 0L) ((nowMs - prevPoseMs) / 1000f).coerceIn(0.016f, 2.0f) else 0f
@@ -217,7 +217,7 @@ class PredictiveTexturePreloader(
         scene: SceneStore,
         selfId: UUID?,
         motion: CameraMotion = CameraMotion(
-            forward = normalize(pose.center - pose.eye),
+            forward = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f)),
             velocity = Vec3.ZERO,
             turnDirection = Vec3.ZERO,
             speedMetersPerSec = 0f,
@@ -275,13 +275,11 @@ class PredictiveTexturePreloader(
                 pose.eye.y + motion.velocity.y * LOOKAHEAD_SECONDS,
                 pose.eye.z + motion.velocity.z * LOOKAHEAD_SECONDS,
             )
-            val leadFwd = normalize(
-                Vec3(
-                    motion.forward.x + motion.turnDirection.x * 0.45f,
-                    motion.forward.y + motion.turnDirection.y * 0.45f,
-                    motion.forward.z + motion.turnDirection.z * 0.45f,
-                ),
-            )
+            val leadFwd = Vec3(
+                motion.forward.x + motion.turnDirection.x * 0.45f,
+                motion.forward.y + motion.turnDirection.y * 0.45f,
+                motion.forward.z + motion.turnDirection.z * 0.45f,
+            ).normalized(1e-6f, Vec3(1f, 0f, 0f))
             FrustumCuller.fromCamera(
                 pose = pose.copy(
                     eye = leadEye,
@@ -417,7 +415,7 @@ class PredictiveTexturePreloader(
 
         // Helper: compute approach bonus (higher when object lies along camera turn or velocity direction).
         val hasVel = motion.speedMetersPerSec >= 0.4f
-        val velNorm = if (hasVel) normalize(motion.velocity) else Vec3.ZERO
+        val velNorm = if (hasVel) motion.velocity.normalized(1e-6f, Vec3(1f, 0f, 0f)) else Vec3.ZERO
         val hasTurn = motion.angularTurnDot < 0.997f
         fun approachBonus(dirX: Float, dirY: Float, dirZ: Float, invDist: Float): Float {
             if (!hasVel && !hasTurn) return 0f
@@ -669,11 +667,6 @@ class PredictiveTexturePreloader(
             val sy = abs(o.scale.y)
             val sz = abs(o.scale.z)
             return (0.5f * sqrt(sx * sx + sy * sy + sz * sz)).coerceAtLeast(1.0f)
-        }
-
-        private fun normalize(v: Vec3): Vec3 {
-            val l = sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-            return if (l > 1e-6f) Vec3(v.x / l, v.y / l, v.z / l) else Vec3(1f, 0f, 0f)
         }
     }
 }

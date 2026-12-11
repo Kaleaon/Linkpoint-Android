@@ -4,16 +4,23 @@ import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureOps
+import app.linkpoint.core.mock.ObjectPackets
+import app.linkpoint.core.mock.ObjectSpec
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Received
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.ObjectSound
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.SoundFlags
 import app.linkpoint.core.scene.SpatialOctree
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
@@ -205,6 +212,83 @@ class SpatialOctreeAndSceneIndexTest {
         assertEquals(0, store.size)
         assertNull(store.findByFullId(selfUuid))
         assertTrue(store.avatars().isEmpty())
+    }
+
+    @Test
+    fun `scene store maintains soundIds and fullId index across full updates, local edits, kills, UUID replacements, and clears`() {
+        val store = SceneStore()
+        val soundA = UUID.randomUUID()
+        val soundB = UUID.randomUUID()
+        val missingUuid = UUID.randomUUID()
+
+        assertTrue(store.withSound().isEmpty())
+        assertNull(store.findByFullId(missingUuid))
+
+        // 1. Full ObjectUpdate packet with sound
+        val full1 = ObjectSpec(
+            localId = 10L,
+            position = Vec3(128f, 128f, 25f),
+            sound = ObjectSound(soundA, 0.8f, SoundFlags.LOOP, 15f),
+        )
+        store.process(Received(Msg.ObjectUpdate, ObjectPackets.full(full1)))
+        val obj10 = store.get(10L)
+        assertNotNull(obj10)
+        val uuid10 = obj10!!.fullId!!
+        assertEquals(10L, store.findByFullId(uuid10)?.localId)
+        assertEquals(listOf(10L), store.withSound().map { it.localId })
+        assertNull(store.findByFullId(missingUuid))
+
+        // 2. Full ObjectUpdate packet without sound
+        val full2 = ObjectSpec(localId = 20L, position = Vec3(130f, 128f, 25f))
+        store.process(Received(Msg.ObjectUpdate, ObjectPackets.full(full2)))
+        val uuid20 = store.get(20L)!!.fullId!!
+        assertEquals(20L, store.findByFullId(uuid20)?.localId)
+        assertEquals(listOf(10L), store.withSound().map { it.localId })
+
+        // 3. Local edit adds sound to 20L and removes sound from 10L
+        store.updateObjectLocal(20L) { it.copy(sound = ObjectSound(soundB, 1f, SoundFlags.LOOP, 10f)) }
+        assertEquals(setOf(10L, 20L), store.withSound().map { it.localId }.toSet())
+        store.updateObjectLocal(10L) { it.copy(sound = null) }
+        assertEquals(listOf(20L), store.withSound().map { it.localId })
+
+        // 4. UUID replacement on same localId (via updateObjectLocal and via putForTest)
+        val replacedUuid20 = UUID.randomUUID()
+        store.updateObjectLocal(20L) { it.copy(fullId = replacedUuid20) }
+        assertNull("old UUID must be evicted on replacement", store.findByFullId(uuid20))
+        assertEquals(20L, store.findByFullId(replacedUuid20)?.localId)
+        assertEquals(listOf(20L), store.withSound().map { it.localId })
+
+        val replacedUuid10 = UUID.randomUUID()
+        store.putForTest(
+            store.get(10L)!!.copy(
+                fullId = replacedUuid10,
+                sound = ObjectSound(soundA, 0.5f, SoundFlags.LOOP, 8f),
+            ),
+        )
+        assertNull("old UUID must be evicted on putForTest replacement", store.findByFullId(uuid10))
+        assertEquals(10L, store.findByFullId(replacedUuid10)?.localId)
+        assertEquals(setOf(10L, 20L), store.withSound().map { it.localId }.toSet())
+
+        // 5. Full update clearing sound on 10L
+        val full10NoSound = ObjectSpec(localId = 10L, position = Vec3(128f, 128f, 25f), sound = null)
+        store.process(Received(Msg.ObjectUpdate, ObjectPackets.full(full10NoSound)))
+        assertNull("replaced UUID must be evicted when Full update restores original UUID", store.findByFullId(replacedUuid10))
+        assertEquals(10L, store.findByFullId(uuid10)?.localId)
+        assertEquals(listOf(20L), store.withSound().map { it.localId })
+
+        // 6. KillObject removes object from both soundIds and fullIdToLocalId
+        store.process(Received(Msg.KillObject, WireWriter().u8(1).u32(20L).toByteArray()))
+        assertNull(store.get(20L))
+        assertNull(store.findByFullId(replacedUuid20))
+        assertTrue(store.withSound().isEmpty())
+
+        // 7. Clear empties soundIds and fullIdToLocalId
+        store.updateObjectLocal(10L) { it.copy(sound = ObjectSound(soundA, 1f, SoundFlags.LOOP, 5f)) }
+        assertEquals(listOf(10L), store.withSound().map { it.localId })
+        store.clear()
+        assertTrue(store.withSound().isEmpty())
+        assertNull(store.findByFullId(uuid10))
+        assertNull(store.findByFullId(missingUuid))
     }
 
     @Test

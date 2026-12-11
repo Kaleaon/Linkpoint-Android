@@ -2,12 +2,17 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.scene.AvatarPoseState
+import app.linkpoint.core.scene.AvatarPoser
+import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
@@ -196,7 +201,7 @@ class FilamentSharedCoreTest {
         assertTrue(es2Fallback.fallbackOccurred)
         assertTrue(es2Fallback.showFallbackBanner)
         assertEquals("OpenGL ES 2.0", es2Fallback.detectedGlesLabel)
-        assertNotNull(es2Fallback.fallbackReason)
+        assertEquals(RenderFallbackReason.GlesVersionTooLow(2, 0), es2Fallback.fallbackReason)
 
         // Dismissing the banner hides it while keeping fallbackOccurred true for Settings status.
         val dismissed = es2Fallback.copy(noticeDismissed = true)
@@ -220,7 +225,7 @@ class FilamentSharedCoreTest {
         assertEquals(RenderEngineBackend.OPENGL_ES, runtimeFallback.activeBackend)
         assertTrue(runtimeFallback.fallbackOccurred)
         assertTrue(runtimeFallback.showFallbackBanner)
-        assertTrue(runtimeFallback.fallbackReason.orEmpty().contains("EGL_BAD_CONFIG"))
+        assertEquals(RenderFallbackReason.FilamentInitFailed("EGL_BAD_CONFIG"), runtimeFallback.fallbackReason)
     }
 
     @Test
@@ -360,6 +365,158 @@ class FilamentSharedCoreTest {
 
         coordinator.clear()
         assertNull(coordinator.stateFor(50L))
+    }
+
+    @Test
+    fun sharedAvatarPoseCoordinatorAppliesPoserOverridesToSelfOnlyAndMarksDirty() {
+        val coordinator = SharedAvatarPoseCoordinator(animFetcher = null)
+        val scene = SceneStore()
+        val selfId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val otherId = UUID.fromString("33333333-3333-3333-3333-333333333333")
+        val selfAvatar = SimObject(
+            localId = 50L,
+            fullId = selfId,
+            pcode = PCode.AVATAR,
+            position = Vec3(100f, 100f, 25f),
+            scale = Vec3(0.45f, 0.6f, 1.8f),
+        )
+        val otherAvatar = SimObject(
+            localId = 51L,
+            fullId = otherId,
+            pcode = PCode.AVATAR,
+            position = Vec3(103f, 100f, 25f),
+            scale = Vec3(0.45f, 0.6f, 1.8f),
+        )
+        scene.putForTest(selfAvatar)
+        scene.putForTest(otherAvatar)
+
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+        )
+        val baselineSelfHead = coordinator.poseFor(50L)!!.jointRotation("mHead")
+        val baselineOtherHead = coordinator.poseFor(51L)!!.jointRotation("mHead")
+        assertEquals(baselineSelfHead, baselineOtherHead)
+
+        val poseState = AvatarPoseState(
+            enabled = true,
+            rotations = mapOf("mHead" to BoneRotationDeg(pitchDeg = 35f, yawDeg = -20f)),
+        )
+        val overrides = AvatarPoser.toQuaternionMap(poseState)
+        assertTrue("Enabled pose state must produce quaternion overrides", overrides.containsKey("mHead"))
+        coordinator.selfPoserOverrides = overrides
+        assertTrue("Setting new poser overrides must mark avatar states dirty", coordinator.stateFor(50L)!!.overridesDirty)
+
+        // Advance by only 1ms (well below idle cadence) with dt = 0f so procedural idle phase stays constant.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0f,
+            nowNanos = 1_001_000_000L,
+            ownAvatarId = selfId,
+        )
+        assertEquals(2L, coordinator.stateFor(50L)!!.poseRevision)
+        assertFalse(coordinator.stateFor(50L)!!.overridesDirty)
+        val posedSelfHead = coordinator.poseFor(50L)!!.jointRotation("mHead")
+        val posedOtherHead = coordinator.poseFor(51L)!!.jointRotation("mHead")
+        assertNotEquals("Self avatar head rotation must reflect Avatar Poser override", baselineSelfHead, posedSelfHead)
+        assertEquals("Remote avatar must not receive local Avatar Poser override", baselineOtherHead, posedOtherHead)
+
+        // Re-assigning the same map must not re-dirty tracked states.
+        coordinator.selfPoserOverrides = overrides
+        assertFalse(coordinator.stateFor(50L)!!.overridesDirty)
+
+        // Frame-0 creation with poser overrides already active must pose self immediately.
+        val freshCoordinator = SharedAvatarPoseCoordinator(animFetcher = null)
+        freshCoordinator.selfPoserOverrides = overrides
+        freshCoordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+        )
+        assertNotEquals(baselineSelfHead, freshCoordinator.poseFor(50L)!!.jointRotation("mHead"))
+        assertEquals(baselineOtherHead, freshCoordinator.poseFor(51L)!!.jointRotation("mHead"))
+    }
+
+    @Test
+    fun sharedAvatarPoseCoordinatorIndexedUpdateFiltersMeshAnimeshAndTracksJellyDoll() {
+        val coordinator = SharedAvatarPoseCoordinator(animFetcher = null)
+        val scene = SceneStore()
+        val selfId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val remoteId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+        val meshAnimesh = SimObject(
+            localId = 80L,
+            pcode = PCode.PRIM,
+            isAnimesh = true,
+            sculpt = SculptInfo(UUID.fromString("66666666-6666-6666-6666-666666666666"), type = 5),
+            position = Vec3(100f, 100f, 25f),
+        )
+        val nonMeshAnimesh = SimObject(
+            localId = 81L,
+            pcode = PCode.PRIM,
+            isAnimesh = true,
+            sculpt = SculptInfo(UUID.fromString("77777777-7777-7777-7777-777777777777"), type = 1),
+            position = Vec3(101f, 100f, 25f),
+        )
+        val remoteAvatar = SimObject(
+            localId = 90L,
+            fullId = remoteId,
+            pcode = PCode.AVATAR,
+            position = Vec3(102f, 100f, 25f),
+            scale = Vec3(0.45f, 0.6f, 1.8f),
+        )
+        scene.putForTest(meshAnimesh)
+        scene.putForTest(nonMeshAnimesh)
+        scene.putForTest(remoteAvatar)
+
+        coordinator.avatarOverrides = mapOf(remoteId to AvatarRenderOverride.ALWAYS_JELLYDOLL)
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+        )
+
+        assertNotNull("SculptKind.MESH Animesh must be tracked", coordinator.animeshStateFor(80L))
+        assertNull("Non-mesh Animesh must be filtered out", coordinator.animeshStateFor(81L))
+        assertTrue("Forced JellyDoll remote avatar must be marked jellyDolled", coordinator.isJellyDolled(90L))
+        assertTrue(coordinator.stateFor(90L)!!.jellyDolled)
+    }
+
+    @Test
+    fun avatarRendererAndGlesSharePoseCoordinatorPoserWiringAndJellyDollGuard() {
+        val sharedCoordinator = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedAvatarPoseCoordinator.kt")
+        val avatarRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/AvatarRenderer.kt")
+        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+
+        assertFalse("SharedAvatarPoseCoordinator must stay free of Filament imports", sharedCoordinator.contains("com.google.android.filament"))
+        assertFalse("SharedAvatarPoseCoordinator must stay free of OpenGL ES imports", sharedCoordinator.contains("android.opengl"))
+        assertTrue("SharedAvatarPoseCoordinator must expose selfPoserOverrides", sharedCoordinator.contains("var selfPoserOverrides:"))
+
+        assertTrue("AvatarRenderer must delegate to SharedAvatarPoseCoordinator", avatarRenderer.contains("SharedAvatarPoseCoordinator(animFetcher)"))
+        assertFalse("AvatarRenderer must not duplicate AvatarState", avatarRenderer.contains("class AvatarState("))
+        assertFalse("AvatarRenderer must not duplicate AnimeshState", avatarRenderer.contains("class AnimeshState("))
+        assertTrue("AvatarRenderer must reuse SharedAvatarPoseCoordinator.flattenBonePalette", avatarRenderer.contains("coordinator.flattenBonePalette("))
+        assertTrue("AvatarRenderer must expose unified buildRiggedFaces", avatarRenderer.contains("fun buildRiggedFaces("))
+        assertTrue("AvatarRenderer must expose unified reskinRiggedIfNeeded", avatarRenderer.contains("fun reskinRiggedIfNeeded("))
+        assertFalse("AvatarRenderer must remove duplicate buildRiggedAttachmentFaces", avatarRenderer.contains("fun buildRiggedAttachmentFaces("))
+        assertFalse("AvatarRenderer must remove duplicate buildAnimeshFaces", avatarRenderer.contains("fun buildAnimeshFaces("))
+        assertFalse("AvatarRenderer must remove duplicate reskinAttachmentIfNeeded", avatarRenderer.contains("fun reskinAttachmentIfNeeded("))
+        assertFalse("AvatarRenderer must remove duplicate reskinAnimeshIfNeeded", avatarRenderer.contains("fun reskinAnimeshIfNeeded("))
+
+        assertTrue("WorldRenderer must use unified rigged setup helper", worldRenderer.contains("private fun buildRiggedOrStaticMeshDrawn("))
+        assertTrue("WorldRenderer must use unified per-frame rigged reskin helper", worldRenderer.contains("private fun reskinRiggedIfWithinDistance("))
+
+        assertTrue(
+            "GlesWorldRenderer must forward avatarPoseState to avatarTracker.selfPoserOverrides",
+            glesRenderer.contains("avatarTracker.selfPoserOverrides = AvatarPoser.toQuaternionMap(value)"),
+        )
+        val stepDynamicBody = glesRenderer.substringAfter("private fun stepDynamicGeometry(").substringBefore("private fun syncLights(")
+        assertTrue("GlesWorldRenderer.stepDynamicGeometry must unify rigged reskinning helper", stepDynamicBody.contains("fun reskinRiggedIfNeeded("))
+        assertTrue("GlesWorldRenderer.stepDynamicGeometry must skip JellyDolled rigged attachments", stepDynamicBody.contains("if (st.jellyDolled) return"))
     }
 
     @Test

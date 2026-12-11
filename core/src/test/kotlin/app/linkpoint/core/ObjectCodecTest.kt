@@ -38,7 +38,7 @@ class ObjectCodecTest {
             val o = (ObjectDecoder.decode(id, body).single() as ObjectChange.Full).obj
             check(o, s)
             assertEquals("label", o.text)
-            assertEquals(UUID(8, 8), o.sculpt!!.assetId); assertEquals(SculptKind.MESH, o.sculpt!!.kind)
+            assertEquals(UUID(8, 8), o.sculpt!!.assetId); assertEquals(SculptKind.MESH, o.sculpt.kind)
             assertEquals(UUID(9, 9), o.particles!!.textureId)
             val te = o.textures!!
             assertEquals(UUID(1, 2), te.face(0).textureId); assertEquals(2f, te.face(0).repeatU, 1e-4f)

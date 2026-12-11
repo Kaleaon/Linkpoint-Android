@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -174,7 +177,7 @@ internal fun DeveloperSettingsScreen(
                         )
                     }
                     Text(
-                        text = "Changes apply immediately across the 3D World view and persist between sessions. All exported logs automatically strip passwords, auth tokens, session IDs, capability URLs, and public IPs.",
+                        text = stringResource(R.string.settings_developer_settings_changes_apply_immediately_across_the),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -244,17 +247,17 @@ internal fun DeveloperSettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             Text(
-                                text = "Configured Render Profile",
+                                text = stringResource(R.string.settings_developer_settings_configured_render_profile),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = cs.onSurface,
                             )
                             Text(
-                                text = "V-Sync: ${vsyncMode.label} · Draw: ${drawDistanceMeters.toInt()}m / $maxDrawnObjects objs · VRAM cap: ${vramBudgetMb}MB",
+                                text = stringResource(R.string.settings_developer_settings_v_sync_draw_m_objs, vsyncMode.label, drawDistanceMeters.toInt(), maxDrawnObjects, vramBudgetMb),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                 color = cs.onSurfaceVariant,
                             )
                             Text(
-                                text = "DynRes=${if (dynamicResolution) "On" else "Off"} · Eco=${if (batterySaver) "On" else "Off"} · Preload=${preloadStats.totalMipsQueued} queued / ${preloadStats.totalMipsDecoded} ready / ${preloadStats.totalMipsUpgraded} full",
+                                text = stringResource(R.string.settings_developer_settings_dynres_eco_preload_queued_ready, if (dynamicResolution) "On" else "Off", if (batterySaver) "On" else "Off", preloadStats.totalMipsQueued, preloadStats.totalMipsDecoded, preloadStats.totalMipsUpgraded),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                 color = cs.onSurfaceVariant,
                             )
@@ -315,7 +318,7 @@ internal fun DeveloperSettingsScreen(
                     ) {
                         Icon(Icons.Filled.Description, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Export Session & Telemetry Log to Downloads")
+                        Text(stringResource(R.string.settings_developer_settings_export_session_telemetry_log_to))
                     }
                     OutlinedButton(
                         enabled = reports.isNotEmpty(),
@@ -332,7 +335,7 @@ internal fun DeveloperSettingsScreen(
                     ) {
                         Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Export All Bug Reports to Downloads (${reports.size})")
+                        Text(stringResource(R.string.settings_developer_settings_export_all_bug_reports_to, reports.size))
                     }
                     OutlinedButton(
                         onClick = onOpenBugReports,
@@ -346,7 +349,7 @@ internal fun DeveloperSettingsScreen(
                     ) {
                         Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Open Full Bug Reports & .filamat Diagnostics")
+                        Text(stringResource(R.string.settings_developer_settings_open_full_bug_reports_filamat))
                     }
 
                     val statusMsg = exportFeedback ?: lastExport
@@ -389,7 +392,7 @@ internal fun DeveloperSettingsScreen(
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
-                            text = "Tip: While in the 3D World view, you can close the Performance Monitor Overlay directly from its header or re-enable it anytime here.",
+                            text = stringResource(R.string.settings_developer_settings_tip_while_in_the_3d),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                         )

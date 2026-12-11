@@ -25,10 +25,17 @@ data class GridLiveInfo(
  * Fetches live grid status and OpenSim `get_grid_info` metadata over HTTP without inventing fake values.
  */
 object GridInfoClient {
+    private const val MAX_GRID_METADATA_BYTES: Int = 1 * 1024 * 1024
+
     suspend fun fetchLiveInfo(http: Http, grid: Grid): GridLiveInfo {
         if (grid.gridInfoUrl.isNotBlank()) {
             return runCatching {
-                val r = http.get(grid.gridInfoUrl, mapOf("Accept" to "application/xml, text/xml"), 12_000)
+                val r = http.get(
+                    grid.gridInfoUrl,
+                    mapOf("Accept" to "application/xml, text/xml"),
+                    12_000,
+                    maxResponseBytes = MAX_GRID_METADATA_BYTES,
+                )
                 if (!r.ok) {
                     GridLiveInfo(gridName = grid.label, error = "Grid info returned HTTP ${r.status}")
                 } else {
@@ -40,7 +47,12 @@ object GridInfoClient {
         }
         if (grid.statusApiUrl.isNotBlank()) {
             return runCatching {
-                val r = http.get(grid.statusApiUrl, mapOf("Accept" to "application/json"), 12_000)
+                val r = http.get(
+                    grid.statusApiUrl,
+                    mapOf("Accept" to "application/json"),
+                    12_000,
+                    maxResponseBytes = MAX_GRID_METADATA_BYTES,
+                )
                 if (!r.ok) {
                     GridLiveInfo(gridName = grid.label, error = "Grid status returned HTTP ${r.status}")
                 } else {

@@ -11,7 +11,9 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.WireReader
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
@@ -98,10 +100,10 @@ class InventoryMutationsSessionTest {
         aisCreatedFolderId: UUID = UUID.fromString("00000000-0000-4000-8000-0000000000cc"),
         hiddenInventoryFolders: () -> Set<UUID> = { emptySet() },
     ): Http = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
             request("GET", url, null, null, headers, timeoutMs)
 
-        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
             request("POST", url, body, contentType, headers, timeoutMs)
 
         override suspend fun request(
@@ -111,6 +113,7 @@ class InventoryMutationsSessionTest {
             contentType: String?,
             headers: Map<String, String>,
             timeoutMs: Int,
+            maxResponseBytes: Int,
         ): HttpResponse {
             calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), headers)
             return when {
@@ -542,6 +545,112 @@ class InventoryMutationsSessionTest {
                 collectorJob.cancel()
                 assertTrue(seenNotice is ViewerNotice.Error)
                 assertNull(session.teleportSession.value)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun copyInventoryItemWireCodecEncodesLow269Fields() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val itemId = UUID.randomUUID()
+        val destFolderId = UUID.randomUUID()
+
+        val packet = Messages.copyInventoryItem(
+            agentId = agentId,
+            sessionId = sessionId,
+            oldItemId = itemId,
+            newFolderId = destFolderId,
+            newName = "Jacket Copy",
+            callbackId = 7L,
+        )
+
+        assertEquals(Msg.CopyInventoryItem, packet.id)
+        val r = WireReader(packet.body)
+        assertEquals(agentId, r.uuid())
+        assertEquals(sessionId, r.uuid())
+        assertEquals(1, r.u8())
+        assertEquals(7L, r.u32())
+        assertEquals(agentId, r.uuid())
+        assertEquals(itemId, r.uuid())
+        assertEquals(destFolderId, r.uuid())
+        assertEquals("Jacket Copy", r.str1())
+    }
+
+    @Test
+    fun copyInventoryItemUsesAisV3HttpCopyAndFallsBackToUdpCopyInventoryItem(): Unit = runBlocking {
+        // 1. AISv3 path: HTTP COPY on /item/{id} with Destination header, keeps original and adds copy to target folder
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val serverCopiedId = UUID.fromString("10000000-0000-4000-8000-000000000099")
+                val baseHttp = buildTestHttp(includeAis = true, calls = calls)
+                val http = object : Http by baseHttp {
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (method == "COPY" && url == "http://sim.test/ais/item/$notecardItemId") {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), headers)
+                            return HttpResponse(
+                                200,
+                                """{"_embedded":{"items":[{"item_id":"$serverCopiedId","name":"Welcome Guide"}]}}"""
+                                    .toByteArray(Charsets.UTF_8),
+                            )
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs)
+                    }
+                }
+                val session = ViewerSession(http, scope)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                session.fetchInventoryFolder(notecardsId)
+                val copiedId = session.copyInventoryItemAsync(notecardItemId, userFolderId)
+
+                assertEquals(serverCopiedId, copiedId)
+                assertTrue(
+                    "Original item must remain in its source folder after copy",
+                    session.inventory.value.items[notecardsId].orEmpty().any { it.id == notecardItemId },
+                )
+                assertTrue(
+                    "Copied item must be added to the target folder",
+                    session.inventory.value.items[userFolderId].orEmpty().any { it.id == serverCopiedId && it.name == "Welcome Guide" },
+                )
+                val copyCall = calls.firstOrNull { it.method == "COPY" && it.url.endsWith("/item/$notecardItemId") }
+                assertNotNull("Expected AISv3 HTTP COPY call", copyCall)
+                assertEquals("http://sim.test/ais/category/$userFolderId", copyCall!!.headers["Destination"])
+                assertTrue("AISv3 copy must not send UDP CopyInventoryItem", Msg.CopyInventoryItem !in sim.received)
+            } finally {
+                scope.cancel()
+            }
+        }
+
+        // 2. UDP fallback path when AISv3 returns 405 Method Not Allowed
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 405, calls = calls)
+                val session = ViewerSession(http, scope)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                session.fetchInventoryFolder(notecardsId)
+                val copiedId = session.copyInventoryItemAsync(notecardItemId, userFolderId)
+
+                assertNotEquals("Copied item must have a distinct UUID from original", notecardItemId, copiedId)
+                assertTrue(session.inventory.value.items[notecardsId].orEmpty().any { it.id == notecardItemId })
+                assertTrue(session.inventory.value.items[userFolderId].orEmpty().any { it.id == copiedId && it.name == "Welcome Guide" })
+                eventually { sim.received.firstOrNull { it == Msg.CopyInventoryItem } }
             } finally {
                 scope.cancel()
             }

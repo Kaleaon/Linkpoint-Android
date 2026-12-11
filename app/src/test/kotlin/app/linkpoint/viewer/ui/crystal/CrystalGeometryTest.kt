@@ -123,6 +123,8 @@ class CrystalGeometryTest {
         assertEquals(4, paths1.botFaces.size)
         assertNotNull(paths1.topBase)
         assertNotNull(paths1.botBase)
+        assertNotNull(paths1.topRidge)
+        assertNotNull(paths1.botRidge)
         assertNotNull(paths1.coreDiamond)
     }
 
@@ -162,5 +164,24 @@ class CrystalGeometryTest {
 
         // Distinct center core diamond
         assertTrue(content.contains("core_diamond"))
+
+        // Adaptive launcher icon wires ic_launcher_foreground vector
+        val adaptiveIconFile = listOf(
+            File("src/main/res/mipmap-anydpi-v26/ic_launcher.xml"),
+            File("app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"),
+        ).first { it.exists() }
+        val adaptiveIconXml = adaptiveIconFile.readText()
+        assertTrue(adaptiveIconXml.contains("@drawable/ic_launcher_foreground"))
+    }
+
+    @Test
+    fun testLinkpointCrystalIntegratedInAppearancePicker() {
+        val appearancePickerFile = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt"),
+        ).first { it.exists() }
+        val source = appearancePickerFile.readText()
+        assertTrue(source.contains("LinkpointCrystal("))
+        assertTrue(source.contains("appearance_sheet_crystal"))
     }
 }

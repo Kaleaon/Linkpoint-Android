@@ -18,6 +18,10 @@ import java.util.UUID
  */
 class VoiceSignaling(private val http: Http) {
 
+    companion object {
+        private const val MAX_SIGNALING_RESPONSE_BYTES: Int = 1 * 1024 * 1024
+    }
+
     /** One POST's outcome: HTTP status plus the parsed LLSD reply, if any. */
     class Reply(val httpCode: Int, val body: Map<String, Any?>?) {
         val successful: Boolean get() = httpCode in 200..299
@@ -30,6 +34,7 @@ class VoiceSignaling(private val http: Http) {
             "application/llsd+xml",
             mapOf("Accept" to "application/llsd+xml"),
             30_000,
+            maxResponseBytes = MAX_SIGNALING_RESPONSE_BYTES,
         )
         val parsed = if (r.ok) {
             try {
@@ -57,6 +62,7 @@ class VoiceSignaling(private val http: Http) {
             "application/llsd+xml",
             mapOf("Accept" to "application/llsd+xml"),
             30_000,
+            maxResponseBytes = MAX_SIGNALING_RESPONSE_BYTES,
         )
         if (!r.ok) return null
         val root = try {
@@ -71,7 +77,12 @@ class VoiceSignaling(private val http: Http) {
 
     /** Fetch SimulatorFeatures via GET from a resolved capability URL without re-POSTing seed_capability. */
     suspend fun simulatorFeaturesFromCapUrl(capUrl: String): Map<String, Any?>? {
-        val r = http.get(capUrl, mapOf("Accept" to "application/llsd+xml"), 30_000)
+        val r = http.get(
+            capUrl,
+            mapOf("Accept" to "application/llsd+xml"),
+            30_000,
+            maxResponseBytes = MAX_SIGNALING_RESPONSE_BYTES,
+        )
         if (!r.ok) return null
         val root = try {
             Llsd.parseXml(r.body).asLlsdMap()

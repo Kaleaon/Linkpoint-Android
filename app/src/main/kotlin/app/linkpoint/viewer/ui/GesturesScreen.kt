@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -60,7 +63,7 @@ fun GesturesScreen(host: ViewerHost) {
                 if (activeGestures.isEmpty()) {
                     item(key = "empty_active") {
                         Text(
-                            "No active gestures yet. Activate a gesture from your inventory below.",
+                            stringResource(R.string.world_gestures_no_active_gestures_yet_activate),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -131,7 +134,7 @@ fun GesturesScreen(host: ViewerHost) {
                 if (inventoryGestures.isEmpty()) {
                     item(key = "empty_inv") {
                         Text(
-                            "Open your Gestures folder in Inventory if your gestures have not loaded yet.",
+                            stringResource(R.string.world_gestures_open_your_gestures_folder_in),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

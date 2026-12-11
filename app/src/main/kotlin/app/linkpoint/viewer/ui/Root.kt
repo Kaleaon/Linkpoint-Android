@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -36,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -51,6 +54,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -67,13 +71,17 @@ import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 
-enum class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    CHAT("Chat", Icons.AutoMirrored.Filled.Chat),
-    PEOPLE("People", Icons.Filled.People),
-    RADAR("Radar", Icons.Filled.Radar),
-    MAP("Map", Icons.Filled.Map),
-    WORLD("World", Icons.Filled.ViewInAr),
-    MORE("More", Icons.Filled.MoreHoriz),
+enum class Tab(
+    val label: String,
+    @param:StringRes val labelRes: Int,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+) {
+    CHAT("Chat", R.string.tab_chat, Icons.AutoMirrored.Filled.Chat),
+    PEOPLE("People", R.string.tab_people, Icons.Filled.People),
+    RADAR("Radar", R.string.tab_radar, Icons.Filled.Radar),
+    MAP("Map", R.string.tab_map, Icons.Filled.Map),
+    WORLD("World", R.string.tab_world, Icons.Filled.ViewInAr),
+    MORE("More", R.string.tab_more, Icons.Filled.MoreHoriz),
 }
 
 @Composable
@@ -164,7 +172,7 @@ private fun ConnectingScreen(host: ViewerHost, state: ConnectionState) {
                 .defaultMinSize(minWidth = 140.dp, minHeight = 48.dp)
                 .testTag("connecting_cancel_button"),
         ) {
-            Text("Cancel")
+            Text(stringResource(R.string.shell_login_cancel))
         }
     }
 }
@@ -346,7 +354,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                     .testTag("split_cockpit_expand"),
                                             ) {
-                                                Icon(Icons.Filled.ViewSidebar, contentDescription = "Open split-screen cockpit")
+                                                Icon(Icons.AutoMirrored.Filled.ViewSidebar, contentDescription = "Open split-screen cockpit")
                                             }
                                         }
                                     }
@@ -741,13 +749,13 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
             )
             if (!dest.gridHost.isNullOrBlank()) {
                 Text(
-                    text = "Grid host: ${dest.gridHost}",
+                    text = stringResource(R.string.shell_root_grid_host, dest.gridHost.orEmpty()),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
             }
             Text(
-                text = "An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.",
+                text = stringResource(R.string.shell_root_an_external_link_requested_an),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
@@ -760,14 +768,14 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_cancel"),
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.shell_login_cancel))
                 }
                 Button(
                     onClick = host::confirmPendingTeleport,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_confirm"),
                 ) {
-                    Text("Teleport")
+                    Text(stringResource(R.string.shell_root_teleport))
                 }
             }
         }
@@ -939,7 +947,7 @@ internal fun HeaderActionIcons(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("topbar_my_profile_button"),
                     ) {
-                        Text("My Profile")
+                        Text(stringResource(R.string.shell_root_my_profile))
                     }
                 }
 
@@ -960,7 +968,7 @@ internal fun HeaderActionIcons(
                         ) {
                             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Auto-Reply")
+                            Text(stringResource(R.string.shell_root_auto_reply))
                         }
                     }
                     FlowRow(
@@ -1001,7 +1009,7 @@ internal fun HeaderActionIcons(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("TP Back")
+                                Text(stringResource(R.string.shell_root_tp_back))
                             }
                             OutlinedButton(
                                 onClick = {
@@ -1015,7 +1023,7 @@ internal fun HeaderActionIcons(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("topbar_teleport_forward_button"),
                             ) {
-                                Text("TP Forward")
+                                Text(stringResource(R.string.shell_root_tp_forward))
                                 Spacer(Modifier.width(6.dp))
                                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                             }
@@ -1033,7 +1041,7 @@ internal fun HeaderActionIcons(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             SafeListItem(
                                 leadingContent = { Icon(Icons.Filled.SwitchAccount, contentDescription = null, tint = cs.primary) },
-                                headlineContent = { Text("Switch Alt Account") },
+                                headlineContent = { Text(stringResource(R.string.shell_root_switch_alt_account)) },
                                 supportingContent = {
                                     Text(
                                         if (savedAccounts.size > 1) {
@@ -1072,7 +1080,7 @@ internal fun HeaderActionIcons(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Log Out")
+                    Text(stringResource(R.string.shell_root_log_out))
                 }
             }
         }
@@ -1148,7 +1156,7 @@ private fun PolishedGlassShell(
                         selected = selectedTab == t,
                         onClick = { onSelectTab(t) },
                         icon = { Icon(t.icon, contentDescription = null) },
-                        label = { Text(t.label, maxLines = 1) },
+                        label = { Text(stringResource(t.labelRes), maxLines = 1) },
                         modifier = Modifier.testTag("nav_tab_${t.name.lowercase()}"),
                     )
                 }
@@ -1238,7 +1246,7 @@ private fun PolishedGlassShell(
                                         Icon(t.icon, contentDescription = null, tint = pillFg, modifier = Modifier.size(20.dp))
                                         Spacer(Modifier.height(2.dp))
                                         Text(
-                                            t.label,
+                                            stringResource(t.labelRes),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = pillFg,
                                             maxLines = 1,
@@ -1290,7 +1298,7 @@ private fun TerminalWireframeShell(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    "// NAV",
+                    stringResource(R.string.shell_root_nav),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.primary,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
@@ -1325,7 +1333,7 @@ private fun TerminalWireframeShell(
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
                             Text(
-                                text = t.label.uppercase(),
+                                text = stringResource(t.labelRes).uppercase(),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = tabFg,
                                 maxLines = 1,
@@ -1366,7 +1374,7 @@ private fun TerminalWireframeShell(
                             )
                             if (subtitle.isNotBlank()) {
                                 Text(
-                                    text = "UID: ${subtitle.uppercase()}",
+                                    text = stringResource(R.string.shell_root_uid, subtitle.uppercase()),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
@@ -1538,7 +1546,7 @@ private fun LcarsSplitFrameShell(
                         drawPath(elbowPath, color = cs.primary)
                     }
                     Text(
-                        text = "LCARS-47",
+                        text = stringResource(R.string.shell_root_lcars_47),
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Black,
@@ -1696,7 +1704,7 @@ private fun LcarsSplitFrameShell(
                         contentAlignment = Alignment.BottomEnd,
                     ) {
                         Text(
-                            text = "47-OK",
+                            text = stringResource(R.string.shell_root_47_ok),
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 8.sp,
                             fontWeight = FontWeight.Black,
@@ -1766,7 +1774,7 @@ private fun MetroPivotShell(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = "LINKPOINT · ${title.uppercase()}",
+                            text = stringResource(R.string.shell_root_linkpoint, title.uppercase()),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.4.sp,
@@ -1813,7 +1821,7 @@ private fun MetroPivotShell(
                             verticalArrangement = Arrangement.Bottom,
                         ) {
                             Text(
-                                text = t.label.lowercase(),
+                                text = stringResource(t.labelRes).lowercase(),
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontSize = 30.sp,
                                 lineHeight = 34.sp,
@@ -1848,7 +1856,7 @@ private fun MetroPivotShell(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "${selectedTab.label.lowercase()}  ·  $balance",
+                        text = "${stringResource(selectedTab.labelRes).lowercase()}  ·  $balance",
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -2041,7 +2049,7 @@ private fun PressEditorialShell(
                     .testTag("shell_press_rail"),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text("CONTENTS", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                Text(stringResource(R.string.shell_root_contents), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                 HorizontalDivider(thickness = 1.5.dp, color = cs.onBackground, modifier = Modifier.padding(vertical = 6.dp))
                 Column(
                     modifier = Modifier.fillMaxWidth().selectableGroup(),
@@ -2590,7 +2598,7 @@ fun ScriptDialogCard(host: ViewerHost) {
                 Text(dialog.objectName.ifBlank { "Object" }, style = MaterialTheme.typography.titleSmall)
                 if (dialogs.size > 1) {
                     Text(
-                        "1 of ${dialogs.size}",
+                        stringResource(R.string.shell_root_1_of, dialogs.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -2598,7 +2606,7 @@ fun ScriptDialogCard(host: ViewerHost) {
             }
             if (dialog.ownerName.isNotBlank()) {
                 Text(
-                    "by ${dialog.ownerName}",
+                    stringResource(R.string.shell_root_by, dialog.ownerName),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -2610,7 +2618,7 @@ fun ScriptDialogCard(host: ViewerHost) {
                 OutlinedTextField(
                     value = typed,
                     onValueChange = { typed = it },
-                    label = { Text("Response") },
+                    label = { Text(stringResource(R.string.shell_notification_center_response)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(
@@ -2633,7 +2641,7 @@ fun ScriptDialogCard(host: ViewerHost) {
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("script_dialog_textbox_submit"),
                     ) {
-                        Text("Submit")
+                        Text(stringResource(R.string.shell_notification_center_submit))
                     }
                 }
             } else {
@@ -2685,7 +2693,7 @@ fun ScriptDialogCard(host: ViewerHost) {
                     onClick = { session.dismissDialog(dialog) },
                     modifier = Modifier.testTag("script_dialog_ignore"),
                 ) {
-                    Text("Ignore")
+                    Text(stringResource(R.string.shell_root_ignore))
                 }
             }
         }

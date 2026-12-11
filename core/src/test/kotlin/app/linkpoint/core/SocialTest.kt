@@ -1,9 +1,13 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.tools.PresenceConfig
+import app.linkpoint.core.tools.PresenceStatus
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -893,6 +897,480 @@ class RadarTest {
 
             s.logout()
             sc.cancel()
+        }
+    }
+}
+
+/**
+ * Offline IM retrieval via the `ReadOfflineMsgs` capability with UDP `RetrieveInstantMessages` (Low 255)
+ * fallback, mute filtering, historical timestamp preservation, auto-reply suppression, deduplication,
+ * and single-fetch-per-login guarding across teleports.
+ */
+class OfflineImTest {
+    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) { f()?.let { return it }; delay(25) }
+        throw AssertionError("condition not met in ${timeoutMs}ms")
+    }
+
+    private fun login(sim: FakeSim, seed: String = "", sessionId: UUID = UUID.randomUUID()) = LoginResult(
+        agentId = sim.agent.toString(),
+        sessionId = sessionId.toString(),
+        secureSessionId = "",
+        circuitCode = 99,
+        simIp = "127.0.0.1",
+        simPort = sim.socket.localPort,
+        seedCapability = seed,
+        firstName = "Test",
+        lastName = "Resident",
+        regionX = sim.gridX * 256,
+        regionY = sim.gridY * 256,
+        message = "",
+        buddies = emptyList(),
+        inventoryRootId = null,
+        mfaHash = null,
+        raw = emptyMap(),
+    )
+
+    private fun offlineMsgMap(
+        fromAgentId: UUID,
+        fromName: String,
+        toAgentId: UUID,
+        dialog: Int = ImDialog.MESSAGE_FROM_AGENT,
+        sessionId: UUID = UUID.randomUUID(),
+        message: String = "Hello while you were away",
+        timestamp: Long = 1_700_000_123L,
+        offline: Int = 1,
+        fromGroup: Boolean = false,
+        regionId: UUID = UUID.randomUUID(),
+        position: List<Double> = listOf(128.5, 64.25, 25.0),
+        binaryBucket: ByteArray = ByteArray(0),
+    ): Map<String, Any?> = mapOf(
+        "from_agent_id" to fromAgentId,
+        "from_agent_name" to fromName,
+        "to_agent_id" to toAgentId,
+        "from_group" to fromGroup,
+        "dialog" to dialog,
+        "id" to sessionId,
+        "message" to message,
+        "offline" to offline,
+        "timestamp" to timestamp.toInt(),
+        "region_id" to regionId,
+        "position" to position,
+        "binary_bucket" to binaryBucket,
+    )
+
+    @Test fun parseReadOfflineMsgsSupportsMapWrapperAndRootArray() {
+        val fromId = UUID.randomUUID()
+        val toId = UUID.randomUUID()
+        val regionId = UUID.randomUUID()
+        val imSessionId = UUID.randomUUID()
+        val bucket = byteArrayOf(6, 1, 2, 3, 4)
+        val entry = offlineMsgMap(
+            fromAgentId = fromId,
+            fromName = "Offline Pal",
+            toAgentId = toId,
+            dialog = ImDialog.MESSAGE_FROM_AGENT,
+            sessionId = imSessionId,
+            message = "Missed you!",
+            timestamp = 1_700_000_500L,
+            offline = 1,
+            fromGroup = false,
+            regionId = regionId,
+            position = listOf(10.5, 20.25, 30.0),
+            binaryBucket = bucket,
+        )
+
+        val wrappedXml = Llsd.toXml(mapOf("msgs" to listOf(entry))).toByteArray()
+        val fromMap = OfflineImParser.parseXml(wrappedXml)
+        assertEquals(1, fromMap.size)
+        val m1 = fromMap.single()
+        assertEquals(fromId, m1.fromAgentId)
+        assertEquals("Offline Pal", m1.fromName)
+        assertEquals(toId, m1.toAgentId)
+        assertFalse(m1.fromGroup)
+        assertEquals(ImDialog.MESSAGE_FROM_AGENT, m1.dialog)
+        assertEquals(imSessionId, m1.sessionId)
+        assertEquals("Missed you!", m1.message)
+        assertEquals(1, m1.offline)
+        assertEquals(1_700_000_500L, m1.timestamp)
+        assertEquals(regionId, m1.regionId)
+        assertArrayEquals(floatArrayOf(10.5f, 20.25f, 30.0f), m1.position, 0.001f)
+        assertArrayEquals(bucket, m1.binaryBucket)
+
+        val rootArrayXml = Llsd.toXml(listOf(entry.filterKeys { it != "offline" })).toByteArray()
+        val fromArray = OfflineImParser.parseXml(rootArrayXml)
+        assertEquals(1, fromArray.size)
+        assertEquals("Missed you!", fromArray.single().message)
+        // Missing offline key in ReadOfflineMsgs defaults to offline = 1
+        assertEquals(1, fromArray.single().offline)
+    }
+
+    @Test fun loginFetchesReadOfflineMsgsViaHttpAndRoutesImsAndOffers() = runBlocking {
+        assertTrue("Caps.WANTED must request ReadOfflineMsgs", "ReadOfflineMsgs" in Caps.WANTED)
+        FakeSim().use { sim ->
+            val palId = UUID.randomUUID()
+            val invSenderId = UUID.randomUUID()
+            val groupId = UUID.randomUUID()
+            val friendSenderId = UUID.randomUUID()
+            val imTs = 1_700_001_000L
+            val acceptHeaders = java.util.concurrent.CopyOnWriteArrayList<String?>()
+            val itemUuid = UUID.randomUUID()
+            val invBucket = byteArrayOf(6) + Messages.uuidBytes(itemUuid)
+            val offlineXml = Llsd.toXml(
+                mapOf(
+                    "msgs" to listOf(
+                        offlineMsgMap(
+                            fromAgentId = palId,
+                            fromName = "Offline Friend",
+                            toAgentId = sim.agent,
+                            dialog = ImDialog.MESSAGE_FROM_AGENT,
+                            message = "See you tomorrow",
+                            timestamp = imTs,
+                        ),
+                        offlineMsgMap(
+                            fromAgentId = invSenderId,
+                            fromName = "Gift Giver",
+                            toAgentId = sim.agent,
+                            dialog = ImDialog.INVENTORY_OFFERED,
+                            message = "Cool Hat",
+                            timestamp = imTs + 10,
+                            binaryBucket = invBucket,
+                        ),
+                        offlineMsgMap(
+                            fromAgentId = groupId,
+                            fromName = "Group Officer",
+                            toAgentId = sim.agent,
+                            dialog = ImDialog.GROUP_INVITATION,
+                            message = "Join Builders Guild",
+                            timestamp = imTs + 20,
+                        ),
+                        offlineMsgMap(
+                            fromAgentId = friendSenderId,
+                            fromName = "New Pal",
+                            toAgentId = sim.agent,
+                            dialog = ImDialog.FRIENDSHIP_OFFERED,
+                            message = "Let's be friends",
+                            timestamp = imTs + 30,
+                        ),
+                    ),
+                ),
+            ).toByteArray()
+
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                    if (url == "http://caps.test/read-offline") {
+                        acceptHeaders += headers["Accept"]
+                        return HttpResponse(200, offlineXml)
+                    }
+                    return HttpResponse(404, ByteArray(0))
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "http://caps.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("ReadOfflineMsgs" to "http://caps.test/read-offline")).toByteArray(),
+                    )
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val sc = scope()
+            val s = ViewerSession(http, sc, clock = { 1_800_000_000_000L })
+            s.connect(login(sim, seed = "http://caps.test/seed"))
+
+            val imEntry = eventually {
+                s.chat.value.firstOrNull { it.kind == ChatKind.IM && it.fromId == palId && it.text == "See you tomorrow" }
+            }
+            assertEquals("Offline IM should preserve historical timestamp", imTs * 1000L, imEntry.timestampMs)
+            assertEquals(listOf("application/llsd+xml"), acceptHeaders.toList())
+
+            eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.fromId == invSenderId } }
+            eventually { s.offers.value.filterIsInstance<PendingOffer.GroupInvitation>().firstOrNull { it.groupId == groupId } }
+            eventually { s.offers.value.filterIsInstance<PendingOffer.Friend>().firstOrNull { it.fromAgentId == friendSenderId } }
+
+            delay(150)
+            assertFalse(
+                "UDP RetrieveInstantMessages should not be sent when ReadOfflineMsgs succeeds",
+                sim.received.contains(Msg.RetrieveInstantMessages),
+            )
+            s.logout(); sc.cancel()
+        }
+    }
+
+    @Test fun udpFallbackSentWhenSeedBlankOrCapAbsentOrHttpFails() = runBlocking {
+        // 1. Blank seed capability
+        FakeSim().use { sim ->
+            val sc = scope()
+            val sid = UUID.randomUUID()
+            val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, sc)
+            s.connect(login(sim, seed = "", sessionId = sid))
+            val pkt = eventually { sim.packets.firstOrNull { it.first == Msg.RetrieveInstantMessages } }
+            val r = WireReader(pkt.second)
+            assertEquals(sim.agent, r.uuid())
+            assertEquals(sid, r.uuid())
+            s.logout(); sc.cancel()
+        }
+
+        // 2. Seed capability fetch fails
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(500, ByteArray(0)) }, sc)
+            s.connect(login(sim, seed = "http://caps.test/seed"))
+            eventually { sim.received.firstOrNull { it == Msg.RetrieveInstantMessages } }
+            s.logout(); sc.cancel()
+        }
+
+        // 3. ReadOfflineMsgs absent from seed capability response
+        FakeSim().use { sim ->
+            val sc = scope()
+            val http = FakeHttp { url, _ ->
+                if (url == "http://caps.test/seed") HttpResponse(200, Llsd.toXml(emptyMap<String, Any?>()).toByteArray())
+                else HttpResponse(404, ByteArray(0))
+            }
+            val s = ViewerSession(http, sc)
+            s.connect(login(sim, seed = "http://caps.test/seed"))
+            eventually { sim.received.firstOrNull { it == Msg.RetrieveInstantMessages } }
+            s.logout(); sc.cancel()
+        }
+
+        // 4. ReadOfflineMsgs HTTP GET returns 500
+        FakeSim().use { sim ->
+            val sc = scope()
+            val http = FakeHttp { url, _ ->
+                when (url) {
+                    "http://caps.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("ReadOfflineMsgs" to "http://caps.test/read-offline")).toByteArray(),
+                    )
+                    "http://caps.test/read-offline" -> HttpResponse(500, ByteArray(0))
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val s = ViewerSession(http, sc)
+            s.connect(login(sim, seed = "http://caps.test/seed"))
+            eventually { sim.received.firstOrNull { it == Msg.RetrieveInstantMessages } }
+            s.logout(); sc.cancel()
+        }
+    }
+
+    @Test fun offlineImsRespectMuteListAndDeduplicateAcrossHttpAndUdp() = runBlocking {
+        FakeSim().use { sim ->
+            val mutedId = UUID.randomUUID()
+            val allowedId = UUID.randomUUID()
+            val imSessionId = UUID.randomUUID()
+            val ts = 1_700_002_000L
+            val muteStore = object : MuteCacheStore {
+                override fun load(agentId: UUID) = CachedMuteList(
+                    rawText = "",
+                    crc = 1L,
+                    entries = listOf(MuteEntry(id = mutedId, name = "Muted Spammer", type = MuteType.AGENT, flags = MuteFlags.DEFAULT)),
+                )
+                override fun save(agentId: UUID, rawText: String, crc: Long) {}
+            }
+            val offlineXml = Llsd.toXml(
+                mapOf(
+                    "msgs" to listOf(
+                        offlineMsgMap(
+                            fromAgentId = mutedId,
+                            fromName = "Muted Spammer",
+                            toAgentId = sim.agent,
+                            message = "Blocked offline spam",
+                            timestamp = ts,
+                        ),
+                        offlineMsgMap(
+                            fromAgentId = allowedId,
+                            fromName = "Good Friend",
+                            toAgentId = sim.agent,
+                            sessionId = imSessionId,
+                            message = "Only once please",
+                            timestamp = ts,
+                        ),
+                    ),
+                ),
+            ).toByteArray()
+
+            val http = FakeHttp { url, _ ->
+                when (url) {
+                    "http://caps.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("ReadOfflineMsgs" to "http://caps.test/read-offline")).toByteArray(),
+                    )
+                    "http://caps.test/read-offline" -> HttpResponse(200, offlineXml)
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val sc = scope()
+            val s = ViewerSession(http, sc, muteCacheStore = muteStore)
+            s.connect(login(sim, seed = "http://caps.test/seed"))
+
+            eventually { s.chat.value.firstOrNull { it.fromId == allowedId && it.text == "Only once please" } }
+
+            // Inject the exact same offline IM over UDP to simulate a race between HTTP and UDP paths.
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    WireWriter().uuid(allowedId).uuid(UUID(0, 0)).bool(false).uuid(sim.agent).u32(0)
+                        .uuid(UUID(0, 0)).vec3(0f, 0f, 0f).u8(1).u8(ImDialog.MESSAGE_FROM_AGENT)
+                        .uuid(imSessionId).u32(ts).str1("Good Friend").str2("Only once please").bin2(ByteArray(0)).u32(0)
+                        .toByteArray(),
+                    true,
+                ),
+            )
+            delay(200)
+            assertEquals(1, s.chat.value.count { it.fromId == allowedId && it.text == "Only once please" })
+            assertTrue(s.chat.value.none { it.fromId == mutedId })
+            s.logout(); sc.cancel()
+        }
+    }
+
+    @Test fun offlineImsSuppressAutoReplyAndBusyTeleportAutoDecline() = runBlocking {
+        FakeSim().use { sim ->
+            val palId = UUID.randomUUID()
+            val lureSenderId = UUID.randomUUID()
+            val livePalId = UUID.randomUUID()
+            val offlineXml = Llsd.toXml(
+                mapOf(
+                    "msgs" to listOf(
+                        offlineMsgMap(
+                            fromAgentId = palId,
+                            fromName = "Offline Pal",
+                            toAgentId = sim.agent,
+                            dialog = ImDialog.MESSAGE_FROM_AGENT,
+                            message = "Historical message",
+                            timestamp = 1_700_003_000L,
+                        ),
+                        offlineMsgMap(
+                            fromAgentId = lureSenderId,
+                            fromName = "Offline Lurer",
+                            toAgentId = sim.agent,
+                            dialog = ImDialog.LURE_USER,
+                            message = "Old teleport offer",
+                            timestamp = 1_700_003_010L,
+                        ),
+                    ),
+                ),
+            ).toByteArray()
+
+            val http = FakeHttp { url, _ ->
+                when (url) {
+                    "http://caps.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("ReadOfflineMsgs" to "http://caps.test/read-offline")).toByteArray(),
+                    )
+                    "http://caps.test/read-offline" -> HttpResponse(200, offlineXml)
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val sc = scope()
+            val s = ViewerSession(http, sc)
+            s.updatePresenceConfig(
+                PresenceConfig(
+                    status = PresenceStatus.BUSY,
+                    busyMessage = "Currently busy",
+                    busyAutoDeclineTp = true,
+                ),
+            )
+            s.connect(login(sim, seed = "http://caps.test/seed"))
+
+            eventually { s.chat.value.firstOrNull { it.fromId == palId && it.text == "Historical message" } }
+            eventually { s.offers.value.filterIsInstance<PendingOffer.Lure>().firstOrNull { it.fromAgentId == lureSenderId } }
+            delay(200)
+            assertTrue(
+                "Offline IM must not trigger auto-reply",
+                sim.imsSent.none { it.first == ImDialog.BUSY_AUTO_RESPONSE && it.second == palId },
+            )
+            assertTrue(
+                "Offline lure must not trigger Busy auto-decline",
+                sim.imsSent.none { it.first == ImDialog.DENY_LURE && it.second == lureSenderId },
+            )
+
+            // Live IM while Busy still triggers auto-reply
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    WireWriter().uuid(livePalId).uuid(UUID(0, 0)).bool(false).uuid(sim.agent).u32(0)
+                        .uuid(UUID(0, 0)).vec3(0f, 0f, 0f).u8(0).u8(ImDialog.MESSAGE_FROM_AGENT)
+                        .uuid(UUID.randomUUID()).u32(0).str1("Live Pal").str2("Ping!").bin2(ByteArray(0)).u32(0)
+                        .toByteArray(),
+                    true,
+                ),
+            )
+            val autoReply = eventually {
+                sim.imsSent.firstOrNull { it.first == ImDialog.BUSY_AUTO_RESPONSE && it.second == livePalId }
+            }
+            assertEquals("Currently busy", autoReply.third)
+            s.logout(); sc.cancel()
+        }
+    }
+
+    @Test fun offlineMsgsFetchedOnlyOnceAcrossTeleports() = runBlocking {
+        FakeSim("Origin", 1000, 1001).use { origin ->
+            FakeSim("Destination", 2000, 2001).use { target ->
+                val fetchCount = AtomicInteger(0)
+                val emptyXml = Llsd.toXml(mapOf("msgs" to emptyList<Any?>())).toByteArray()
+                val http = FakeHttp { url, _ ->
+                    when {
+                        url.endsWith("/seed") -> {
+                            val simName = url.removePrefix("http://caps.test/").substringBefore('/')
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(mapOf("ReadOfflineMsgs" to "http://caps.test/$simName/read-offline")).toByteArray(),
+                            )
+                        }
+                        url.endsWith("/read-offline") -> {
+                            fetchCount.incrementAndGet()
+                            HttpResponse(200, emptyXml)
+                        }
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+
+                val sc = scope()
+                val s = ViewerSession(http, sc)
+                s.connect(login(origin, seed = "http://caps.test/origin/seed"))
+                eventually { fetchCount.get().takeIf { it == 1 } }
+
+                // Teleport to a second simulator with its own seed capability
+                s.onEvent(
+                    SimEvent(
+                        "TeleportFinish",
+                        mapOf(
+                            "Info" to listOf(
+                                mapOf(
+                                    "SimIP" to byteArrayOf(127, 0, 0, 1),
+                                    "SimPort" to target.socket.localPort,
+                                    "SeedCapability" to "http://caps.test/target/seed",
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+                eventually { s.region.value?.takeIf { it.name == "Destination" } }
+                delay(200)
+                assertEquals("Teleport must not re-fetch ReadOfflineMsgs", 1, fetchCount.get())
+                assertFalse(
+                    "Teleport must not send UDP RetrieveInstantMessages",
+                    target.received.contains(Msg.RetrieveInstantMessages),
+                )
+
+                // A fresh login after logout resets the guard and fetches again
+                s.logout()
+                s.connect(login(origin, seed = "http://caps.test/origin/seed"))
+                eventually { fetchCount.get().takeIf { it == 2 } }
+                s.logout(); sc.cancel()
+            }
         }
     }
 }

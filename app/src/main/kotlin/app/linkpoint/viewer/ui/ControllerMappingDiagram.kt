@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.view.KeyEvent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -207,7 +210,7 @@ fun VisualGameControllerPanel(
             ) {
                 Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Clear Pad")
+                Text(stringResource(R.string.settings_controller_mapping_dia_clear_pad))
             }
         }
 
@@ -370,7 +373,7 @@ fun VisualGameControllerPanel(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = "Left Stick Horizontal Axis",
+                text = stringResource(R.string.settings_controller_mapping_dia_left_stick_horizontal_axis),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurface,
             )
@@ -567,7 +570,7 @@ private fun DpadCluster(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            text = "D-PAD",
+            text = stringResource(R.string.settings_controller_mapping_dia_d_pad),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             letterSpacing = 0.8.sp,
@@ -622,7 +625,7 @@ private fun FaceDiamondCluster(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            text = "ACTIONS",
+            text = stringResource(R.string.settings_controller_mapping_dia_actions),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             letterSpacing = 0.8.sp,
@@ -884,9 +887,9 @@ fun AssignGamepadButtonDialog(
         onDismissRequest = onDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Bind ${buttonSpec.fullName}")
+                Text(stringResource(R.string.settings_controller_mapping_dia_bind, buttonSpec.fullName))
                 Text(
-                    text = "SL Default: ${buttonSpec.secondLifeHint} · Current: ${currentAction?.label ?: "Unbound"}",
+                    text = stringResource(R.string.settings_controller_mapping_dia_sl_default_current, buttonSpec.secondLifeHint, currentAction?.label ?: "Unbound"),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -904,7 +907,7 @@ fun AssignGamepadButtonDialog(
                     FilterChip(
                         selected = categoryFilter == null,
                         onClick = { categoryFilter = null },
-                        label = { Text("All") },
+                        label = { Text(stringResource(R.string.settings_controller_mapping_dia_all)) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     )
                     for (cat in ActionCategory.entries) {
@@ -952,14 +955,14 @@ fun AssignGamepadButtonDialog(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("assign_pad_unbind"),
-                    ) { Text("Unbind") }
+                    ) { Text(stringResource(R.string.settings_controller_mapping_dia_unbind)) }
                 }
                 TextButton(
                     onClick = onDismiss,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("assign_pad_cancel"),
-                ) { Text("Cancel") }
+                ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             }
         },
         confirmButton = {
@@ -975,7 +978,7 @@ fun AssignGamepadButtonDialog(
             ) {
                 Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("SL Default")
+                Text(stringResource(R.string.settings_controller_mapping_dia_sl_default))
             }
         },
     )
@@ -1029,7 +1032,7 @@ fun VisualGamepadButtonPickerGrid(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            text = "Or tap a physical controller button visually:",
+            text = stringResource(R.string.settings_controller_mapping_dia_or_tap_a_physical_controller),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
         )

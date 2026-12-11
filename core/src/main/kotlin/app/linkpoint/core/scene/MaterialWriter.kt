@@ -114,7 +114,14 @@ class MaterialWriter(
         pending.clear()
         val cap = capability() ?: return false
         val r = runCatching {
-            http.post(cap, buildRequest(data).toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 60_000)
+            http.post(
+                cap,
+                buildRequest(data).toByteArray(),
+                "application/llsd+xml",
+                mapOf("Accept" to "application/llsd+xml"),
+                60_000,
+                maxResponseBytes = 1 * 1024 * 1024,
+            )
         }.getOrNull() ?: return false
         if (!r.ok) return false
         val reply = runCatching { Llsd.parseXml(r.body).asLlsdMap() }.getOrNull() ?: return false

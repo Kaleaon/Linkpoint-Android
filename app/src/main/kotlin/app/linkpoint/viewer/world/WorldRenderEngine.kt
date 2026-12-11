@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import androidx.annotation.StringRes
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
@@ -15,6 +16,7 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.viewer.R
 import java.util.UUID
 
 /**
@@ -22,21 +24,21 @@ import java.util.UUID
  */
 enum class RenderEngineBackend(
     val key: String,
-    val label: String,
+    @param:StringRes val displayNameRes: Int,
     val shortLabel: String,
-    val summary: String,
+    @param:StringRes val subtitleRes: Int,
 ) {
     FILAMENT(
         key = "filament",
-        label = "Filament (PBR)",
+        displayNameRes = R.string.render_engine_filament_name,
         shortLabel = "Filament",
-        summary = "Physically based PBR materials, sky IBL, cascaded sun shadows, and bloom",
+        subtitleRes = R.string.render_engine_filament_subtitle,
     ),
     OPENGL_ES(
         key = "opengl_es",
-        label = "OpenGL ES (Lumiya)",
+        displayNameRes = R.string.render_engine_gles_name,
         shortLabel = "OpenGL ES",
-        summary = "Lightweight GLES 3.0 (with ES 2.0 fallback) shader & draw-list engine modeled on Lumiya",
+        subtitleRes = R.string.render_engine_gles_subtitle,
     ),
     ;
 

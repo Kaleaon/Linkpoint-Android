@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 
 /** One dynamic point/spot light packed for OpenGL ES shader uniforms. */
@@ -45,6 +46,24 @@ data class GlesDrawItem<T>(
     val distSq: Float = 0f,
     /** Groups rigged faces sharing the same avatar/animesh skeleton so BoneUniforms UBO uploads once. */
     val skeletonGroupKey: Long = 0L,
+    /** True when this face carries a resolved glTF 2.0 PBR material asset or override. */
+    val isPbr: Boolean = false,
+    val metallic: Float = 0f,
+    val roughness: Float = 0.85f,
+    val emissiveR: Float = 0f,
+    val emissiveG: Float = 0f,
+    val emissiveB: Float = 0f,
+    val doubleSided: Boolean = false,
+    val normalTexGlId: Int = 0,
+    val mrTexGlId: Int = 0,
+    val emissiveTexGlId: Int = 0,
+    val hasNormalMap: Boolean = false,
+    val hasMrMap: Boolean = false,
+    val hasEmissiveMap: Boolean = false,
+    val baseKhr: TextureTransform? = null,
+    val normalKhr: TextureTransform? = null,
+    val mrKhr: TextureTransform? = null,
+    val emissiveKhr: TextureTransform? = null,
 )
 
 /** Partitioned and sorted draw queues for one frame, following Lumiya's opaque -> alpha passes. */

@@ -64,7 +64,7 @@ class WaterUnderwaterMaterialTest {
         // WaterFog.kt: F = 0.98, t1/t2/t3, L with the 1/1.7 exponent, D.
         assertTrue("t1", src.contains("float t1 = -kd * pow(0.98, ks * e0);"))
         assertTrue("t3", src.contains("float t3 = pow(0.98, t2 * l) - 1.0;"))
-        assertTrue("L exponent 1/1.7", src.contains("pow(min(t1 / t2 * t3, 1.0), 1.0 / 1.7)"))
+        assertTrue("L exponent 1/1.7", src.contains("pow(clamp(t1 / t2 * t3, 0.0, 1.0), 1.0 / 1.7)"))
         assertTrue("D attenuation", src.contains("float fogD = pow(0.98, l * kd);"))
         // Volumetric lighting (spec §3 `V`, Phase 5 track): the fog term
         // is scaled by 1 + V * volumetric — V = 0 (or absent) is exactly

@@ -19,6 +19,8 @@ enum class GlesShaderProgramId(val programName: String) {
     HUD("gles_hud"),
     GOD_RAYS("gles_god_rays"),
     POST_BLOOM("gles_post_bloom"),
+    SHADOW_DEPTH("gles_shadow_depth"),
+    SHADOW_RIGGED("gles_shadow_rigged"),
 }
 
 /** One compiled shader source pair targeting either OpenGL ES 3.0 or OpenGL ES 2.0. */
@@ -95,14 +97,40 @@ object GlesShaderCatalog {
     fun requiredUniforms(id: GlesShaderProgramId): List<String> = when (id) {
         GlesShaderProgramId.SKY -> listOf("uViewProj", "uHorizonColor", "uZenithColor", "uSunDir", "uSunColor", "uMoonDir", "uCloudTint", "uStarIntensity", "uTime", "uAuroraStrength", "uAuroraPhase", "uAuroraPrimary", "uAuroraSecondary")
         GlesShaderProgramId.TERRAIN -> listOf("uViewProj", "uComposition", "uDetail0", "uDetail1", "uDetail2", "uDetail3", "uDetailUse", "uTileScale", "uLightDir", "uLightColor", "uAmbientColor", "uFogColor", "uFogDensity", "uFogHeightFalloff", "uFogInscatterColor", "uWaterHeight", "uCameraPos")
-        GlesShaderProgramId.PRIM_LIT -> listOf("uViewProj", "uModel", "uTex", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff", "uGlow", "uFullbright", "uLightDir", "uLightColor", "uAmbientColor", "uLightCount", "uFogColor", "uFogDensity", "uFogHeightFalloff", "uFogInscatterColor", "uBloomStrength", "uToneMapEnabled", "uWaterHeight", "uCameraPos")
+        GlesShaderProgramId.PRIM_LIT -> listOf("uViewProj", "uModel", "uTex", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff", "uGlow", "uFullbright", "uEmissiveFactor", "uLightDir", "uLightColor", "uAmbientColor", "uLightCount", "uFogColor", "uFogDensity", "uFogHeightFalloff", "uFogInscatterColor", "uBloomStrength", "uToneMapEnabled", "uWaterHeight", "uCameraPos")
         GlesShaderProgramId.PRIM_UNLIT -> listOf("uViewProj", "uModel", "uTex", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff", "uGlow", "uFogColor", "uFogDensity", "uFogHeightFalloff", "uBloomStrength", "uToneMapEnabled", "uWaterHeight", "uCameraPos")
-        GlesShaderProgramId.RIGGED_MESH -> listOf("uViewProj", "uModel", "uBones", "uTex", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff", "uGlow", "uFullbright", "uLightDir", "uLightColor", "uAmbientColor", "uLightCount", "uFogColor", "uFogDensity", "uFogHeightFalloff", "uFogInscatterColor", "uBloomStrength", "uToneMapEnabled", "uWaterHeight", "uCameraPos")
+        GlesShaderProgramId.RIGGED_MESH -> listOf("uViewProj", "uModel", "uBones", "uTex", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff", "uGlow", "uFullbright", "uEmissiveFactor", "uLightDir", "uLightColor", "uAmbientColor", "uLightCount", "uFogColor", "uFogDensity", "uFogHeightFalloff", "uFogInscatterColor", "uBloomStrength", "uToneMapEnabled", "uWaterHeight", "uCameraPos")
         GlesShaderProgramId.WATER -> listOf("uViewProj", "uModel", "uNormalMap", "uUseNormalMap", "uTime", "uCameraPos", "uWaterHeight", "uFogColor", "uFogDensity", "uSkyColor", "uLightDir", "uLightColor", "uFresnelParams", "uWaveDirs")
         GlesShaderProgramId.PARTICLE -> listOf("uViewProj", "uTex")
         GlesShaderProgramId.HUD -> listOf("uOrthoProj", "uModel", "uTex", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff")
         GlesShaderProgramId.GOD_RAYS -> listOf("uSunScreenPos", "uRayColor", "uRayStrength", "uTime", "uAspect")
         GlesShaderProgramId.POST_BLOOM -> listOf("uSceneTex", "uBloomTex", "uTexelSize", "uPassMode", "uBloomThreshold", "uBloomStrength", "uExposure")
+        GlesShaderProgramId.SHADOW_DEPTH -> listOf("uLightViewProj", "uModel")
+        GlesShaderProgramId.SHADOW_RIGGED -> listOf("uLightViewProj", "uModel", "uBones")
+    }
+
+    /** Additional uniforms required only on OpenGL ES 3.0 (PBR maps, KHR transforms, and shadow PCF). */
+    fun requiredEs3Uniforms(id: GlesShaderProgramId): List<String> = when (id) {
+        GlesShaderProgramId.TERRAIN -> listOf("uLightViewProj", "uShadowMap", "uShadowParams")
+        GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH -> listOf(
+            "uNormalMap",
+            "uMetallicRoughnessMap",
+            "uEmissiveMap",
+            "uPbrParams",
+            "uPbrMapFlags",
+            "uKhrBaseXform",
+            "uKhrBaseRot",
+            "uKhrNormalXform",
+            "uKhrNormalRot",
+            "uKhrMrXform",
+            "uKhrMrRot",
+            "uKhrEmissiveXform",
+            "uKhrEmissiveRot",
+            "uLightViewProj",
+            "uShadowMap",
+            "uShadowParams",
+        )
+        else -> emptyList()
     }
 
     fun requiredAttributes(id: GlesShaderProgramId): List<String> = when (id) {
@@ -115,6 +143,8 @@ object GlesShaderCatalog {
         GlesShaderProgramId.WATER -> listOf("aPosition", "aUv")
         GlesShaderProgramId.PARTICLE -> listOf("aPosition", "aColor", "aUv")
         GlesShaderProgramId.GOD_RAYS, GlesShaderProgramId.POST_BLOOM -> listOf("aPosition", "aUv")
+        GlesShaderProgramId.SHADOW_DEPTH -> listOf("aPosition")
+        GlesShaderProgramId.SHADOW_RIGGED -> listOf("aPosition", "aJoints", "aWeights")
     }
 
     private fun es3Source(id: GlesShaderProgramId): GlesShaderPair = when (id) {
@@ -248,7 +278,29 @@ object GlesShaderCatalog {
                 uniform vec3 uFogInscatterColor;
                 uniform float uWaterHeight;
                 uniform vec3 uCameraPos;
+                uniform mat4 uLightViewProj;
+                uniform sampler2D uShadowMap;
+                uniform vec4 uShadowParams;
                 out vec4 fragColor;
+
+                float sampleShadowPcf(vec3 worldPos, float ndl) {
+                    if (uShadowParams.x < 0.5) return 1.0;
+                    vec4 lightClip = uLightViewProj * vec4(worldPos, 1.0);
+                    vec3 proj = (lightClip.xyz / max(lightClip.w, 1e-5)) * 0.5 + 0.5;
+                    if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0 || proj.z < 0.0 || proj.z > 1.0) {
+                        return 1.0;
+                    }
+                    float bias = max(uShadowParams.z * (1.0 - ndl), uShadowParams.z * 0.35);
+                    float t = uShadowParams.y;
+                    float lit = 0.0;
+                    lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2(-0.5 * t, -0.5 * t)).r) ? 1.0 : 0.0;
+                    lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2( 0.5 * t, -0.5 * t)).r) ? 1.0 : 0.0;
+                    lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2(-0.5 * t,  0.5 * t)).r) ? 1.0 : 0.0;
+                    lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2( 0.5 * t,  0.5 * t)).r) ? 1.0 : 0.0;
+                    float edge = max(abs(proj.x - 0.5), abs(proj.y - 0.5)) * 2.0;
+                    float fade = 1.0 - smoothstep(0.85, 1.0, edge);
+                    return mix(1.0, lit * 0.25, uShadowParams.w * fade);
+                }
 
                 void main() {
                     float comp = texture(uComposition, vUv).r * 3.0;
@@ -268,8 +320,9 @@ object GlesShaderCatalog {
                     vec3 n = normalize(vNormal);
                     vec3 lDir = normalize(uLightDir);
                     float ndl = max(dot(n, lDir), 0.0);
+                    float shadow = sampleShadowPcf(vWorldPos, ndl);
                     float hemi = 0.5 + 0.5 * n.z;
-                    vec3 lit = albedo * (uAmbientColor * mix(0.78, 1.12, hemi) + uLightColor * ndl);
+                    vec3 lit = albedo * (uAmbientColor * mix(0.78, 1.12, hemi) + uLightColor * (ndl * shadow));
 
                     vec3 toFrag = vWorldPos - uCameraPos;
                     float dist = length(toFrag);
@@ -582,6 +635,8 @@ object GlesShaderCatalog {
 
         GlesShaderProgramId.GOD_RAYS -> godRaysShader(isEs3 = true)
         GlesShaderProgramId.POST_BLOOM -> postBloomShader(isEs3 = true)
+        GlesShaderProgramId.SHADOW_DEPTH -> shadowDepthShader(isEs3 = true)
+        GlesShaderProgramId.SHADOW_RIGGED -> shadowRiggedShader(isEs3 = true)
     }
 
     private fun es2Source(id: GlesShaderProgramId): GlesShaderPair = when (id) {
@@ -1009,6 +1064,85 @@ object GlesShaderCatalog {
 
         GlesShaderProgramId.GOD_RAYS -> godRaysShader(isEs3 = false)
         GlesShaderProgramId.POST_BLOOM -> postBloomShader(isEs3 = false)
+        GlesShaderProgramId.SHADOW_DEPTH -> shadowDepthShader(isEs3 = false)
+        GlesShaderProgramId.SHADOW_RIGGED -> shadowRiggedShader(isEs3 = false)
+    }
+
+    private fun shadowDepthShader(isEs3: Boolean): GlesShaderPair {
+        val header = if (isEs3) "#version 300 es" else "#version 100"
+        val attr = if (isEs3) "in" else "attribute"
+        val outDecl = if (isEs3) "out vec4 fragColor;" else ""
+        val outAssign = if (isEs3) "fragColor" else "gl_FragColor"
+        return GlesShaderPair(
+            glslVersionLabel = if (isEs3) "gles30" else "gles20",
+            vertexSource = """
+                $header
+                precision highp float;
+                $attr vec3 aPosition;
+                uniform mat4 uLightViewProj;
+                uniform mat4 uModel;
+                void main() {
+                    gl_Position = uLightViewProj * (uModel * vec4(aPosition, 1.0));
+                }
+            """.trimIndent(),
+            fragmentSource = """
+                $header
+                precision mediump float;
+                $outDecl
+                void main() {
+                    $outAssign = vec4(1.0);
+                }
+            """.trimIndent(),
+        )
+    }
+
+    private fun shadowRiggedShader(isEs3: Boolean): GlesShaderPair {
+        val header = if (isEs3) "#version 300 es" else "#version 100"
+        val attr = if (isEs3) "in" else "attribute"
+        val maxBones = if (isEs3) MAX_GPU_BONES_ES3 else MAX_GPU_BONES_ES2
+        val boneDecl = if (isEs3) {
+            "layout(std140) uniform BoneUniforms { mat4 uBones[$maxBones]; };"
+        } else {
+            "uniform mat4 uBones[$maxBones];"
+        }
+        val outDecl = if (isEs3) "out vec4 fragColor;" else ""
+        val outAssign = if (isEs3) "fragColor" else "gl_FragColor"
+        return GlesShaderPair(
+            glslVersionLabel = if (isEs3) "gles30" else "gles20",
+            vertexSource = """
+                $header
+                precision highp float;
+                $attr vec3 aPosition;
+                $attr vec4 aJoints;
+                $attr vec4 aWeights;
+                $boneDecl
+                uniform mat4 uLightViewProj;
+                uniform mat4 uModel;
+                void main() {
+                    int j0 = int(clamp(aJoints.x + 0.5, 0.0, ${maxBones - 1}.0));
+                    int j1 = int(clamp(aJoints.y + 0.5, 0.0, ${maxBones - 1}.0));
+                    int j2 = int(clamp(aJoints.z + 0.5, 0.0, ${maxBones - 1}.0));
+                    int j3 = int(clamp(aJoints.w + 0.5, 0.0, ${maxBones - 1}.0));
+                    float wSum = aWeights.x + aWeights.y + aWeights.z + aWeights.w;
+                    mat4 skinMat = wSum > 1e-5
+                        ? (uBones[j0] * aWeights.x +
+                           uBones[j1] * aWeights.y +
+                           uBones[j2] * aWeights.z +
+                           uBones[j3] * aWeights.w) / wSum
+                        : mat4(1.0);
+                    vec3 skinnedPos = (skinMat * vec4(aPosition, 1.0)).xyz;
+                    gl_Position = uLightViewProj * (uModel * vec4(skinnedPos, 1.0));
+                }
+            """.trimIndent(),
+            fragmentSource = """
+                $header
+                precision mediump float;
+                $outDecl
+                void main() {
+                    $outAssign = vec4(1.0);
+                }
+            """.trimIndent(),
+        )
     }
 
     private fun godRaysShader(isEs3: Boolean): GlesShaderPair {
@@ -1122,76 +1256,259 @@ object GlesShaderCatalog {
     }
 
     private fun litFragmentShader(isEs3: Boolean): String {
-        val header = if (isEs3) "#version 300 es" else "#version 100"
-        val inQual = if (isEs3) "in" else "varying"
-        val texFn = if (isEs3) "texture" else "texture2D"
-        val outDecl = if (isEs3) "out vec4 fragColor;" else ""
-        val outAssign = if (isEs3) "fragColor" else "gl_FragColor"
-        val sharedUniforms = if (isEs3) {
-            frameUniformsBlock("            ")
-        } else {
-            """
-            uniform vec3 uLightDir;
-            uniform vec3 uLightColor;
-            uniform vec3 uAmbientColor;
-            uniform int uLightCount;
-            uniform vec4 uLightPosRange[$MAX_POINT_LIGHTS];
-            uniform vec4 uLightColorInt[$MAX_POINT_LIGHTS];
-            uniform vec3 uFogColor;
-            uniform float uFogDensity;
-            uniform float uFogHeightFalloff;
-            uniform vec3 uFogInscatterColor;
-            uniform float uBloomStrength;
-            uniform float uToneMapEnabled;
-            uniform float uWaterHeight;
-            uniform vec3 uCameraPos;
-            """.trimIndent().prependIndent("            ").trimStart()
+        if (!isEs3) {
+            return """
+                #version 100
+                precision mediump float;
+                varying vec3 vWorldPos;
+                varying vec3 vNormal;
+                varying vec2 vUv;
+                uniform vec3 uLightDir;
+                uniform vec3 uLightColor;
+                uniform vec3 uAmbientColor;
+                uniform int uLightCount;
+                uniform vec4 uLightPosRange[$MAX_POINT_LIGHTS];
+                uniform vec4 uLightColorInt[$MAX_POINT_LIGHTS];
+                uniform vec3 uFogColor;
+                uniform float uFogDensity;
+                uniform float uFogHeightFalloff;
+                uniform vec3 uFogInscatterColor;
+                uniform float uBloomStrength;
+                uniform float uToneMapEnabled;
+                uniform float uWaterHeight;
+                uniform vec3 uCameraPos;
+                uniform sampler2D uTex;
+                uniform vec4 uColor;
+                uniform float uAlphaCutoff;
+                uniform float uGlow;
+                uniform float uFullbright;
+                uniform vec3 uEmissiveFactor;
+                vec3 acesFilm(vec3 x) {
+                    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+                }
+                void main() {
+                    vec4 tex = texture2D(uTex, vUv);
+                    vec4 base = tex * uColor;
+                    if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
+                    vec3 n = normalize(vNormal);
+                    vec3 lDir = normalize(uLightDir);
+                    vec3 toCam = uCameraPos - vWorldPos;
+                    float dist = length(toCam);
+                    vec3 viewDir = toCam / max(dist, 0.001);
+                    float ndl = max(dot(n, lDir), 0.0);
+                    float hemi = 0.5 + 0.5 * n.z;
+                    vec3 halfVec = normalize(lDir + viewDir);
+                    float spec = pow(max(dot(n, halfVec), 0.0), 48.0) * (0.16 + 0.12 * ndl);
+                    float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.11;
+                    vec3 accum = uAmbientColor * mix(0.74, 1.14, hemi) + uLightColor * ndl;
+                    for (int i = 0; i < $MAX_POINT_LIGHTS; i++) {
+                        if (i >= uLightCount) break;
+                        vec3 toLight = uLightPosRange[i].xyz - vWorldPos;
+                        float radius = max(uLightPosRange[i].w, 0.1);
+                        float d = length(toLight);
+                        if (d < radius) {
+                            float att = 1.0 - (d / radius);
+                            att = att * att;
+                            float pNdl = max(dot(n, toLight / max(d, 0.001)), 0.0);
+                            accum += uLightColorInt[i].rgb * (uLightColorInt[i].a * att * (0.25 + 0.75 * pNdl));
+                        }
+                    }
+                    vec3 shaded = base.rgb * accum + uLightColor * spec + uFogColor * rim;
+                    vec3 lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + uEmissiveFactor + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
+                    bool under = uCameraPos.z < uWaterHeight || vWorldPos.z < uWaterHeight;
+                    float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
+                    float fogFactor = under
+                        ? 1.0 - exp(-dist * max(uFogDensity * 0.035, 0.01))
+                        : clamp((1.0 - exp(-max(dist - 36.0, 0.0) * max(uFogDensity, 0.0014))) * heightAtten, 0.0, 0.78);
+                    float sunScatter = under ? 0.0 : pow(max(dot(-viewDir, lDir), 0.0), 6.0) * 0.32;
+                    vec3 fogTint = mix(uFogColor, uFogInscatterColor, sunScatter);
+                    vec3 outCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
+                    if (uToneMapEnabled > 0.5) outCol = acesFilm(outCol);
+                    gl_FragColor = vec4(outCol, base.a);
+                }
+            """.trimIndent()
         }
         return """
-            $header
+            #version 300 es
             precision mediump float;
-            $inQual vec3 vWorldPos;
-            $inQual vec3 vNormal;
-            $inQual vec2 vUv;
-            $sharedUniforms
+            in vec3 vWorldPos;
+            in vec3 vNormal;
+            in vec2 vUv;
+            ${frameUniformsBlock("            ")}
             uniform sampler2D uTex;
+            uniform sampler2D uNormalMap;
+            uniform sampler2D uMetallicRoughnessMap;
+            uniform sampler2D uEmissiveMap;
+            uniform sampler2D uShadowMap;
+            uniform mat4 uLightViewProj;
+            uniform vec4 uShadowParams;
             uniform vec4 uColor;
             uniform float uAlphaCutoff;
             uniform float uGlow;
             uniform float uFullbright;
-            $outDecl
+            uniform vec4 uPbrParams;
+            uniform vec4 uPbrMapFlags;
+            uniform vec3 uEmissiveFactor;
+            uniform vec4 uKhrBaseXform;
+            uniform vec2 uKhrBaseRot;
+            uniform vec4 uKhrNormalXform;
+            uniform vec2 uKhrNormalRot;
+            uniform vec4 uKhrMrXform;
+            uniform vec2 uKhrMrRot;
+            uniform vec4 uKhrEmissiveXform;
+            uniform vec2 uKhrEmissiveRot;
+            out vec4 fragColor;
+
             vec3 acesFilm(vec3 x) {
                 return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
             }
+
+            vec2 khrUv(vec2 uv, vec4 xform, vec2 rot) {
+                vec2 kuv = uv * xform.zw;
+                return vec2(kuv.x * rot.x - kuv.y * rot.y, kuv.x * rot.y + kuv.y * rot.x) + xform.xy;
+            }
+
+            vec3 srgbToLinear(vec3 c) {
+                vec3 low = c / vec3(12.92);
+                vec3 high = pow((c + vec3(0.055)) / vec3(1.055), vec3(2.4));
+                return mix(high, low, lessThanEqual(c, vec3(0.04045)));
+            }
+
+            mat3 cotangentFrame(vec3 N, vec3 p, vec2 uv) {
+                vec3 dp1 = dFdx(p);
+                vec3 dp2 = dFdy(p);
+                vec2 duv1 = dFdx(uv);
+                vec2 duv2 = dFdy(uv);
+                vec3 dp2perp = cross(dp2, N);
+                vec3 dp1perp = cross(N, dp1);
+                vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+                vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+                float invmax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-8);
+                return mat3(T * invmax, B * invmax, N);
+            }
+
+            float sampleShadowPcf(vec3 worldPos, float ndl) {
+                if (uShadowParams.x < 0.5) return 1.0;
+                vec4 lightClip = uLightViewProj * vec4(worldPos, 1.0);
+                vec3 proj = (lightClip.xyz / max(lightClip.w, 1e-5)) * 0.5 + 0.5;
+                if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0 || proj.z < 0.0 || proj.z > 1.0) {
+                    return 1.0;
+                }
+                float bias = max(uShadowParams.z * (1.0 - ndl), uShadowParams.z * 0.35);
+                float t = uShadowParams.y;
+                float lit = 0.0;
+                lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2(-0.5 * t, -0.5 * t)).r) ? 1.0 : 0.0;
+                lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2( 0.5 * t, -0.5 * t)).r) ? 1.0 : 0.0;
+                lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2(-0.5 * t,  0.5 * t)).r) ? 1.0 : 0.0;
+                lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2( 0.5 * t,  0.5 * t)).r) ? 1.0 : 0.0;
+                float edge = max(abs(proj.x - 0.5), abs(proj.y - 0.5)) * 2.0;
+                float fade = 1.0 - smoothstep(0.85, 1.0, edge);
+                return mix(1.0, lit * 0.25, uShadowParams.w * fade);
+            }
+
+            vec3 evalPbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness) {
+                float NdotL = max(dot(N, L), 0.0);
+                if (NdotL <= 0.0) return vec3(0.0);
+                vec3 H = normalize(V + L);
+                float NdotV = max(dot(N, V), 0.001);
+                float NdotH = max(dot(N, H), 0.0);
+                float HdotV = max(dot(H, V), 0.0);
+                vec3 F0 = mix(vec3(0.04), albedo, metallic);
+                vec3 F = F0 + (vec3(1.0) - F0) * pow(1.0 - HdotV, 5.0);
+                float a = roughness * roughness;
+                float a2 = max(a * a, 0.0001);
+                float denomD = NdotH * NdotH * (a2 - 1.0) + 1.0;
+                float D = a2 / max(3.14159265 * denomD * denomD, 0.0001);
+                float k = (roughness + 1.0) * (roughness + 1.0) * 0.125;
+                float gV = NdotV / (NdotV * (1.0 - k) + k);
+                float gL = NdotL / (NdotL * (1.0 - k) + k);
+                float G = gV * gL;
+                vec3 spec = (D * G * F) / max(4.0 * NdotV * NdotL, 0.001);
+                vec3 kD = (vec3(1.0) - F) * (1.0 - metallic);
+                return (kD * albedo / 3.14159265 + spec) * radiance * NdotL;
+            }
+
             void main() {
-                vec4 tex = $texFn(uTex, vUv);
+                vec2 baseUv = (uPbrParams.z > 0.5) ? khrUv(vUv, uKhrBaseXform, uKhrBaseRot) : vUv;
+                vec4 tex = texture(uTex, baseUv);
                 vec4 base = tex * uColor;
                 if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
-                vec3 n = normalize(vNormal);
+                vec3 geomN = normalize(vNormal);
+                if (!gl_FrontFacing) geomN = -geomN;
+                vec3 n = geomN;
+                if (uPbrMapFlags.x > 0.5) {
+                    vec2 normUv = khrUv(vUv, uKhrNormalXform, uKhrNormalRot);
+                    vec3 mapN = texture(uNormalMap, normUv).xyz * 2.0 - 1.0;
+                    mat3 tbn = cotangentFrame(geomN, vWorldPos, normUv);
+                    n = normalize(tbn * mapN);
+                }
                 vec3 lDir = normalize(uLightDir);
                 vec3 toCam = uCameraPos - vWorldPos;
                 float dist = length(toCam);
                 vec3 viewDir = toCam / max(dist, 0.001);
                 float ndl = max(dot(n, lDir), 0.0);
+                float shadow = sampleShadowPcf(vWorldPos, ndl);
                 float hemi = 0.5 + 0.5 * n.z;
-                // Aurora-inspired hemisphere ambient + Blinn-Phong specular + subtle Fresnel rim
-                vec3 halfVec = normalize(lDir + viewDir);
-                float spec = pow(max(dot(n, halfVec), 0.0), 48.0) * (0.16 + 0.12 * ndl);
-                float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.11;
-                vec3 accum = uAmbientColor * mix(0.74, 1.14, hemi) + uLightColor * ndl;
-                for (int i = 0; i < $MAX_POINT_LIGHTS; i++) {
-                    if (i >= uLightCount) break;
-                    vec3 toLight = uLightPosRange[i].xyz - vWorldPos;
-                    float radius = max(uLightPosRange[i].w, 0.1);
-                    float d = length(toLight);
-                    if (d < radius) {
-                        float att = 1.0 - (d / radius);
-                        att = att * att;
-                        float pNdl = max(dot(n, toLight / max(d, 0.001)), 0.0);
-                        accum += uLightColorInt[i].rgb * (uLightColorInt[i].a * att * (0.25 + 0.75 * pNdl));
-                    }
+
+                vec3 emissive = uEmissiveFactor;
+                if (uPbrMapFlags.z > 0.5) {
+                    vec2 emUv = khrUv(vUv, uKhrEmissiveXform, uKhrEmissiveRot);
+                    emissive *= srgbToLinear(texture(uEmissiveMap, emUv).rgb);
                 }
-                vec3 shaded = base.rgb * accum + uLightColor * spec + uFogColor * rim;
+
+                vec3 shaded;
+                if (uPbrParams.z > 0.5) {
+                    float ao = 1.0;
+                    float roughness = clamp(uPbrParams.y, 0.04, 1.0);
+                    float metallic = clamp(uPbrParams.x, 0.0, 1.0);
+                    if (uPbrMapFlags.y > 0.5) {
+                        vec2 mrUv = khrUv(vUv, uKhrMrXform, uKhrMrRot);
+                        vec3 mr = texture(uMetallicRoughnessMap, mrUv).rgb;
+                        ao = mr.r;
+                        roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
+                        metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
+                    }
+                    vec3 albedoLin = srgbToLinear(clamp(base.rgb, 0.0, 1.0));
+                    vec3 direct = evalPbrLight(n, viewDir, lDir, uLightColor * (2.2 * shadow), albedoLin, metallic, roughness);
+                    for (int i = 0; i < $MAX_POINT_LIGHTS; i++) {
+                        if (i >= uLightCount) break;
+                        vec3 toLight = uLightPosRange[i].xyz - vWorldPos;
+                        float radius = max(uLightPosRange[i].w, 0.1);
+                        float d = length(toLight);
+                        if (d < radius) {
+                            float att = 1.0 - (d / radius);
+                            att = att * att;
+                            vec3 pDir = toLight / max(d, 0.001);
+                            direct += evalPbrLight(n, viewDir, pDir, uLightColorInt[i].rgb * (uLightColorInt[i].a * att * 2.2), albedoLin, metallic, roughness);
+                        }
+                    }
+                    vec3 ambEnv = uAmbientColor * mix(0.68, 1.18, hemi) * ao;
+                    vec3 F0 = mix(vec3(0.04), albedoLin, metallic);
+                    float ndv = max(dot(n, viewDir), 0.0);
+                    vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
+                    vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
+                    vec3 envSpec = Fenv * mix(uAmbientColor, uFogColor, 0.45) * (1.0 - roughness * 0.7) * ao;
+                    vec3 pbrLin = envDiff + envSpec + direct + emissive;
+                    shaded = pow(max(pbrLin, vec3(0.0)), vec3(1.0 / 2.2));
+                } else {
+                    vec3 halfVec = normalize(lDir + viewDir);
+                    float spec = pow(max(dot(n, halfVec), 0.0), 48.0) * (0.16 + 0.12 * ndl) * shadow;
+                    float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.11;
+                    vec3 accum = uAmbientColor * mix(0.74, 1.14, hemi) + uLightColor * (ndl * shadow);
+                    for (int i = 0; i < $MAX_POINT_LIGHTS; i++) {
+                        if (i >= uLightCount) break;
+                        vec3 toLight = uLightPosRange[i].xyz - vWorldPos;
+                        float radius = max(uLightPosRange[i].w, 0.1);
+                        float d = length(toLight);
+                        if (d < radius) {
+                            float att = 1.0 - (d / radius);
+                            att = att * att;
+                            float pNdl = max(dot(n, toLight / max(d, 0.001)), 0.0);
+                            accum += uLightColorInt[i].rgb * (uLightColorInt[i].a * att * (0.25 + 0.75 * pNdl));
+                        }
+                    }
+                    shaded = base.rgb * accum + uLightColor * spec + uFogColor * rim + emissive;
+                }
                 vec3 lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                 bool under = uCameraPos.z < uWaterHeight || vWorldPos.z < uWaterHeight;
                 float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
@@ -1202,7 +1519,7 @@ object GlesShaderCatalog {
                 vec3 fogTint = mix(uFogColor, uFogInscatterColor, sunScatter);
                 vec3 outCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
                 if (uToneMapEnabled > 0.5) outCol = acesFilm(outCol);
-                $outAssign = vec4(outCol, base.a);
+                fragColor = vec4(outCol, base.a);
             }
         """.trimIndent()
     }

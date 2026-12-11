@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -85,7 +88,7 @@ internal fun WinampClassicShell(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = "PLAYLIST",
+                    text = stringResource(R.string.shell_classic_app_playlist),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = cs.primary,
@@ -130,7 +133,7 @@ internal fun WinampClassicShell(
                             modifier = Modifier.weight(1f).height(8.dp),
                         )
                         Text(
-                            text = "LINKPOINT // WINAMP",
+                            text = stringResource(R.string.shell_classic_app_linkpoint_winamp),
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
@@ -420,7 +423,7 @@ internal fun Win95ClassicShell(
                         }
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = "Linkpoint — $title",
+                                text = stringResource(R.string.shell_classic_app_linkpoint, title),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = cs.onPrimary,
@@ -449,7 +452,7 @@ internal fun Win95ClassicShell(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "File  View  World  Help",
+                            text = stringResource(R.string.shell_classic_app_file_view_world_help),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,

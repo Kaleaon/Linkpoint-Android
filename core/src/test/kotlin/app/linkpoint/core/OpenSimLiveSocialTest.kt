@@ -39,7 +39,7 @@ class OpenSimLiveSocialTest {
         val end = System.currentTimeMillis() + 120_000
         while (true) {
             try { s.connect(LoginClient.login(http, LoginRequest(Grid("opensim-local", "Local OpenSim", url!!), name, pw, start = start, deviceId = "live-social-$name"))); break }
-            catch (e: LoginFailure) { if (!(e.message ?: "").contains("already logged in") || System.currentTimeMillis() > end) throw e; delay(3000) }
+            catch (e: LoginFailure) { if (!e.message.contains("already logged in") || System.currentTimeMillis() > end) throw e; delay(3000) }
         }
         eventually(what = "$name: region handshake") { s.region.value?.takeIf { !it.name.isNullOrEmpty() } }
         return Who(name, scope, s)
@@ -54,7 +54,6 @@ class OpenSimLiveSocialTest {
         val a = enter(user1, pass1)
         val b = try { enter(user2!!, pass2!!) } catch (e: Throwable) { a.leave(); throw e }
         try { body(a, b) } finally { b.leave(); a.leave() }
-        Unit
     }
 
     @Test fun theOtherAvatarShowsUpOnTheRadarWithItsName() = pair { a, b ->

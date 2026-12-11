@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -22,7 +25,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +59,7 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
+import app.linkpoint.viewer.ui.crystal.LinkpointCrystal
 
 private val PRESET_GROUP_ORDER = listOf(
     PaletteFamily.TERMINAL_NEON,
@@ -77,13 +80,13 @@ fun AppearanceBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val paletteKey by host.palette.collectAsState()
-    val layoutKey by host.layout.collectAsState()
+    val activeLayout by host.activeLayoutPack.collectAsState()
+    val layoutKey = activeLayout.key
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
     val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val activePalette = Palettes.byKey(paletteKey)
-    val activeLayout = LayoutPacks.byKey(layoutKey)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -105,10 +108,12 @@ fun AppearanceBottomSheet(
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    Icons.Filled.Palette,
+                LinkpointCrystal(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("appearance_sheet_crystal"),
+                    animated = true,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
@@ -157,21 +162,17 @@ fun AppearanceBottomSheet(
 }
 
 /**
- * Full-panel Appearance & Theme Preset Group card for [SettingsScreen], styled by the
- * active [LayoutPack] chrome and [PaletteFamily] preset group accent.
+ * Compact Appearance & Theme Studio launcher card for [SettingsScreen].
+ * Displays the miniature layout wireframe, active layout pack, palette, and CRT status,
+ * and opens [AppearanceBottomSheet] for full pack/palette selection.
  */
 @Composable
-fun AppearanceSettingsPanel(
+internal fun AppearanceStudioLauncherCard(
     currentLayoutKey: String,
     currentPaletteKey: String,
-    selectedFamily: PaletteFamily,
-    onSelectFamily: (PaletteFamily) -> Unit,
-    onSelectLayout: (String) -> Unit,
-    onSelectPalette: (String) -> Unit,
-    crtEffectsEnabled: Boolean = LocalCrtEffectsEnabled.current,
-    onToggleCrtEffects: ((Boolean) -> Unit)? = null,
-    glassEffectsEnabled: Boolean = LocalGlassEffectsEnabled.current,
-    onToggleGlassEffects: ((Boolean) -> Unit)? = null,
+    crtEffectsEnabled: Boolean,
+    onOpenStudio: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -179,48 +180,62 @@ fun AppearanceSettingsPanel(
     val activeLayout = LayoutPacks.byKey(currentLayoutKey)
     val activeGroup = activePalette.family()
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
+    val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
+    val modeLabel = if (activePalette.light) "Light" else "Dark"
+    val crtLabel = if (crtEffectsEnabled) "CRT On" else "CRT Off"
 
     ThemedToolPanel(
-        title = "Theme, Layout & Preset Groups",
-        subtitle = "${activeLayout.name} · ${activePalette.name} (${activeGroup.label})",
+        title = "Theme & Layout Studio",
+        subtitle = "${activeLayout.name} · ${activePalette.name} ($modeLabel) · $crtLabel",
         accentColor = panelAccent,
+        modifier = modifier.testTag("settings_appearance_launcher_card"),
     ) {
-        LiveDesignPreviewCard(
-            activeLayout = activeLayout,
-            activePalette = activePalette,
-            crtEffectsEnabled = crtEffectsEnabled,
-            glassEffectsEnabled = glassEffectsEnabled,
-        )
-        FeaturedDesignCombosStrip(
-            currentLayoutKey = currentLayoutKey,
-            currentPaletteKey = currentPaletteKey,
-            onSelectCombo = { combo ->
-                onSelectLayout(combo.layoutKey)
-                onSelectPalette(combo.paletteKey)
-            },
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 4.dp),
-            color = cs.outlineVariant.copy(alpha = 0.65f),
-        )
-        AppearanceLayoutPackSection(
-            currentLayoutKey = currentLayoutKey,
-            crtEffectsEnabled = crtEffectsEnabled,
-            glassEffectsEnabled = glassEffectsEnabled,
-            onSelectLayout = onSelectLayout,
-            onToggleCrtEffects = onToggleCrtEffects,
-            onToggleGlassEffects = onToggleGlassEffects,
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 4.dp),
-            color = cs.outlineVariant.copy(alpha = 0.65f),
-        )
-        AppearanceColourPackSection(
-            currentPaletteKey = currentPaletteKey,
-            selectedFamily = selectedFamily,
-            onSelectFamily = onSelectFamily,
-            onSelectPalette = onSelectPalette,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LayoutWireframePreview(
+                chrome = activeLayout.navChrome,
+                selected = true,
+                modifier = Modifier.size(width = 64.dp, height = 48.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "${activeLayout.name} · ${activePalette.name}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SettingsAccentBadge(text = activeGroup.label, accent = cs.secondary)
+                    SettingsAccentBadge(
+                        text = crtLabel,
+                        accent = if (crtEffectsEnabled) lp.ok else cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        FilledTonalButton(
+            onClick = onOpenStudio,
+            shape = buttonShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_open_appearance_studio"),
+        ) {
+            Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Open Theme & Layout Studio")
+        }
     }
 }
 
@@ -501,7 +516,7 @@ private fun AppearanceLayoutPackSection(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ThemedSectionTitle("Layout Pack (${LayoutPacks.ALL.size})")
         Text(
-            text = "Structural geometry, framing, typography and navigation chrome — pairs independently with any of the ${Palettes.ALL.size} colour presets.",
+            text = stringResource(R.string.settings_appearance_picker_structural_geometry_framing_typography_a, Palettes.ALL.size),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -671,14 +686,14 @@ private fun AppearanceColourPackSection(
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Active: ${SettingsThemeStyle.formatTitle(activePalette.name, layout)}",
+                        text = stringResource(R.string.settings_appearance_picker_active, SettingsThemeStyle.formatTitle(activePalette.name, layout)),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${activeGroup.label} · Tap any preset group below to expand",
+                        text = stringResource(R.string.settings_appearance_picker_tap_any_preset_group_below, activeGroup.label),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,

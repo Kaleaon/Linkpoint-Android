@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -676,7 +679,7 @@ fun AssetUploadScreen(
                     ) {
                         Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Photo Picker")
+                        Text(stringResource(R.string.commerce_mesh_upload_photo_picker))
                     }
                     OutlinedButton(
                         onClick = { documentPicker.launch(arrayOf("image/*", "*/*")) },
@@ -686,7 +689,7 @@ fun AssetUploadScreen(
                     ) {
                         Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Files (.j2c/.png)")
+                        Text(stringResource(R.string.commerce_mesh_upload_files_tga_j2k))
                     }
                 }
             } else {
@@ -700,7 +703,11 @@ fun AssetUploadScreen(
                     Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (fileName.isBlank()) "Choose ${kind.shortLabel} File…" else "Selected: $fileName",
+                        text = if (fileName.isBlank()) {
+                            stringResource(R.string.upload_choose_file, kind.shortLabel)
+                        } else {
+                            stringResource(R.string.upload_selected_file, fileName)
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -771,7 +778,7 @@ fun AssetUploadScreen(
 
     val metadataAndUploadPane: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ThemedSectionTitle("3. Inventory Details & Permissions")
+            ThemedSectionTitle(stringResource(R.string.upload_section_details))
 
             // Grid upload capability status pill
             Surface(
@@ -793,11 +800,11 @@ fun AssetUploadScreen(
                     )
                     Text(
                         text = if (hasUploadCap) {
-                            "Grid Ready · NewFileAgentInventory active · Target: $targetFolderName"
+                            stringResource(R.string.upload_grid_ready, targetFolderName)
                         } else if (connState == ConnectionState.CONNECTED) {
-                            "Connected region does not advertise NewFileAgentInventory."
+                            stringResource(R.string.upload_grid_no_cap)
                         } else {
-                            "Not connected to a grid — you can still encode locally and save .glb."
+                            stringResource(R.string.upload_grid_offline)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurface,
@@ -811,7 +818,7 @@ fun AssetUploadScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ThemedHudChip(
-                        label = "Current Folder",
+                        label = stringResource(R.string.upload_folder_current),
                         active = useCurrentFolder,
                         onClick = {
                             useCurrentFolder = true
@@ -820,7 +827,7 @@ fun AssetUploadScreen(
                         modifier = Modifier.testTag("upload_folder_current"),
                     )
                     ThemedHudChip(
-                        label = "Default (${kind.defaultFolderLabel})",
+                        label = stringResource(R.string.upload_folder_default, kind.defaultFolderLabel),
                         active = !useCurrentFolder,
                         onClick = {
                             useCurrentFolder = false
@@ -837,7 +844,7 @@ fun AssetUploadScreen(
                     assetName = it.take(63)
                     invalidateQuote()
                 },
-                label = { Text("Inventory Item Name") },
+                label = { Text(stringResource(R.string.commerce_mesh_upload_inventory_item_name)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -850,7 +857,7 @@ fun AssetUploadScreen(
                     assetDesc = it.take(127)
                     invalidateQuote()
                 },
-                label = { Text("Description") },
+                label = { Text(stringResource(R.string.commerce_mesh_upload_description)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -859,7 +866,7 @@ fun AssetUploadScreen(
             )
 
             Text(
-                text = "Next-Owner Permissions",
+                text = stringResource(R.string.commerce_mesh_upload_next_owner_permissions),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
             )
@@ -868,7 +875,7 @@ fun AssetUploadScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ThemedHudChip(
-                    label = "Modify",
+                    label = stringResource(R.string.upload_perm_modify),
                     active = permModify,
                     onClick = {
                         permModify = !permModify
@@ -877,7 +884,7 @@ fun AssetUploadScreen(
                     modifier = Modifier.testTag("upload_perm_modify"),
                 )
                 ThemedHudChip(
-                    label = "Copy",
+                    label = stringResource(R.string.upload_perm_copy),
                     active = permCopy,
                     onClick = {
                         permCopy = !permCopy
@@ -887,7 +894,7 @@ fun AssetUploadScreen(
                     modifier = Modifier.testTag("upload_perm_copy"),
                 )
                 ThemedHudChip(
-                    label = "Transfer",
+                    label = stringResource(R.string.upload_perm_transfer),
                     active = permTransfer,
                     onClick = {
                         permTransfer = !permTransfer
@@ -911,7 +918,7 @@ fun AssetUploadScreen(
                 LinkpointLoadingState(
                     modifier = Modifier.fillMaxWidth(),
                     layout = LinkpointLoadingLayout.Block,
-                    label = "Uploading ${kind.shortLabel} to grid…",
+                    label = stringResource(R.string.upload_progress_label, kind.shortLabel),
                 )
             }
 
@@ -943,8 +950,8 @@ fun AssetUploadScreen(
     ) {
         val isWide = maxWidth >= 820.dp
         ThemedToolPanel(
-            title = "Local Asset Upload Studio",
-            subtitle = "On-Device Codecs (Multi-LOD LLMesh, .j2c, .anim, Vorbis) · Confirmed Server Fee Quotes",
+            title = stringResource(R.string.upload_panel_title),
+            subtitle = stringResource(R.string.upload_panel_subtitle),
             onClose = onClose,
             headerActions = {
                 Surface(

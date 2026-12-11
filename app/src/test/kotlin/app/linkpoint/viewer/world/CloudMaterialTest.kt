@@ -53,7 +53,7 @@ class CloudMaterialTest {
         assertTrue("unlit shading model", src.contains("shadingModel : unlit"))
         assertTrue("transparent blending", src.contains("blending : transparent"))
         assertTrue("no depth write", src.contains("depthWrite : false"))
-        assertTrue("device vertex domain", src.contains("vertexDomain : device"))
+        assertTrue("world vertex domain", src.contains("vertexDomain : world"))
         assertTrue("no culling", src.contains("culling : none"))
     }
 
@@ -64,22 +64,23 @@ class CloudMaterialTest {
     }
 
     @Test fun domeUvsMatchTheViewer() {
-        // cloudsV.glsl: planar UVs, horizontal flip (SL-13084), scale about 0.5.
-        assertTrue("planar dome UVs", src.contains("vec2 uv = vec2((-dir.z + 1.0) * 0.5, (-dir.x + 1.0) * 0.5);"))
+        // Z-up overhead cloud dome projection, horizontal flip (SL-13084), scale about 0.5.
+        assertTrue("Z-up dome projection", src.contains("vec2 domePlane = dir.xy / (dir.z + 0.35);"))
+        assertTrue("planar dome UVs", src.contains("vec2 uv = domePlane * 0.5 + 0.5;"))
         assertTrue("horizontal flip", src.contains("vec2 uv1 = vec2(-uv.x, uv.y);"))
-        assertTrue("scale about 0.5 by cloud_scale", src.contains("uv1 = (uv1 - 0.5) / materialParams.uCloudScale + 0.5;"))
+        assertTrue("scale about 0.5 by cloud_scale", src.contains("uv1 = (uv1 - 0.5) / max(materialParams.uCloudScale, 0.05) + 0.5;"))
         assertTrue("self-shadow offset from the light direction",
-            src.contains("vec2 uv2 = uv1 + vec2(materialParams.uLightNorm.x, materialParams.uLightNorm.z) * 0.0125;"))
+            src.contains("vec2 uv2 = uv1 + vec2(materialParams.uLightNorm.x, materialParams.uLightNorm.y) * 0.0125;"))
         assertTrue("small layer at 16x", src.contains("vec2 uv3 = uv1 * 16.0;"))
         assertTrue("small self-shadow layer at 16x", src.contains("vec2 uv4 = uv2 * 16.0;"))
     }
 
     @Test fun altitudeBlendAndRelPosClamps() {
-        // cloudsF.glsl:169-191, z-up as in atmosphere.glsl.
-        assertTrue("altitude blend", src.contains("float altitudeBlend = clamp((relPos.z + 512.0) / 14400.0, 0.0, 1.0);"))
-        assertTrue("dome clamp", src.contains("relPos *= 14400.0 / relPos.z;"))
-        assertTrue("below-horizon clamp", src.contains("relPos *= -32000.0 / relPos.z;"))
-        assertTrue("below-horizon altitude is zero", src.contains("altitudeBlend = 0.0;"))
+        // cloudsF.glsl:169-191, z-up as in atmosphere.glsl, with below-horizon discard.
+        assertTrue("below-horizon discard", src.contains("if (dir.z <= 0.02)"))
+        assertTrue("horizon fade", src.contains("float horizonFade = smoothstep(0.02, 0.18, dir.z);"))
+        assertTrue("altitude blend", src.contains("float altitudeBlend = clamp(relPos.z / 14400.0, 0.0, 1.0);"))
+        assertTrue("dome clamp", src.contains("relPos *= 14400.0 / max(relPos.z, 1.0);"))
     }
 
     @Test fun alphaFormulasMatchTheViewer() {
@@ -90,7 +91,7 @@ class CloudMaterialTest {
         assertTrue("alpha1 ramp *10*d1.z",
             src.contains("alpha1 = min(max(alpha1 + cloudDensity, 0.0) * 10.0 * materialParams.uCloudPosDensity1.z, 1.0);"))
         assertTrue("alpha1 double smoothing", src.contains("alpha1 = 1.0 - alpha1 * alpha1;"))
-        assertTrue("alpha1 takes the altitude blend", src.contains("alpha1 *= altitudeBlend;"))
+        assertTrue("alpha1 takes the altitude blend and horizon fade", src.contains("alpha1 *= altitudeBlend * horizonFade;"))
         assertTrue("alpha2 noise term", src.contains("float alpha2 = cloudNoise(uv2).x - 0.5;"))
         assertTrue("alpha2 ramp *2.5*d1.z",
             src.contains("alpha2 = min(max(alpha2 + cloudDensity, 0.0) * 2.5 * materialParams.uCloudPosDensity1.z, 1.0);"))

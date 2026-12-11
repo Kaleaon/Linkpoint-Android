@@ -54,6 +54,17 @@ class SharedAvatarPoseCoordinator(
     @Volatile var maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY
     @Volatile var avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap()
 
+    /** Live local-avatar bone rotation overrides from the Avatar Poser Studio. */
+    @Volatile var selfPoserOverrides: Map<String, Quat> = emptyMap()
+        set(value) {
+            if (field != value) {
+                field = value
+                for (st in states.values) {
+                    st.overridesDirty = true
+                }
+            }
+        }
+
     /**
      * Synchronize `alt_inverse_bind_matrix` joint position overrides aggregated from currently
      * loaded rigged attachments and Animesh objects. Marks affected states dirty so the next
@@ -158,8 +169,10 @@ class SharedAvatarPoseCoordinator(
         val seenAnimesh = HashSet<Long>()
 
         for (o in scene.animeshObjects()) {
-            seenAnimesh += o.localId
-            processAnimesh(o, dt, nowNanos)
+            if (o.sculpt?.kind == SculptKind.MESH) {
+                seenAnimesh += o.localId
+                processAnimesh(o, dt, nowNanos)
+            }
         }
 
         for (av in scene.avatars()) {
@@ -252,6 +265,7 @@ class SharedAvatarPoseCoordinator(
                 baseRotations = AvatarRig.proceduralLocalRotations(motion, 0f),
             )
             val overrides = avatarJointOverrides[o.localId].orEmpty()
+            val poser = if (isSelf) selfPoserOverrides else emptyMap()
             val pose = AvatarRig.computePose(
                 avatarScaleZ = o.scale.z,
                 hoverZ = appState?.hoverHeight?.z ?: 0f,
@@ -260,6 +274,7 @@ class SharedAvatarPoseCoordinator(
                 blendedPose = blended,
                 shapeMorph = morph,
                 jointPosOverrides = overrides,
+                poserOverrides = poser,
             )
             states[o.localId] = AvatarState(
                 localId = o.localId,
@@ -332,6 +347,7 @@ class SharedAvatarPoseCoordinator(
                     existing.phaseSeconds,
                     baseRotations = AvatarRig.proceduralLocalRotations(motion, existing.phaseSeconds),
                 )
+                val poser = if (isSelf) selfPoserOverrides else emptyMap()
                 existing.pose = AvatarRig.computePose(
                     avatarScaleZ = o.scale.z,
                     hoverZ = appState?.hoverHeight?.z ?: 0f,
@@ -340,6 +356,7 @@ class SharedAvatarPoseCoordinator(
                     blendedPose = blended,
                     shapeMorph = existing.shapeMorph,
                     jointPosOverrides = existing.jointPosOverrides,
+                    poserOverrides = poser,
                 )
                 existing.poseRevision++
                 existing.lastSkinNanos = nowNanos

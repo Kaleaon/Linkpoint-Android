@@ -229,6 +229,74 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("rlva_enabled", false)
         set(v) = sp.edit().putBoolean("rlva_enabled", v).apply()
 
+    // ---- Lovense Standard API local bridge (strictly opt-in, OFF by default) ----
+    var lovenseEnabled: Boolean
+        get() = sp.getBoolean("lovense_enabled", false)
+        set(v) = sp.edit { putBoolean("lovense_enabled", v) }
+
+    var lovenseHost: String
+        get() = sp.getString("lovense_host", app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST)
+            ?.trim()
+            ?.ifBlank { app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST }
+            ?: app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST
+        set(v) = sp.edit {
+            putString("lovense_host", v.trim().ifBlank { app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST })
+        }
+
+    var lovenseHttpPort: Int
+        get() = sp.getInt("lovense_http_port", app.linkpoint.core.tools.LovenseConfig.DEFAULT_HTTP_PORT)
+            .coerceIn(1, 65535)
+        set(v) = sp.edit { putInt("lovense_http_port", v.coerceIn(1, 65535)) }
+
+    var lovenseHttpsPort: Int
+        get() = sp.getInt("lovense_https_port", app.linkpoint.core.tools.LovenseConfig.DEFAULT_HTTPS_PORT)
+            .coerceIn(1, 65535)
+        set(v) = sp.edit { putInt("lovense_https_port", v.coerceIn(1, 65535)) }
+
+    var lovenseUseHttps: Boolean
+        get() = sp.getBoolean("lovense_use_https", false)
+        set(v) = sp.edit { putBoolean("lovense_use_https", v) }
+
+    var lovenseIntensityCap: Int
+        get() = sp.getInt("lovense_intensity_cap", app.linkpoint.core.tools.LovenseConfig.DEFAULT_INTENSITY_CAP)
+            .coerceIn(
+                app.linkpoint.core.tools.LovenseConfig.MIN_INTENSITY_CAP,
+                app.linkpoint.core.tools.LovenseConfig.MAX_INTENSITY_CAP,
+            )
+        set(v) = sp.edit {
+            putInt(
+                "lovense_intensity_cap",
+                v.coerceIn(
+                    app.linkpoint.core.tools.LovenseConfig.MIN_INTENSITY_CAP,
+                    app.linkpoint.core.tools.LovenseConfig.MAX_INTENSITY_CAP,
+                ),
+            )
+        }
+
+    fun loadLovenseTrustedOwners(): Set<UUID> {
+        val raw = sp.getString("lovense_trusted_owners", null).orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',')
+            .mapNotNull { token -> runCatching { UUID.fromString(token.trim()) }.getOrNull() }
+            .toSet()
+    }
+
+    fun saveLovenseTrustedOwners(owners: Set<UUID>) {
+        val encoded = owners.map { it.toString() }.sorted().joinToString(",")
+        sp.edit { putString("lovense_trusted_owners", encoded) }
+    }
+
+    fun loadLovenseConfig(): app.linkpoint.core.tools.LovenseConfig =
+        app.linkpoint.core.tools.LovenseConfig(
+            enabled = lovenseEnabled,
+            host = lovenseHost,
+            httpPort = lovenseHttpPort,
+            httpsPort = lovenseHttpsPort,
+            useHttps = lovenseUseHttps,
+            intensityCap = lovenseIntensityCap,
+            trustedOwners = loadLovenseTrustedOwners(),
+        ).normalized()
+
     /** Configurable GPU texture VRAM budget in megabytes (64..1024 MB, default 256 MB). */
     var vramBudgetMb: Int
         get() = sp.getInt("vram_budget_mb", 256).coerceIn(64, 1024)
@@ -333,6 +401,33 @@ class Prefs(private val sp: SharedPreferences) {
             putString("saved_graphics_presets_v1", app.linkpoint.viewer.world.SavedGraphicsPresetCodec.encode(presets))
         }
     }
+
+    /** Saved Phototools camera bookmarks (versioned JSON, bounded to 50 entries). */
+    fun loadCameraBookmarks(): List<app.linkpoint.core.scene.CameraBookmark> =
+        CameraBookmarkCodec.decode(sp.getString("camera_bookmarks_v1", null))
+
+    fun saveCameraBookmarks(bookmarks: List<app.linkpoint.core.scene.CameraBookmark>) {
+        sp.edit {
+            putString("camera_bookmarks_v1", CameraBookmarkCodec.encode(bookmarks))
+        }
+    }
+
+    /** Per-resident JellyDoll / Always-Render overrides (versioned LRU JSON, bounded to 500 entries). */
+    fun loadAvatarOverrides(): Map<UUID, app.linkpoint.core.scene.AvatarRenderOverride> =
+        AvatarOverrideCodec.decode(sp.getString("avatar_overrides_v1", null))
+
+    fun saveAvatarOverrides(overrides: Map<UUID, app.linkpoint.core.scene.AvatarRenderOverride>) {
+        sp.edit {
+            putString("avatar_overrides_v1", AvatarOverrideCodec.encode(overrides))
+        }
+    }
+
+    /** Per-pack LpLayoutPackSwitcher namespaced panel/slot override map (versioned JSON). */
+    var layoutPackOverrides: Map<String, String>
+        get() = LayoutPackOverridesCodec.decode(sp.getString("layout_pack_overrides_v1", null))
+        set(v) = sp.edit {
+            putString("layout_pack_overrides_v1", LayoutPackOverridesCodec.encode(v))
+        }
 
     /** OpenXR stereo Interpupillary Distance in millimeters (55..74 mm, default 64 mm). */
     var xrIpdMm: Float
@@ -756,6 +851,39 @@ class Prefs(private val sp: SharedPreferences) {
     var savedPosePresetsJson: String
         get() = sp.getString("avatar_pose_presets_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("avatar_pose_presets_json", v) }
+
+    var cameraBookmarksJson: String
+        get() = sp.getString("phototools_camera_bookmarks_json", "[]") ?: "[]"
+        set(v) = sp.edit { putString("phototools_camera_bookmarks_json", v) }
+
+    var cinematicLookJson: String
+        get() = sp.getString("phototools_cinematic_look_json", "") ?: ""
+        set(v) = sp.edit { putString("phototools_cinematic_look_json", v) }
+
+    var savedLookPresetsJson: String
+        get() = sp.getString("phototools_saved_look_presets_json", "[]") ?: "[]"
+        set(v) = sp.edit { putString("phototools_saved_look_presets_json", v) }
+
+    fun loadCameraBookmarks(): List<app.linkpoint.core.scene.CameraBookmark> =
+        app.linkpoint.core.scene.CameraBookmarkCodec.decode(cameraBookmarksJson)
+
+    fun saveCameraBookmarks(bookmarks: List<app.linkpoint.core.scene.CameraBookmark>) {
+        cameraBookmarksJson = app.linkpoint.core.scene.CameraBookmarkCodec.encode(bookmarks)
+    }
+
+    fun loadCinematicLook(): app.linkpoint.core.scene.CinematicLookSettings =
+        app.linkpoint.core.scene.CinematicLookCodec.decodeSettings(cinematicLookJson)
+
+    fun saveCinematicLook(settings: app.linkpoint.core.scene.CinematicLookSettings) {
+        cinematicLookJson = app.linkpoint.core.scene.CinematicLookCodec.encodeSettings(settings)
+    }
+
+    fun loadSavedLookPresets(): List<app.linkpoint.core.scene.SavedLookPreset> =
+        app.linkpoint.core.scene.CinematicLookCodec.decodePresets(savedLookPresetsJson)
+
+    fun saveSavedLookPresets(presets: List<app.linkpoint.core.scene.SavedLookPreset>) {
+        savedLookPresetsJson = app.linkpoint.core.scene.CinematicLookCodec.encodePresets(presets)
+    }
 
     /** Per-grid persisted recent teleport history for the searchable dropdown picker. */
     fun loadRecentTeleportLocations(gridKey: String): List<app.linkpoint.core.model.TeleportHistoryEntry> {
