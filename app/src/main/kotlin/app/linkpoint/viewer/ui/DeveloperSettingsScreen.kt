@@ -358,7 +358,7 @@ internal fun DeveloperSettingsScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.settings_developer_settings_open_full_bug_reports_filamat))
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = onOpenOfflineGrid,
                         shape = buttonShape,
                         modifier = Modifier
@@ -367,12 +367,13 @@ internal fun DeveloperSettingsScreen(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .semantics { contentDescription = "Open Offline Grid sandbox host controls" }
                             .testTag("dev_open_offline_grid_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.Dns, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.dev_open_offline_grid))
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = onOpenGridConsole,
                         shape = buttonShape,
                         modifier = Modifier
@@ -381,6 +382,7 @@ internal fun DeveloperSettingsScreen(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .semantics { contentDescription = "Open live Grid Telemetry Console" }
                             .testTag("dev_open_grid_console_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.Terminal, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))

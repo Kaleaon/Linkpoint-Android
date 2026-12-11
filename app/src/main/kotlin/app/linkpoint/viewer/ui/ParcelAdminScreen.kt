@@ -293,7 +293,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         )
                                     }
                                     Spacer(Modifier.width(8.dp))
-                                    Button(
+                                    ThemedButton(
                                         onClick = {
                                             if (isMusicActive) {
                                                 host.setAudio { it.copy(musicOn = false) }

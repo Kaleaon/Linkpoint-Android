@@ -27,15 +27,11 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -63,7 +59,10 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -138,11 +137,12 @@ fun TransactionsScreen(
                             modifier = Modifier.testTag("transactions_balance_amount"),
                         )
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = { session.refreshBalance() },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("transactions_refresh_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
@@ -238,7 +238,7 @@ fun TeleportScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        OutlinedTextField(
+                        ThemedTextField(
                             value = slurlInput,
                             onValueChange = {
                                 slurlInput = it
@@ -251,7 +251,7 @@ fun TeleportScreen(
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("teleport_slurl_input"),
                         )
-                        Button(
+                        ThemedButton(
                             enabled = slurlInput.isNotBlank(),
                             onClick = {
                                 val raw = slurlInput.trim()
@@ -307,23 +307,25 @@ fun TeleportScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = { host.session.teleportBack() },
                                 enabled = teleportHistory.canGoBack,
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.shell_root_tp_back))
                             }
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = { host.session.teleportForward() },
                                 enabled = teleportHistory.canGoForward,
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.shell_root_tp_forward))
                                 Spacer(Modifier.width(6.dp))
@@ -341,11 +343,12 @@ fun TeleportScreen(
                     ) {
                         ThemedSectionTitle(stringResource(R.string.dest_teleport_recent_heading, recentLocations.size))
                         if (recentLocations.isNotEmpty()) {
-                            TextButton(
+                            ThemedButton(
                                 onClick = { host.clearRecentTeleportLocations() },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("teleport_clear_recent_button"),
+                                variant = ThemedButtonVariant.TEXT,
                             ) {
                                 Text(stringResource(R.string.dest_teleport_clear_history))
                             }
@@ -511,7 +514,7 @@ fun GridConsoleScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedTextField(
+                ThemedTextField(
                     value = filterQuery,
                     onValueChange = { filterQuery = it },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -522,7 +525,7 @@ fun GridConsoleScreen(
                         .worldTextInputFocus(host.worldInput)
                         .testTag("grid_console_filter_input"),
                 )
-                OutlinedButton(
+                ThemedButton(
                     enabled = filtered.isNotEmpty(),
                     onClick = {
                         val text = filtered.joinToString("\n") { log ->
@@ -537,6 +540,7 @@ fun GridConsoleScreen(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("grid_console_copy_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
