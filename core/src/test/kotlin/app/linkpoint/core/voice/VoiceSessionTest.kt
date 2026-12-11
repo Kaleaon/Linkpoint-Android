@@ -360,7 +360,7 @@ class VoiceSessionTest {
         engine.peers.single().iceFailed()
         eventually { if (s.state.value == VoiceSessionState.FAILED) Unit else null }
         eventually { bodies(http, "https://sim/provision").firstOrNull { it["logout"] == true } }
-        assertTrue(engine.peers.single().closed)
+        eventually { if (engine.peers.single().closed) Unit else null }
         sc.cancel()
     }
 
