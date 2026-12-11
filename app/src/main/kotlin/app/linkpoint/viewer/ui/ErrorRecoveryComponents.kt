@@ -28,6 +28,8 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 @Composable
 fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
@@ -70,12 +72,13 @@ fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
             boundedAnimation = true,
             action = if (isOnline) {
                 {
-                    TextButton(
+                    ThemedButton(
                         onClick = { host.retryActiveRecovery() },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("error_recovery_retry_button"),
                         colors = ButtonDefaults.textButtonColors(contentColor = bannerFg),
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Text(stringResource(R.string.action_retry), fontSize = 12.sp)
                     }
@@ -155,9 +158,10 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                     }
                 }
 
-                TextButton(
+                ThemedButton(
                     onClick = { showTelemetry = !showTelemetry },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(
                         text = if (showTelemetry) "Hide technical details" else "Show technical details",
@@ -195,7 +199,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
+                    ThemedButton(
                         onClick = { host.retryActiveRecovery() },
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
@@ -209,7 +213,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                         Text(stringResource(R.string.shell_error_recovery_retry))
                     }
 
-                    Button(
+                    ThemedButton(
                         onClick = {
                             host.errorRecoveryManager.clearActiveError()
                             if (host.session.state.value == ConnectionState.CONNECTED) {
@@ -231,20 +235,21 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                     }
                 }
 
-                OutlinedButton(
+                ThemedButton(
                     onClick = {
                         host.errorRecoveryManager.clearActiveError()
                         onNavigateFallback(Tab.CHAT)
                     },
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text(stringResource(R.string.shell_error_recovery_view_chat), color = cs.onSurface)
                 }
 
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 if (AutoBugReporter.isValidEndpoint(endpoint)) {
-                    Button(
+                    ThemedButton(
                         enabled = !sendingToEndpoint && !uploadingReports,
                         onClick = {
                             sendingToEndpoint = true
@@ -290,7 +295,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                         modifier = Modifier.linkpointPoliteStatus(),
                     )
                 }
-                OutlinedButton(
+                ThemedButton(
                     onClick = {
                         val captured = host.bugReporter.captureEvent(
                             severity = app.linkpoint.core.diagnostics.BugReportSeverity.NETWORK_ERROR,
@@ -304,17 +309,19 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                     },
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text(stringResource(R.string.shell_error_recovery_share_bug_report), color = cs.primary)
                 }
 
-                OutlinedButton(
+                ThemedButton(
                     onClick = {
                         host.errorRecoveryManager.clearActiveError()
                         host.logout()
                     },
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text(stringResource(R.string.shell_error_recovery_return_to_login), color = cs.onSurface)
                 }

@@ -74,6 +74,9 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 enum class Tab(
     val label: String,
@@ -178,12 +181,13 @@ private fun ConnectingScreen(host: ViewerHost, state: ConnectionState) {
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(24.dp))
-        OutlinedButton(
+        ThemedButton(
             onClick = { host.cancelLogin() },
             shape = MaterialTheme.shapes.small,
             modifier = Modifier
                 .defaultMinSize(minWidth = 140.dp, minHeight = 48.dp)
                 .testTag("connecting_cancel_button"),
+            variant = ThemedButtonVariant.OUTLINED,
         ) {
             Text(stringResource(R.string.shell_login_cancel))
         }
@@ -819,14 +823,15 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
-                OutlinedButton(
+                ThemedButton(
                     onClick = host::dismissPendingTeleport,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_cancel"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text(stringResource(R.string.shell_login_cancel))
                 }
-                Button(
+                ThemedButton(
                     onClick = host::confirmPendingTeleport,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_confirm"),
@@ -994,7 +999,7 @@ internal fun HeaderActionIcons(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    FilledTonalButton(
+                    ThemedButton(
                         onClick = {
                             showAccountHub = false
                             onOpenMyProfile()
@@ -1003,6 +1008,7 @@ internal fun HeaderActionIcons(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("topbar_my_profile_button"),
+                        variant = ThemedButtonVariant.TONAL,
                     ) {
                         Text(stringResource(R.string.shell_root_my_profile))
                     }
@@ -1016,12 +1022,13 @@ internal fun HeaderActionIcons(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         ThemedSectionTitle("Presence")
-                        TextButton(
+                        ThemedButton(
                             onClick = {
                                 showAccountHub = false
                                 showPresenceDialog = true
                             },
                             modifier = Modifier.testTag("account_hub_autoreply_button"),
+                            variant = ThemedButtonVariant.TEXT,
                         ) {
                             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
@@ -1052,7 +1059,7 @@ internal fun HeaderActionIcons(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {
                                     showAccountHub = false
                                     host.session.teleportBack()
@@ -1063,12 +1070,13 @@ internal fun HeaderActionIcons(
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("topbar_teleport_back_button"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.shell_root_tp_back))
                             }
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {
                                     showAccountHub = false
                                     host.session.teleportForward()
@@ -1079,6 +1087,7 @@ internal fun HeaderActionIcons(
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("topbar_teleport_forward_button"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.shell_root_tp_forward))
                                 Spacer(Modifier.width(6.dp))
@@ -1122,7 +1131,7 @@ internal fun HeaderActionIcons(
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
                 // Separated safe Log Out footer (never accidentally tapped next to Theme)
-                OutlinedButton(
+                ThemedButton(
                     onClick = {
                         showAccountHub = false
                         onLogout()
@@ -1134,6 +1143,7 @@ internal fun HeaderActionIcons(
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("topbar_logout_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -2867,7 +2877,7 @@ fun ScriptDialogCard(host: ViewerHost) {
                 Text(dialog.message, style = MaterialTheme.typography.bodyMedium)
             }
             if (dialog.isTextBox) {
-                OutlinedTextField(
+                ThemedTextField(
                     value = typed,
                     onValueChange = { typed = it },
                     label = { Text(stringResource(R.string.shell_notification_center_response)) },
@@ -2886,7 +2896,7 @@ fun ScriptDialogCard(host: ViewerHost) {
                         .testTag("script_dialog_textbox_input"),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
+                    ThemedButton(
                         onClick = { if (session.answerDialogText(dialog, typed)) typed = "" },
                         enabled = typed.isNotEmpty(),
                         modifier = Modifier
@@ -2902,7 +2912,7 @@ fun ScriptDialogCard(host: ViewerHost) {
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     dialog.visibleButtons.forEachIndexed { i, label ->
-                        FilledTonalButton(onClick = { session.answerDialog(dialog, i) }) { Text(label) }
+                        ThemedButton(onClick = { session.answerDialog(dialog, i) }, variant = ThemedButtonVariant.TONAL) { Text(label) }
                     }
                 }
             }
@@ -2911,7 +2921,7 @@ fun ScriptDialogCard(host: ViewerHost) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                TextButton(
+                ThemedButton(
                     onClick = {
                         if (objectMuted) {
                             session.unmuteEntity(dialog.objectId, dialog.objectName)
@@ -2920,13 +2930,14 @@ fun ScriptDialogCard(host: ViewerHost) {
                         }
                     },
                     modifier = Modifier.testTag("script_dialog_block_object"),
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(if (objectMuted) "Unblock object" else "Block object")
                 }
                 if (ownerId != null) {
-                    TextButton(
+                    ThemedButton(
                         onClick = {
                             if (ownerMuted) {
                                 session.unmuteEntity(ownerId, dialog.ownerName)
@@ -2935,15 +2946,17 @@ fun ScriptDialogCard(host: ViewerHost) {
                             }
                         },
                         modifier = Modifier.testTag("script_dialog_block_owner"),
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(if (ownerMuted) "Unblock owner" else "Block owner")
                     }
                 }
-                TextButton(
+                ThemedButton(
                     onClick = { session.dismissDialog(dialog) },
                     modifier = Modifier.testTag("script_dialog_ignore"),
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.shell_root_ignore))
                 }
