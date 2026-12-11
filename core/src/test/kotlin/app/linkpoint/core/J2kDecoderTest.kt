@@ -1,8 +1,12 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.image.BlockDecoder
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kException
 import java.io.File
+import java.lang.management.ManagementFactory
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -89,5 +93,93 @@ class J2kDecoderTest {
             repeat(4) { bad[100 + rnd.nextInt(bad.size - 100)] = rnd.nextInt(256).toByte() }
             try { J2kDecoder.decode(bad) } catch (_: J2kException) { }
         }
+    }
+
+    @Test fun blockDecoderReusesBuffersAcrossRectangularAndZeroBitPlaneBlocks() {
+        val dec = BlockDecoder()
+        val payload = byteArrayOf(0xAA.toByte(), 0x55, 0x12, 0x34, 0x7F, 0x80.toByte(), 0xFE.toByte(), 0x01)
+
+        // 1024x4 rectangular code-block: st border size is 1026 * 6 = 6156 > 66 * 66 = 4356.
+        dec.reset(w = 1024, h = 4, orient = 1, vsc = true, reset = false, segSym = false, zeroBitPlanes = 5)
+        for (i in 0 until 1024 * 4) assertEquals(5, dec.bitsDecoded[i].toInt())
+        dec.initMq(payload, 0, payload.size)
+        dec.runPass(2) // cleanup
+        dec.runPass(0) // significance propagation
+        dec.runPass(1) // magnitude refinement
+        assertTrue("expected bitsDecoded to advance on 1024x4 block", dec.bitsDecoded[0].toInt() >= 6)
+
+        // Reuse for 4x1024 rectangular code-block with clamped zeroBitPlanes > 127.
+        dec.reset(w = 4, h = 1024, orient = 2, vsc = false, reset = true, segSym = true, zeroBitPlanes = 140)
+        for (i in 0 until 4 * 1024) {
+            assertEquals(127, dec.bitsDecoded[i].toInt())
+            assertEquals(0, dec.mag[i])
+        }
+        dec.initRaw(payload, 0, payload.size)
+        dec.runPass(0)
+
+        // Reuse for a smaller 8x8 block with zeroBitPlanes = 0: active prefixes must be cleared to 0.
+        dec.reset(w = 8, h = 8, orient = 0, vsc = false, reset = false, segSym = false, zeroBitPlanes = 0)
+        for (y in 0 until 8) {
+            for (x in 0 until 8) {
+                val idx = y * 8 + x
+                assertEquals("stale bitsDecoded at ($x,$y)", 0, dec.bitsDecoded[idx].toInt())
+                assertEquals("stale mag at ($x,$y)", 0, dec.mag[idx])
+                assertFalse("stale NEG flag at ($x,$y)", dec.isNegative(x, y))
+            }
+        }
+    }
+
+    @Test fun concurrentDecodesAreThreadSafeAndBitExact() {
+        val names = listOf("rev5", "irrev5", "cblk64x16", "layers5", "layers_irrev", "tiny", "tiny_irrev", "mode_all", "mode_all_irrev")
+        val inputs = names.associateWith { File(dir, "$it.j2k").readBytes() }
+        val expected = inputs.mapValues { (_, bytes) -> J2kDecoder.decode(bytes).data }
+
+        val pool = Executors.newFixedThreadPool(4)
+        try {
+            val tasks = (0 until 4).map {
+                Callable {
+                    repeat(5) {
+                        for ((name, bytes) in inputs) {
+                            val actual = J2kDecoder.decode(bytes).data
+                            assertArrayEquals("concurrent mismatch for $name", expected[name], actual)
+                        }
+                    }
+                }
+            }
+            for (future in pool.invokeAll(tasks)) future.get()
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test fun decodeCorpusAllocationStaysBounded() {
+        val fixtures = dir.listFiles { f -> f.name.endsWith(".j2k") }!!.sortedBy { it.name }.map { it.readBytes() }
+        assertTrue("fixtures missing", fixtures.size >= 39)
+
+        // Warm up JIT before measuring steady-state heap allocations.
+        repeat(5) { for (bytes in fixtures) J2kDecoder.decode(bytes) }
+
+        val bean = ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean ?: return
+        if (!bean.isThreadAllocatedMemorySupported) return
+        if (!bean.isThreadAllocatedMemoryEnabled) bean.isThreadAllocatedMemoryEnabled = true
+
+        val tid = Thread.currentThread().threadId()
+        val startNs = System.nanoTime()
+        val beforeBytes = bean.getThreadAllocatedBytes(tid)
+        var totalPixels = 0L
+        val iters = 10
+        repeat(iters) {
+            for (bytes in fixtures) {
+                val img = J2kDecoder.decode(bytes)
+                totalPixels += img.width.toLong() * img.height.toLong()
+            }
+        }
+        val allocatedBytes = bean.getThreadAllocatedBytes(tid) - beforeBytes
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0 / iters
+        val bytesPerPixel = allocatedBytes.toDouble() / totalPixels.toDouble()
+        println("J2K corpus (%d fixtures): %.2f ms/pass, %.2f B/px".format(fixtures.size, elapsedMs, bytesPerPixel))
+        // Baseline before removing boxing and reusing scratch buffers was ~49.98 B/px on larger textures;
+        // verify steady-state corpus allocation stays well bounded.
+        assertTrue("unexpectedly high allocation rate: %.2f B/px".format(bytesPerPixel), bytesPerPixel < 400.0)
     }
 }

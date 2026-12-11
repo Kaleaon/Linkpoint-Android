@@ -5,17 +5,26 @@ class J2kImage(val width: Int, val height: Int, val components: Int, val data: B
 
 class J2kException(message: String) : Exception(message)
 
+private val EMPTY_BYTES = ByteArray(0)
+
 /** The MQ arithmetic decoder of JPEG 2000 Annex C (and JBIG2), with the context state packed as index<<1 | mps. */
-internal class MqDecoder(private val data: ByteArray, start: Int, private val end: Int) {
-    private var bp = start
-    private var chigh: Int
+internal class MqDecoder {
+    private var data: ByteArray = EMPTY_BYTES
+    private var end = 0
+    private var bp = 0
+    private var chigh = 0
     private var clow = 0
     private var ct = 0
     private var a = 0
 
     private fun byteAt(i: Int): Int = if (i < end) data[i].toInt() and 0xFF else 0xFF
 
-    init {
+    fun reset(data: ByteArray, start: Int, end: Int) {
+        this.data = data
+        this.end = end
+        bp = start
+        clow = 0
+        ct = 0
         chigh = byteAt(start)
         byteIn()
         chigh = ((chigh shl 7) and 0xFFFF) or ((clow shr 9) and 0x7F)
@@ -92,9 +101,21 @@ internal class MqDecoder(private val data: ByteArray, start: Int, private val en
 }
 
 /** Raw (bypass) bit reader with the JPEG 2000 bit-stuffing rule: after 0xFF only 7 bits of the next byte are used. */
-internal class RawDecoder(private val data: ByteArray, private var pos: Int, private val end: Int) {
+internal class RawDecoder {
+    private var data: ByteArray = EMPTY_BYTES
+    private var pos = 0
+    private var end = 0
     private var c = 0
     private var ct = 0
+
+    fun reset(data: ByteArray, start: Int, end: Int) {
+        this.data = data
+        this.pos = start
+        this.end = end
+        c = 0
+        ct = 0
+    }
+
     fun bit(): Int {
         if (ct == 0) {
             ct = if (c == 0xFF) 7 else 8
@@ -112,6 +133,13 @@ private const val REFINED = 2
 private const val VISITED = 4
 private const val NEG = 8
 
+/** Packed sign-coding LUT indexed by `(hc + 1) * 3 + (vc + 1)`: `(context shl 1) or xorBit`. */
+private val SIGN_LUT = intArrayOf(
+    (13 shl 1) or 1, (12 shl 1) or 1, (11 shl 1) or 1,
+    (10 shl 1) or 1, (9 shl 1) or 0, (10 shl 1) or 0,
+    (11 shl 1) or 0, (12 shl 1) or 0, (13 shl 1) or 0,
+)
+
 /** One code segment of a code-block: consecutive passes coded with one arithmetic (or raw) codeword. */
 internal class Segment(val maxPasses: Int) {
     var passes = 0
@@ -127,24 +155,53 @@ internal class CodeBlock(val x0: Int, val y0: Int, val x1: Int, val y1: Int) {
     val segments = ArrayList<Segment>()
 }
 
-/** The bit-plane coding passes of Annex D for one code-block. */
-internal class BlockDecoder(
-    private val w: Int,
-    private val h: Int,
-    private val orient: Int, // 0 LL, 1 HL, 2 LH, 3 HH
-    private val vsc: Boolean,
-    private val reset: Boolean,
-    private val segSym: Boolean,
-) {
-    private val stride = w + 2
-    private val st = ByteArray((w + 2) * (h + 2))
-    val mag = IntArray(w * h)
-    val bitsDecoded = ByteArray(w * h)
-    private val ctx = ByteArray(19)
-    private var mq: MqDecoder? = null
-    private var raw: RawDecoder? = null
+/** The bit-plane coding passes of Annex D for one code-block. Reusable across code-blocks via [reset]. */
+internal class BlockDecoder {
+    private var w = 0
+    private var h = 0
+    private var orient = 0 // 0 LL, 1 HL, 2 LH, 3 HH
+    private var vsc = false
+    private var reset = false
+    private var segSym = false
+    private var stride = 0
+    private var stLen = 0
+    private var sampleCount = 0
 
-    init { resetContexts() }
+    private var st = ByteArray(0)
+    var mag = IntArray(0)
+        private set
+    var bitsDecoded = ByteArray(0)
+        private set
+    private val ctx = ByteArray(19)
+    private val mq = MqDecoder()
+    private val raw = RawDecoder()
+    private var useRaw = false
+
+    fun reset(
+        w: Int,
+        h: Int,
+        orient: Int,
+        vsc: Boolean,
+        reset: Boolean,
+        segSym: Boolean,
+        zeroBitPlanes: Int,
+    ) {
+        this.w = w
+        this.h = h
+        this.orient = orient
+        this.vsc = vsc
+        this.reset = reset
+        this.segSym = segSym
+        stride = w + 2
+        stLen = (w + 2) * (h + 2)
+        sampleCount = w * h
+        if (st.size < stLen) st = ByteArray(stLen) else st.fill(0, 0, stLen)
+        if (mag.size < sampleCount) mag = IntArray(sampleCount) else mag.fill(0, 0, sampleCount)
+        if (bitsDecoded.size < sampleCount) bitsDecoded = ByteArray(sampleCount)
+        bitsDecoded.fill(minOf(zeroBitPlanes, 127).toByte(), 0, sampleCount)
+        useRaw = false
+        resetContexts()
+    }
 
     fun resetContexts() {
         ctx.fill(0)
@@ -153,8 +210,15 @@ internal class BlockDecoder(
         ctx[18] = (3 shl 1).toByte()
     }
 
-    fun initMq(data: ByteArray, start: Int, end: Int) { mq = MqDecoder(data, start, end); raw = null }
-    fun initRaw(data: ByteArray, start: Int, end: Int) { raw = RawDecoder(data, start, end); mq = null }
+    fun initMq(data: ByteArray, start: Int, end: Int) {
+        mq.reset(data, start, end)
+        useRaw = false
+    }
+
+    fun initRaw(data: ByteArray, start: Int, end: Int) {
+        raw.reset(data, start, end)
+        useRaw = true
+    }
 
     private fun at(x: Int, y: Int) = (y + 1) * stride + x + 1
 
@@ -195,15 +259,11 @@ internal class BlockDecoder(
         val s = if (noSouth) 0 else st[i + stride].toInt()
         val hc = signContribution(l and SIG, l and NEG != 0, r and SIG, r and NEG != 0)
         val vc = signContribution(n and SIG, n and NEG != 0, s and SIG, s and NEG != 0)
-        val (c, xor) = when {
-            hc == 1 -> when (vc) { 1 -> 13 to 0; 0 -> 12 to 0; else -> 11 to 0 }
-            hc == 0 -> when (vc) { 1 -> 10 to 0; 0 -> 9 to 0; else -> 10 to 1 }
-            else -> when (vc) { 1 -> 11 to 1; 0 -> 12 to 1; else -> 13 to 1 }
-        }
-        return mq!!.decode(ctx, c) xor xor
+        val packed = SIGN_LUT[(hc + 1) * 3 + (vc + 1)]
+        return mq.decode(ctx, packed shr 1) xor (packed and 1)
     }
 
-    private fun bit(context: Int): Int = if (raw != null) raw!!.bit() else mq!!.decode(ctx, context)
+    private fun bit(context: Int): Int = if (useRaw) raw.bit() else mq.decode(ctx, context)
 
     private fun becomeSignificant(i: Int, y: Int, idx: Int, negative: Boolean) {
         mag[idx] = 1
@@ -218,7 +278,7 @@ internal class BlockDecoder(
             if (zc == 0) continue
             val bitv = bit(zc)
             if (bitv != 0) {
-                val neg = if (raw != null) raw!!.bit() != 0 else decodeSign(i, y) != 0
+                val neg = if (useRaw) raw.bit() != 0 else decodeSign(i, y) != 0
                 becomeSignificant(i, y, idx, neg)
             }
             bitsDecoded[idx]++
@@ -257,11 +317,11 @@ internal class BlockDecoder(
                     if (st[i].toInt() and (SIG or VISITED) != 0 || zcContext(i, y0 + k) != 0) { allClear = false; break }
                 }
                 if (allClear) {
-                    if (mq!!.decode(ctx, 18) == 0) {
+                    if (mq.decode(ctx, 18) == 0) {
                         for (k in 0 until 4) bitsDecoded[(y0 + k) * w + x]++
                         continue
                     }
-                    val r = (mq!!.decode(ctx, 17) shl 1) or mq!!.decode(ctx, 17)
+                    val r = (mq.decode(ctx, 17) shl 1) or mq.decode(ctx, 17)
                     for (k in 0 until r) bitsDecoded[(y0 + k) * w + x]++
                     val yy = y0 + r
                     val i = at(x, yy)
@@ -274,16 +334,16 @@ internal class BlockDecoder(
                 val i = at(x, y); val idx = y * w + x
                 val s = st[i].toInt()
                 if (s and (SIG or VISITED) == 0) {
-                    val d = mq!!.decode(ctx, zcContext(i, y))
+                    val d = mq.decode(ctx, zcContext(i, y))
                     if (d != 0) becomeSignificant(i, y, idx, decodeSign(i, y) != 0)
                     bitsDecoded[idx]++
                 }
                 y++
             }
         }
-        if (segSym) { repeat(4) { mq!!.decode(ctx, 17) } }
-        // Clear the visited marks for the next bit-plane.
-        for (k in st.indices) st[k] = (st[k].toInt() and VISITED.inv()).toByte()
+        if (segSym) { repeat(4) { mq.decode(ctx, 17) } }
+        // Clear the visited marks for the next bit-plane within active bounds.
+        for (k in 0 until stLen) st[k] = (st[k].toInt() and VISITED.inv()).toByte()
     }
 
     /** Run pass number [passType] (0 propagation, 1 refinement, 2 cleanup). */
