@@ -1188,8 +1188,10 @@ class ViewerSession(
         teleportCancelled = false
         lastTeleportRequest = msg; teleportRetriesLeft = 1
         teleportAskedAt = clock()
-        teleportProtocolStage = TeleportProtocolStage.AWAITING_TELEPORT_START
-        lastTeleportProgressMessage = ""
+        if (teleportProtocolStage == TeleportProtocolStage.IDLE) {
+            teleportProtocolStage = TeleportProtocolStage.AWAITING_TELEPORT_START
+            lastTeleportProgressMessage = ""
+        }
         // TeleportFinish is delivered via EventQueueGet: if the EventQueue supervisor is not
         // running while we already hold the region's EventQueueGet capability, restart it now
         // so the upcoming TeleportFinish cannot be missed.
@@ -1251,6 +1253,8 @@ class ViewerSession(
         lovense.onSafetyStop("Teleport")
         teleportCancelled = false
         teleportDeadlineJob?.cancel()
+        teleportProtocolStage = TeleportProtocolStage.AWAITING_TELEPORT_START
+        lastTeleportProgressMessage = ""
         val state = TeleportSessionState(
             active = true,
             destination = destination,
