@@ -53,14 +53,11 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -114,6 +111,8 @@ import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -699,7 +698,7 @@ fun SharedMediaSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     for ((faceIdx, _) in mediaFaces) {
-                        FilterChip(
+                        ThemedChip(
                             selected = faceIdx == activeFaceIndex,
                             onClick = {
                                 if (faceIdx != activeFaceIndex) {
@@ -950,7 +949,7 @@ fun SharedMediaSheet(
                                 } else {
                                     0f
                                 }
-                                Slider(
+                                SkinSlider(
                                     value = displayFraction,
                                     onValueChange = { frac ->
                                         isScrubbing = true
@@ -969,11 +968,6 @@ fun SharedMediaSheet(
                                         }
                                     },
                                     enabled = durationMs > 0L && canControl,
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = cs.primary,
-                                        activeTrackColor = cs.primaryContainer,
-                                        inactiveTrackColor = cs.surfaceContainerHighest,
-                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(28.dp)
