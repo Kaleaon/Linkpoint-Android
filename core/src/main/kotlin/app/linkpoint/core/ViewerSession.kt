@@ -230,9 +230,9 @@ class ViewerSession(
     private val _inventoryDeliveries = MutableSharedFlow<InventoryDeliveryEvent>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** Live inventory deliveries received via `UpdateCreateInventoryItem` (Low 267) and `BulkUpdateInventory` (Low 281). */
     val inventoryDeliveries: SharedFlow<InventoryDeliveryEvent> = _inventoryDeliveries
-    private val _wornWearables = MutableStateFlow<Map<WearableType, WornWearable>>(emptyMap())
-    /** Currently active wearable slots (body parts & clothing layers) from `AgentWearablesUpdate` and local wear actions. */
-    val wornWearables: StateFlow<Map<WearableType, WornWearable>> = _wornWearables
+    private val _wornWearables = MutableStateFlow<Map<WearableType, List<WornWearable>>>(emptyMap())
+    /** Currently active wearable slots (ordered per-slot lists of body parts & clothing/BoM layers) from `AgentWearablesUpdate` and local wear actions. */
+    val wornWearables: StateFlow<Map<WearableType, List<WornWearable>>> = _wornWearables
     private val wearableSerial = AtomicLong(1L)
     private val cofSyncMutex = kotlinx.coroutines.sync.Mutex()
     @Volatile private var wearablesSyncedFromServer = false
@@ -328,8 +328,10 @@ class ViewerSession(
     /** Snapshot of currently worn wearable and attachment inventory item IDs (including COF links). */
     internal fun wornItemIdsSnapshot(): Set<UUID> {
         val out = HashSet<UUID>()
-        for (w in _wornWearables.value.values) {
-            out += w.itemId
+        for (layers in _wornWearables.value.values) {
+            for (w in layers) {
+                out += w.itemId
+            }
         }
         out += attachedItemIds
         val inv = _inventory.value
@@ -2305,17 +2307,30 @@ class ViewerSession(
                     wearableSerial.updateAndGet { cur -> if (nextSerial > cur) nextSerial else cur }
                     val existing = _wornWearables.value
                     val invItemsById = _inventory.value.items.values.asSequence().flatten().associateBy { it.id }
-                    val updated = LinkedHashMap<WearableType, WornWearable>()
+                    val updated = LinkedHashMap<WearableType, MutableList<WornWearable>>()
                     for (entry in m.wearables) {
                         if (entry.itemId == Messages.NULL_UUID) continue
+                        val slot = entry.wearableType
                         val resolvedName = entry.name.ifBlank {
                             invItemsById[entry.itemId]?.name
-                                ?: existing[entry.wearableType]?.takeIf { it.itemId == entry.itemId }?.name
-                                ?: entry.wearableType.label
+                                ?: existing[slot]?.firstOrNull { it.itemId == entry.itemId }?.name
+                                ?: slot.label
                         }
-                        updated[entry.wearableType] = entry.copy(name = resolvedName)
+                        val worn = entry.copy(name = resolvedName)
+                        val bucket = updated.getOrPut(slot) { mutableListOf() }
+                        if (!slot.allowsMultipleLayers) {
+                            bucket.clear()
+                            bucket.add(worn)
+                        } else {
+                            val existingIdx = bucket.indexOfFirst { it.itemId == entry.itemId }
+                            if (existingIdx >= 0) {
+                                bucket[existingIdx] = worn
+                            } else {
+                                bucket.add(worn)
+                            }
+                        }
                     }
-                    _wornWearables.value = updated
+                    _wornWearables.value = updated.mapValues { (_, list) -> list.toList() }
                 }
             }
             is Incoming.SoundTrigger -> {
@@ -3894,8 +3909,12 @@ class ViewerSession(
         val entries = rlva.collectSharedFolderItems(inv, eff.subPath, eff.recursive)
         if (entries.isEmpty()) return
 
-        val updatedWearables = LinkedHashMap(_wornWearables.value)
+        val updatedWearables = LinkedHashMap<WearableType, MutableList<WornWearable>>()
+        for ((slot, layers) in _wornWearables.value) {
+            if (layers.isNotEmpty()) updatedWearables[slot] = layers.toMutableList()
+        }
         var wearablesChanged = false
+        var limitNotified = false
         val attachmentPt = if (eff.replaceExisting) 0 else 0x80
 
         for ((folderPath, rawItem) in entries) {
@@ -3904,17 +3923,44 @@ class ViewerSession(
             val slot = resolveWearableType(item)
             when {
                 slot != null -> {
-                    val layerName = slot.name.lowercase()
-                    val prev = updatedWearables[slot]
-                    if (!rlva.canAddOutfit(layerName) || (prev != null && !rlva.canRemoveOutfit(layerName))) {
+                    val layerName = slot.rlvaName
+                    val effectiveReplace = eff.replaceExisting || !slot.allowsMultipleLayers
+                    val existingList = updatedWearables[slot].orEmpty()
+                    val replacedIds = if (effectiveReplace) {
+                        existingList.map { it.itemId }.filter { it != item.id }
+                    } else {
+                        emptyList()
+                    }
+                    if (!rlva.canAddOutfit(layerName) || (replacedIds.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
                         continue
                     }
-                    updatedWearables[slot] = WornWearable(
+                    val alreadyInSlot = existingList.any { it.itemId == item.id }
+                    val currentTotal = updatedWearables.values.sumOf { it.size }
+                    val newTotal = currentTotal - replacedIds.size + if (alreadyInSlot) 0 else 1
+                    if (newTotal > WearableType.MAX_WORN_WEARABLES) {
+                        if (!limitNotified) {
+                            _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
+                            limitNotified = true
+                        }
+                        continue
+                    }
+                    val newWorn = WornWearable(
                         wearableType = slot,
                         itemId = item.id,
                         assetId = item.assetId ?: Messages.NULL_UUID,
                         name = item.name.ifBlank { slot.label },
                     )
+                    if (effectiveReplace) {
+                        updatedWearables[slot] = mutableListOf(newWorn)
+                    } else {
+                        val bucket = updatedWearables.getOrPut(slot) { mutableListOf() }
+                        val existingIdx = bucket.indexOfFirst { it.itemId == item.id }
+                        if (existingIdx >= 0) {
+                            bucket[existingIdx] = newWorn
+                        } else {
+                            bucket.add(newWorn)
+                        }
+                    }
                     wearablesChanged = true
                 }
                 inv.effectiveAssetType(item) == 6 || inv.effectiveAssetType(item) == 49 -> {
@@ -3937,8 +3983,9 @@ class ViewerSession(
             }
         }
         if (wearablesChanged) {
-            _wornWearables.value = updatedWearables
-            transmitWornWearables(updatedWearables)
+            val snapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
+            _wornWearables.value = snapshot
+            transmitWornWearables(snapshot)
         }
     }
 
@@ -3948,20 +3995,26 @@ class ViewerSession(
         val entries = rlva.collectSharedFolderItems(inv, eff.subPath, eff.recursive)
         if (entries.isEmpty()) return
 
-        val updatedWearables = LinkedHashMap(_wornWearables.value)
+        val updatedWearables = LinkedHashMap<WearableType, MutableList<WornWearable>>()
+        for ((slot, layers) in _wornWearables.value) {
+            if (layers.isNotEmpty()) updatedWearables[slot] = layers.toMutableList()
+        }
         var wearablesChanged = false
 
         for ((folderPath, rawItem) in entries) {
             if (!rlva.canDetachSharedFolder(folderPath)) continue
             val item = resolveLinkedItem(rawItem)
             val targetId = inv.linkTargetId(item)
-            val wornEntry = updatedWearables.entries.firstOrNull {
-                it.value.itemId == item.id || it.value.itemId == targetId || it.value.itemId == rawItem.id
+            val matchedSlot = updatedWearables.entries.firstOrNull { (_, layers) ->
+                layers.any { it.itemId == item.id || it.itemId == targetId || it.itemId == rawItem.id }
             }
-            if (wornEntry != null) {
-                val slot = wornEntry.key
-                if (slot.isBodyPart || !rlva.canRemoveOutfit(slot.name.lowercase())) continue
-                updatedWearables.remove(slot)
+            if (matchedSlot != null) {
+                val slot = matchedSlot.key
+                if (slot.isBodyPart || !rlva.canRemoveOutfit(slot.rlvaName)) continue
+                matchedSlot.value.removeAll { it.itemId == item.id || it.itemId == targetId || it.itemId == rawItem.id }
+                if (matchedSlot.value.isEmpty()) {
+                    updatedWearables.remove(slot)
+                }
                 wearablesChanged = true
                 continue
             }
@@ -3975,8 +4028,9 @@ class ViewerSession(
             }
         }
         if (wearablesChanged) {
-            _wornWearables.value = updatedWearables
-            transmitWornWearables(updatedWearables)
+            val snapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
+            _wornWearables.value = snapshot
+            transmitWornWearables(snapshot)
         }
     }
 
@@ -4448,13 +4502,17 @@ class ViewerSession(
             6 -> 6
             else -> item.assetType
         }
-        val knownAssetId = _wornWearables.value.values.firstOrNull { it.itemId == targetId }?.assetId
+        val knownAssetId = allWornWearables().firstOrNull { it.itemId == targetId }?.assetId
         return item.copy(
             id = targetId,
             assetType = inferredAssetType,
             assetId = knownAssetId,
         )
     }
+
+    private fun allWornWearables(
+        map: Map<WearableType, List<WornWearable>> = _wornWearables.value,
+    ): Sequence<WornWearable> = map.values.asSequence().flatten()
 
     /**
      * Resolve the [WearableType] slot (`flags & 0xFF`) for a clothing (`assetType == 5`),
@@ -4470,7 +4528,7 @@ class ViewerSession(
             5 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { !it.isBodyPart } ?: WearableType.SHIRT
             AT_LINK -> {
                 inv.resolveWearableType(item)
-                    ?: _wornWearables.value.values.firstOrNull { it.itemId == inv.linkTargetId(item) }?.wearableType
+                    ?: allWornWearables().firstOrNull { it.itemId == inv.linkTargetId(item) }?.wearableType
             }
             else -> null
         }
@@ -4479,7 +4537,7 @@ class ViewerSession(
     /** Resolve the wearable slot for [item] (unwrapping links and consulting live [wornWearables]). */
     fun resolveWearableSlot(item: InventoryItem, state: InventoryState = _inventory.value): WearableType? {
         val targetId = state.linkTargetId(item)
-        _wornWearables.value.values.firstOrNull { it.itemId == item.id || it.itemId == targetId }?.wearableType?.let { return it }
+        allWornWearables().firstOrNull { it.itemId == item.id || it.itemId == targetId }?.wearableType?.let { return it }
         state.resolveWearableType(item)?.let { return it }
         val resolved = state.resolveItem(item)
         return when (resolved.assetType) {
@@ -4495,7 +4553,7 @@ class ViewerSession(
         val eff = state.effectiveAssetType(item)
         if (eff == 5 || eff == 13) return true
         val targetId = state.linkTargetId(item)
-        return _wornWearables.value.values.any { it.itemId == item.id || it.itemId == targetId }
+        return allWornWearables().any { it.itemId == item.id || it.itemId == targetId }
     }
 
     /** True when [item] (or its link target) occupies a mandatory base body-part slot (`SHAPE`, `SKIN`, `HAIR`, `EYES`). */
@@ -4503,7 +4561,7 @@ class ViewerSession(
         val eff = state.effectiveAssetType(item)
         if (eff == 13 || state.resolveWearableType(item)?.isBodyPart == true) return true
         val targetId = state.linkTargetId(item)
-        return _wornWearables.value.values.any {
+        return allWornWearables().any {
             (it.itemId == item.id || it.itemId == targetId) && it.wearableType.isBodyPart
         }
     }
@@ -4533,9 +4591,11 @@ class ViewerSession(
         )
     }
 
-    private fun transmitWornWearables(wearablesMap: Map<WearableType, WornWearable>) {
+    private fun transmitWornWearables(wearablesMap: Map<WearableType, List<WornWearable>>) {
         val c = circuit ?: return
-        val list = wearablesMap.values.sortedBy { it.wearableType.code }
+        val list = wearablesMap.entries
+            .sortedBy { it.key.code }
+            .flatMap { it.value }
         val serial = wearableSerial.getAndIncrement()
         c.send(Messages.agentWearablesUpdate(agentId, sessionId, serial, list))
         c.send(Messages.agentIsNowWearing(agentId, sessionId, list.map { it.itemId to it.wearableType.code }))
@@ -4658,8 +4718,11 @@ class ViewerSession(
      * Equip a clothing (`assetType == 5`) or body-part (`assetType == 13`) wearable via
      * `AgentWearablesUpdate` + `AgentIsNowWearing`, sync its Current Outfit Folder link, and push
      * `AgentSetAppearance`. Objects/meshes (`assetType == 6 || 49`) are routed to [attachInventoryItem].
+     *
+     * Single-layer slots (`isBodyPart` or `PHYSICS`) are always replaced. Stackable clothing and
+     * Bakes on Mesh slots append when [replace] is `false` and replace the slot when [replace] is `true`.
      */
-    fun wearItem(item: InventoryItem): Boolean {
+    fun wearItem(item: InventoryItem, replace: Boolean = false): Boolean {
         requireConnected()
         val resolved = resolveLinkedItem(item)
         val slot = resolveWearableType(resolved)
@@ -4670,22 +4733,42 @@ class ViewerSession(
                 false
             }
         }
-        val layerName = slot.name.lowercase()
-        val existingInSlot = _wornWearables.value[slot]
-        if (!rlva.canAddOutfit(layerName) || (existingInSlot != null && !rlva.canRemoveOutfit(layerName))) {
+        val effectiveReplace = replace || !slot.allowsMultipleLayers
+        val current = _wornWearables.value
+        val existingList = current[slot].orEmpty()
+        val replacedIds = if (effectiveReplace) {
+            existingList.map { it.itemId }.filter { it != resolved.id }.toSet()
+        } else {
+            emptySet()
+        }
+        val layerName = slot.rlvaName
+        if (!rlva.canAddOutfit(layerName) || (replacedIds.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
             return false
         }
-        val updated = LinkedHashMap(_wornWearables.value)
-        updated[slot] = WornWearable(
+        val alreadyInSlot = existingList.any { it.itemId == resolved.id }
+        val currentTotal = current.values.sumOf { it.size }
+        val newTotal = currentTotal - replacedIds.size + if (alreadyInSlot) 0 else 1
+        if (newTotal > WearableType.MAX_WORN_WEARABLES) {
+            _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
+            return false
+        }
+        val newWorn = WornWearable(
             wearableType = slot,
             itemId = resolved.id,
             assetId = resolved.assetId ?: Messages.NULL_UUID,
             name = resolved.name.ifBlank { slot.label },
         )
+        val updated = LinkedHashMap(current)
+        updated[slot] = if (effectiveReplace) {
+            listOf(newWorn)
+        } else if (alreadyInSlot) {
+            existingList.map { if (it.itemId == resolved.id) newWorn else it }
+        } else {
+            existingList + newWorn
+        }
         _wornWearables.value = updated
         transmitWornWearables(updated)
-        val replacedIds = existingInSlot?.itemId?.takeIf { it != resolved.id }?.let { setOf(it) } ?: emptySet()
         scope.launch {
             runCatching { syncCofAddItems(itemsToLink = listOf(resolved), replacedItemIds = replacedIds) }
         }
@@ -4698,7 +4781,7 @@ class ViewerSession(
     fun removeWearable(type: WearableType): Boolean = takeOffWearable(type)
 
     /**
-     * Remove a worn clothing wearable from [wearableType], updating `AgentWearablesUpdate`,
+     * Remove all worn clothing wearables from [wearableType], updating `AgentWearablesUpdate`,
      * `AgentIsNowWearing`, COF links, and `AgentSetAppearance`.
      * Refuses to remove mandatory base body parts (`SHAPE`, `SKIN`, `HAIR`, `EYES`) or RLVa-locked layers.
      */
@@ -4708,23 +4791,25 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${wearableType.label}) without a replacement"))
             return false
         }
-        if (!rlva.canRemoveOutfit(wearableType.name.lowercase())) {
+        if (!rlva.canRemoveOutfit(wearableType.rlvaName)) {
             _notices.tryEmit(ViewerNotice.Error("Removing ${wearableType.label} is restricted by RLVa"))
             return false
         }
         val current = _wornWearables.value
-        val existing = current[wearableType] ?: return false
+        val existingList = current[wearableType].orEmpty()
+        if (existingList.isEmpty()) return false
         val updated = LinkedHashMap(current)
         updated.remove(wearableType)
         _wornWearables.value = updated
         transmitWornWearables(updated)
+        val removedIds = existingList.map { it.itemId }.toSet()
         val cofId = currentOutfitFolderId()
         if (cofId != null) {
             scope.launch {
                 runCatching {
                     cofSyncMutex.withLock {
                         val staleLinks = _inventory.value.items[cofId].orEmpty()
-                            .filter { it.id == existing.itemId || (it.assetType == AT_LINK && it.assetId == existing.itemId) }
+                            .filter { it.id in removedIds || (it.assetType == AT_LINK && it.assetId in removedIds) }
                             .map { it.id }
                         removeCofLinkItemsLocked(cofId, staleLinks)
                     }
@@ -4732,24 +4817,67 @@ class ViewerSession(
             }
         }
         syncAppearanceToGrid()
-        system("Took off ${existing.name.ifBlank { wearableType.label }}")
+        val removedLabel = if (existingList.size == 1) {
+            existingList.first().name.ifBlank { wearableType.label }
+        } else {
+            "${existingList.size} ${wearableType.label} layers"
+        }
+        system("Took off $removedLabel")
         return true
     }
 
-    /** Remove a currently worn wearable identified by its inventory [itemId]. */
+    /** Remove a single currently worn wearable identified by its inventory [itemId]. */
     fun takeOffWearableItem(itemId: UUID): Boolean {
         requireConnected()
         val inv = _inventory.value
-        val directEntry = _wornWearables.value.entries.firstOrNull { it.value.itemId == itemId }
-        if (directEntry != null) {
-            return takeOffWearable(directEntry.key)
-        }
         val unwrappedId = inv.findItem(itemId)?.let { inv.linkTargetId(it) }
-        if (unwrappedId != null) {
-            val linkedEntry = _wornWearables.value.entries.firstOrNull { it.value.itemId == unwrappedId }
-            if (linkedEntry != null) {
-                return takeOffWearable(linkedEntry.key)
+        val current = _wornWearables.value
+        val matched = current.entries.firstNotNullOfOrNull { (slot, layers) ->
+            layers.firstOrNull { it.itemId == itemId }?.let { slot to it }
+        } ?: unwrappedId?.let { target ->
+            current.entries.firstNotNullOfOrNull { (slot, layers) ->
+                layers.firstOrNull { it.itemId == target }?.let { slot to it }
             }
+        }
+        if (matched != null) {
+            val (slot, targetWearable) = matched
+            if (slot.isBodyPart) {
+                _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${slot.label}) without a replacement"))
+                return false
+            }
+            if (!rlva.canRemoveOutfit(slot.rlvaName)) {
+                _notices.tryEmit(ViewerNotice.Error("Removing ${slot.label} is restricted by RLVa"))
+                return false
+            }
+            val remaining = current[slot].orEmpty().filterNot { it.itemId == targetWearable.itemId }
+            val updated = LinkedHashMap(current)
+            if (remaining.isEmpty()) {
+                updated.remove(slot)
+            } else {
+                updated[slot] = remaining
+            }
+            _wornWearables.value = updated
+            transmitWornWearables(updated)
+            val cofId = currentOutfitFolderId()
+            if (cofId != null) {
+                scope.launch {
+                    runCatching {
+                        cofSyncMutex.withLock {
+                            val staleLinks = _inventory.value.items[cofId].orEmpty()
+                                .filter {
+                                    it.id == targetWearable.itemId ||
+                                        it.id == itemId ||
+                                        (it.assetType == AT_LINK && it.assetId == targetWearable.itemId)
+                                }
+                                .map { it.id }
+                            removeCofLinkItemsLocked(cofId, staleLinks)
+                        }
+                    }
+                }
+            }
+            syncAppearanceToGrid()
+            system("Took off ${targetWearable.name.ifBlank { slot.label }}")
+            return true
         }
         val cofId = currentOutfitFolderId()
         val cofItem = cofId?.let { inv.items[it] }?.firstOrNull {
@@ -4763,7 +4891,7 @@ class ViewerSession(
             }
             val slot = resolveWearableSlot(cofItem, inv)
             if (slot != null) {
-                if (!rlva.canRemoveOutfit(slot.name.lowercase())) {
+                if (!rlva.canRemoveOutfit(slot.rlvaName)) {
                     _notices.tryEmit(ViewerNotice.Error("Removing ${slot.label} is restricted by RLVa"))
                     return false
                 }
@@ -4829,15 +4957,19 @@ class ViewerSession(
         }
 
         val incomingTargetIds = (wearableItems.map { inv.linkTargetId(it.second) } + attachmentItems.map { inv.linkTargetId(it) }).toSet()
-        val updatedWearables = LinkedHashMap<WearableType, WornWearable>()
+        val updatedWearables = LinkedHashMap<WearableType, MutableList<WornWearable>>()
         val removedWearableIds = HashSet<UUID>()
         if (replace) {
             // Preserve mandatory base body parts unless the new outfit provides a replacement.
-            for ((slot, existing) in _wornWearables.value) {
+            for ((slot, existingList) in _wornWearables.value) {
                 if (slot.isBodyPart) {
-                    updatedWearables[slot] = existing
+                    if (existingList.isNotEmpty()) {
+                        updatedWearables[slot] = existingList.toMutableList()
+                    }
                 } else {
-                    removedWearableIds += existing.itemId
+                    for (existing in existingList) {
+                        removedWearableIds += existing.itemId
+                    }
                 }
             }
             if (cofId != null) {
@@ -4862,35 +4994,73 @@ class ViewerSession(
                 removeCofLinkItems(cofId, staleLinkIds)
             }
         } else {
-            updatedWearables.putAll(_wornWearables.value)
+            for ((slot, existingList) in _wornWearables.value) {
+                if (existingList.isNotEmpty()) {
+                    updatedWearables[slot] = existingList.toMutableList()
+                }
+            }
         }
 
         val appliedWearableItems = mutableListOf<InventoryItem>()
+        var limitNotified = false
         for ((slot, item) in wearableItems) {
-            val layerName = slot.name.lowercase()
-            val prev = updatedWearables[slot]
-            if (!rlva.canAddOutfit(layerName) || (prev != null && !rlva.canRemoveOutfit(layerName))) {
-                continue
-            }
+            val layerName = slot.rlvaName
             val targetId = inv.linkTargetId(item)
             val resolved = inv.resolveItem(item)
-            if (prev != null && prev.itemId != targetId) {
-                removedWearableIds += prev.itemId
-            } else if (prev?.itemId == targetId) {
-                removedWearableIds.remove(targetId)
-            }
-            updatedWearables[slot] = WornWearable(
+            val existingList = updatedWearables[slot].orEmpty()
+            val newWorn = WornWearable(
                 wearableType = slot,
                 itemId = targetId,
                 assetId = if (resolved.assetType == AT_LINK) Messages.NULL_UUID else (resolved.assetId ?: Messages.NULL_UUID),
                 name = resolved.name.ifBlank { slot.label },
             )
-            appliedWearableItems += item
+            if (!slot.allowsMultipleLayers) {
+                val replacedInSlot = existingList.map { it.itemId }.filter { it != targetId }
+                if (!rlva.canAddOutfit(layerName) || (replacedInSlot.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
+                    continue
+                }
+                val alreadyInSlot = existingList.any { it.itemId == targetId }
+                val currentTotal = updatedWearables.values.sumOf { it.size }
+                val newTotal = currentTotal - replacedInSlot.size + if (alreadyInSlot) 0 else 1
+                if (newTotal > WearableType.MAX_WORN_WEARABLES) {
+                    if (!limitNotified) {
+                        _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
+                        limitNotified = true
+                    }
+                    continue
+                }
+                removedWearableIds += replacedInSlot
+                removedWearableIds.remove(targetId)
+                updatedWearables[slot] = mutableListOf(newWorn)
+                appliedWearableItems += item
+            } else {
+                if (!rlva.canAddOutfit(layerName)) {
+                    continue
+                }
+                val alreadyInSlot = existingList.any { it.itemId == targetId }
+                if (!alreadyInSlot && updatedWearables.values.sumOf { it.size } >= WearableType.MAX_WORN_WEARABLES) {
+                    if (!limitNotified) {
+                        _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
+                        limitNotified = true
+                    }
+                    continue
+                }
+                removedWearableIds.remove(targetId)
+                val bucket = updatedWearables.getOrPut(slot) { mutableListOf() }
+                val existingIdx = bucket.indexOfFirst { it.itemId == targetId }
+                if (existingIdx >= 0) {
+                    bucket[existingIdx] = newWorn
+                } else {
+                    bucket.add(newWorn)
+                }
+                appliedWearableItems += item
+            }
         }
 
         if (appliedWearableItems.isNotEmpty() || removedWearableIds.isNotEmpty()) {
-            _wornWearables.value = updatedWearables
-            transmitWornWearables(updatedWearables)
+            val snapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
+            _wornWearables.value = snapshot
+            transmitWornWearables(snapshot)
         }
 
         for (att in attachmentItems) {
@@ -5072,18 +5242,18 @@ class ViewerSession(
         return true
     }
 
-    /** Detach an attachment back into inventory (or remove a clothing wearable). Respects RLVa `@detach=n` / `@remoutfit=n`. */
+    /** Detach an attachment back into inventory (or remove a single clothing wearable). Respects RLVa `@detach=n` / `@remoutfit=n`. */
     fun detachInventoryItem(itemId: UUID, attachmentPointName: String = ""): Boolean {
         requireConnected()
-        val wornMatch = _wornWearables.value.values.firstOrNull { it.itemId == itemId }
+        val wornMatch = allWornWearables().firstOrNull { it.itemId == itemId }
             ?: run {
                 val cofId = currentOutfitFolderId()
                 val cofLink = cofId?.let { _inventory.value.items[it] }?.firstOrNull { it.id == itemId }
                 val targetId = cofLink?.assetId
-                if (targetId != null) _wornWearables.value.values.firstOrNull { it.itemId == targetId } else null
+                if (targetId != null) allWornWearables().firstOrNull { it.itemId == targetId } else null
             }
         if (wornMatch != null) {
-            return takeOffWearable(wornMatch.wearableType)
+            return takeOffWearableItem(wornMatch.itemId)
         }
         if (!rlva.canDetach(attachmentPointName)) {
             _notices.tryEmit(ViewerNotice.Error("Detaching is restricted by RLVa"))
@@ -5163,34 +5333,75 @@ class ViewerSession(
             return 0
         }
         val items = _inventory.value.items[folderId].orEmpty().map { resolveLinkedItem(it) }
-        val updatedWearables = LinkedHashMap(_wornWearables.value)
+        val updatedWearables = LinkedHashMap<WearableType, MutableList<WornWearable>>()
+        for ((slot, existingList) in _wornWearables.value) {
+            if (existingList.isNotEmpty()) {
+                updatedWearables[slot] = existingList.toMutableList()
+            }
+        }
         val appliedWearables = mutableListOf<InventoryItem>()
         val replacedIds = HashSet<UUID>()
         val attachments = mutableListOf<InventoryItem>()
+        var limitNotified = false
         for (item in items) {
             val slot = resolveWearableType(item)
             when {
                 slot != null -> {
-                    val layerName = slot.name.lowercase()
-                    val prev = updatedWearables[slot]
-                    if (!rlva.canAddOutfit(layerName) || (prev != null && !rlva.canRemoveOutfit(layerName))) {
-                        continue
-                    }
-                    if (prev != null && prev.itemId != item.id) replacedIds += prev.itemId
-                    updatedWearables[slot] = WornWearable(
+                    val layerName = slot.rlvaName
+                    val existingList = updatedWearables[slot].orEmpty()
+                    val newWorn = WornWearable(
                         wearableType = slot,
                         itemId = item.id,
                         assetId = item.assetId ?: Messages.NULL_UUID,
                         name = item.name.ifBlank { slot.label },
                     )
-                    appliedWearables += item
+                    if (!slot.allowsMultipleLayers) {
+                        val replacedInSlot = existingList.map { it.itemId }.filter { it != item.id }
+                        if (!rlva.canAddOutfit(layerName) || (replacedInSlot.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
+                            continue
+                        }
+                        val alreadyInSlot = existingList.any { it.itemId == item.id }
+                        val currentTotal = updatedWearables.values.sumOf { it.size }
+                        val newTotal = currentTotal - replacedInSlot.size + if (alreadyInSlot) 0 else 1
+                        if (newTotal > WearableType.MAX_WORN_WEARABLES) {
+                            if (!limitNotified) {
+                                _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
+                                limitNotified = true
+                            }
+                            continue
+                        }
+                        replacedIds += replacedInSlot
+                        updatedWearables[slot] = mutableListOf(newWorn)
+                        appliedWearables += item
+                    } else {
+                        if (!rlva.canAddOutfit(layerName)) {
+                            continue
+                        }
+                        val alreadyInSlot = existingList.any { it.itemId == item.id }
+                        if (!alreadyInSlot && updatedWearables.values.sumOf { it.size } >= WearableType.MAX_WORN_WEARABLES) {
+                            if (!limitNotified) {
+                                _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
+                                limitNotified = true
+                            }
+                            continue
+                        }
+                        val bucket = updatedWearables.getOrPut(slot) { mutableListOf() }
+                        val existingIdx = bucket.indexOfFirst { it.itemId == item.id }
+                        if (existingIdx >= 0) {
+                            bucket[existingIdx] = newWorn
+                        } else {
+                            bucket.add(newWorn)
+                        }
+                        appliedWearables += item
+                    }
                 }
                 item.assetType == 6 || item.assetType == 49 -> attachments += item
             }
         }
         if (appliedWearables.isNotEmpty()) {
-            _wornWearables.value = updatedWearables
-            transmitWornWearables(updatedWearables)
+            val snapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
+            _wornWearables.value = snapshot
+            transmitWornWearables(snapshot)
         }
         for (att in attachments) {
             circuit!!.send(
@@ -6476,38 +6687,25 @@ class ViewerSession(
             )
             sentCount++
         }
-        for ((slot, worn) in _wornWearables.value) {
-            if (worn.itemId == Messages.NULL_UUID || !linkedTargetIds.add(worn.itemId)) continue
-            val resolved = inv.findItem(worn.itemId)
-            val label = worn.name.ifBlank { resolved?.name ?: slot.label }
-            c.send(
-                Messages.linkInventoryItem(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    folderId = newFolderId,
-                    oldItemId = worn.itemId,
-                    assetType = AT_LINK,
-                    invType = 18,
-                    name = label,
-                    description = resolved?.description ?: "",
-                ),
-            )
-            sentCount++
-        }
-        for (worn in _wornWearables.value.values) {
-            if (worn.itemId == Messages.NULL_UUID || !linkedTargetIds.add(worn.itemId)) continue
-            c.send(
-                Messages.linkInventoryItem(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    folderId = newFolderId,
-                    oldItemId = worn.itemId,
-                    assetType = 24, // AT_LINK
-                    invType = 18,
-                    name = worn.name.ifBlank { worn.wearableType.label },
-                    description = "",
-                ),
-            )
+        for ((slot, layers) in _wornWearables.value.entries.sortedBy { it.key.code }) {
+            for (worn in layers) {
+                if (worn.itemId == Messages.NULL_UUID || !linkedTargetIds.add(worn.itemId)) continue
+                val resolved = inv.findItem(worn.itemId)
+                val label = worn.name.ifBlank { resolved?.name ?: slot.label }
+                c.send(
+                    Messages.linkInventoryItem(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        folderId = newFolderId,
+                        oldItemId = worn.itemId,
+                        assetType = AT_LINK,
+                        invType = 18,
+                        name = label,
+                        description = resolved?.description ?: "",
+                    ),
+                )
+                sentCount++
+            }
         }
         _inventory.update { st ->
             st.copy(items = st.items - newFolderId, loaded = st.loaded - newFolderId)
@@ -7636,7 +7834,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y

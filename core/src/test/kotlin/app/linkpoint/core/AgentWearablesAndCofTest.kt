@@ -285,8 +285,8 @@ class AgentWearablesAndCofTest {
                 waitUntil { session.wornWearables.value.size == 2 }
                 val worn = session.wornWearables.value
                 assertEquals(2, worn.size)
-                assertEquals("Default Shape", worn[WearableType.SHAPE]?.name)
-                assertEquals("Blue Tee", worn[WearableType.SHIRT]?.name)
+                assertEquals("Default Shape", worn[WearableType.SHAPE]?.single()?.name)
+                assertEquals("Blue Tee", worn[WearableType.SHIRT]?.single()?.name)
                 assertNull("NULL_UUID slot must not appear as worn", worn[WearableType.PANTS])
             } finally {
                 session.logout()
@@ -338,7 +338,7 @@ class AgentWearablesAndCofTest {
                         sim.appearanceUpdates.isNotEmpty()
                 }
 
-                assertEquals(jacket.id, session.wornWearables.value[WearableType.JACKET]?.itemId)
+                assertEquals(jacket.id, session.wornWearables.value[WearableType.JACKET]?.single()?.itemId)
                 assertTrue("Clothing must NOT send RezSingleAttachmentFromInv", sim.rezzedAttachments.isEmpty())
                 assertTrue("Clothing must send AgentWearablesUpdate", sim.wearablesUpdates.isNotEmpty())
                 assertTrue("Clothing must send AgentIsNowWearing", sim.nowWearing.isNotEmpty())
@@ -493,10 +493,10 @@ class AgentWearablesAndCofTest {
 
                 // Mandatory base shape preserved; old shirt removed; new jacket & pants worn.
                 val worn = session.wornWearables.value
-                assertEquals(baseShape.id, worn[WearableType.SHAPE]?.itemId)
+                assertEquals(baseShape.id, worn[WearableType.SHAPE]?.single()?.itemId)
                 assertNull(worn[WearableType.SHIRT])
-                assertEquals(newJacket.id, worn[WearableType.JACKET]?.itemId)
-                assertEquals(newPants.id, worn[WearableType.PANTS]?.itemId)
+                assertEquals(newJacket.id, worn[WearableType.JACKET]?.single()?.itemId)
+                assertEquals(newPants.id, worn[WearableType.PANTS]?.single()?.itemId)
 
                 // Only the mesh bowtie attachment used RezSingleAttachmentFromInv; wearables did not.
                 assertEquals(listOf(newBowtie.id), sim.rezzedAttachments.toList())
@@ -535,7 +535,7 @@ class AgentWearablesAndCofTest {
                 assertEquals(2, count)
                 waitUntil { sim.wearablesUpdates.isNotEmpty() && ring.id in sim.rezzedAttachments }
 
-                assertEquals(socks.id, session.wornWearables.value[WearableType.SOCKS]?.itemId)
+                assertEquals(socks.id, session.wornWearables.value[WearableType.SOCKS]?.single()?.itemId)
                 assertEquals(listOf(ring.id), sim.rezzedAttachments.toList())
             } finally {
                 session.logout()
