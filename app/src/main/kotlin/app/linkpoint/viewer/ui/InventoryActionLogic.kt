@@ -24,6 +24,7 @@ enum class InventoryPrimaryTapDecision {
     OPEN_LANDMARK_TELEPORT_CONFIRM,
     OPEN_NOTECARD_READER,
     OPEN_TEXTURE_PREVIEW,
+    OPEN_SCRIPT_EDITOR,
     OPEN_ACTION_SHEET,
 }
 
@@ -56,6 +57,7 @@ object InventoryActionLogic {
     const val ASSET_CLOTHING = 5
     const val ASSET_OBJECT = 6
     const val ASSET_NOTECARD = 7
+    const val ASSET_SCRIPT = 10
     const val ASSET_BODY_PART = 13
     const val ASSET_ANIMATION = 20
     const val ASSET_GESTURE = 21
@@ -73,7 +75,7 @@ object InventoryActionLogic {
         ASSET_CLOTHING -> "Clothing"
         ASSET_OBJECT -> "Object"
         ASSET_NOTECARD -> "Notecard"
-        10 -> "Script"
+        ASSET_SCRIPT -> "Script"
         ASSET_BODY_PART -> "Body part"
         ASSET_ANIMATION -> "Animation"
         ASSET_GESTURE -> "Gesture"
@@ -140,6 +142,7 @@ object InventoryActionLogic {
         ASSET_LANDMARK -> InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM
         ASSET_NOTECARD -> InventoryPrimaryTapDecision.OPEN_NOTECARD_READER
         ASSET_TEXTURE -> InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW
+        ASSET_SCRIPT -> InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR
         else -> InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
     }
 

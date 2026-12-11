@@ -1575,11 +1575,46 @@ object Messages {
         return Outgoing(Msg.ObjectDuplicate, w.toByteArray(), true)
     }
 
+    /** Link two or more prims into one linkset (`ObjectLink`, Low 115). The first ID in [localIds] becomes the root prim. */
+    fun objectLink(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 2..255) { "ObjectLink requires between 2 and 255 localIds" }
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectLink, w.toByteArray(), true)
+    }
+
     fun objectDelink(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
         require(localIds.size in 1..255)
         val w = agentData(agentId, sessionId).u8(localIds.size)
         localIds.forEach { w.u32(it) }
         return Outgoing(Msg.ObjectDelink, w.toByteArray(), true)
+    }
+
+    /**
+     * Update object permissions (`ObjectPermissions`, Low 105).
+     * [field]: 0x01 Base, 0x02 Owner, 0x04 Group, 0x08 Everyone, 0x10 NextOwner.
+     * [set]: true to grant bits in [mask], false to revoke bits in [mask].
+     */
+    fun objectPermissions(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        field: Int,
+        set: Boolean,
+        mask: Long,
+        override: Boolean = false,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectPermissions requires between 1 and 255 localIds" }
+        val w = agentData(agentId, sessionId)
+            .bool(override)
+            .u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId)
+                .u8(field and 0xFF)
+                .u8(if (set) 1 else 0)
+                .u32(mask and 0xFFFFFFFFL)
+        }
+        return Outgoing(Msg.ObjectPermissions, w.toByteArray(), true)
     }
 
     fun objectSaleInfo(agentId: UUID, sessionId: UUID, localId: Long, saleType: Int, salePrice: Int): Outgoing = Outgoing(
@@ -1598,6 +1633,116 @@ object Messages {
         agentData(agentId, sessionId).u32(localId).toByteArray(),
         true,
     )
+
+    /** Rez a new LSL script inside an in-world prim (`RezScript`, Low 304). */
+    fun rezScript(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        groupId: UUID = NULL_UUID,
+        enabled: Boolean = true,
+        itemId: UUID = NULL_UUID,
+        folderId: UUID = NULL_UUID,
+        name: String = "New Script",
+        description: String = "",
+        baseMask: Long = 0x7FFFFFFFL,
+        ownerMask: Long = 0x7FFFFFFFL,
+        groupMask: Long = 0L,
+        everyoneMask: Long = 0L,
+        nextOwnerMask: Long = 0x0008E000L,
+        groupOwned: Boolean = false,
+        creationDate: Int = (System.currentTimeMillis() / 1000L).toInt(),
+    ): Outgoing {
+        val crc = InventoryItem.computeCrc32(
+            itemId = itemId,
+            parentId = folderId,
+            creatorId = agentId,
+            ownerId = agentId,
+            lastOwnerId = NULL_UUID,
+            groupId = groupId,
+            baseMask = baseMask,
+            ownerMask = ownerMask,
+            everyoneMask = everyoneMask,
+            groupMask = groupMask,
+            nextOwnerMask = nextOwnerMask,
+            assetId = NULL_UUID,
+            assetType = 10,
+            invType = 10,
+            flags = 0,
+            salePrice = 0,
+            saleType = 0,
+            creationDate = creationDate,
+        )
+        val w = agentData(agentId, sessionId)
+            .uuid(groupId)
+            // UpdateBlock
+            .u32(localId)
+            .u8(if (enabled) 1 else 0)
+            // InventoryBlock
+            .uuid(itemId)
+            .uuid(folderId)
+            .uuid(agentId) // CreatorID
+            .uuid(agentId) // OwnerID
+            .uuid(groupId) // GroupID
+            .u32(baseMask and 0xFFFFFFFFL)
+            .u32(ownerMask and 0xFFFFFFFFL)
+            .u32(groupMask and 0xFFFFFFFFL)
+            .u32(everyoneMask and 0xFFFFFFFFL)
+            .u32(nextOwnerMask and 0xFFFFFFFFL)
+            .bool(groupOwned)
+            .uuid(NULL_UUID) // TransactionID
+            .u8(10) // Type = AT_LSL_TEXT (S8)
+            .u8(10) // InvType = IT_LSL (S8)
+            .u32(0L) // Flags
+            .u8(0) // SaleType
+            .s32(0) // SalePrice
+            .str1(name.take(254))
+            .str1(description.take(254))
+            .s32(creationDate)
+            .u32(crc)
+        return Outgoing(Msg.RezScript, w.toByteArray(), true)
+    }
+
+    /** Copy/insert an agent inventory item into an in-world prim's contents (`UpdateTaskInventory`, Low 286). */
+    fun updateTaskInventory(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        item: InventoryItem,
+        key: Int = 0,
+    ): Outgoing {
+        val effectiveCreator = if (item.creatorId == NULL_UUID) agentId else item.creatorId
+        val effectiveOwner = if (item.ownerId == NULL_UUID) agentId else item.ownerId
+        val assetOrTx = item.assetId ?: NULL_UUID
+        val crc = item.effectiveCrc32
+        val w = agentData(agentId, sessionId)
+            // UpdateData
+            .u32(localId)
+            .u8(key and 0xFF)
+            // InventoryData
+            .uuid(item.id)
+            .uuid(item.parentId)
+            .uuid(effectiveCreator)
+            .uuid(effectiveOwner)
+            .uuid(item.groupId)
+            .u32(item.baseMask and 0xFFFFFFFFL)
+            .u32(item.ownerMask and 0xFFFFFFFFL)
+            .u32(item.groupMask and 0xFFFFFFFFL)
+            .u32(item.everyoneMask and 0xFFFFFFFFL)
+            .u32(item.nextOwnerMask and 0xFFFFFFFFL)
+            .bool(item.groupOwned)
+            .uuid(assetOrTx) // TransactionID
+            .u8(item.assetType and 0xFF)
+            .u8(item.invType and 0xFF)
+            .u32(item.flags.toLong() and 0xFFFFFFFFL)
+            .u8(item.saleType and 0xFF)
+            .s32(item.salePrice)
+            .str1(item.name.take(254))
+            .str1(item.description.take(254))
+            .s32(item.creationDate)
+            .u32(crc)
+        return Outgoing(Msg.UpdateTaskInventory, w.toByteArray(), true)
+    }
 
     fun removeTaskInventory(agentId: UUID, sessionId: UUID, localId: Long, itemId: UUID): Outgoing = Outgoing(
         Msg.RemoveTaskInventory,

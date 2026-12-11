@@ -131,6 +131,7 @@ fun InventoryScreen(host: ViewerHost) {
     var notecardError by remember { mutableStateOf<String?>(null) }
     var notecardReloadNonce by remember { mutableIntStateOf(0) }
     var previewingTexture by remember { mutableStateOf<InventoryItem?>(null) }
+    var editingScript by remember { mutableStateOf<InventoryItem?>(null) }
     var notecardEditorMode by remember { mutableStateOf<NotecardEditMode?>(null) }
     var addToAoItem by remember { mutableStateOf<InventoryItem?>(null) }
     var outfitNotice by remember { mutableStateOf<String?>(null) }
@@ -226,13 +227,15 @@ fun InventoryScreen(host: ViewerHost) {
     val isLoaded = (visible.isGlobalSearch || current in inv.loaded) && !loading && error == null
 
     fun handlePrimaryItemTap(item: InventoryItem) {
-        when (InventoryActionLogic.primaryTapDecision(item)) {
-            InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> confirmLandmarkTeleport = item
+        val resolved = inv.resolveItem(item)
+        when (InventoryActionLogic.primaryTapDecision(inv, item)) {
+            InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> confirmLandmarkTeleport = resolved
             InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> {
                 notecardReloadNonce = 0
-                readingNotecard = item
+                readingNotecard = resolved
             }
-            InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> previewingTexture = item
+            InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> previewingTexture = resolved
+            InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> editingScript = resolved
             InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> activeSheetTarget = InventoryTarget.Item(item)
         }
     }
@@ -1027,6 +1030,15 @@ fun InventoryScreen(host: ViewerHost) {
             host = host,
             item = texItem,
             onDismiss = { previewingTexture = null },
+        )
+    }
+
+    // Inventory LSL Script Editor Modal (compiles via UpdateScriptAgent)
+    editingScript?.let { scriptItem ->
+        LslScriptEditorDialog(
+            host = host,
+            inventoryItem = scriptItem,
+            onDismiss = { editingScript = null },
         )
     }
 
