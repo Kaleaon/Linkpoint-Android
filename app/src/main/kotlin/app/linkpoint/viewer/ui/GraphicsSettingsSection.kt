@@ -1,6 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Activity
+import android.content.Intent
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,17 +46,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -166,6 +176,26 @@ internal fun GraphicsSettingsPanel(
     val autoReconnect by host.autoReconnect.collectAsState()
     val notifyImGroup by host.notifyImGroup.collectAsState()
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
+    val keepWifiOn by host.keepWifiOn.collectAsState()
+    val powerManager = remember(ctx) { ctx.getSystemService(PowerManager::class.java) }
+    var ignoringBatteryOptimizations by remember(ctx, powerManager) {
+        mutableStateOf(
+            runCatching { powerManager?.isIgnoringBatteryOptimizations(ctx.packageName) == true }
+                .getOrDefault(false),
+        )
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, ctx, powerManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                ignoringBatteryOptimizations = runCatching {
+                    powerManager?.isIgnoringBatteryOptimizations(ctx.packageName) == true
+                }.getOrDefault(false)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val predictiveTelemetry by host.predictivePreloadTelemetry.collectAsState()
@@ -611,6 +641,68 @@ internal fun GraphicsSettingsPanel(
                     onCheckedChange = { host.setNotifyLocalChat(it) },
                     modifier = Modifier.testTag("settings_notify_local_chat_toggle"),
                 )
+                ThemedSwitchRow(
+                    title = stringResource(R.string.settings_background_keep_wifi_on_title),
+                    summary = if (keepWifiOn) {
+                        stringResource(R.string.settings_background_keep_wifi_on_summary_on)
+                    } else {
+                        stringResource(R.string.settings_background_keep_wifi_on_summary_off)
+                    },
+                    checked = keepWifiOn,
+                    onCheckedChange = { host.setKeepWifiOn(it) },
+                    modifier = Modifier.testTag("settings_keep_wifi_on_toggle"),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(role = Role.Button) {
+                            runCatching {
+                                val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                if (ctx !is Activity) {
+                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                ctx.startActivity(intent)
+                            }
+                        }
+                        .padding(vertical = 6.dp)
+                        .testTag("settings_battery_optimization_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_background_battery_opt_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = if (ignoringBatteryOptimizations) {
+                                stringResource(R.string.settings_background_battery_opt_unrestricted)
+                            } else {
+                                stringResource(R.string.settings_background_battery_opt_restricted)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    Surface(
+                        color = if (ignoringBatteryOptimizations) cs.primaryContainer else cs.surfaceVariant,
+                        shape = MaterialTheme.shapes.small,
+                    ) {
+                        Text(
+                            text = if (ignoringBatteryOptimizations) {
+                                stringResource(R.string.settings_background_battery_opt_badge_unrestricted)
+                            } else {
+                                stringResource(R.string.settings_background_battery_opt_badge_optimized)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (ignoringBatteryOptimizations) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
             }
 
             GraphicsSettingsTab.MESH_AVATARS -> {

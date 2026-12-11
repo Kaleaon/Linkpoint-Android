@@ -158,4 +158,12 @@
     <string name="settings_parcel_admin_apply_brush_here">Apply %1$s Brush Here</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.</string>
+    <string name="settings_background_keep_wifi_on_title">Keep Wi-Fi Awake While Connected</string>
+    <string name="settings_background_keep_wifi_on_summary_on">Active — holds a low-latency Wi-Fi lock while logged in to reduce background drops</string>
+    <string name="settings_background_keep_wifi_on_summary_off">Off — lets Android sleep Wi-Fi when idle to save battery</string>
+    <string name="settings_background_battery_opt_title">Android Battery Optimization</string>
+    <string name="settings_background_battery_opt_unrestricted">Unrestricted — Android will not pause Linkpoint in the background. Tap to review system settings.</string>
+    <string name="settings_background_battery_opt_restricted">Optimized — Android may throttle or pause background sessions. Tap to open system battery settings.</string>
+    <string name="settings_background_battery_opt_badge_unrestricted">Unrestricted</string>
+    <string name="settings_background_battery_opt_badge_optimized">Optimized</string>
 </resources>

@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
@@ -15,6 +16,71 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import app.linkpoint.viewer.data.Prefs
+
+/** Abstraction over [WifiManager.WifiLock] so runtime lock transitions can be unit-tested on JVM. */
+internal interface WifiLockHandle {
+    val isHeld: Boolean
+    fun release()
+}
+
+/**
+ * Clean-room runtime Wi-Fi lock controller that observes `keep_wifi_on` preference updates
+ * while the foreground service is alive, acquiring or releasing the lock without logout.
+ */
+internal class WifiLockController(
+    private val isKeepWifiOn: () -> Boolean,
+    private val registerListener: (SharedPreferences.OnSharedPreferenceChangeListener) -> Unit,
+    private val unregisterListener: (SharedPreferences.OnSharedPreferenceChangeListener) -> Unit,
+    private val acquireLock: () -> WifiLockHandle?,
+) {
+    private var lock: WifiLockHandle? = null
+    private var started = false
+
+    // Strong reference required because Android SharedPreferences stores listeners weakly.
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == Prefs.KEY_KEEP_WIFI_ON || key == null) {
+            sync()
+        }
+    }
+
+    val isLockHeld: Boolean
+        get() = lock?.isHeld == true
+
+    fun start() {
+        if (!started) {
+            registerListener(prefListener)
+            started = true
+        }
+        sync()
+    }
+
+    fun sync() {
+        val want = isKeepWifiOn()
+        if (want && lock == null) {
+            lock = acquireLock()
+        } else if (!want) {
+            releaseLock()
+        }
+    }
+
+    fun stop() {
+        if (started) {
+            runCatching { unregisterListener(prefListener) }
+            started = false
+        }
+        releaseLock()
+    }
+
+    private fun releaseLock() {
+        lock?.let { handle ->
+            if (handle.isHeld) {
+                runCatching { handle.release() }
+            }
+        }
+        lock = null
+    }
+}
 
 /**
  * Keeps the process (and so the UDP circuit, parcel music/media streams, and optional WebRTC
@@ -27,9 +93,15 @@ import androidx.core.content.ContextCompat
  * does not log the resident out. Explicit logout stops the service from ViewerHost.
  */
 class ViewerService : Service() {
-    private var wifiLock: WifiManager.WifiLock? = null
+    private var prefs: Prefs? = null
+    private var wifiLockController: WifiLockController? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        ensureWifiLockController().start()
+    }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         // Swiping the task away must not log the resident out (Lumiya behavior):
@@ -44,27 +116,43 @@ class ViewerService : Service() {
     }
 
     override fun onDestroy() {
-        wifiLock?.let { if (it.isHeld) it.release() }
-        wifiLock = null
+        wifiLockController?.stop()
+        wifiLockController = null
+        prefs = null
         super.onDestroy()
     }
 
-    private fun syncWifiLock() {
-        val want = app.linkpoint.viewer.data.Prefs(this).keepWifiOn
-        if (want && wifiLock == null) {
-            val wm = applicationContext.getSystemService(WifiManager::class.java)
-            wifiLock = wm?.createWifiLock(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL,
-                "Linkpoint",
-            )?.apply {
-                setReferenceCounted(false)
-                runCatching { acquire() }
+    private fun ensureWifiLockController(): WifiLockController {
+        wifiLockController?.let { return it }
+        val store = prefs ?: Prefs(this).also { prefs = it }
+        return WifiLockController(
+            isKeepWifiOn = { store.keepWifiOn },
+            registerListener = { store.registerOnSharedPreferenceChangeListener(it) },
+            unregisterListener = { store.unregisterOnSharedPreferenceChangeListener(it) },
+            acquireLock = { acquirePlatformWifiLock() },
+        ).also { wifiLockController = it }
+    }
+
+    private fun acquirePlatformWifiLock(): WifiLockHandle? {
+        val wm = applicationContext.getSystemService(WifiManager::class.java) ?: return null
+        val platformLock = wm.createWifiLock(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL,
+            "Linkpoint",
+        )?.apply {
+            setReferenceCounted(false)
+            runCatching { acquire() }
+        } ?: return null
+        return object : WifiLockHandle {
+            override val isHeld: Boolean get() = platformLock.isHeld
+            override fun release() {
+                platformLock.release()
             }
-        } else if (!want) {
-            wifiLock?.let { if (it.isHeld) it.release() }
-            wifiLock = null
         }
+    }
+
+    private fun syncWifiLock() {
+        ensureWifiLockController().sync()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

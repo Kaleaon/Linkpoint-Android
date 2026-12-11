@@ -224,18 +224,28 @@ class SessionRobustnessTest {
         }
     }
 
-    @Test fun aGoneEventQueueIsReported() = runBlocking {
+    @Test fun aGoneEventQueueDisconnectsAndTearsDownAfterMaxRefreshes() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
+            val seedFetches = java.util.concurrent.atomic.AtomicInteger(0)
             val http = FakeHttp { url, _ ->
-                if (url.endsWith("/seed")) HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray()) else HttpResponse(404, ByteArray(0))
+                if (url.endsWith("/seed")) {
+                    seedFetches.incrementAndGet()
+                    HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
+                } else {
+                    HttpResponse(404, ByteArray(0))
+                }
             }
-            val s = ViewerSession(http, sc)
+            val s = ViewerSession(http, sc, eventQueueBaseBackoffMs = 5L)
             val notices = collectNotices(s, sc)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
-            val err = eventually { notices.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
-            assertTrue(err.text, err.text.contains("event queue is gone"))
-            s.logout(); sc.cancel()
+            val disconnected = eventually { notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
+            assertTrue(disconnected.reason, disconnected.reason.contains("404") || disconnected.reason.contains("event queue"))
+            eventually { s.state.value.takeIf { it == ConnectionState.DISCONNECTED } }
+            assertEquals(4, seedFetches.get())
+            assertTrue("capabilities must be cleared on 404 teardown", s.capabilities.value.isEmpty())
+            assertNull("circuit must be torn down on 404 exhaustion", s.currentCircuit)
+            sc.cancel()
         }
     }
 

@@ -188,9 +188,10 @@ class Prefs(private val sp: SharedPreferences) {
 
     fun savedPasswordCount(): Int = secrets.countWithPrefix(AccountKey.PASSWORD_KEY_PREFIX)
 
-    private companion object {
-        const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
-        const val MCP_BEARER_TOKEN = "mcp_bearer_token"
+    companion object {
+        private const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
+        private const val MCP_BEARER_TOKEN = "mcp_bearer_token"
+        const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -640,8 +641,8 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** Hold a WiFi lock while connected (Lumiya's keep_wifi_on, default on). */
     var keepWifiOn: Boolean
-        get() = sp.getBoolean("keep_wifi_on", true)
-        set(v) = sp.edit { putBoolean("keep_wifi_on", v) }
+        get() = sp.getBoolean(KEY_KEEP_WIFI_ON, true)
+        set(v) = sp.edit { putBoolean(KEY_KEEP_WIFI_ON, v) }
 
     /** Keep the 3D Filament scene warm in the background when switching to Chat, Map, or other tabs. */
     var keepWorldSceneInBackground: Boolean
@@ -893,5 +894,17 @@ class Prefs(private val sp: SharedPreferences) {
     fun clearRecentTeleportLocations(gridKey: String) {
         val safe = ChatLogStore.sanitizeKey(gridKey.ifBlank { "default" })
         sp.edit { remove("recent_teleports_$safe") }
+    }
+
+    fun registerOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener,
+    ) {
+        sp.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unregisterOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener,
+    ) {
+        sp.unregisterOnSharedPreferenceChangeListener(listener)
     }
 }

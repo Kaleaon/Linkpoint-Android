@@ -65,6 +65,7 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.core.scene.AnimFetcher
@@ -127,17 +128,69 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.random.Random
+
+/**
+ * Bounded exponential backoff with randomized jitter (3s base, doubling up to 60s, +/-20% jitter
+ * across 10 attempts) and immediate wake on connectivity restoration or network handover.
+ */
+internal object ReconnectBackoff {
+    const val MAX_ATTEMPTS = 10
+    const val BASE_DELAY_MS = 3_000L
+    const val MAX_DELAY_MS = 60_000L
+    const val JITTER_FRACTION = 0.20
+
+    fun computeDelayMs(attempt: Int, randomUnit: Double = Random.nextDouble()): Long {
+        val safeAttempt = attempt.coerceIn(0, 20)
+        val raw = BASE_DELAY_MS * (1L shl safeAttempt)
+        val capped = raw.coerceAtMost(MAX_DELAY_MS)
+        val clampedUnit = randomUnit.coerceIn(0.0, 1.0)
+        val factor = (1.0 - JITTER_FRACTION) + (2.0 * JITTER_FRACTION * clampedUnit)
+        return (capped * factor).toLong().coerceAtLeast(1L)
+    }
+
+    /**
+     * Suspends for up to [delayMs], returning early if [wakeSignal] emits or
+     * [networkMonitor.networkGeneration] advances while online.
+     *
+     * @return `true` if woken early by connectivity recovery/handover, `false` if the delay elapsed.
+     */
+    suspend fun awaitBackoffOrWake(
+        delayMs: Long,
+        networkMonitor: NetworkMonitor,
+        wakeSignal: Flow<Unit>,
+    ): Boolean {
+        if (delayMs <= 0L) return false
+        val startGen = networkMonitor.networkGeneration.value
+        val woken = withTimeoutOrNull(delayMs) {
+            merge(
+                wakeSignal,
+                networkMonitor.networkGeneration
+                    .filter { it > startGen && networkMonitor.isOnline.value }
+                    .map { Unit },
+            ).first()
+            true
+        }
+        return woken == true
+    }
+}
 
 /** What the login screen shows after an attempt. */
 sealed class LoginUi {
@@ -400,6 +453,8 @@ class ViewerHost(
     val autoReconnect = MutableStateFlow(prefs.autoReconnect)
     val notifyImGroup = MutableStateFlow(prefs.notifyImGroup)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
+    /** Hold a Wi-Fi lock while connected so Android does not sleep the radio in the background. */
+    val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
     /** True while MainActivity is started; message notifications post only when false. */
     val appInForeground = MutableStateFlow(true)
 
@@ -412,6 +467,10 @@ class ViewerHost(
     @Volatile private var retainedSecret: String = ""
     @Volatile private var wasConnected = false
     private var autoReconnectJob: kotlinx.coroutines.Job? = null
+    private val reconnectWakeSignal = MutableSharedFlow<Unit>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
     val renderEngineBackend = MutableStateFlow(
         RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
@@ -596,6 +655,7 @@ class ViewerHost(
                 if (online && !wasOnline) {
                     bugReporter.recordBreadcrumb("network", "Connectivity restored")
                     bugReporter.onConnectivityRestored()
+                    reconnectWakeSignal.tryEmit(Unit)
                 } else if (!online && wasOnline) {
                     bugReporter.recordBreadcrumb("network", "Connectivity lost")
                 }
@@ -607,6 +667,7 @@ class ViewerHost(
             networkMonitor.networkGeneration.collect { gen ->
                 if (gen > lastGeneration && networkMonitor.isOnline.value) {
                     lastGeneration = gen
+                    reconnectWakeSignal.tryEmit(Unit)
                     val st = session.state.value
                     if (st == ConnectionState.CONNECTED) {
                         bugReporter.recordBreadcrumb("network", "Network handover (gen=$gen); probing active transport")
@@ -1183,7 +1244,7 @@ class ViewerHost(
         val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, name) }
         if (name.isBlank() || secret.isEmpty()) return
         autoReconnectJob = scope.launch {
-            repeat(10) { attempt ->
+            repeat(ReconnectBackoff.MAX_ATTEMPTS) { attempt ->
                 if (!userWantsConnected || !autoReconnect.value) return@launch
                 if (session.state.value == ConnectionState.CONNECTED) return@launch
                 if (!networkMonitor.isOnline.value) {
@@ -1192,7 +1253,11 @@ class ViewerHost(
                     if (!userWantsConnected || !autoReconnect.value) return@launch
                     if (session.state.value == ConnectionState.CONNECTED) return@launch
                 }
-                bugReporter.recordBreadcrumb("session", "Auto-reconnect attempt ${attempt + 1}")
+                val backoffMs = ReconnectBackoff.computeDelayMs(attempt)
+                bugReporter.recordBreadcrumb(
+                    "session",
+                    "Auto-reconnect attempt ${attempt + 1}/${ReconnectBackoff.MAX_ATTEMPTS} (backoff ${backoffMs}ms)",
+                )
                 withContext(Dispatchers.Main) {
                     runCatching {
                         ContextCompat.startForegroundService(
@@ -1202,8 +1267,15 @@ class ViewerHost(
                         )
                     }
                 }
-                delay(3_000L)
-                if (!userWantsConnected || session.state.value != ConnectionState.DISCONNECTED) return@launch
+                val wokenEarly = ReconnectBackoff.awaitBackoffOrWake(
+                    delayMs = backoffMs,
+                    networkMonitor = networkMonitor,
+                    wakeSignal = reconnectWakeSignal,
+                )
+                if (wokenEarly) {
+                    bugReporter.recordBreadcrumb("session", "Auto-reconnect backoff woken by connectivity update")
+                }
+                if (!userWantsConnected || !autoReconnect.value || session.state.value != ConnectionState.DISCONNECTED) return@launch
                 login(
                     grid = grid,
                     name = name,
@@ -1225,7 +1297,7 @@ class ViewerHost(
                 }
                 if (session.state.value == ConnectionState.CONNECTED) return@launch
             }
-            bugReporter.recordBreadcrumb("session", "Auto-reconnect gave up after 10 attempts")
+            bugReporter.recordBreadcrumb("session", "Auto-reconnect gave up after ${ReconnectBackoff.MAX_ATTEMPTS} attempts")
         }
     }
 
@@ -1542,6 +1614,7 @@ class ViewerHost(
     fun setAutoReconnect(on: Boolean) { prefs.autoReconnect = on; autoReconnect.value = on }
     fun setNotifyImGroup(on: Boolean) { prefs.notifyImGroup = on; notifyImGroup.value = on }
     fun setNotifyLocalChat(on: Boolean) { prefs.notifyLocalChat = on; notifyLocalChat.value = on }
+    fun setKeepWifiOn(on: Boolean) { prefs.keepWifiOn = on; keepWifiOn.value = on }
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
         prefs.auroraGodRaysEnabled = enabled

@@ -1561,7 +1561,14 @@ class ViewerSession(
                         EventQueueExit.GONE_404 -> {
                             goneRefreshes++
                             if (goneRefreshes >= MAX_CAP_REFRESHES || seed.isBlank()) {
-                                _notices.tryEmit(ViewerNotice.Error("The event queue is gone (HTTP 404)"))
+                                _capabilities.value = emptyMap()
+                                environmentBaseUrl = null
+                                _notices.tryEmit(
+                                    ViewerNotice.Disconnected(
+                                        "The region's event queue expired (HTTP 404)",
+                                    ),
+                                )
+                                teardown()
                                 return@launch
                             }
                             if (eventQueueBaseBackoffMs > 0L) delay(eventQueueBaseBackoffMs * goneRefreshes)
