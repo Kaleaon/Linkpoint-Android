@@ -53,6 +53,7 @@ object Caps {
         "ReadOfflineMsgs",
         "SimulatorFeatures",
         "UpdateAvatarAppearance",
+        "UploadBakedTexture",
     )
 
     data class SeedResult(
