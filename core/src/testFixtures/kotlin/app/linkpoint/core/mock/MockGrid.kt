@@ -345,23 +345,6 @@ class MockGrid(
 
     private fun send(id: Int, body: ByteArray) = send(Outgoing(id, body, false))
 
-    /** Inject an object owner-say (`ChatFromSimulator`, sourceType=2, chatType=8) to test RLVa commands end-to-end. */
-    fun sendOwnerSay(sourceId: UUID, fromName: String, message: String) {
-        send(
-            Msg.ChatFromSimulator,
-            WireWriter()
-                .str1(fromName)
-                .uuid(sourceId)
-                .uuid(agent)
-                .u8(2)
-                .u8(8)
-                .u8(1)
-                .vec3(128f, 128f, 25f)
-                .str2(message)
-                .toByteArray(),
-        )
-    }
-
     private fun udpLoop() {
         val buf = ByteArray(2048)
         var orbit = 0f
