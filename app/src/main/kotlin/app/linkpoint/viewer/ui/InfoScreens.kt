@@ -2127,8 +2127,8 @@ fun ObjectsScreen(host: ViewerHost) {
             if (isSeated) {
                 FilledTonalButton(
                     onClick = {
-                        session.standUp()
-                        statusText = "Standing up"
+                        val ok = session.standUp()
+                        statusText = if (ok) "Standing up" else "Stand blocked by RLVa"
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("objects_header_stand"),
                 ) { Text("Stand") }
@@ -2212,8 +2212,8 @@ fun ObjectsScreen(host: ViewerHost) {
                             if (isSeated) {
                                 OutlinedButton(
                                     onClick = {
-                                        session.standUp()
-                                        statusText = "Standing up"
+                                        val ok = session.standUp()
+                                        statusText = if (ok) "Standing up" else "Stand blocked by RLVa"
                                     },
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     modifier = Modifier

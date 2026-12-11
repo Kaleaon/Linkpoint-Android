@@ -170,6 +170,38 @@ class CameraRig {
     var minDistanceLimit: Float? = null
     /** Optional RLVa `@camdistmax` upper orbit-distance limit in meters, or null when unrestricted. */
     var maxDistanceLimit: Float? = null
+    /** Optional simulator-supplied sit camera eye offset (from `AvatarSitResponse`). */
+    var sitEyeOffset: Vec3? = null
+    /** Optional simulator-supplied sit camera look-at offset (from `AvatarSitResponse`). */
+    var sitAtOffset: Vec3? = null
+
+    /** Apply simulator-supplied sit camera offsets and optional forced mouselook from `AvatarSitResponse`. */
+    fun applySitCamera(eyeOffset: Vec3, atOffset: Vec3, forceMouselook: Boolean) {
+        if (forceMouselook) {
+            sitEyeOffset = null
+            sitAtOffset = null
+            mode = CameraMode.MOUSELOOK
+            lockedYawOffset = 0f
+            focusTarget = null
+            freeOffset = Vec3.ZERO
+            pitch = pitch.coerceIn(-1.2f, 1.2f)
+        } else if (eyeOffset != Vec3.ZERO || atOffset != Vec3.ZERO) {
+            sitEyeOffset = eyeOffset
+            sitAtOffset = atOffset
+            mode = CameraMode.ORBIT
+            focusTarget = null
+            freeOffset = Vec3.ZERO
+            lockedYawOffset = 0f
+        } else {
+            clearSitCamera()
+        }
+    }
+
+    /** Clear any active sit camera overrides so standard orbit/follow camera resumes. */
+    fun clearSitCamera() {
+        sitEyeOffset = null
+        sitAtOffset = null
+    }
 
     /** Effective minimum orbit distance respecting optional [minDistanceLimit] and [maxDistanceLimit]. */
     fun effectiveMinDistance(): Float {
@@ -209,9 +241,12 @@ class CameraRig {
         stereo = other.stereo
         minDistanceLimit = other.minDistanceLimit
         maxDistanceLimit = other.maxDistanceLimit
+        sitEyeOffset = other.sitEyeOffset
+        sitAtOffset = other.sitAtOffset
     }
 
     fun orbit(deltaYaw: Float, deltaPitch: Float) {
+        clearSitCamera()
         yaw = wrapAngle(yaw + deltaYaw)
         val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f
         val maxPitch = 1.42f
@@ -235,6 +270,7 @@ class CameraRig {
     }
 
     fun zoom(deltaMeters: Float) {
+        clearSitCamera()
         val lo = effectiveMinDistance()
         val hi = effectiveMaxDistance()
         if (mode == CameraMode.MOUSELOOK) {
@@ -254,6 +290,7 @@ class CameraRig {
     }
 
     fun pan(deltaRight: Float, deltaUp: Float) {
+        clearSitCamera()
         if (mode != CameraMode.FREE_PAN) {
             mode = CameraMode.FREE_PAN
             freeOffset = Vec3.ZERO
@@ -399,6 +436,7 @@ class CameraRig {
         if (mode.couplesAvatarHeading) wrapAngle(yaw - lockedYawOffset) else wrapAngle(currentAvatarYaw)
 
     fun resetToDefault(avatarYaw: Float? = null) {
+        clearSitCamera()
         mode = CameraMode.ORBIT
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -440,7 +478,17 @@ class CameraRig {
                 val anchor = head + freeOffset
                 orbitPoseAround(anchor)
             }
-            CameraMode.ORBIT -> orbitPoseAround(head)
+            CameraMode.ORBIT -> {
+                val eyeOff = sitEyeOffset
+                val atOff = sitAtOffset
+                if (eyeOff != null && atOff != null && (eyeOff != Vec3.ZERO || atOff != Vec3.ZERO)) {
+                    val eye = avatarPos + eyeOff
+                    val center = if (atOff != Vec3.ZERO) avatarPos + atOff else head
+                    CameraPose(eye = eye, center = center, fovYDegrees = fovDegrees)
+                } else {
+                    orbitPoseAround(head)
+                }
+            }
         }
     }
 

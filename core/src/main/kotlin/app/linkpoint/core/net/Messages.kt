@@ -23,6 +23,7 @@ import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
 
@@ -111,6 +112,16 @@ sealed class Incoming {
     data class AvatarAnimation(
         val avatarId: UUID,
         val animations: List<UUID>,
+    ) : Incoming()
+    /** AvatarSitResponse (High 21): simulator reply to AgentRequestSit with target, autopilot, sit transform, and camera offsets. */
+    data class AvatarSitResponse(
+        val targetId: UUID,
+        val autoPilot: Boolean,
+        val sitPosition: Vec3,
+        val sitRotation: Quat,
+        val cameraEyeOffset: Vec3,
+        val cameraAtOffset: Vec3,
+        val forceMouselook: Boolean,
     ) : Incoming()
     /** AgentWearablesUpdate (Low 382): active wearable slots (body parts & clothing) reported by the simulator. */
     data class AgentWearablesUpdate(
@@ -2133,6 +2144,24 @@ object Messages {
                 val ip = r.ipv4(); val port = r.port(); val handle = r.u64(); val seed = r.str2()
                 val pos = r.vec3(); val lookAt = r.vec3()
                 Incoming.CrossedRegion(ip, port, handle, seed, pos, lookAt)
+            }
+            Msg.AvatarSitResponse -> {
+                val targetId = r.uuid()
+                val autoPilot = r.bool()
+                val sp = r.vec3()
+                val sr = r.vec3()
+                val eye = r.vec3()
+                val at = r.vec3()
+                val forceMouselook = r.bool()
+                Incoming.AvatarSitResponse(
+                    targetId = targetId,
+                    autoPilot = autoPilot,
+                    sitPosition = Vec3(sp[0], sp[1], sp[2]),
+                    sitRotation = Quat.fromPacked(sr[0], sr[1], sr[2]),
+                    cameraEyeOffset = Vec3(eye[0], eye[1], eye[2]),
+                    cameraAtOffset = Vec3(at[0], at[1], at[2]),
+                    forceMouselook = forceMouselook,
+                )
             }
             Msg.SoundTrigger -> Incoming.SoundTrigger(r.uuid(), r.uuid(), r.uuid(), r.uuid(), r.u64(), r.vec3(), r.f32())
             Msg.AttachedSound -> Incoming.AttachedSound(r.uuid(), r.uuid(), r.uuid(), r.f32(), r.u8())

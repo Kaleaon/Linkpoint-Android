@@ -69,6 +69,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withLock
 
@@ -292,6 +293,9 @@ class ViewerSession(
     val alwaysRun: StateFlow<Boolean> = _alwaysRun
     private val _isSeated = MutableStateFlow(false)
     val isSeated: StateFlow<Boolean> = _isSeated
+    private val _sitCamera = MutableStateFlow<SitCameraConfig?>(null)
+    /** Active sit camera offsets and mouselook flag from the latest approved `AvatarSitResponse`, or null when standing. */
+    val sitCamera: StateFlow<SitCameraConfig?> = _sitCamera
     private val _locomotion = MutableStateFlow(AoLocomotionState())
     /** Live avatar locomotion snapshot (Walk/Run/Fly/Hover/Sit/Crouch/Turn) used by the client-side AO. */
     val locomotion: StateFlow<AoLocomotionState> = _locomotion
@@ -911,6 +915,8 @@ class ViewerSession(
         _parcelAllowedList.value = emptyList(); _parcelBannedList.value = emptyList()
         _objectProperties.value = emptyMap(); requestedObjectProps.clear()
         pendingSitState = null; pendingSitUntilMs = 0L; standUpLatchUntilMs = 0L
+        pendingSitRequest = null
+        _sitCamera.value = null
         _activeGroupId.value = null
         _groupProfiles.value = emptyMap(); _groupNoticeSummaries.value = emptyMap(); _receivedGroupNotices.value = emptyList()
         _taskInventories.value = emptyMap(); _scriptRunningStates.value = emptyMap(); _estateCovenant.value = null
@@ -997,6 +1003,7 @@ class ViewerSession(
     @Volatile private var awaitingRetryStart = false
     private fun sendTeleportRequest(msg: Outgoing) {
         if (teleportCancelled && _teleportSession.value == null) return
+        cancelPendingSit()
         if (_autoPilot.value !is AutoPilotState.Idle) {
             _autoPilot.value = AutoPilotState.Idle
         }
@@ -2299,6 +2306,7 @@ class ViewerSession(
                 )
             }
             is Incoming.AvatarAnimation -> scene.applyAvatarAnimation(m.avatarId, m.animations)
+            is Incoming.AvatarSitResponse -> onAvatarSitResponse(m)
             is Incoming.AgentWearablesUpdate -> {
                 if (m.agentId == agentId || m.agentId == Messages.NULL_UUID) {
                     val nextSerial = m.serialNum + 1L
@@ -3839,19 +3847,10 @@ class ViewerSession(
             when (eff) {
                 is RlvaEffect.ReplyOnChannel -> c.send(Messages.chatFromViewer(agentId, sessionId, eff.message, 1, eff.channel))
                 is RlvaEffect.ForceSit -> {
-                    c.send(Messages.agentRequestSit(agentId, sessionId, eff.targetId))
-                    c.send(Messages.agentSit(agentId, sessionId))
-                    pendingSitState = true
-                    pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
-                    standUpLatchUntilMs = 0L
-                    _isSeated.value = true
+                    requestSitInternal(eff.targetId, Vec3.ZERO)
                 }
                 RlvaEffect.ForceUnsit -> {
-                    pendingSitState = false
-                    pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
-                    standUpLatchUntilMs = clock() + STAND_UP_LATCH_MS
-                    _isSeated.value = false
-                    sendAgentUpdate()
+                    standUpInternal()
                 }
                 is RlvaEffect.ForceYaw -> {
                     bodyYaw = eff.yawRadians
@@ -3980,19 +3979,129 @@ class ViewerSession(
         }
     }
 
-    /** Request to sit on an in-world object. Respects RLVa `@sit=n`. */
+    private data class PendingSitRequest(
+        val targetId: UUID,
+        val offset: Vec3,
+        val requestedAtMs: Long,
+        val deadlineMs: Long,
+        val response: Incoming.AvatarSitResponse? = null,
+        val awaitingAutoPilotArrival: Boolean = false,
+    )
+
+    private fun cancelPendingSit(stopWalkToSitAutoPilot: Boolean = false) {
+        val current = pendingSitRequest ?: return
+        pendingSitRequest = null
+        if (stopWalkToSitAutoPilot && current.awaitingAutoPilotArrival) {
+            stopAutoPilot()
+        }
+    }
+
+    private fun requestSitInternal(targetId: UUID, offset: Vec3) {
+        val c = circuit ?: return
+        stopAutoPilot()
+        pendingSitRequest = null
+        standUpLatchUntilMs = 0L
+        val now = clock()
+        pendingSitRequest = PendingSitRequest(
+            targetId = targetId,
+            offset = offset,
+            requestedAtMs = now,
+            deadlineMs = now + SIT_REQUEST_TIMEOUT_MS,
+        )
+        c.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
+    }
+
+    private fun onAvatarSitResponse(m: Incoming.AvatarSitResponse) {
+        if (m.targetId == Messages.NULL_UUID) {
+            pendingSitRequest = null
+            pendingSitState = null
+            pendingSitUntilMs = 0L
+            _sitCamera.value = null
+            _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object"))
+            return
+        }
+        if (m.autoPilot) {
+            val targetPos = if (m.sitPosition != Vec3.ZERO) {
+                m.sitPosition
+            } else {
+                scene.findByFullId(m.targetId)?.let { scene.worldTransform(it)?.first }
+            }
+            if (targetPos != null) {
+                val now = clock()
+                val priorOffset = pendingSitRequest?.offset ?: Vec3.ZERO
+                pendingSitRequest = PendingSitRequest(
+                    targetId = m.targetId,
+                    offset = priorOffset,
+                    requestedAtMs = now,
+                    deadlineMs = now + SIT_AUTOPILOT_TIMEOUT_MS,
+                    response = m,
+                    awaitingAutoPilotArrival = true,
+                )
+                val targetLabel = _objectProperties.value[m.targetId]?.name?.takeIf { it.isNotBlank() }
+                    ?: names[m.targetId]?.takeIf { it.isNotBlank() }
+                    ?: "Sit target"
+                startAutoPilotTo(
+                    x = targetPos.x,
+                    y = targetPos.y,
+                    z = targetPos.z,
+                    label = targetLabel,
+                    stopDistanceMeters = 1.5f,
+                    announce = false,
+                )
+                return
+            }
+        }
+        confirmSit(m)
+    }
+
+    private fun confirmSit(response: Incoming.AvatarSitResponse) {
+        val c = circuit ?: return
+        pendingSitRequest = null
+        stopAutoPilot()
+        standUpLatchUntilMs = 0L
+        pendingSitState = true
+        pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
+        _sitCamera.value = if (response.cameraEyeOffset != Vec3.ZERO || response.cameraAtOffset != Vec3.ZERO || response.forceMouselook) {
+            SitCameraConfig(
+                targetId = response.targetId,
+                sitPosition = response.sitPosition,
+                sitRotation = response.sitRotation,
+                cameraEyeOffset = response.cameraEyeOffset,
+                cameraAtOffset = response.cameraAtOffset,
+                forceMouselook = response.forceMouselook,
+            )
+        } else {
+            null
+        }
+        c.send(Messages.agentSit(agentId, sessionId))
+    }
+
+    private fun standUpInternal() {
+        cancelPendingSit(stopWalkToSitAutoPilot = true)
+        _sitCamera.value = null
+        pendingSitState = false
+        pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
+        standUpLatchUntilMs = clock() + STAND_UP_LATCH_MS
+        _isSeated.value = false
+        if (_locomotion.value.isSeated) {
+            _locomotion.update { it.copy(isSeated = false) }
+        }
+        sendAgentUpdate()
+        agentUpdateWake.trySend(Unit)
+    }
+
+    /** Request to sit on an in-world object. Respects RLVa `@sit=n` and `@unsit=n` while seated. */
     fun sitOn(targetId: UUID, offset: Vec3 = Vec3.ZERO): Boolean {
         requireConnected()
         if (!rlva.canSit()) {
             _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
             return false
         }
-        circuit!!.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
-        circuit!!.send(Messages.agentSit(agentId, sessionId))
-        pendingSitState = true
-        pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
-        standUpLatchUntilMs = 0L
-        _isSeated.value = true
+        if (_isSeated.value && !rlva.canUnsit()) {
+            _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
+            return false
+        }
+        requestSitInternal(targetId, offset)
         return true
     }
 
@@ -4003,11 +4112,7 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
             return false
         }
-        pendingSitState = false
-        pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
-        standUpLatchUntilMs = clock() + STAND_UP_LATCH_MS
-        _isSeated.value = false
-        sendAgentUpdate()
+        standUpInternal()
         return true
     }
 
@@ -7636,7 +7741,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y
@@ -8027,6 +8132,7 @@ class ViewerSession(
         z: Float? = null,
         label: String? = null,
         stopDistanceMeters: Float = 2.0f,
+        announce: Boolean = true,
     ): Boolean {
         requireConnected()
         val curPos = _agentPosition.value
@@ -8050,12 +8156,17 @@ class ViewerSession(
             distanceMeters = dist,
         )
         stepAutoPilot()
-        system("Auto-Pilot walking to $destLabel")
+        if (announce && _autoPilot.value !is AutoPilotState.Idle) {
+            system("Auto-Pilot walking to $destLabel")
+        }
         return true
     }
 
     /** Cancel any active Auto-Pilot walk-to or Follow-Avatar session and halt movement. */
     fun stopAutoPilot(reason: String? = null) {
+        if (pendingSitRequest?.awaitingAutoPilotArrival == true) {
+            pendingSitRequest = null
+        }
         if (_autoPilot.value is AutoPilotState.Idle) return
         _autoPilot.value = AutoPilotState.Idle
         if (_state.value == ConnectionState.CONNECTED) {
@@ -8101,7 +8212,18 @@ class ViewerSession(
         val ap = _autoPilot.value
         if (ap is AutoPilotState.Idle) return
         if (_state.value != ConnectionState.CONNECTED) {
+            pendingSitRequest = null
             _autoPilot.value = AutoPilotState.Idle
+            return
+        }
+        if (_isSeated.value) {
+            stopAutoPilot()
+            return
+        }
+        val activeSitWalk = pendingSitRequest?.takeIf { it.awaitingAutoPilotArrival }
+        if (activeSitWalk != null && clock() >= activeSitWalk.deadlineMs) {
+            pendingSitRequest = null
+            stopAutoPilot()
             return
         }
         val myPos = _agentPosition.value ?: return
@@ -8151,7 +8273,14 @@ class ViewerSession(
             is AutoPilotState.WalkingTo -> {
                 _autoPilot.value = ap.copy(distanceMeters = totalDist)
                 if (horizDist <= autoPilotStopDistance && kotlin.math.abs(dz) <= 3.5f) {
-                    stopAutoPilot("Arrived at ${ap.label}")
+                    val sitResp = activeSitWalk?.response
+                    if (sitResp != null) {
+                        pendingSitRequest = null
+                        stopAutoPilot()
+                        confirmSit(sitResp)
+                    } else {
+                        stopAutoPilot("Arrived at ${ap.label}")
+                    }
                     return
                 }
             }
@@ -8248,6 +8377,8 @@ class ViewerSession(
         pendingSitState = null
         pendingSitUntilMs = 0L
         standUpLatchUntilMs = 0L
+        pendingSitRequest = null
+        _sitCamera.value = null
         _activeGroupId.value = null
         _groupProfiles.value = emptyMap()
         _groupNoticeSummaries.value = emptyMap()
@@ -8294,6 +8425,8 @@ class ViewerSession(
     @Volatile private var pendingSitState: Boolean? = null
     @Volatile private var pendingSitUntilMs = 0L
     @Volatile private var standUpLatchUntilMs = 0L
+    @Volatile private var pendingSitRequest: PendingSitRequest? = null
+    private val agentUpdateWake = Channel<Unit>(Channel.CONFLATED)
     /** The way the avatar faces, in radians (0 faces east); the audio listener faces the same way. */
     val bodyYawRadians: Float get() = bodyYaw
 
@@ -8313,8 +8446,11 @@ class ViewerSession(
         mouselook: Boolean = false,
         fromAutoPilot: Boolean = false,
     ) {
-        if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0) && _autoPilot.value !is AutoPilotState.Idle) {
-            _autoPilot.value = AutoPilotState.Idle
+        if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0)) {
+            if (_autoPilot.value !is AutoPilotState.Idle) {
+                _autoPilot.value = AutoPilotState.Idle
+            }
+            cancelPendingSit()
         }
         var f = 0L
         if (forward > 0) f = f or AgentControl.AT_POS else if (forward < 0) f = f or AgentControl.AT_NEG
@@ -8359,20 +8495,35 @@ class ViewerSession(
 
     /** The simulator tells us where our avatar is through ordinary object updates; follow it (not while seated on something). */
     private fun followOwnAvatar() {
+        val now = clock()
+        val req = pendingSitRequest
+        if (req != null && now >= req.deadlineMs) {
+            cancelPendingSit(stopWalkToSitAutoPilot = true)
+        }
         val me = scene.findByFullId(agentId) ?: return
         val parented = me.parentId != 0L
-        val now = clock()
         val pending = pendingSitState
         if (pending != null) {
             if (parented == pending) {
                 pendingSitState = null
-                if (!parented) standUpLatchUntilMs = 0L
+                if (!parented) {
+                    standUpLatchUntilMs = 0L
+                    _sitCamera.value = null
+                }
                 _isSeated.value = parented
             } else if (now >= pendingSitUntilMs) {
                 pendingSitState = null
+                if (!parented) {
+                    standUpLatchUntilMs = 0L
+                    _sitCamera.value = null
+                }
                 _isSeated.value = parented
             }
         } else {
+            if (!parented) {
+                if (standUpLatchUntilMs != 0L) standUpLatchUntilMs = 0L
+                if (_sitCamera.value != null) _sitCamera.value = null
+            }
             _isSeated.value = parented
         }
         if (_locomotion.value.isSeated != _isSeated.value) {
@@ -8390,18 +8541,32 @@ class ViewerSession(
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25
         private const val SIT_TRANSITION_GRACE_MS = 3_000L
+        private const val SIT_REQUEST_TIMEOUT_MS = 5_000L
+        private const val SIT_AUTOPILOT_TIMEOUT_MS = 15_000L
         private const val STAND_UP_LATCH_MS = 600L
+        private const val AGENT_UPDATE_ACTIVE_MS = 100L
+        private const val AGENT_UPDATE_IDLE_MS = 1_000L
         private const val MAX_CAP_REFRESHES = 4
         /** Seed-gone re-probes (1+2+4+8s backoff, ~15s total) before disconnecting for re-login. */
         private const val MAX_SEED_GONE_PROBES = 4
     }
+
+    internal fun agentUpdateDelayMs(): Long =
+        if (controlFlags != 0L || _autoPilot.value !is AutoPilotState.Idle || clock() < standUpLatchUntilMs) {
+            AGENT_UPDATE_ACTIVE_MS
+        } else {
+            AGENT_UPDATE_IDLE_MS
+        }
 
     private suspend fun agentUpdateLoop() {
         while (currentCoroutineContext().isActive) {
             followOwnAvatar()
             stepAutoPilot()
             sendAgentUpdate()
-            delay(if (controlFlags != 0L || _autoPilot.value !is AutoPilotState.Idle) 100 else 1_000)
+            val woken = withTimeoutOrNull(agentUpdateDelayMs()) { agentUpdateWake.receive() } != null
+            if (woken) {
+                delay(AGENT_UPDATE_ACTIVE_MS)
+            }
         }
     }
 
