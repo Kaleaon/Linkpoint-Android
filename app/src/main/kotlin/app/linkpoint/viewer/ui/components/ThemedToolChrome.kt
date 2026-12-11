@@ -56,12 +56,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 
 /**
  * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of an active [accent] fill
@@ -94,63 +100,16 @@ internal fun activeAccentForeground(
 
 /**
  * Computes the header title/icon foreground and effective header container background for
- * [ThemedToolPanel] across all 8 [NavChrome] styles.
+ * [ThemedToolPanel] across all 17 layout packs by delegating to [LookResolver.headerColorsFor].
  */
 internal fun panelHeaderColors(
     navChrome: NavChrome,
     accentColor: Color,
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
-): Pair<Color, Color> = when (navChrome) {
-    NavChrome.LCARS_SPLIT_FRAME, NavChrome.WIN95_CLASSIC -> {
-        val bg = accentColor.copy(alpha = 1f)
-        activeAccentForeground(bg, colorScheme, extra) to bg
-    }
-    NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> {
-        val bg = ColorContrast.blend(colorScheme.background, accentColor, 0.14f)
-        val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
-        fg to bg
-    }
-    NavChrome.WINAMP_CLASSIC -> {
-        val bg = ColorContrast.blend(colorScheme.surfaceContainerHighest, accentColor, 0.12f)
-        val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
-        fg to bg
-    }
-    NavChrome.STARGATE_COMMAND -> {
-        val bg = ColorContrast.blend(colorScheme.surfaceContainerLow, accentColor, 0.14f)
-        val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
-        fg to bg
-    }
-    NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO -> {
-        val bg = ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.10f)
-        val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
-        fg to bg
-    }
-    NavChrome.M3_EXPRESSIVE, NavChrome.MAC_AQUA -> {
-        val bg = colorScheme.surfaceContainerHigh
-        val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
-        fg to bg
-    }
-    NavChrome.PSP_XMB -> {
-        val bg = colorScheme.surfaceContainerLow
-        val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
-        fg to bg
-    }
-    NavChrome.TOP_PIVOT -> {
-        val bg = colorScheme.surface
-        val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
-        fg to bg
-    }
-    NavChrome.BOTTOM_DOCK -> {
-        val bg = colorScheme.surfaceContainerHigh
-        val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
-        fg to bg
-    }
-    NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL, NavChrome.COMPACT_DOCK -> {
-        val bg = colorScheme.surfaceContainer
-        val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
-        fg to bg
-    }
+): Pair<Color, Color> {
+    val pack = LayoutPacks.ALL.firstOrNull { it.navChrome == navChrome } ?: LayoutPacks.DEFAULT
+    return LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra)
 }
 
 internal enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
@@ -213,342 +172,182 @@ internal fun panelChromeStyle(
     colorScheme: ColorScheme,
     typography: Typography,
     extra: LinkpointColors? = null,
+    resolvedLook: ResolvedLook? = null,
 ): PanelChromeStyle {
-    val (headerFg, _) = panelHeaderColors(pack.navChrome, accentColor, colorScheme, extra)
+    val look = pack.look
+    val resolved = resolvedLook ?: LookResolver.resolve(
+        layout = pack,
+        colorScheme = colorScheme,
+        extra = extra ?: LinkpointColors(
+            ok = colorScheme.primary,
+            warn = colorScheme.tertiary,
+            info = colorScheme.secondary,
+            sky1 = colorScheme.primary,
+            sky2 = colorScheme.secondary,
+            ground = colorScheme.surface,
+            ground2 = colorScheme.background,
+            badge = colorScheme.primary,
+            onBadge = colorScheme.onPrimary,
+        ),
+    )
+    val (headerFg, _) = LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra)
 
-    val shape: Shape = when (pack.navChrome) {
-        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-        NavChrome.LCARS_SPLIT_FRAME -> RoundedCornerShape(
-            topStart = 24.dp,
-            topEnd = 10.dp,
-            bottomStart = 24.dp,
-            bottomEnd = 10.dp,
-        )
-        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
-        NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
-        NavChrome.LEFT_RAIL -> RoundedCornerShape(6.dp)
-        NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(8.dp)
-        NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(pack.cornerLarge)
-        NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(14.dp)
-        NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
-        NavChrome.COMPACT_DOCK -> RoundedCornerShape(pack.cornerMedium)
-        NavChrome.BOTTOM_DOCK -> RoundedCornerShape(pack.cornerLarge)
+    val shape: Shape = resolved.panelShape
+    val containerColor = if (pack.navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else resolved.panelSurface
+    val border: BorderStroke? = when {
+        pack.navChrome == NavChrome.WINAMP_CLASSIC ||
+            pack.navChrome == NavChrome.WIN95_CLASSIC -> null
+        pack.navChrome == NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, colorScheme.outlineVariant)
+        look.card == CardStyle.BOX && pack.uppercaseHeaders -> BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
+        look.card == CardStyle.CHAMFER -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
+        else -> resolved.panelBorder
     }
+    val elevatedChrome = resolved.elevatedChrome && pack.navChrome != NavChrome.PSP_XMB
 
-    val containerColor = when (pack.navChrome) {
-        NavChrome.LCARS_SPLIT_FRAME -> Color.Black.copy(alpha = 0.94f)
-        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> colorScheme.background.copy(alpha = 0.95f)
-        NavChrome.STARGATE_COMMAND -> colorScheme.surfaceContainerLow.copy(alpha = 0.95f)
-        NavChrome.TOP_PIVOT -> colorScheme.surface.copy(alpha = 0.97f)
-        NavChrome.WINAMP_CLASSIC -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
-        NavChrome.WIN95_CLASSIC -> colorScheme.surfaceContainer.copy(alpha = 0.98f)
-        NavChrome.FRUTIGER_AERO -> colorScheme.surfaceContainerHigh.copy(alpha = 0.86f)
-        NavChrome.PSP_XMB -> colorScheme.surfaceContainerLow.copy(alpha = 0.82f)
-        NavChrome.MAC_AQUA -> colorScheme.surface.copy(alpha = 0.96f)
-        NavChrome.ORBITAL_HUD -> colorScheme.surfaceContainerHigh.copy(alpha = 0.89f)
-        NavChrome.LIQUID_GLASS -> Color.Transparent
-        NavChrome.M3_EXPRESSIVE -> colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
-        NavChrome.COMPACT_DOCK -> colorScheme.surfaceContainer.copy(alpha = 0.94f)
-        NavChrome.BOTTOM_DOCK -> colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
-        NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
+    // Structural pack-specific decorators kept as compact slots rather than per-screen switches
+    val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
+    val spine = when (look.card) {
+        CardStyle.CAP -> PanelSpineStyle.LCARS_ELBOW
+        CardStyle.RULE -> PanelSpineStyle.ART_DECO_RULE
+        else -> PanelSpineStyle.NONE
     }
-
-    val border: BorderStroke? = when (pack.navChrome) {
-        NavChrome.BOTTOM_TERMINAL -> BorderStroke(1.dp, accentColor.copy(alpha = 0.7f))
-        NavChrome.PIP_BOY -> BorderStroke(1.5.dp, accentColor.copy(alpha = 0.85f))
-        NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
-        NavChrome.ORBITAL_HUD -> BorderStroke(1.dp, accentColor.copy(alpha = 0.48f))
-        NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, colorScheme.outlineVariant)
-        NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, Color.White.copy(alpha = 0.42f))
-        NavChrome.PSP_XMB -> BorderStroke(0.75.dp, colorScheme.primary.copy(alpha = 0.36f))
-        NavChrome.MAC_AQUA -> BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.75f))
-        NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.5f))
-        NavChrome.COMPACT_DOCK -> BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.65f))
-        NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> BorderStroke(1.dp, colorScheme.outlineVariant)
-        NavChrome.BOTTOM_DOCK -> BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.55f))
-        NavChrome.LCARS_SPLIT_FRAME, NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> null
+    val leadingBadge = when (pack.navChrome) {
+        NavChrome.ORBITAL_HUD -> PanelLeadingBadge.ORBITAL_DOT
+        NavChrome.STARGATE_COMMAND -> PanelLeadingBadge.STARGATE_CHEVRON
+        NavChrome.WINAMP_CLASSIC -> PanelLeadingBadge.WINAMP_BAR
+        NavChrome.MAC_AQUA -> PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS
+        NavChrome.M3_EXPRESSIVE -> PanelLeadingBadge.M3_PILL
+        NavChrome.PSP_XMB -> PanelLeadingBadge.PSP_DOT
+        else -> PanelLeadingBadge.NONE
     }
-
-    val elevatedChrome = pack.navChrome == NavChrome.BOTTOM_DOCK ||
-        pack.navChrome == NavChrome.ORBITAL_HUD ||
-        pack.navChrome == NavChrome.FRUTIGER_AERO ||
-        pack.navChrome == NavChrome.MAC_AQUA ||
-        pack.navChrome == NavChrome.M3_EXPRESSIVE
-
-    return when (pack.navChrome) {
-        NavChrome.LCARS_SPLIT_FRAME -> PanelChromeStyle(
-            shape = shape,
-            containerColor = containerColor,
-            border = border,
-            elevatedChrome = elevatedChrome,
-            spine = PanelSpineStyle.LCARS_ELBOW,
-            headerBackground = accentColor,
-            headerPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            titleStyle = typography.labelLarge.copy(letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold),
-            titleColor = headerFg,
-            formatTitle = { it.uppercase() },
-            subtitlePlacement = PanelSubtitlePlacement.BELOW_HEADER,
-            subtitleStyle = typography.labelSmall.copy(letterSpacing = 1.2.sp),
-            subtitleColor = colorScheme.secondary,
-            formatSubtitle = { it.uppercase() },
-            subtitleBelowPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-            divider = PanelDividerStyle.NONE,
-            closeIconTint = headerFg,
-            closeIconSize = 18.dp,
-            bodyPadding = PaddingValues(12.dp),
-            bodySpacing = 8.dp,
+    val topStripHeight = when (pack.navChrome) {
+        NavChrome.TOP_PIVOT -> 4.dp
+        NavChrome.PIP_BOY -> 2.dp
+        else -> 0.dp
+    }
+    val closeStyle = if (isBeveled) PanelCloseStyle.BEVELED_SQUARE else PanelCloseStyle.ICON_BUTTON
+    val closeIconSize: Dp? = when {
+        isBeveled -> 13.dp
+        look.card in setOf(CardStyle.CAP, CardStyle.BOX, CardStyle.RULE, CardStyle.CHAMFER) ||
+            pack.navChrome == NavChrome.MAC_AQUA -> 18.dp
+        else -> null
+    }
+    val divider = when {
+        look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
+        look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
+        look.card == CardStyle.FLAT -> PanelDividerStyle.NONE
+        else -> PanelDividerStyle.SINGLE
+    }
+    val subtitlePlacement = when {
+        look.card == CardStyle.CAP -> PanelSubtitlePlacement.BELOW_HEADER
+        look.card == CardStyle.BOX && pack.uppercaseHeaders -> PanelSubtitlePlacement.BELOW_HEADER
+        else -> PanelSubtitlePlacement.IN_HEADER
+    }
+    val headerBackground = when {
+        look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> accentColor
+        look.card == CardStyle.CHAMFER -> accentColor.copy(alpha = 0.14f)
+        look.card == CardStyle.BOX && pack.uppercaseHeaders && !isBeveled -> accentColor.copy(alpha = 0.14f)
+        pack.navChrome == NavChrome.WINAMP_CLASSIC -> colorScheme.surfaceContainerHighest
+        pack.navChrome == NavChrome.ORBITAL_HUD -> accentColor.copy(alpha = 0.10f)
+        else -> Color.Transparent
+    }
+    val titleStyle = when (look.head) {
+        HeadStyle.SWEEP -> typography.labelLarge.copy(
+            letterSpacing = if (look.card == CardStyle.CAP) 1.6.sp else pack.headerLetterSpacing.sp,
+            fontWeight = FontWeight.Bold,
         )
-
-        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> PanelChromeStyle(
-            shape = shape,
-            containerColor = containerColor,
-            border = border,
-            elevatedChrome = elevatedChrome,
-            topStripHeight = if (pack.navChrome == NavChrome.PIP_BOY) 2.dp else 0.dp,
-            headerBackground = accentColor.copy(alpha = 0.14f),
-            headerPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            titleStyle = typography.labelLarge.copy(letterSpacing = 1.1.sp),
-            titleColor = headerFg,
-            formatTitle = { "[ ${it.uppercase()} ]" },
-            subtitlePlacement = PanelSubtitlePlacement.BELOW_HEADER,
-            subtitleStyle = typography.labelSmall,
-            subtitleColor = colorScheme.onSurfaceVariant,
-            formatSubtitle = { "// $it" },
-            subtitleBelowPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            divider = PanelDividerStyle.SINGLE,
-            dividerColor = accentColor.copy(alpha = 0.5f),
-            closeIconTint = headerFg,
-            closeIconSize = 18.dp,
-            bodyPadding = PaddingValues(10.dp),
-            bodySpacing = 8.dp,
-        )
-
-        NavChrome.TOP_PIVOT -> PanelChromeStyle(
-            shape = shape,
-            containerColor = containerColor,
-            border = border,
-            elevatedChrome = elevatedChrome,
-            topStripHeight = 4.dp,
-            headerPadding = PaddingValues(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 4.dp),
-            titleStyle = typography.headlineSmall.copy(fontWeight = FontWeight.Light),
-            titleColor = headerFg,
-            formatTitle = { it.lowercase() },
-            subtitleStyle = typography.labelSmall,
-            subtitleColor = ColorContrast.ensureMinContrast(accentColor, colorScheme.surface, ColorContrast.WCAG_AA_TEXT),
-            divider = PanelDividerStyle.NONE,
-            closeIconTint = headerFg,
-            closeIconSize = null,
-            bodyPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-            bodySpacing = 10.dp,
-        )
-
-        NavChrome.LEFT_RAIL -> PanelChromeStyle(
-            shape = shape,
-            containerColor = containerColor,
-            border = border,
-            elevatedChrome = elevatedChrome,
-            spine = PanelSpineStyle.ART_DECO_RULE,
-            headerPadding = PaddingValues(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
-            titleStyle = typography.labelLarge.copy(letterSpacing = 1.5.sp),
-            titleColor = headerFg,
-            formatTitle = { "◆ ${it.uppercase()}" },
-            subtitleStyle = typography.labelSmall,
-            subtitleColor = colorScheme.onSurfaceVariant,
-            divider = PanelDividerStyle.SINGLE,
-            dividerColor = colorScheme.outlineVariant,
-            closeIconTint = colorScheme.onSurfaceVariant,
-            closeIconSize = 18.dp,
-            bodyPadding = PaddingValues(12.dp),
-            bodySpacing = 8.dp,
-        )
-
-        NavChrome.BOTTOM_EDITORIAL -> PanelChromeStyle(
-            shape = shape,
-            containerColor = containerColor,
-            border = border,
-            elevatedChrome = elevatedChrome,
-            headerPadding = PaddingValues(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 6.dp),
-            titleStyle = typography.titleLarge,
-            titleColor = headerFg,
-            subtitleStyle = typography.labelSmall,
-            subtitleColor = colorScheme.onSurfaceVariant,
-            divider = PanelDividerStyle.DOUBLE_EDITORIAL,
-            closeIconTint = headerFg,
-            closeIconSize = null,
-            bodyPadding = PaddingValues(14.dp),
-            bodySpacing = 10.dp,
-        )
-
-        NavChrome.ORBITAL_HUD -> {
-            val orbitalHeaderBg = ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.10f)
-            val orbitalAccentFg = ColorContrast.ensureMinContrast(accentColor, orbitalHeaderBg, ColorContrast.WCAG_AA_TEXT)
-            PanelChromeStyle(
-                shape = shape,
-                containerColor = containerColor,
-                border = border,
-                elevatedChrome = elevatedChrome,
-                leadingBadge = PanelLeadingBadge.ORBITAL_DOT,
-                headerBackground = accentColor.copy(alpha = 0.10f),
-                headerPadding = PaddingValues(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
-                headerSpacing = 8.dp,
-                titleStyle = typography.titleSmall.copy(letterSpacing = 1.1.sp),
-                titleColor = headerFg,
-                formatTitle = { it.uppercase() },
-                subtitleStyle = typography.labelSmall,
-                subtitleColor = orbitalAccentFg,
-                divider = PanelDividerStyle.SINGLE,
-                dividerColor = accentColor.copy(alpha = 0.35f),
-                closeIconTint = orbitalAccentFg,
-                closeIconSize = null,
-                bodyPadding = PaddingValues(14.dp),
-                bodySpacing = 10.dp,
-            )
+        HeadStyle.PIVOT -> if (look.card == CardStyle.FLAT) {
+            typography.headlineSmall.copy(fontWeight = FontWeight.Light)
+        } else {
+            typography.titleMedium
         }
-
-        NavChrome.COMPACT_DOCK -> PanelChromeStyle(
-            shape = shape,
-            containerColor = containerColor,
-            border = border,
-            elevatedChrome = elevatedChrome,
-            headerPadding = PaddingValues(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
-            titleStyle = typography.titleSmall,
-            titleColor = headerFg,
-            subtitleStyle = typography.labelSmall,
-            subtitleColor = colorScheme.onSurfaceVariant,
-            divider = PanelDividerStyle.SINGLE,
-            dividerColor = colorScheme.outlineVariant.copy(alpha = 0.45f),
-            closeIconTint = colorScheme.onSurfaceVariant,
-            closeIconSize = 18.dp,
-            bodyPadding = PaddingValues(10.dp),
-            bodySpacing = 8.dp,
-        )
-
-        NavChrome.STARGATE_COMMAND -> PanelChromeStyle(
-            shape = shape,
-            containerColor = containerColor,
-            border = border,
-            elevatedChrome = elevatedChrome,
-            leadingBadge = PanelLeadingBadge.STARGATE_CHEVRON,
-            headerBackground = accentColor.copy(alpha = 0.14f),
-            headerPadding = PaddingValues(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
-            headerSpacing = 8.dp,
-            titleStyle = typography.labelLarge.copy(letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold),
-            titleColor = headerFg,
-            formatTitle = { it.uppercase() },
-            subtitleStyle = typography.labelSmall,
-            subtitleColor = colorScheme.onSurfaceVariant,
-            formatSubtitle = { it.uppercase() },
-            divider = PanelDividerStyle.SINGLE,
-            dividerThickness = 1.25.dp,
-            dividerColor = accentColor.copy(alpha = 0.55f),
-            closeIconTint = headerFg,
-            closeIconSize = 18.dp,
-            bodyPadding = PaddingValues(12.dp),
-            bodySpacing = 8.dp,
-        )
-
-        NavChrome.WINAMP_CLASSIC -> PanelChromeStyle(
-            shape = shape,
-            containerColor = containerColor,
-            border = border,
-            elevatedChrome = elevatedChrome,
-            leadingBadge = PanelLeadingBadge.WINAMP_BAR,
-            headerBackground = colorScheme.surfaceContainerHighest,
-            headerPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp),
-            headerSpacing = 6.dp,
-            titleStyle = typography.labelMedium.copy(fontWeight = FontWeight.Black, letterSpacing = 1.2.sp),
-            titleColor = headerFg,
-            formatTitle = { it.uppercase() },
-            subtitlePlacement = PanelSubtitlePlacement.BELOW_HEADER,
-            subtitleStyle = typography.labelSmall,
-            subtitleColor = colorScheme.secondary,
-            formatSubtitle = { it.uppercase() },
-            subtitleBelowPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
-            divider = PanelDividerStyle.SINGLE,
-            dividerColor = colorScheme.outlineVariant,
-            closeStyle = PanelCloseStyle.BEVELED_SQUARE,
-            closeIconTint = colorScheme.onSurface,
-            closeIconSize = 13.dp,
-            bodyPadding = PaddingValues(10.dp),
-            bodySpacing = 8.dp,
-        )
-
-        NavChrome.WIN95_CLASSIC -> PanelChromeStyle(
-            shape = shape,
-            containerColor = containerColor,
-            border = border,
-            elevatedChrome = elevatedChrome,
-            outerPadding = 3.dp,
-            headerBackground = accentColor,
-            headerPadding = PaddingValues(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            headerSpacing = 6.dp,
-            titleStyle = typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            titleColor = headerFg,
-            subtitleStyle = typography.labelSmall,
-            subtitleColor = headerFg.copy(alpha = 0.85f),
-            subtitleSingleLine = true,
-            divider = PanelDividerStyle.NONE,
-            closeStyle = PanelCloseStyle.BEVELED_SQUARE,
-            closeIconTint = colorScheme.onSurface,
-            closeIconSize = 13.dp,
-            bodyPadding = PaddingValues(10.dp),
-            bodySpacing = 8.dp,
-        )
-
-        NavChrome.MAC_AQUA -> PanelChromeStyle(
-            shape = shape,
-            containerColor = containerColor,
-            border = border,
-            elevatedChrome = elevatedChrome,
-            leadingBadge = PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS,
-            useMacAquaPinstripeHeader = true,
-            headerPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            headerSpacing = 10.dp,
-            titleStyle = typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            titleColor = headerFg,
-            subtitleStyle = typography.labelSmall,
-            subtitleColor = colorScheme.onSurfaceVariant,
-            subtitleSingleLine = true,
-            divider = PanelDividerStyle.SINGLE,
-            dividerColor = colorScheme.outlineVariant.copy(alpha = 0.65f),
-            closeIconTint = colorScheme.onSurfaceVariant,
-            closeIconSize = 18.dp,
-            bodyPadding = PaddingValues(12.dp),
-            bodySpacing = 10.dp,
-        )
-
-        NavChrome.FRUTIGER_AERO,
-        NavChrome.PSP_XMB,
-        NavChrome.BOTTOM_DOCK,
-        NavChrome.LIQUID_GLASS,
-        NavChrome.M3_EXPRESSIVE,
-        -> PanelChromeStyle(
-            shape = shape,
-            containerColor = containerColor,
-            border = border,
-            elevatedChrome = elevatedChrome,
-            leadingBadge = when (pack.navChrome) {
-                NavChrome.M3_EXPRESSIVE -> PanelLeadingBadge.M3_PILL
-                NavChrome.PSP_XMB -> PanelLeadingBadge.PSP_DOT
-                else -> PanelLeadingBadge.NONE
-            },
-            headerPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
-            titleStyle = if (pack.navChrome == NavChrome.M3_EXPRESSIVE) {
-                typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-            } else {
-                typography.titleMedium
-            },
-            titleColor = headerFg,
-            subtitleStyle = typography.labelSmall,
-            subtitleColor = colorScheme.onSurfaceVariant,
-            divider = PanelDividerStyle.SINGLE,
-            dividerColor = colorScheme.outlineVariant.copy(alpha = 0.45f),
-            closeIconTint = colorScheme.onSurfaceVariant,
-            closeIconSize = null,
-            bodyPadding = PaddingValues(14.dp),
-            bodySpacing = 10.dp,
-        )
+        HeadStyle.EDITORIAL -> typography.titleLarge
+        HeadStyle.RULE -> typography.labelLarge.copy(letterSpacing = 1.5.sp)
+        HeadStyle.STACK -> when {
+            pack.navChrome == NavChrome.WINAMP_CLASSIC -> typography.labelMedium.copy(fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+            look.card == CardStyle.BOX && pack.uppercaseHeaders -> typography.labelLarge.copy(letterSpacing = 1.1.sp)
+            look.card == CardStyle.TONAL -> typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            pack.navChrome == NavChrome.ORBITAL_HUD -> typography.titleSmall.copy(letterSpacing = 1.1.sp)
+            pack.navChrome == NavChrome.COMPACT_DOCK || pack.navChrome == NavChrome.MAC_AQUA -> typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+            else -> typography.titleMedium
+        }
     }
+    val formatTitle: (String) -> String = when {
+        look.card == CardStyle.FLAT -> { s -> s.lowercase() }
+        look.card == CardStyle.RULE -> { s -> "◆ ${s.uppercase()}" }
+        look.card == CardStyle.BOX && pack.uppercaseHeaders && !isBeveled -> { s -> "[ ${s.uppercase()} ]" }
+        pack.uppercaseHeaders -> { s -> s.uppercase() }
+        else -> { s -> s }
+    }
+    val formatSubtitle: (String) -> String = when {
+        look.card == CardStyle.BOX && pack.uppercaseHeaders && !isBeveled -> { s -> "// $s" }
+        pack.uppercaseHeaders -> { s -> s.uppercase() }
+        else -> { s -> s }
+    }
+    val subtitleColor = when {
+        look.card == CardStyle.CAP || pack.navChrome == NavChrome.WINAMP_CLASSIC -> colorScheme.secondary
+        look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(accentColor, colorScheme.surface, ColorContrast.WCAG_AA_TEXT)
+        pack.navChrome == NavChrome.WIN95_CLASSIC -> headerFg.copy(alpha = 0.85f)
+        pack.navChrome == NavChrome.ORBITAL_HUD -> {
+            val orbitalHeaderBg = ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.10f)
+            ColorContrast.ensureMinContrast(accentColor, orbitalHeaderBg, ColorContrast.WCAG_AA_TEXT)
+        }
+        else -> colorScheme.onSurfaceVariant
+    }
+    val closeIconTint = when {
+        isBeveled -> colorScheme.onSurface
+        look.head == HeadStyle.SWEEP || (look.card == CardStyle.BOX && pack.uppercaseHeaders) ||
+            look.card == CardStyle.FLAT || look.head == HeadStyle.EDITORIAL -> headerFg
+        pack.navChrome == NavChrome.ORBITAL_HUD -> subtitleColor
+        else -> colorScheme.onSurfaceVariant
+    }
+    val bodyPad = when (look.card) {
+        CardStyle.BOX -> 10.dp
+        CardStyle.CAP, CardStyle.RULE, CardStyle.CHAMFER -> 12.dp
+        else -> 14.dp
+    }
+    val bodyGap = resolved.look.gap.coerceIn(8.dp, 10.dp)
+
+    return PanelChromeStyle(
+        shape = shape,
+        containerColor = containerColor,
+        border = border,
+        elevatedChrome = elevatedChrome,
+        outerPadding = if (pack.navChrome == NavChrome.WIN95_CLASSIC) 3.dp else 0.dp,
+        topStripHeight = topStripHeight,
+        spine = spine,
+        leadingBadge = leadingBadge,
+        headerBackground = headerBackground,
+        useMacAquaPinstripeHeader = pack.navChrome == NavChrome.MAC_AQUA,
+        headerPadding = when {
+            pack.navChrome == NavChrome.WIN95_CLASSIC -> PaddingValues(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+            pack.navChrome == NavChrome.WINAMP_CLASSIC -> PaddingValues(horizontal = 8.dp, vertical = 5.dp)
+            look.card == CardStyle.CAP -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            look.card == CardStyle.SOFT || look.card == CardStyle.TONAL || pack.navChrome == NavChrome.BOTTOM_DOCK ->
+                PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)
+            else -> PaddingValues(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp)
+        },
+        headerSpacing = if (leadingBadge != PanelLeadingBadge.NONE || pack.navChrome == NavChrome.WIN95_CLASSIC) 8.dp else 0.dp,
+        titleStyle = titleStyle,
+        titleColor = headerFg,
+        formatTitle = formatTitle,
+        subtitlePlacement = subtitlePlacement,
+        subtitleStyle = typography.labelSmall.copy(
+            letterSpacing = if (look.card == CardStyle.CAP) 1.2.sp else typography.labelSmall.letterSpacing,
+        ),
+        subtitleColor = subtitleColor,
+        formatSubtitle = formatSubtitle,
+        subtitleSingleLine = pack.navChrome == NavChrome.WIN95_CLASSIC || pack.navChrome == NavChrome.MAC_AQUA,
+        subtitleBelowPadding = PaddingValues(horizontal = bodyPad, vertical = 4.dp),
+        divider = divider,
+        dividerThickness = if (look.card == CardStyle.CHAMFER) 1.25.dp else 1.dp,
+        dividerColor = resolved.headerDividerColor.copy(alpha = 0.55f),
+        closeStyle = closeStyle,
+        closeIconTint = closeIconTint,
+        closeIconSize = closeIconSize,
+        bodyPadding = PaddingValues(bodyPad),
+        bodySpacing = bodyGap,
+    )
 }
 
 @Composable
@@ -730,12 +529,14 @@ fun ThemedToolPanel(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val resolvedLook = LocalLinkpointLook.current
     val style = panelChromeStyle(
         pack = pack,
         accentColor = accentColor,
         colorScheme = cs,
         typography = MaterialTheme.typography,
         extra = lp,
+        resolvedLook = resolvedLook,
     )
     val closeContentDescription = "Close $title"
 
@@ -914,23 +715,9 @@ fun ThemedHudChip(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val resolvedLook = LocalLinkpointLook.current
     val isActive = selected ?: active
-    val shape: Shape = when (pack.navChrome) {
-        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-        NavChrome.LCARS_SPLIT_FRAME,
-        NavChrome.ORBITAL_HUD,
-        NavChrome.BOTTOM_DOCK,
-        NavChrome.LIQUID_GLASS,
-        NavChrome.FRUTIGER_AERO,
-        NavChrome.MAC_AQUA,
-        NavChrome.M3_EXPRESSIVE,
-        -> RoundedCornerShape(999.dp)
-        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
-        NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(5.dp)
-        NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(4.dp)
-        NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
-        NavChrome.COMPACT_DOCK -> RoundedCornerShape(8.dp)
-    }
+    val shape: Shape = resolvedLook.chipShape
     val (fg, baseBg) = hudChipColors(
         active = isActive,
         accent = accent,
@@ -940,16 +727,9 @@ fun ThemedHudChip(
     )
     val bg = when {
         isActive -> baseBg
-        pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> Color.Black.copy(alpha = 0.85f)
-        pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> cs.background.copy(alpha = 0.88f)
-        pack.navChrome == NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow.copy(alpha = 0.88f)
-        pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC -> cs.surfaceContainer.copy(alpha = 0.94f)
         pack.navChrome == NavChrome.LIQUID_GLASS -> Color.Transparent
-        pack.navChrome == NavChrome.FRUTIGER_AERO -> cs.surfaceContainerHigh.copy(alpha = 0.82f)
-        pack.navChrome == NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.78f)
-        pack.navChrome == NavChrome.MAC_AQUA -> cs.surfaceContainerHigh.copy(alpha = 0.90f)
-        pack.navChrome == NavChrome.ORBITAL_HUD -> cs.surfaceContainerHigh.copy(alpha = 0.82f)
-        else -> cs.surfaceContainerHigh.copy(alpha = 0.86f)
+        resolvedLook.look.card == CardStyle.CAP -> Color.Black.copy(alpha = 0.85f)
+        else -> resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
     }
     val chipBorderColor = hudChipBorderColor(
         active = isActive,
@@ -957,22 +737,11 @@ fun ThemedHudChip(
         navChrome = pack.navChrome,
         colorScheme = cs,
     )
-    val border = when (pack.navChrome) {
-        NavChrome.BOTTOM_TERMINAL -> BorderStroke(1.dp, chipBorderColor)
-        NavChrome.PIP_BOY -> BorderStroke(1.5.dp, chipBorderColor)
-        NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, chipBorderColor)
-        NavChrome.ORBITAL_HUD -> BorderStroke(1.dp, chipBorderColor)
-        NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, chipBorderColor)
-        NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, chipBorderColor)
-        NavChrome.PSP_XMB -> BorderStroke(1.dp, chipBorderColor)
-        NavChrome.MAC_AQUA -> BorderStroke(1.dp, chipBorderColor)
-        NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, chipBorderColor)
-        NavChrome.LCARS_SPLIT_FRAME -> BorderStroke(1.5.dp, chipBorderColor)
-        NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> BorderStroke(1.dp, chipBorderColor)
-        NavChrome.COMPACT_DOCK -> BorderStroke(0.75.dp, chipBorderColor)
-        NavChrome.BOTTOM_DOCK -> BorderStroke(1.dp, chipBorderColor)
-        NavChrome.TOP_PIVOT -> BorderStroke(1.dp, chipBorderColor)
-        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> null
+    val border = when {
+        pack.navChrome == NavChrome.WINAMP_CLASSIC ||
+            pack.navChrome == NavChrome.WIN95_CLASSIC -> null
+        resolvedLook.look.card == CardStyle.CAP -> BorderStroke(1.5.dp, chipBorderColor)
+        else -> BorderStroke(resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp), chipBorderColor)
     }
     val displayLabel = when {
         pack.navChrome == NavChrome.PIP_BOY && isActive -> "> ${label.uppercase()}"
