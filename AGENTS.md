@@ -20,7 +20,7 @@ Pull requests are verified by `.github/workflows/ci.yml` (`pull_request` and `wo
   - App JVM unit tests: `./gradlew :app:testDebugUnitTest`
   - MockGrid compilation: `./gradlew :mockgrid:classes`
   - Android Lint (strict: `abortOnError = true`, `warningsAsErrors = true`, `checkReleaseBuilds = true`, `error += "LintBaselineFixed"`, backed by `app/lint-baseline.xml`): `./gradlew :app:lintDebug`
-  - Kotlin compiler warnings: `allWarningsAsErrors = true` is enforced across `:core`, `:mockgrid`, and `:app` (`:app` downgrades only `DEPRECATION` via `-Xwarning-level=DEPRECATION:warning` so upstream SDK/Compose deprecations do not block builds). Do not add broad `@Suppress` annotations to hide real nullability, cast, or unreachable-code warnings.
+  - Kotlin compiler warnings: `allWarningsAsErrors = true` is enforced across `:core`, `:mockgrid`, and `:app` (`:app` downgrades only `DEPRECATION` via `-Xwarning-level=DEPRECATION:warning` so upstream SDK/Compose deprecations do not block builds; all three modules disable Kotlin 2.5's default-on unused-return-value checker via `-Xreturn-value-checker=disable` because the codebase deliberately fire-and-forgets `runCatching { }` / LRU-touch `get()` calls — do not re-enable it without consuming those results, `.getOrNull()` does not count). Do not add broad `@Suppress` annotations to hide real nullability, cast, or unreachable-code warnings.
   - AAR metadata compatibility checks (`compileSdk = 37`, `targetSdk = 35`, Filament 1.81.0): `./gradlew :app:checkDebugAarMetadata :app:checkReleaseAarMetadata`
   - Debug APK: `./gradlew :app:assembleDebug`
   - Release APK (R8 minification, resource shrinking, and vital lint): `./gradlew :app:assembleRelease`

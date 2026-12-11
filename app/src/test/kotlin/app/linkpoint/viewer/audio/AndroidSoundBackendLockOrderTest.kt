@@ -480,7 +480,7 @@ class AndroidSoundBackendLockOrderTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         private val soundPayloads = HashMap<UUID, ByteArray>()
         private val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                 val idStr = url.substringAfter("sound_id=").substringBefore('&')
                 val bytes = soundPayloads[UUID.fromString(idStr)]
                 return if (bytes != null) HttpResponse(200, bytes) else HttpResponse(404, ByteArray(0))
@@ -492,6 +492,7 @@ class AndroidSoundBackendLockOrderTest {
                 contentType: String,
                 headers: Map<String, String>,
                 timeoutMs: Int,
+                maxResponseBytes: Int,
             ): HttpResponse = HttpResponse(405, ByteArray(0))
         }
         val sounds = SoundFetcher(

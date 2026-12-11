@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
@@ -103,6 +104,25 @@ private enum class MoreSection(@param:StringRes val titleRes: Int) {
     VIEWER_SYSTEM(R.string.more_section_viewer_system),
 }
 
+/** Pure back-stack logic for More sub-screens (multi-hop, cross-tab return). */
+object MoreRouteStack {
+    data class Step<T : Enum<T>>(val stack: List<T>, val restoredTab: Tab?)
+
+    fun <T : Enum<T>> push(stack: List<T>, route: T): List<T> =
+        if (stack.lastOrNull() == route) stack else stack + route
+
+    fun <T : Enum<T>> stepBack(stack: List<T>, returnTab: Tab?): Step<T> = when {
+        stack.isEmpty() -> Step(emptyList(), null)
+        stack.size == 1 -> Step(emptyList(), returnTab)
+        else -> Step(stack.dropLast(1), null)
+    }
+
+    fun <T : Enum<T>> encode(stack: List<T>): List<String> = stack.map { it.name }
+
+    fun <T : Enum<T>> decode(names: List<String>, entries: List<T>): List<T> =
+        names.mapNotNull { name -> entries.firstOrNull { it.name == name } }
+}
+
 private enum class MoreScreen(
     @param:StringRes val labelRes: Int,
     @param:StringRes val shortTitleRes: Int = labelRes,
@@ -163,12 +183,6 @@ private enum class MoreScreen(
         icon = Icons.Filled.Radar,
         section = MoreSection.WORLD_SOCIAL,
     ),
-    OBJECTS(
-        labelRes = R.string.more_objects_label,
-        subtitleRes = R.string.more_objects_subtitle,
-        icon = Icons.Filled.ViewInAr,
-        section = MoreSection.WORLD_SOCIAL,
-    ),
     PARCEL(
         labelRes = R.string.more_parcel_label,
         subtitleRes = R.string.more_parcel_subtitle,
@@ -225,14 +239,23 @@ private enum class MoreScreen(
 }
 
 @Composable
-fun MoreScreen(host: ViewerHost) {
-    var screen by rememberSaveable { mutableStateOf<MoreScreen?>(null) }
-    var returnScreen by rememberSaveable { mutableStateOf<MoreScreen?>(null) }
+fun MoreScreen(
+    host: ViewerHost,
+    returnTab: Tab? = null,
+    onReturnTab: () -> Unit = {},
+) {
+    var backStack by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver<List<String>, String>(save = { it }, restore = { it })) { mutableStateOf<List<String>>(emptyList()) }
+    val routeStack = MoreRouteStack.decode(backStack, MoreScreen.entries)
+    val screen = routeStack.lastOrNull()
+    fun openRoute(target: MoreScreen, pushCurrent: Boolean = false) {
+        backStack = MoreRouteStack.encode(
+            if (pushCurrent) MoreRouteStack.push(routeStack, target) else listOf(target),
+        )
+    }
     val openSettingsRequested by host.openSettingsRequested.collectAsState()
     LaunchedEffect(openSettingsRequested) {
         if (openSettingsRequested) {
-            returnScreen = null
-            screen = MoreScreen.SETTINGS
+            backStack = MoreRouteStack.encode(listOf(MoreScreen.SETTINGS))
             host.openSettingsRequested.value = false
         }
     }
@@ -241,12 +264,10 @@ fun MoreScreen(host: ViewerHost) {
         val req = mcpMoreReq ?: return@LaunchedEffect
         val targetName = req.second
         if (targetName == null) {
-            returnScreen = null
-            screen = null
+            backStack = emptyList()
         } else {
             MoreScreen.entries.firstOrNull { it.name.equals(targetName, ignoreCase = true) }?.let { target ->
-                returnScreen = null
-                screen = target
+                backStack = MoreRouteStack.encode(listOf(target))
             }
         }
         host.consumeMoreNavigation(req.first)
@@ -256,9 +277,9 @@ fun MoreScreen(host: ViewerHost) {
     }
     val s = screen
     val navigateBack: () -> Unit = {
-        val parent = returnScreen
-        returnScreen = null
-        screen = parent
+        val step = MoreRouteStack.stepBack(routeStack, returnTab)
+        backStack = MoreRouteStack.encode(step.stack)
+        if (step.restoredTab != null) onReturnTab()
     }
     BackHandler(enabled = s != null, onBack = navigateBack)
     if (s == null) {
@@ -267,10 +288,7 @@ fun MoreScreen(host: ViewerHost) {
         val navChrome = layout.navChrome
         val presence by host.session.presenceConfig.collectAsState()
         val quickTiles = remember { MoreScreen.entries.filter { it.isQuickTile } }
-        val openItem: (MoreScreen) -> Unit = { target ->
-            returnScreen = null
-            screen = target
-        }
+        val openItem: (MoreScreen) -> Unit = { target -> openRoute(target) }
 
         val hubSpacing = SettingsThemeStyle.listSpacing(layout)
         val profileShape = when (navChrome) {
@@ -648,6 +666,16 @@ fun MoreScreen(host: ViewerHost) {
                     .testTag("more_back_button"),
             ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
+            if (returnTab != null && routeStack.size == 1) {
+                Spacer(Modifier.weight(1f))
+                AssistChip(
+                    onClick = navigateBack,
+                    label = { Text("Return to ${returnTab.name.lowercase().replaceFirstChar { it.uppercase() }}") },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("more_return_tab_chip"),
+                )
+            }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         when (s) {
@@ -661,31 +689,18 @@ fun MoreScreen(host: ViewerHost) {
             MoreScreen.GROUPS -> GroupsScreen(host)
             MoreScreen.PARCEL -> ParcelAdminScreen(host)
             MoreScreen.SOUND -> SoundScreen(host)
-            MoreScreen.OBJECTS -> ObjectsScreen(host)
             MoreScreen.BLOCKED -> BlockedListScreen(host)
             MoreScreen.CONTACTS -> ContactsScreen(host)
             MoreScreen.CALENDAR -> CalendarScreen()
             MoreScreen.SETTINGS -> SettingsScreen(
                 host = host,
-                onOpenControls = {
-                    returnScreen = MoreScreen.SETTINGS
-                    screen = MoreScreen.CONTROLS
-                },
-                onOpenBugReports = {
-                    returnScreen = MoreScreen.SETTINGS
-                    screen = MoreScreen.DIAGNOSTICS
-                },
-                onOpenDeveloperSettings = {
-                    returnScreen = MoreScreen.SETTINGS
-                    screen = MoreScreen.DEVELOPER_SETTINGS
-                },
+                onOpenControls = { openRoute(MoreScreen.CONTROLS, pushCurrent = true) },
+                onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
+                onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, pushCurrent = true) },
             )
             MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
                 host = host,
-                onOpenBugReports = {
-                    returnScreen = MoreScreen.DEVELOPER_SETTINGS
-                    screen = MoreScreen.DIAGNOSTICS
-                },
+                onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
             )
             MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
             MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
@@ -861,16 +876,16 @@ internal fun SettingsScreen(
     val maxArc by host.maxAvatarComplexity.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val lovenseConfig by host.lovenseConfig.collectAsState()
+    val lovenseStatus by host.lovenseStatus.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
     val developerMode by host.developerModeEnabled.collectAsState()
     val performanceMonitor by host.performanceMonitorEnabled.collectAsState()
-    val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
     val reportCount by host.bugReporter.reports.collectAsState()
     val settingsView = LocalView.current
     var showRlvaAudit by remember { mutableStateOf(false) }
-    var family by rememberSaveable { mutableStateOf(PaletteFamily.ALL) }
 
     val graphicsLabel = remember(
         drawDistanceMeters,
@@ -931,19 +946,16 @@ internal fun SettingsScreen(
             }
             item(key = "settings_appearance_panel") {
                 val crtEnabled by host.crtEffectsEnabled.collectAsState()
-                val glassEnabled by host.glassEffectsEnabled.collectAsState()
-                AppearanceSettingsPanel(
+                var showAppearanceStudio by rememberSaveable { mutableStateOf(false) }
+                AppearanceStudioLauncherCard(
                     currentLayoutKey = currentLayout,
                     currentPaletteKey = currentPalette,
-                    selectedFamily = family,
-                    onSelectFamily = { family = it },
-                    onSelectLayout = host::setLayout,
-                    onSelectPalette = host::setPalette,
                     crtEffectsEnabled = crtEnabled,
-                    onToggleCrtEffects = host::setCrtEffectsEnabled,
-                    glassEffectsEnabled = glassEnabled,
-                    onToggleGlassEffects = host::setGlassEffectsEnabled,
+                    onOpenStudio = { showAppearanceStudio = true },
                 )
+                if (showAppearanceStudio) {
+                    AppearanceBottomSheet(host = host, onDismiss = { showAppearanceStudio = false })
+                }
             }
             item(key = "settings_graphics_panel") {
                 GraphicsSettingsPanel(
@@ -1048,6 +1060,85 @@ internal fun SettingsScreen(
                     }
                 }
             }
+            item(key = "settings_lovense_panel") {
+                val lovenseStatusLabel = when {
+                    !lovenseConfig.enabled -> "Lovense disabled"
+                    lovenseStatus.panicStopped -> "Panic-stopped — output halted until resumed"
+                    lovenseStatus.toys.isNotEmpty() -> "${lovenseStatus.toys.size} toy(s) discovered"
+                    else -> "Enabled · no toys discovered yet"
+                }
+                ThemedToolPanel(
+                    title = "Lovense",
+                    subtitle = lovenseStatusLabel,
+                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                ) {
+                    ThemedSwitchRow(
+                        title = "Enable Lovense Bridge",
+                        summary = if (lovenseConfig.enabled) {
+                            "On — approved in-world objects can drive toys via the local companion app"
+                        } else {
+                            "Off by default — scripted Lovense commands are ignored"
+                        },
+                        checked = lovenseConfig.enabled,
+                        onCheckedChange = { host.setLovenseEnabled(it) },
+                        modifier = Modifier.testTag("settings_lovense_toggle"),
+                    )
+                    lovenseStatus.lastError?.takeIf { it.isNotBlank() }?.let { error ->
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.error,
+                            modifier = Modifier.testTag("settings_lovense_last_error"),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { host.discoverLovenseToys() },
+                            enabled = lovenseConfig.enabled,
+                            shape = buttonShape,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_lovense_discover_button"),
+                        ) {
+                            Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            val discoverLabel = "Discover Toys"
+                            Text(text = discoverLabel)
+                        }
+                        OutlinedButton(
+                            onClick = { host.sendLovenseTestPulse() },
+                            enabled = lovenseConfig.enabled && !lovenseStatus.panicStopped,
+                            shape = buttonShape,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_lovense_test_pulse_button"),
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            val testPulseLabel = "Test Pulse"
+                            Text(text = testPulseLabel)
+                        }
+                    }
+                    if (lovenseStatus.panicStopped) {
+                        FilledTonalButton(
+                            onClick = { host.lovenseResume() },
+                            shape = buttonShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_lovense_resume_button"),
+                        ) {
+                            val resumeLabel = "Resume Lovense Output"
+                            Text(text = resumeLabel)
+                        }
+                    }
+                }
+            }
             storageAndCacheSettingsItems(host)
             item(key = "settings_diagnostics_panel") {
                 ThemedToolPanel(
@@ -1068,40 +1159,6 @@ internal fun SettingsScreen(
                         Text(
                             stringResource(R.string.shell_more_developer_settings_3d_hud_log, if (developerMode) "On" else "Off", if (autoSaveDownloads) "On" else "Off", if (performanceMonitor) "On" else "Off"),
                         )
-                    }
-                    ThemedSwitchRow(
-                        title = "Automatic Crash & Error Capture",
-                        summary = if (autoCapture) "Active — sanitizes & records crashes, ANRs, and shader errors (${reportCount.size} stored)"
-                        else "Disabled — crashes will not be automatically recorded",
-                        checked = autoCapture,
-                        onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
-                        modifier = Modifier.testTag("settings_bug_capture_toggle"),
-                    )
-                    ThemedSwitchRow(
-                        title = "Developer Mode (3D Scene Inspector)",
-                        summary = if (developerMode) "Active — shows the floating Inspect 3D & self-diagnostic sweep tool on the World view"
-                        else "Off — hides the floating 3D object inspector & layer debugger from the World view",
-                        checked = developerMode,
-                        onCheckedChange = { host.setDeveloperModeEnabled(it) },
-                        modifier = Modifier.testTag("settings_developer_mode_toggle"),
-                    )
-                    ThemedSwitchRow(
-                        title = "Hide Self in Mouselook",
-                        summary = if (hideSelfMouselook) "Active — hides your own avatar and worn attachments in first-person Mouselook"
-                        else "Off — keeps your avatar & attachments visible in Mouselook (also controllable live in Inspect 3D)",
-                        checked = hideSelfMouselook,
-                        onCheckedChange = { host.setHideSelfInMouselook(it) },
-                        modifier = Modifier.testTag("settings_hide_self_mouselook_toggle"),
-                    )
-                    OutlinedButton(
-                        onClick = onOpenBugReports,
-                        shape = buttonShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_open_bug_reports"),
-                    ) {
-                        Text(stringResource(R.string.shell_more_open_bug_reports_mobile_filamat, reportCount.size))
                     }
                 }
             }
