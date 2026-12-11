@@ -8,6 +8,7 @@ import app.linkpoint.core.model.LoadUrlValidator
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationCodec
 import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationOfferSubtype
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
@@ -565,6 +566,93 @@ class NotificationCenterAndLoadUrlTest {
             session.setDoNotDisturb(true)
             assertEquals(listOf(accountBRecord), store.load(accountB)!!.items)
 
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun offerNotificationsPersistSubtypeAndDecodeLegacyJsonWithNullSubtype() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val session = ViewerSession(noHttp, sc)
+            session.connect(login(sim))
+
+            val friendOfferId = UUID.randomUUID()
+            val invOfferId = UUID.randomUUID()
+            val groupOfferId = UUID.randomUUID()
+            val lureOfferId = UUID.randomUUID()
+            val senderId = UUID.randomUUID()
+
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    imBody(senderId, dialog = ImDialog.FRIENDSHIP_OFFERED, sessionId = friendOfferId, fromName = "Friend Pal", message = "Be friends?"),
+                    true,
+                ),
+            )
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    imBody(
+                        senderId,
+                        dialog = ImDialog.INVENTORY_OFFERED,
+                        sessionId = invOfferId,
+                        fromName = "Gift Pal",
+                        message = "Nice Hat",
+                        binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 6, objectId = UUID.randomUUID()),
+                    ),
+                    true,
+                ),
+            )
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    imBody(
+                        UUID.randomUUID(),
+                        dialog = ImDialog.GROUP_INVITATION,
+                        sessionId = groupOfferId,
+                        fromName = "Officer",
+                        message = "Join Guild",
+                    ),
+                    true,
+                ),
+            )
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    imBody(senderId, dialog = ImDialog.LURE_USER, sessionId = lureOfferId, fromName = "Guide", message = "TP here"),
+                    true,
+                ),
+            )
+
+            eventually { session.notifications.value.takeIf { it.size >= 4 } }
+            val byRef = session.notifications.value.associateBy { it.referenceId }
+            assertEquals(NotificationOfferSubtype.FRIEND, byRef[friendOfferId.toString()]?.offerSubtype)
+            assertEquals(NotificationOfferSubtype.INVENTORY, byRef[invOfferId.toString()]?.offerSubtype)
+            assertEquals(NotificationOfferSubtype.GROUP_INVITATION, byRef[groupOfferId.toString()]?.offerSubtype)
+            assertEquals(NotificationOfferSubtype.LURE, byRef[lureOfferId.toString()]?.offerSubtype)
+
+            // Resolve offers so they become history items (no liveOffer) and verify codec round-trip.
+            session.offers.value.toList().forEach { session.declineOffer(it) }
+            val encoded = NotificationCodec.encode(
+                app.linkpoint.core.model.PersistedNotifications(items = session.notifications.value),
+            )
+            val decoded = NotificationCodec.decode(encoded)
+            assertNotNull(decoded)
+            val decodedByRef = decoded!!.items.associateBy { it.referenceId }
+            assertEquals(NotificationOfferSubtype.FRIEND, decodedByRef[friendOfferId.toString()]?.offerSubtype)
+            assertEquals(NotificationOfferSubtype.INVENTORY, decodedByRef[invOfferId.toString()]?.offerSubtype)
+            assertEquals(NotificationOfferSubtype.GROUP_INVITATION, decodedByRef[groupOfferId.toString()]?.offerSubtype)
+            assertEquals(NotificationOfferSubtype.LURE, decodedByRef[lureOfferId.toString()]?.offerSubtype)
+
+            // Legacy JSON without offerSubtype field must decode cleanly with offerSubtype = null.
+            val legacyJson = """{"items":[{"id":"legacy_1","category":"ACTIONABLE","kind":"OFFER","title":"Inventory Offer","timestampMs":1234,"status":"RESOLVED"}],"doNotDisturb":false}"""
+            val legacyDecoded = NotificationCodec.decode(legacyJson)
+            assertNotNull(legacyDecoded)
+            assertEquals(1, legacyDecoded!!.items.size)
+            assertEquals(null, legacyDecoded.items.first().offerSubtype)
+
+            session.logout()
             sc.cancel()
         }
     }
