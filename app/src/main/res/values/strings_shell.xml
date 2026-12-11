@@ -26,8 +26,6 @@
     <string name="more_controls_subtitle">Movement pad, camera &amp; shortcuts</string>
     <string name="more_area_search_label">Area search</string>
     <string name="more_area_search_subtitle">Find objects across the region</string>
-    <string name="more_objects_label">Nearby objects</string>
-    <string name="more_objects_subtitle">Inspect, touch, sit or edit prims</string>
     <string name="more_parcel_label">Land &amp; parcel admin</string>
     <string name="more_parcel_subtitle">Parcel info, media &amp; access tools</string>
     <string name="more_sound_label">Sound, voice &amp; media</string>
@@ -170,7 +168,6 @@
     <string name="shell_more_controller_l_stick_move_r">Controller: L-Stick Move · R-Stick Camera · Jump %1$s · Fly %2$s</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visual Game Controller &amp; Key Mapping (SL Defaults)</string>
     <string name="shell_more_developer_settings_3d_hud_log">Developer Settings (3D HUD: %1$s · Log Export: %2$s · Perf: %3$s)</string>
-    <string name="shell_more_open_bug_reports_mobile_filamat">Open Bug Reports &amp; Mobile .filamat Shader Diagnostics (%1$s)</string>
     <string name="shell_more_a_compact_single_region_opensim">A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.</string>
     <string name="shell_more_access">Access</string>
     <string name="shell_more_copy">Copy</string>
