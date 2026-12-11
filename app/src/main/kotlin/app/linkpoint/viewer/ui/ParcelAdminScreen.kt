@@ -182,7 +182,6 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     ParcelAdminTab.GENERAL -> {
                         ThemedSectionTitle("Parcel Details & Media Streams")
                         val ownerLabel = p.ownerId?.takeIf { it != Messages.NULL_UUID }?.let { oid ->
-                            // Displays "Loading resident..." while avatar name resolves.
                             resolveResidentDisplayName(knownNames[oid].orEmpty(), null)
                         } ?: "—"
                         Text(

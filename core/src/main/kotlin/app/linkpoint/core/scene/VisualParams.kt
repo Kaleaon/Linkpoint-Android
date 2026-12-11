@@ -262,4 +262,31 @@ object VisualParams {
         base[spec.paramIndex] = (normalized.coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255).toByte()
         return base
     }
+
+    /**
+     * Compute the avatar bounding-box size (`Size` LLVector3 in `AgentSetAppearance`)
+     * from synced visual shape parameters instead of using a static hardcoded size.
+     */
+    fun computeAvatarSize(visualParams: ByteArray): Vec3 {
+        if (visualParams.isEmpty()) return Vec3(0.45f, 0.60f, 1.75f)
+        fun normalized(index: Int, defaultValue: Float): Float =
+            if (index in visualParams.indices) (visualParams[index].toInt() and 0xFF) / 255f else defaultValue
+        fun signed(index: Int, neutral: Float = 0.5f): Float = (normalized(index, neutral) - neutral) * 2f
+
+        val heightNorm = normalized(IDX_HEIGHT, 0.50f)
+        val legLen = signed(IDX_LEG_LENGTH)
+        val torsoLen = signed(IDX_TORSO_LENGTH)
+        val neckLen = signed(IDX_NECK_LENGTH)
+        val headSize = signed(IDX_HEAD_SIZE)
+        val thickness = signed(IDX_BODY_THICKNESS, 0.45f)
+        val fat = signed(IDX_BODY_FAT, 0.25f)
+        val shoulders = signed(IDX_SHOULDER_WIDTH)
+
+        val girth = thickness * 0.5f + fat * 0.5f
+        val sizeX = (0.45f + girth * 0.08f).coerceIn(0.30f, 0.85f)
+        val sizeY = (0.60f + shoulders * 0.10f + girth * 0.06f).coerceIn(0.35f, 1.00f)
+        val sizeZ = (1.35f + heightNorm * 0.80f + legLen * 0.14f + torsoLen * 0.10f + neckLen * 0.04f + headSize * 0.04f)
+            .coerceIn(0.90f, 2.60f)
+        return Vec3(sizeX, sizeY, sizeZ)
+    }
 }
