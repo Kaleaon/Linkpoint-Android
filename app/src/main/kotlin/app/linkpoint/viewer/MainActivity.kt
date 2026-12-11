@@ -91,7 +91,14 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private fun handleDebugIntent(host: ViewerHost, i: android.content.Intent) {
         i.getStringExtra("debug_palette")?.let { host.setPalette(it) }
         i.getStringExtra("debug_layout")?.let { host.setLayout(it) }
-        i.getStringExtra("debug_tab")?.let { host.debugTab.value = it }
+        i.getStringExtra("debug_tab")?.let { rawTab ->
+            if (rawTab.equals("RADAR", ignoreCase = true)) {
+                host.peopleHubTab.value = app.linkpoint.viewer.ui.PeopleHubTab.NEARBY
+                host.debugTab.value = "PEOPLE"
+            } else {
+                host.debugTab.value = rawTab
+            }
+        }
         val grid = i.getStringExtra("debug_grid") ?: return
         host.login(
             app.linkpoint.core.login.Grid.byKey(grid), i.getStringExtra("debug_name") ?: return,

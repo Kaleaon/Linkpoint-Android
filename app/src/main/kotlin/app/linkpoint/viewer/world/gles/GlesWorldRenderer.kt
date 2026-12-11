@@ -55,6 +55,7 @@ class GlesWorldRenderer(
     animFetcher: AnimFetcher? = null,
     private val predictivePreloader: PredictiveTexturePreloader = PredictiveTexturePreloader(),
     private val sharedPool: SharedRenderResourcePool = SharedRenderResourcePool(),
+    private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
 ) : WorldRenderEngine, SurfaceHolder.Callback, Choreographer.FrameCallback {
 
     override val backend: RenderEngineBackend = RenderEngineBackend.OPENGL_ES
@@ -1804,6 +1805,18 @@ class GlesWorldRenderer(
                 }
                 d.appliedPbrAlphaMode[i] = pbr?.alphaMode?.name
 
+                val legacyMatId = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID }
+                val legacyMat = if (legacyMatId != null) {
+                    legacyMaterialFetcher?.request(legacyMatId)
+                    val peeked = legacyMaterialFetcher?.peek(legacyMatId)
+                    if (peeked == null && legacyMaterialFetcher != null && legacyMaterialFetcher.isPending(legacyMatId)) {
+                        anyPendingTextures = true
+                    }
+                    peeked
+                } else {
+                    null
+                }
+
                 val alpha = if (pbr != null) {
                     (rawAlpha * pbr.baseColor.getOrElse(3) { 1f }).coerceIn(0f, 1f)
                 } else {
@@ -1849,6 +1862,7 @@ class GlesWorldRenderer(
                     isBom = isBom,
                     pbrAlphaMode = pbr?.alphaMode,
                     textureFullyTransparent = glesTex?.isFullyTransparent == true,
+                    legacyAlphaMode = legacyMat?.diffuseAlphaMode,
                 )
                 d.appliedHidden[i] = hidden
                 if (hidden) continue
@@ -1872,29 +1886,20 @@ class GlesWorldRenderer(
                     emissiveTex = null
                 }
 
-                val bomClearAlphaSkin = isBom && glesTex?.isFullyTransparent == true
-                val isTransparent: Boolean
-                val alphaCutoff: Float
-                if (pbr != null) {
-                    when (pbr.alphaMode) {
-                        AlphaMode.OPAQUE -> {
-                            isTransparent = false
-                            alphaCutoff = 0f
-                        }
-                        AlphaMode.MASK -> {
-                            isTransparent = false
-                            alphaCutoff = pbr.alphaCutoff
-                        }
-                        AlphaMode.BLEND -> {
-                            isTransparent = true
-                            alphaCutoff = 0f
-                        }
-                    }
-                } else {
-                    val useAlphaMask = isBom && glesTex != null && glesTex.hasAlpha && !glesTex.isFullyTransparent && alpha >= 0.98f
-                    isTransparent = !useAlphaMask && (alpha < 0.98f || (!bomClearAlphaSkin && glesTex?.hasAlpha == true))
-                    alphaCutoff = if (useAlphaMask) 0.5f else 0f
-                }
+                val resolvedAlpha = AlphaResolver.resolve(
+                    hud = false,
+                    isInvisibleTexture = isInvisibleTex,
+                    faceAlpha = alpha,
+                    isBom = isBom,
+                    textureHasAlpha = glesTex?.hasAlpha == true,
+                    textureFullyTransparent = glesTex?.isFullyTransparent == true,
+                    pbrAlphaMode = pbr?.alphaMode,
+                    pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
+                    legacyAlphaMode = legacyMat?.diffuseAlphaMode,
+                    legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
+                )
+                val isTransparent = resolvedAlpha.isBlended
+                val alphaCutoff = if (resolvedAlpha.isMasked) resolvedAlpha.alphaCutoff else 0f
                 if (isTransparent) d.hasTransparentFace = true
                 val fullbright = app?.fullbright == true
                 val rot = app?.rotation ?: 0f
@@ -1909,7 +1914,7 @@ class GlesWorldRenderer(
                     )
                     else -> Triple(rgba[0], rgba[1], rgba[2])
                 }
-                val effectiveAlpha = if (pbr?.alphaMode == AlphaMode.OPAQUE) 1f else alpha
+                val effectiveAlpha = if (resolvedAlpha.isOpaque) 1f else alpha
                 val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
                 val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
                 val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
