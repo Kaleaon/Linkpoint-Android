@@ -10,8 +10,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -31,8 +29,6 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +54,10 @@ import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -344,19 +344,56 @@ private fun ParticipantMixerRow(
     var muted by remember(participant.agentId, participant.muted) { mutableStateOf(participant.muted) }
     val cs = MaterialTheme.colorScheme
 
+    val participantState = when {
+        muted -> "Muted"
+        participant.speaking -> "Speaking"
+        else -> "Silent"
+    }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (participant.speaking) cs.primary else cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics(
+                        mergeDescendants = true,
+                        properties = AccessibleControlsDefaults.buildStatusSemantics(
+                            label = displayName,
+                            state = participantState,
+                        ),
+                    ),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (participant.speaking) cs.primary else cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (participant.speaking) {
+                        ThemedStatusBadge(
+                            label = "Speaking",
+                            icon = Icons.Filled.GraphicEq,
+                            tone = StatusBadgeTone.PRIMARY,
+                            stateDescriptionText = "Speaking",
+                        )
+                    } else if (muted) {
+                        ThemedStatusBadge(
+                            label = "Muted",
+                            icon = Icons.AutoMirrored.Filled.VolumeOff,
+                            tone = StatusBadgeTone.ERROR,
+                            stateDescriptionText = "Muted",
+                        )
+                    }
+                }
                 LinearProgressIndicator(
                     progress = { participant.level.coerceIn(0f, 1f) },
                     modifier = Modifier
@@ -367,20 +404,16 @@ private fun ParticipantMixerRow(
                     color = if (participant.speaking) cs.primary else cs.outlineVariant,
                 )
             }
-            IconButton(
+            ThemedEntityIconButton(
+                icon = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                actionLabel = if (muted) "Unmute" else "Mute",
+                entityName = displayName,
                 onClick = {
                     muted = !muted
                     onToggleMute(muted)
                 },
-                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-            ) {
-                Icon(
-                    imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                    contentDescription = if (muted) "Unmute $displayName" else "Mute $displayName",
-                    tint = if (muted) cs.error else cs.onSurface,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+                tint = if (muted) cs.error else cs.onSurface,
+            )
         }
         ThemedLabeledSlider(
             label = "$displayName volume",

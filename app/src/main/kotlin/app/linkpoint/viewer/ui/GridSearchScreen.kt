@@ -35,6 +35,8 @@ import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -758,9 +760,12 @@ private fun SearchResultCard(
                 )
             }
             if (actionLabel != null) {
-                OutlinedButton(onClick = onAction, modifier = Modifier.defaultMinSize(minHeight = 40.dp)) {
-                    Text(actionLabel)
-                }
+                ThemedEntityActionButton(
+                    actionLabel = actionLabel,
+                    entityName = title,
+                    onClick = onAction,
+                    style = EntityActionButtonStyle.OUTLINED,
+                )
             }
         }
     }

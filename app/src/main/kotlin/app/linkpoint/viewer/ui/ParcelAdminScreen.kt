@@ -27,6 +27,7 @@ import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -281,21 +282,33 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
                         Text(stringResource(R.string.settings_parcel_admin_allowed, allowedList.size), style = MaterialTheme.typography.labelLarge)
                         for (entry in allowedList) {
+                            val entryLabel = entry.name.ifBlank { entry.agentId.toString() }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(entry.name.ifBlank { entry.agentId.toString() }, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                IconButton(onClick = {
-                                    host.session.updateParcelAccessList(false, allowedList.filterNot { it.agentId == entry.agentId })
-                                }) { Icon(Icons.Filled.Delete, contentDescription = "Remove allowed") }
+                                Text(entryLabel, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                ThemedEntityIconButton(
+                                    actionLabel = "Remove allowed",
+                                    entityName = entryLabel,
+                                    icon = Icons.Filled.Delete,
+                                    onClick = {
+                                        host.session.updateParcelAccessList(false, allowedList.filterNot { it.agentId == entry.agentId })
+                                    },
+                                )
                             }
                         }
 
                         Text(stringResource(R.string.settings_parcel_admin_banned, bannedList.size), style = MaterialTheme.typography.labelLarge)
                         for (entry in bannedList) {
+                            val entryLabel = entry.name.ifBlank { entry.agentId.toString() }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(entry.name.ifBlank { entry.agentId.toString() }, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                IconButton(onClick = {
-                                    host.session.updateParcelAccessList(true, bannedList.filterNot { it.agentId == entry.agentId })
-                                }) { Icon(Icons.Filled.Delete, contentDescription = "Unban") }
+                                Text(entryLabel, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                ThemedEntityIconButton(
+                                    actionLabel = "Unban",
+                                    entityName = entryLabel,
+                                    icon = Icons.Filled.Delete,
+                                    onClick = {
+                                        host.session.updateParcelAccessList(true, bannedList.filterNot { it.agentId == entry.agentId })
+                                    },
+                                )
                             }
                         }
 

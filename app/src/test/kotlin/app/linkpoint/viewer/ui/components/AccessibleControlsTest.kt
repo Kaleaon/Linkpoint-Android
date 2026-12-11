@@ -7,12 +7,16 @@ import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsModifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.math.Vec3
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.ui.RadarAccessibility
+import app.linkpoint.viewer.ui.RadarMarkerKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -267,5 +271,109 @@ class AccessibleControlsTest {
                 match,
             )
         }
+    }
+
+    @Test
+    fun formatEntityActionLabelPreservesVisibleLabelPrefixAndHandlesFallbacks() {
+        // Exact visible label prefix (WCAG 2.5.3 Label in Name)
+        assertEquals(
+            "Teleport, Maya Vance",
+            AccessibleControlsDefaults.formatEntityActionLabel("Teleport", "Maya Vance"),
+        )
+        assertEquals(
+            "Offer TP, Alex Resident",
+            AccessibleControlsDefaults.formatEntityActionLabel("  Offer TP ", "  Alex Resident "),
+        )
+        // Blank or em-dash entity falls back cleanly
+        assertEquals(
+            "Pay L$, resident",
+            AccessibleControlsDefaults.formatEntityActionLabel("Pay L$", "—", fallbackEntity = "resident"),
+        )
+        assertEquals(
+            "Copy UUID",
+            AccessibleControlsDefaults.formatEntityActionLabel("Copy UUID", "   "),
+        )
+        // Deduplication when action already ends with entity name
+        assertEquals(
+            "Remove Alice",
+            AccessibleControlsDefaults.formatEntityActionLabel("Remove Alice", "Alice"),
+        )
+    }
+
+    @Test
+    fun buildStatusSemanticsExposesNameAndStateDescription() {
+        val cfg = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildStatusSemantics(label = "Mesh health", state = "Flagged"),
+        )
+        assertEquals(listOf("Mesh health"), cfg[SemanticsProperties.ContentDescription])
+        assertEquals("Flagged", cfg[SemanticsProperties.StateDescription])
+    }
+
+    @Test
+    fun statusBadgeColorsMeetWcagContrastAcrossAll952PaletteByLayoutCombinations() {
+        assertEquals(56, Palettes.ALL.size)
+        assertEquals(17, LayoutPacks.ALL.size)
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                for (tone in StatusBadgeTone.entries) {
+                    val tag = "${palette.key}×${layout.key} (tone=$tone)"
+                    val colors = AccessibleControlsDefaults.resolveStatusBadgeColors(
+                        tone = tone,
+                        surface = scheme.surface,
+                        surfaceVariant = scheme.surfaceVariant,
+                        onSurface = scheme.onSurface,
+                        onSurfaceVariant = scheme.onSurfaceVariant,
+                        primary = scheme.primary,
+                        error = scheme.error,
+                        ok = palette.ok,
+                        warn = palette.warn,
+                        outlineVariant = scheme.outlineVariant,
+                    )
+                    val textRatio = ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground)
+                    val iconRatio = ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground)
+                    val borderSurfaceRatio = ColorContrast.contrastRatio(colors.borderColor, scheme.surface)
+                    val borderInnerRatio = ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground)
+
+                    assertTrue("$tag text contrast was $textRatio (< 4.45)", textRatio >= 4.45)
+                    assertTrue("$tag icon contrast was $iconRatio (< 2.95)", iconRatio >= 2.95)
+                    assertTrue("$tag border vs surface contrast was $borderSurfaceRatio (< 2.95)", borderSurfaceRatio >= 2.95)
+                    assertTrue("$tag border vs inner contrast was $borderInnerRatio (< 2.95)", borderInnerRatio >= 2.95)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun radarMarkerClassificationAndSummaryExposeFriendAndBlockedStatus() {
+        val friendId = UUID.randomUUID()
+        val blockedId = UUID.randomUUID()
+        val residentId = UUID.randomUUID()
+        val bothId = UUID.randomUUID()
+
+        val friends = setOf(friendId, bothId)
+        val muted = setOf(blockedId, bothId)
+
+        assertEquals(RadarMarkerKind.FRIEND, RadarAccessibility.resolveMarkerKind(friendId, friends, muted))
+        assertEquals(RadarMarkerKind.BLOCKED, RadarAccessibility.resolveMarkerKind(blockedId, friends, muted))
+        assertEquals(RadarMarkerKind.RESIDENT, RadarAccessibility.resolveMarkerKind(residentId, friends, muted))
+        // Blocked status takes precedence over friend marker
+        assertEquals(RadarMarkerKind.BLOCKED, RadarAccessibility.resolveMarkerKind(bothId, friends, muted))
+
+        val selfPos = Vec3(128f, 128f, 25f)
+        val avatars = listOf(
+            NearbyAvatar(id = friendId, name = "Maya Vance", position = Vec3(128f, 140f, 25f)),
+            NearbyAvatar(id = blockedId, name = "Spam Bot", position = Vec3(148f, 128f, 25f)),
+            NearbyAvatar(id = residentId, name = "Alex Resident", position = Vec3(128f, 98f, 25f)),
+        )
+        val summary = RadarAccessibility.summarizeRadar(
+            avatars = avatars,
+            selfPos = selfPos,
+            friendIds = friends,
+            mutedIds = muted,
+        )
+        assertTrue("Summary should mention friend count: $summary", summary.contains("1 friend"))
+        assertTrue("Summary should mention blocked count: $summary", summary.contains("1 blocked"))
+        assertTrue("Summary should mention nearest avatar: $summary", summary.contains("Maya Vance"))
     }
 }

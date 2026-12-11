@@ -10,6 +10,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -58,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import app.linkpoint.viewer.ui.components.ThemedEntityFilterChip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -666,20 +669,23 @@ fun McpControlCenterScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
-                    Row(
-                        modifier = Modifier.selectableGroup(),
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         for (perm in McpToolPermission.entries) {
                             val disabledAllow = tool.requireConfirmationFloor && perm == McpToolPermission.ALLOW
-                            FilterChip(
+                            ThemedEntityFilterChip(
+                                label = perm.label,
+                                entityName = tool.title,
                                 selected = currentPerm == perm,
                                 enabled = !disabledAllow,
                                 onClick = { host.setMcpToolPermission(tool.name, perm) },
-                                label = { Text(perm.label) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("mcp_perm_${tool.name}_${perm.name.lowercase()}"),
+                                modifier = Modifier.testTag("mcp_perm_${tool.name}_${perm.name.lowercase()}"),
                             )
                         }
                     }

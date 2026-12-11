@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -54,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import java.util.UUID
@@ -408,11 +410,27 @@ private fun PipelineStepPill(
         active -> cs.primaryContainer.copy(alpha = 0.45f)
         else -> cs.surfaceContainerLowest
     }
+    val milestoneState = when {
+        done -> "Completed"
+        active -> "In progress"
+        else -> "Pending"
+    }
+    val stepGlyph = when {
+        done -> "✓"
+        active -> "▶"
+        else -> stepNumber
+    }
     Surface(
-        modifier = modifier,
+        modifier = modifier.semantics(
+            mergeDescendants = true,
+            properties = AccessibleControlsDefaults.buildMilestoneSemantics(
+                label = label,
+                state = milestoneState,
+            ),
+        ),
         shape = MaterialTheme.shapes.small,
         color = bg,
-        border = BorderStroke(1.dp, border),
+        border = BorderStroke(if (active) 1.5.dp else 1.dp, border),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
@@ -420,7 +438,7 @@ private fun PipelineStepPill(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = if (done) "✓" else stepNumber,
+                text = stepGlyph,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -429,7 +447,9 @@ private fun PipelineStepPill(
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                ),
                 color = cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -643,16 +663,14 @@ internal fun UploadReceiptsCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    IconButton(
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.ContentCopy,
+                        actionLabel = "Copy UUID",
+                        entityName = r.name,
                         onClick = { onCopyUuid(r.assetId) },
+                        iconSize = 18.dp,
                         modifier = Modifier.testTag("upload_copy_uuid_${r.assetId}"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.ContentCopy,
-                            contentDescription = "Copy uploaded asset UUID",
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    )
                 }
             }
         }

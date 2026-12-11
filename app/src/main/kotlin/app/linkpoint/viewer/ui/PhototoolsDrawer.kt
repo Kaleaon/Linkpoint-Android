@@ -25,8 +25,6 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +49,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -623,12 +622,13 @@ fun PhototoolsDrawer(
                                 },
                                 modifier = Modifier.weight(1f),
                             )
-                            IconButton(
+                            ThemedEntityIconButton(
+                                actionLabel = "Delete preset",
+                                entityName = b.name,
+                                icon = Icons.Filled.Delete,
+                                iconSize = 18.dp,
                                 onClick = { host.removeCameraBookmark(b.name) },
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Delete preset", modifier = Modifier.size(18.dp))
-                            }
+                            )
                         }
                     }
                 }

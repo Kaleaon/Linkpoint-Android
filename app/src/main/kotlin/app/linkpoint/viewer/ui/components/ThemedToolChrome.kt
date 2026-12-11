@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -891,6 +892,7 @@ fun ThemedHudChip(
     role: Role = Role.Button,
     selected: Boolean? = null,
     enabled: Boolean = true,
+    accessibilityLabel: String? = null,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
@@ -993,8 +995,17 @@ fun ThemedHudChip(
         else -> Modifier
     }
 
+    val semanticsModifier = if (!accessibilityLabel.isNullOrBlank()) {
+        Modifier.semantics(mergeDescendants = true) {
+            contentDescription = accessibilityLabel
+        }
+    } else {
+        Modifier
+    }
+
     Row(
         modifier = modifier
+            .then(semanticsModifier)
             .then(interactionModifier)
             .minimumInteractiveComponentSize()
             .defaultMinSize(minHeight = 36.dp)
@@ -1026,6 +1037,7 @@ fun ThemedHudChip(
             color = effectiveFg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier,
         )
     }
 }

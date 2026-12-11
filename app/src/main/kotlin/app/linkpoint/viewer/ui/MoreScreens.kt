@@ -82,7 +82,9 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -1182,16 +1184,22 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
         if (loginUrl != null && status is LocalGridStatus.Hosting) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(loginUrl, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { clipboard.setText(AnnotatedString(loginUrl)) }) {
-                    Text(stringResource(R.string.shell_more_copy))
-                }
+                ThemedEntityActionButton(
+                    actionLabel = stringResource(R.string.shell_more_copy),
+                    entityName = "Login URL",
+                    style = EntityActionButtonStyle.TEXT,
+                    onClick = { clipboard.setText(AnnotatedString(loginUrl)) },
+                )
             }
             if (shareable && inviteCode != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.shell_more_invite_code, inviteCode), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { clipboard.setText(AnnotatedString(inviteCode)) }) {
-                        Text(stringResource(R.string.shell_more_copy))
-                    }
+                    ThemedEntityActionButton(
+                        actionLabel = stringResource(R.string.shell_more_copy),
+                        entityName = "Invite code",
+                        style = EntityActionButtonStyle.TEXT,
+                        onClick = { clipboard.setText(AnnotatedString(inviteCode)) },
+                    )
                 }
                 Text(
                     stringResource(R.string.shell_more_add_this_login_url_as),

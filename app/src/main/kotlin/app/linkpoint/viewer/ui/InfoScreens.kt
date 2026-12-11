@@ -82,9 +82,12 @@ import app.linkpoint.core.tools.Ics
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -1076,9 +1079,12 @@ private fun FolderRow(
         },
         leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
         trailingContent = {
-            IconButton(onClick = onOpenActions) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Folder actions")
-            }
+            ThemedEntityIconButton(
+                icon = Icons.Filled.MoreVert,
+                actionLabel = "Folder actions",
+                entityName = folder.name,
+                onClick = onOpenActions,
+            )
         },
         modifier = Modifier
             .combinedClickable(
@@ -1157,9 +1163,12 @@ private fun ItemRow(
             null
         },
         trailingContent = {
-            IconButton(onClick = onOpenActions) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Item actions")
-            }
+            ThemedEntityIconButton(
+                icon = Icons.Filled.MoreVert,
+                actionLabel = "Item actions",
+                entityName = item.name,
+                onClick = onOpenActions,
+            )
         },
         modifier = Modifier
             .combinedClickable(
@@ -2183,63 +2192,52 @@ fun ObjectsScreen(host: ViewerHost) {
                         )
                     },
                     bottomContent = {
-                        Row(
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
                                 .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            OutlinedButton(
+                            ThemedEntityActionButton(
+                                actionLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch",
+                                entityName = name,
+                                style = EntityActionButtonStyle.OUTLINED,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 onClick = {
                                     val hit = hitForRow()
                                     session.touchObject(o.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
                                     statusText = "Touched $name"
                                 },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("objects_touch_${o.localId}"),
-                            ) {
-                                Text(
-                                    text = props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                                modifier = Modifier.testTag("objects_touch_${o.localId}"),
+                            )
                             if (isSeated) {
-                                OutlinedButton(
+                                ThemedEntityActionButton(
+                                    actionLabel = "Stand",
+                                    entityName = name,
+                                    style = EntityActionButtonStyle.OUTLINED,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     onClick = {
                                         session.standUp()
                                         statusText = "Standing up"
                                     },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("objects_stand_${o.localId}"),
-                                ) {
-                                    Text("Stand")
-                                }
+                                    modifier = Modifier.testTag("objects_stand_${o.localId}"),
+                                )
                             } else {
-                                OutlinedButton(
+                                ThemedEntityActionButton(
+                                    actionLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit",
+                                    entityName = name,
                                     enabled = targetId != null,
+                                    style = EntityActionButtonStyle.OUTLINED,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     onClick = {
-                                        val id = targetId ?: return@OutlinedButton
+                                        val id = targetId ?: return@ThemedEntityActionButton
                                         val ok = session.sitOn(id)
                                         statusText = if (ok) "Sitting on $name" else "Sit blocked by RLVa"
                                     },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("objects_sit_${o.localId}"),
-                                ) {
-                                    Text(
-                                        text = props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                                    modifier = Modifier.testTag("objects_sit_${o.localId}"),
+                                )
                             }
                         }
                     },

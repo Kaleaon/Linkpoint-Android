@@ -11,6 +11,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -71,7 +73,9 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -262,52 +266,71 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 color = cs.surfaceContainerLow,
                 border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
             ) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary)
-                    Text(
-                        text = folder.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ThemedHudChip(
-                        label = "Wear",
-                        icon = Icons.Filled.Checkroom,
-                        active = true,
-                        onClick = {
-                            scope.launch {
-                                val ok = host.session.wearOutfitFolder(folder.id, replace = true)
-                                status = if (ok) "Wearing ${folder.name}" else "Blocked by RLVa"
-                            }
-                        },
-                        modifier = Modifier.testTag("outfit_wear_${folder.id}"),
-                    )
-                    ThemedHudChip(
-                        label = "Add",
-                        onClick = {
-                            scope.launch {
-                                val ok = host.session.wearOutfitFolder(folder.id, replace = false)
-                                status = if (ok) "Added ${folder.name}" else "Blocked by RLVa"
-                            }
-                        },
-                        modifier = Modifier.testTag("outfit_add_${folder.id}"),
-                    )
-                    IconButton(
-                        onClick = { renameTarget = folder },
-                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_rename_${folder.id}"),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Rename outfit", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary)
+                        Text(
+                            text = folder.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
-                    IconButton(
-                        onClick = { deleteTarget = folder },
-                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_delete_${folder.id}"),
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete outfit", tint = cs.error, modifier = Modifier.size(18.dp))
+                        ThemedHudChip(
+                            label = "Wear",
+                            icon = Icons.Filled.Checkroom,
+                            active = true,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Wear", folder.name),
+                            onClick = {
+                                scope.launch {
+                                    val ok = host.session.wearOutfitFolder(folder.id, replace = true)
+                                    status = if (ok) "Wearing ${folder.name}" else "Blocked by RLVa"
+                                }
+                            },
+                            modifier = Modifier.testTag("outfit_wear_${folder.id}"),
+                        )
+                        ThemedHudChip(
+                            label = "Add",
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Add", folder.name),
+                            onClick = {
+                                scope.launch {
+                                    val ok = host.session.wearOutfitFolder(folder.id, replace = false)
+                                    status = if (ok) "Added ${folder.name}" else "Blocked by RLVa"
+                                }
+                            },
+                            modifier = Modifier.testTag("outfit_add_${folder.id}"),
+                        )
+                        ThemedEntityIconButton(
+                            icon = Icons.Filled.Edit,
+                            actionLabel = "Rename outfit",
+                            entityName = folder.name,
+                            iconSize = 18.dp,
+                            onClick = { renameTarget = folder },
+                            modifier = Modifier.testTag("outfit_rename_${folder.id}"),
+                        )
+                        ThemedEntityIconButton(
+                            icon = Icons.Filled.Delete,
+                            actionLabel = "Delete outfit",
+                            entityName = folder.name,
+                            tint = cs.error,
+                            iconSize = 18.dp,
+                            onClick = { deleteTarget = folder },
+                            modifier = Modifier.testTag("outfit_delete_${folder.id}"),
+                        )
                     }
                 }
             }
@@ -357,6 +380,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
                         enabled = !isRequiredBodyPart,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", label),
                         onClick = {
                             val ok = host.session.takeOffWearable(worn.wearableType)
                             status = if (ok) "Took off $label" else "Cannot remove ${worn.wearableType.label}"
@@ -395,6 +419,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                     ThemedHudChip(
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", item.name),
                         onClick = {
                             val ok = host.session.detachInventoryItem(item.assetId ?: item.id)
                             status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
@@ -559,11 +584,17 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                     ) {
                         Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (isAttachable) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                val primaryActionLabel = if (item.assetType == 6) "Attach" else "Wear"
                                 ThemedHudChip(
-                                    label = if (item.assetType == 6) "Attach" else "Wear",
+                                    label = primaryActionLabel,
                                     icon = Icons.Filled.Checkroom,
                                     active = true,
+                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(primaryActionLabel, item.name),
                                     onClick = {
                                         if (item.assetType == 6) {
                                             attachPickerItem = item
@@ -580,6 +611,7 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                                             label = "Take Off",
                                             icon = Icons.Filled.RemoveCircleOutline,
                                             enabled = !activeWornSlot.isMandatoryBodyPart,
+                                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", item.name),
                                             onClick = {
                                                 val ok = host.session.takeOffWearable(activeWornSlot.wearableType)
                                                 status = if (ok) "Took off ${item.name}" else "Cannot remove ${activeWornSlot.wearableType.label}"
@@ -591,6 +623,7 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                                     ThemedHudChip(
                                         label = "Detach",
                                         icon = Icons.Filled.RemoveCircleOutline,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Detach", item.name),
                                         onClick = {
                                             val ok = host.session.detachInventoryItem(item.id)
                                             status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
@@ -601,6 +634,7 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                                         label = "Rez",
                                         icon = Icons.Filled.AddBox,
                                         accent = cs.secondary,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Rez", item.name),
                                         onClick = {
                                             host.session.rezInventoryItem(item)
                                             status = "Rezzed ${item.name} in front of avatar"

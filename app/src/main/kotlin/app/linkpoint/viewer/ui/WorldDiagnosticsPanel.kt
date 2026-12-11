@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -48,7 +49,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +73,9 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectCategory
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ViewerHost
@@ -710,43 +713,42 @@ private fun ObjectsTabContent(
                                 }
                             }
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            OutlinedButton(
+                            ThemedEntityActionButton(
+                                actionLabel = if (isHidden) "Show" else "Hide",
+                                entityName = obj.displayName,
                                 onClick = {
                                     onUpdateFilter { cur ->
                                         val nextHidden = if (isHidden) cur.hiddenLocalIds - obj.localId else cur.hiddenLocalIds + obj.localId
                                         cur.copy(hiddenLocalIds = nextHidden)
                                     }
                                 },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_toggle_hide_${obj.localId}"),
-                            ) {
-                                Icon(
-                                    imageVector = if (isHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(if (isHidden) "Show" else "Hide")
-                            }
-                            OutlinedButton(
+                                style = EntityActionButtonStyle.OUTLINED,
+                                icon = if (isHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                modifier = Modifier.testTag("diag_toggle_hide_${obj.localId}"),
+                            )
+                            ThemedEntityActionButton(
+                                actionLabel = if (isIsolated) "Unisolate" else "Isolate",
+                                entityName = obj.displayName,
                                 onClick = {
                                     onUpdateFilter { cur ->
                                         cur.copy(isolatedLocalId = if (isIsolated) null else obj.localId)
                                     }
                                 },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_toggle_isolate_${obj.localId}"),
-                            ) {
-                                Text(if (isIsolated) "Unisolate" else "Isolate")
-                            }
-                            TextButton(
+                                style = EntityActionButtonStyle.OUTLINED,
+                                modifier = Modifier.testTag("diag_toggle_isolate_${obj.localId}"),
+                            )
+                            ThemedEntityActionButton(
+                                actionLabel = stringResource(R.string.world_world_diagnostics_inspect),
+                                entityName = obj.displayName,
                                 onClick = { onInspectObject(obj) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_open_inspect_${obj.localId}"),
-                            ) {
-                                Text(stringResource(R.string.world_world_diagnostics_inspect))
-                            }
+                                style = EntityActionButtonStyle.TEXT,
+                                modifier = Modifier.testTag("diag_open_inspect_${obj.localId}"),
+                            )
                         }
                     }
                 }
@@ -1026,47 +1028,49 @@ private fun InspectTabContent(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Button(
+            ThemedEntityActionButton(
+                actionLabel = if (isHidden) "Show" else "Hide",
+                entityName = target.displayName,
                 onClick = {
                     onUpdateFilter { cur ->
                         val next = if (isHidden) cur.hiddenLocalIds - target.localId else cur.hiddenLocalIds + target.localId
                         cur.copy(hiddenLocalIds = next)
                     }
                 },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_inspect_hide_button"),
-            ) {
-                Icon(if (isHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(if (isHidden) "Show" else "Hide")
-            }
-            OutlinedButton(
+                style = EntityActionButtonStyle.FILLED,
+                icon = if (isHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                modifier = Modifier.testTag("diag_inspect_hide_button"),
+            )
+            ThemedEntityActionButton(
+                actionLabel = if (isIsolated) "Unisolate" else "Isolate",
+                entityName = target.displayName,
                 onClick = {
                     onUpdateFilter { cur -> cur.copy(isolatedLocalId = if (isIsolated) null else target.localId) }
                 },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_inspect_isolate_button"),
-            ) {
-                Text(if (isIsolated) "Unisolate" else "Isolate")
-            }
-            OutlinedButton(
+                style = EntityActionButtonStyle.OUTLINED,
+                modifier = Modifier.testTag("diag_inspect_isolate_button"),
+            )
+            ThemedEntityActionButton(
+                actionLabel = stringResource(R.string.world_world_diagnostics_focus),
+                entityName = target.displayName,
                 onClick = { onFocusTarget(target.worldPos) },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_inspect_focus_button"),
-            ) {
-                Icon(Icons.Filled.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.world_world_diagnostics_focus))
-            }
-            OutlinedButton(
+                style = EntityActionButtonStyle.OUTLINED,
+                icon = Icons.Filled.CenterFocusStrong,
+                modifier = Modifier.testTag("diag_inspect_focus_button"),
+            )
+            ThemedEntityActionButton(
+                actionLabel = stringResource(R.string.world_world_diagnostics_copy),
+                entityName = target.displayName,
                 onClick = { onCopyMarkdown(target) },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_inspect_copy_button"),
-            ) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.world_world_diagnostics_copy))
-            }
+                style = EntityActionButtonStyle.OUTLINED,
+                icon = Icons.Filled.ContentCopy,
+                modifier = Modifier.testTag("diag_inspect_copy_button"),
+            )
         }
 
         Surface(
@@ -1126,12 +1130,32 @@ private fun DiagnosticLabelPill(label: SceneDiagnosticLabel) {
         color = if (label.isSuspect) cs.errorContainer else cs.surfaceContainerHighest,
         contentColor = if (label.isSuspect) cs.onErrorContainer else cs.onSurfaceVariant,
         shape = MaterialTheme.shapes.extraSmall,
+        border = if (label.isSuspect) BorderStroke(1.dp, cs.error.copy(alpha = 0.7f)) else null,
+        modifier = Modifier.semantics(
+            mergeDescendants = true,
+            properties = AccessibleControlsDefaults.buildStatusSemantics(
+                label = label.tag,
+                state = if (label.isSuspect) "Suspect" else "Normal",
+            ),
+        ),
     ) {
-        Text(
-            text = label.tag,
-            style = MaterialTheme.typography.labelSmall,
+        Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            if (label.isSuspect) {
+                Icon(
+                    imageVector = Icons.Filled.Warning,
+                    contentDescription = null,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
+            Text(
+                text = label.tag,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
     }
 }
 
