@@ -113,10 +113,10 @@ class SceneStore {
         return objects[localId]?.takeIf { it.fullId == id }
     }
 
-    /** The live scene attachment with this inventory [attachItemId] (from `NameValue` `AttachItemID`), in O(1). */
-    fun findByAttachItemId(attachItemId: java.util.UUID): SimObject? {
-        val localId = attachItemIdToLocalId[attachItemId] ?: return null
-        return objects[localId]?.takeIf { it.attachItemId == attachItemId }
+    /** The attached object carrying this inventory [itemId] (`NameValue` `AttachItemID`), in O(1). */
+    fun findByAttachItemId(itemId: java.util.UUID): SimObject? {
+        val localId = attachItemIdToLocalId[itemId] ?: return null
+        return objects[localId]?.takeIf { it.attachItemId == itemId }
     }
 
     /** Live avatars in the current region ($O(\text{avatars})$). */
@@ -448,12 +448,23 @@ class SceneStore {
             when (c) {
                 is ObjectChange.Full -> {
                     structuralChanged = true
-                    val prev = objects.put(c.obj.localId, c.obj)
-                    onObjectReplaced(prev, c.obj)
-                    recordMediaAndWaterDirty(prev, c.obj)
-                    if (c.obj.isAvatar && c.obj.fullId != null && c.obj.textures != null) {
-                        val id = c.obj.fullId
-                        val te = c.obj.textures
+                    val prev = objects[c.obj.localId]
+                    val incoming = if (
+                        c.obj.attachItemId == null &&
+                        prev?.attachItemId != null &&
+                        prev.parentId == c.obj.parentId &&
+                        prev.attachmentPoint == c.obj.attachmentPoint
+                    ) {
+                        c.obj.copy(attachItemId = prev.attachItemId)
+                    } else {
+                        c.obj
+                    }
+                    objects[incoming.localId] = incoming
+                    onObjectReplaced(prev, incoming)
+                    recordMediaAndWaterDirty(prev, incoming)
+                    if (incoming.isAvatar && incoming.fullId != null && incoming.textures != null) {
+                        val id = incoming.fullId
+                        val te = incoming.textures
                         avatarStates.compute(id) { _, prevState ->
                             val merged = AvatarAppearanceResolver.mergeTextureEntries(
                                 previous = prevState?.textures,
@@ -465,8 +476,8 @@ class SceneStore {
                     }
                     // A cap response that arrived before the object did: apply it
                     // only when its version matches the one the Full update carries.
-                    pendingMedia.remove(c.obj.fullId)?.let { pending ->
-                        if (pending.version == c.obj.mediaVersion) applyMediaTo(c.obj, pending.entries, pending.version)
+                    pendingMedia.remove(incoming.fullId)?.let { pending ->
+                        if (pending.version == incoming.mediaVersion) applyMediaTo(incoming, pending.entries, pending.version)
                     }
                 }
                 is ObjectChange.Motion -> {

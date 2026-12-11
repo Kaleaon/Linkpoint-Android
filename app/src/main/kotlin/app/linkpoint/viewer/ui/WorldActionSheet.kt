@@ -593,6 +593,7 @@ fun WorldActionSheet(
                 props = props,
                 ownerName = ownerName,
                 creatorName = creatorName,
+                onEditPermissions = { onOpenBuildStudio(hit, BuildStudioTab.PERMISSIONS) },
             )
             val validOwnerId = ownerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
             val validCreatorId = creatorId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
@@ -690,6 +691,7 @@ internal fun ObjectDetailsSummary(
     props: ObjectPropertiesInfo?,
     ownerName: String,
     creatorName: String = "—",
+    onEditPermissions: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val obj = hit.obj
@@ -714,6 +716,17 @@ internal fun ObjectDetailsSummary(
         if (props != null) {
             DetailRow("Your Perms", formatPermMask(props.ownerMask))
             DetailRow("Next Owner", formatPermMask(props.nextOwnerMask))
+            if (onEditPermissions != null) {
+                ThemedButton(
+                    onClick = onEditPermissions,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("world_details_edit_permissions"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.world_build_studio_edit_permissions))
+                }
+            }
             DetailRow(
                 "Sale",
                 if (props.isForSale) "${props.saleTypeLabel} — L$${props.salePrice}" else "Not for sale",
@@ -853,7 +866,7 @@ fun ObjectDetailsDialog(
                             onClick = { showBuySheet = true },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_buy"),
                             variant = ThemedButtonVariant.OUTLINED,
-                        ) { Text("Buy L$${props.salePrice}") }
+                        ) { Text(stringResource(R.string.world_action_buy_linden, props.salePrice)) }
                     }
 
                     if (targetId != null) {

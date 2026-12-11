@@ -63,7 +63,8 @@ object ObjectDecoder {
             val revolutions = r.u8(); val skew = r.u8().toByte().toInt()
             val profileBegin = r.u16(); val profileEnd = r.u16(); val hollow = r.u16()
             val te = r.bin2(); val taBytes = r.bin1() // texture entry, texture animation
-            val nameValues = r.str2(); r.bin2() // name values, data
+            val nameValueBytes = r.bin2(); r.bin2() // name values, data
+            val attachItemId = parseAttachItemId(nameValueBytes)
             val text = r.str1(); r.bytes(4); val mediaUrl = r.str1() // text, text colour, media url (the x-mv: version string, design §6 Phase 5)
             val ps = r.bin1()
             val extra = r.bin1()
@@ -74,7 +75,7 @@ object ObjectDecoder {
             val ex = parseExtra(extra)
             out += ObjectChange.Full(
                 SimObject(
-                    localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = parseAttachItemId(nameValues), pcode = pcode, scale = scale,
+                    localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, scale = scale,
                     position = pos ?: Vec3.ZERO, rotation = rot ?: Quat.IDENTITY,
                     params = PrimParams(
                         pathCurve, profileCurve,
@@ -161,6 +162,7 @@ object ObjectDecoder {
             var sound: ObjectSound? = null
             if (flags and 0x10 != 0L) { val sid = c.uuid(); val g = c.f32(); val f = c.u8(); val rad = c.f32(); sound = sound(sid, g, f, rad, null) }
             val nameValues = if (flags and 0x100 != 0L) c.cstring() else null
+            val attachItemId = nameValues?.let(::parseAttachItemId)
             val pathCurve = c.u8()
             val pathBegin = c.u16(); val pathEnd = c.u16()
             val sx = c.u8(); val sy = c.u8()
@@ -181,7 +183,7 @@ object ObjectDecoder {
                 }
             }
             return SimObject(
-                localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = parseAttachItemId(nameValues), pcode = pcode, scale = scale, position = pos, rotation = rot,
+                localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, scale = scale, position = pos, rotation = rot,
                 params = PrimParams(
                     pathCurve, profileCurve, pathBegin * CUT, (50000 - pathEnd) * CUT,
                     (200 - sx) * 0.01f, (200 - sy) * 0.01f, shx * 0.01f, shy * 0.01f, tw * 0.01f, twb * 0.01f, ro * 0.01f,
@@ -205,25 +207,35 @@ object ObjectDecoder {
         else ObjectSound(id, gain.coerceIn(0f, 1f), flags, radius.coerceAtLeast(0f), owner)
 
     /**
-     * Extract `AttachItemID` UUID from a Second Life `NameValue` payload (newline-delimited
-     * `<Name> <Type> <Class> <Sendto> <Value>`, e.g. `AttachItemID STRING RW SV <uuid>`).
-     * Never throws on malformed, truncated, or missing values; returns null for nil UUIDs.
+     * Extract `AttachItemID` UUID from a Second Life `NameValue` payload (lines of the form
+     * `AttachItemID STRING RW SV <uuid>`). Returns null if absent, malformed, or nil UUID.
      */
-    internal fun parseAttachItemId(nameValues: String?): UUID? {
-        if (nameValues.isNullOrBlank()) return null
+    internal fun parseAttachItemId(nameValueBytes: ByteArray): UUID? {
+        if (nameValueBytes.isEmpty()) return null
+        var len = nameValueBytes.size
+        while (len > 0 && nameValueBytes[len - 1].toInt() == 0) len--
+        if (len == 0) return null
+        return parseAttachItemId(String(nameValueBytes, 0, len, Charsets.UTF_8))
+    }
+
+    internal fun parseAttachItemId(nameValues: String): UUID? {
+        if (nameValues.isEmpty()) return null
         for (rawLine in nameValues.lineSequence()) {
-            val line = rawLine.trim { it <= ' ' || it == '\u0000' }
-            if (line.isEmpty() || !line.startsWith("AttachItemID")) continue
-            val parts = line.split(NAME_VALUE_WHITESPACE)
-            if (parts.size < 5 || parts[0] != "AttachItemID") continue
-            val parsed = runCatching { UUID.fromString(parts[4]) }.getOrNull() ?: continue
-            if (parsed.mostSignificantBits == 0L && parsed.leastSignificantBits == 0L) return null
+            val line = rawLine.trim().trimEnd('\u0000')
+            if (!line.startsWith(NV_ATTACH_ITEM_ID)) continue
+            if (line.length > NV_ATTACH_ITEM_ID.length && !line[NV_ATTACH_ITEM_ID.length].isWhitespace()) continue
+            val parts = line.split(WHITESPACE_REGEX, limit = 5)
+            val candidate = if (parts.size >= 5) parts[4].trim() else parts.lastOrNull()?.trim()
+            if (candidate.isNullOrEmpty()) continue
+            val parsed = runCatching { UUID.fromString(candidate) }.getOrNull() ?: continue
+            if (parsed.mostSignificantBits == 0L && parsed.leastSignificantBits == 0L) continue
             return parsed
         }
         return null
     }
 
-    private val NAME_VALUE_WHITESPACE = Regex("\\s+")
+    private const val NV_ATTACH_ITEM_ID = "AttachItemID"
+    private val WHITESPACE_REGEX = Regex("""\s+""")
 
     private class Extra(
         val sculpt: SculptInfo?,

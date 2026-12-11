@@ -63,9 +63,9 @@ data class SimObject(
      */
     val attachmentPoint: Int = 0,
     /**
-     * Inventory item UUID of this attachment, decoded from the simulator's `NameValue`
-     * `AttachItemID` record in `ObjectUpdate` / `ObjectUpdateCompressed`. Null for world
-     * objects or when the simulator omitted/sent a malformed `AttachItemID`.
+     * The inventory item UUID this attachment corresponds to, parsed from the
+     * `ObjectUpdate` / `ObjectUpdateCompressed` `NameValue` `AttachItemID` field.
+     * Null for non-attached objects or when the simulator omitted `AttachItemID`.
      */
     val attachItemId: UUID? = null,
     val pcode: Int = PCode.PRIM,
