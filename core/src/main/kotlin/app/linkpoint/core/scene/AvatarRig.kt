@@ -461,8 +461,7 @@ object AvatarRig {
     ): AvatarPose {
         val clampedH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
         val hScale = clampedH / REST_HEIGHT
-        val extraHover = shapeMorph?.extraHoverZ ?: 0f
-        val pelvisBaseZ = -0.5f * clampedH + SOLE_TO_PELVIS * hScale + (if (hoverZ.isFinite()) hoverZ.coerceIn(-2f, 2f) else 0f) + extraHover
+        val pelvisBaseZ = -0.5f * clampedH + SOLE_TO_PELVIS * hScale + (if (hoverZ.isFinite()) hoverZ.coerceIn(-2f, 2f) else 0f)
 
         val localRot = HashMap(proceduralLocalRotations(motion, phaseSeconds))
         val pelvisOffsetZ = proceduralPelvisOffsetZ(motion, phaseSeconds, hScale)

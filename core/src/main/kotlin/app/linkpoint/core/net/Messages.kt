@@ -1632,18 +1632,29 @@ object Messages {
 
     // ---- Avatar Appearance & Wearables ----
 
+    private val DEFAULT_AVATAR_BOUNDING_SIZE = Vec3(0.45f, 0.6f, 1.75f)
+
     fun agentSetAppearance(
         agentId: UUID,
         sessionId: UUID,
         serialNum: Long,
-        size: Vec3 = Vec3(0.45f, 0.6f, 1.75f),
+        size: Vec3 = DEFAULT_AVATAR_BOUNDING_SIZE,
         visualParams: ByteArray,
         textureEntry: ByteArray = ByteArray(0),
     ): Outgoing {
+        val safeSize = if (
+            size.x.isFinite() && size.x > 0.01f &&
+            size.y.isFinite() && size.y > 0.01f &&
+            size.z.isFinite() && size.z > 0.01f
+        ) {
+            size
+        } else {
+            DEFAULT_AVATAR_BOUNDING_SIZE
+        }
         val count = visualParams.size.coerceAtMost(255)
         val w = agentData(agentId, sessionId)
             .u32(serialNum)
-            .vec3(size.x, size.y, size.z)
+            .vec3(safeSize.x, safeSize.y, safeSize.z)
             .u8(0) // WearableData
             .bin2(textureEntry)
             .u8(count)

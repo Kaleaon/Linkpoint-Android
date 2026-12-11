@@ -52,6 +52,7 @@ object Caps {
         "ChatSessionRequest",
         "ReadOfflineMsgs",
         "SimulatorFeatures",
+        "AgentPreferences",
     )
 
     data class SeedResult(

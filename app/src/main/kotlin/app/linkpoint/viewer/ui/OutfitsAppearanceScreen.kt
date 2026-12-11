@@ -80,7 +80,9 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -645,9 +647,22 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
 @Composable
 private fun BodyShapeSlidersTab(host: ViewerHost) {
     val selfId = host.session.selfId
+    val appearanceVersion by host.session.scene.avatarAppearanceVersion.collectAsState()
+    val hoverHeight by host.localHoverHeight.collectAsState()
+    val liveAppearance = remember(selfId, appearanceVersion) {
+        host.session.scene.avatarAppearance(selfId)
+    }
+    val hasServerParams = liveAppearance?.serverVisualParamsReceived == true &&
+        liveAppearance.visualParams.isNotEmpty()
     var params by remember(selfId) {
-        val current = host.session.scene.avatarAppearance(selfId)?.visualParams
+        val current = liveAppearance?.visualParams
         mutableStateOf(if (current != null && current.isNotEmpty()) current.copyOf() else VisualParams.defaultParams())
+    }
+    LaunchedEffect(selfId, liveAppearance?.revision) {
+        val incoming = liveAppearance?.visualParams
+        if (incoming != null && incoming.isNotEmpty() && !params.contentEquals(incoming)) {
+            params = incoming.copyOf()
+        }
     }
     var syncStatus by remember { mutableStateOf<String?>(null) }
     val cs = MaterialTheme.colorScheme
@@ -663,6 +678,7 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                 appearanceVersion = prev?.appearanceVersion ?: 1,
                 cofVersion = prev?.cofVersion ?: 1,
                 hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+                authoritative = false,
             )
         }
     }
@@ -677,7 +693,11 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
         item(key = "shape_header") {
             ThemedToolPanel(
                 title = "Live Shape Morphs",
-                subtitle = "Updates fitted-mesh collision volumes locally & syncs VisualParams to the grid",
+                subtitle = if (hasServerParams) {
+                    "Updates fitted-mesh collision volumes locally & syncs VisualParams to the grid"
+                } else {
+                    "Waiting for server AvatarAppearance before enabling grid sync"
+                },
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -695,6 +715,7 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                             host.session.syncAvatarAppearance(params)
                             syncStatus = "Synced body shape to grid"
                         },
+                        enabled = hasServerParams,
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("shape_sync_grid"),
                     ) {
                         Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -710,6 +731,49 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                         modifier = Modifier.linkpointPoliteStatus(),
                     )
                 }
+            }
+        }
+        item(key = "shape_hover_height") {
+            ThemedToolPanel(
+                title = "Hover Height",
+                subtitle = "Adjusts ground clearance via AgentPreferences without modifying shape bytes",
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.world_quick_prefs_hover_height,
+                            String.format(Locale.US, "%+.2f m", hoverHeight),
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurface,
+                    )
+                    TextButton(
+                        onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
+                        enabled = abs(hoverHeight) > 0.004f,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("shape_hover_reset"),
+                    ) {
+                        Text(stringResource(R.string.world_quick_prefs_reset_0_00m))
+                    }
+                }
+                ThemedLabeledSlider(
+                    label = "Hover Height",
+                    value = hoverHeight,
+                    onValueChange = { next ->
+                        val snapped = if (abs(next) < 0.015f) 0f else next
+                        host.setLocalHoverHeight(snapped)
+                    },
+                    valueRange = -0.50f..0.50f,
+                    unit = SliderValueUnit.METERS,
+                    valueFormatter = { String.format(Locale.US, "%+.2f m", it) },
+                    showHeader = false,
+                    sliderModifier = Modifier.testTag("shape_hover_slider"),
+                )
             }
         }
         for ((category, sliders) in grouped) {

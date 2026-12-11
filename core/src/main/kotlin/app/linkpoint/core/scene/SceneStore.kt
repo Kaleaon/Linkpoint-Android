@@ -2,6 +2,10 @@ package app.linkpoint.core.scene
 
 import app.linkpoint.core.net.Received
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * The objects of the current region as the simulator described them. Pure state: it neither
@@ -273,6 +277,7 @@ class SceneStore {
         overrides.clear()
         pendingMedia.clear()
         avatarStates.clear()
+        _avatarAppearanceVersion.update { it + 1L }
         structuralVersion++
         version++
     }
@@ -292,6 +297,10 @@ class SceneStore {
      * can arrive before or after the avatar's `ObjectUpdate`.
      */
     private val avatarStates = ConcurrentHashMap<java.util.UUID, AvatarAppearanceState>()
+    private val _avatarAppearanceVersion = MutableStateFlow(0L)
+
+    /** Monotonic counter bumped whenever any avatar's appearance or hover height changes. */
+    val avatarAppearanceVersion: StateFlow<Long> = _avatarAppearanceVersion.asStateFlow()
 
     /** The latest appearance and animation state for [avatarId], or null when none has arrived. */
     fun avatarAppearance(avatarId: java.util.UUID?): AvatarAppearanceState? =
@@ -305,6 +314,7 @@ class SceneStore {
         appearanceVersion: Int,
         cofVersion: Int,
         hoverHeight: Vec3,
+        authoritative: Boolean = true,
     ) {
         val parsedTe = runCatching { TextureEntry.parse(textureEntryBytes) }.getOrNull()
         avatarStates.compute(avatarId) { _, prev ->
@@ -312,8 +322,9 @@ class SceneStore {
             val mergedTe = AvatarAppearanceResolver.mergeTextureEntries(
                 previous = prev?.textures,
                 incoming = parsedTe,
-                authoritative = true,
+                authoritative = authoritative,
             )
+            val hasServerParams = (prev?.serverVisualParamsReceived == true) || (authoritative && visualParams.isNotEmpty())
             (prev ?: AvatarAppearanceState(avatarId)).copy(
                 textures = mergedTe,
                 visualParams = if (visualParams.isNotEmpty()) visualParams.copyOf() else (prev?.visualParams ?: ByteArray(0)),
@@ -321,8 +332,10 @@ class SceneStore {
                 cofVersion = cofVersion,
                 hoverHeight = hoverHeight,
                 revision = nextRev,
+                serverVisualParamsReceived = hasServerParams,
             )
         }
+        _avatarAppearanceVersion.update { it + 1L }
         structuralVersion++
         version++
     }
@@ -345,6 +358,7 @@ class SceneStore {
                 )
             }
         }
+        _avatarAppearanceVersion.update { it + 1L }
         structuralVersion++
         version++
     }

@@ -14,8 +14,6 @@ data class AvatarShapeMorph(
     val jointScales: Map<String, Vec3> = emptyMap(),
     /** Per-joint local position offset deltas in meters (applied before height scale). */
     val jointOffsets: Map<String, Vec3> = emptyMap(),
-    /** Extra vertical hover offset from the Hover visual param (meters). */
-    val extraHoverZ: Float = 0f,
 ) {
     fun scaleFor(jointName: String): Vec3 = jointScales[jointName] ?: ONE
     fun offsetFor(jointName: String): Vec3 = jointOffsets[jointName] ?: Vec3.ZERO
@@ -28,8 +26,9 @@ data class AvatarShapeMorph(
 
 /** User-editable shape slider definition for the Appearance studio UI. */
 data class ShapeSliderSpec(
+    /** Official Second Life `avatar_lad.xml` visual parameter ID. */
     val id: Int,
-    /** Index inside the standard 218-byte `AvatarAppearance.visualParams` payload. */
+    /** Transmitted byte index inside the standard 254-byte `AvatarAppearance.visualParams` payload. */
     val paramIndex: Int,
     val label: String,
     val category: String,
@@ -40,54 +39,80 @@ data class ShapeSliderSpec(
  * Maps Second Life's standard `AvatarAppearance` visual parameters (0..255 bytes) into
  * skeletal bone length/offset deltas and fitted-mesh collision-volume scales.
  *
- * Indices follow the official Second Life `avatar_lad.xml` appearance-packet visual param
- * ordering (218 synced wearable params).
+ * Wire indices follow the official Second Life `avatar_lad.xml` appearance-packet ordering:
+ * 250 group-0 (`VISUAL_PARAM_GROUP_TWEAKABLE`) plus 4 group-3
+ * (`VISUAL_PARAM_GROUP_TRANSMIT_NOT_TWEAKABLE`) parameters sorted by integer ID (254 total).
  */
 object VisualParams {
-    const val STANDARD_PARAM_COUNT = 218
+    const val STANDARD_PARAM_COUNT = 254
 
-    // Key synced visual-param byte indices in AvatarAppearance (avatar_lad.xml order).
-    const val IDX_HEIGHT = 33
-    const val IDX_BODY_THICKNESS = 34
-    const val IDX_BODY_FAT = 35
-    const val IDX_SHOULDER_WIDTH = 36
-    const val IDX_HIP_WIDTH = 37
-    const val IDX_TORSO_LENGTH = 38
-    const val IDX_LEG_LENGTH = 39
-    const val IDX_ARM_LENGTH = 40
-    const val IDX_HEAD_SIZE = 41
-    const val IDX_NECK_LENGTH = 42
-    const val IDX_NECK_THICKNESS = 43
-    const val IDX_BREAST_SIZE = 44
-    const val IDX_BELLY_SIZE = 45
-    const val IDX_BUTT_SIZE = 46
-    const val IDX_HAND_SIZE = 47
-    const val IDX_FOOT_SIZE = 48
-    const val IDX_WAIST_HEIGHT = 49
-    const val IDX_HOVER = 50
+    /**
+     * Static table of the 254 transmitted `avatar_lad.xml` visual parameter IDs in wire order
+     * (250 group-0 + 4 group-3 entries sorted ascending by integer ID).
+     */
+    val TRANSMITTED_PARAM_IDS: IntArray = intArrayOf(
+        1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+        19, 20, 21, 22, 23, 24, 25, 27, 31, 33, 34, 35, 36, 37, 38, 80,
+        93, 98, 99, 105, 108, 110, 111, 112, 113, 114, 115, 116, 117, 119, 130, 131,
+        132, 133, 134, 135, 136, 137, 140, 141, 142, 143, 150, 155, 157, 162, 163, 165,
+        166, 167, 168, 169, 177, 181, 182, 183, 184, 185, 192, 193, 196, 198, 503, 505,
+        506, 507, 508, 513, 514, 515, 517, 518, 603, 604, 605, 606, 607, 608, 609, 616,
+        617, 619, 624, 625, 629, 637, 638, 646, 647, 649, 650, 652, 653, 654, 656, 659,
+        662, 663, 664, 664, 665, 674, 675, 676, 678, 682, 683, 684, 685, 690, 692, 693,
+        700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715,
+        750, 752, 753, 754, 755, 756, 757, 758, 759, 760, 762, 763, 764, 765, 769, 773,
+        775, 779, 780, 781, 785, 789, 795, 796, 799, 800, 801, 802, 803, 804, 805, 806,
+        807, 808, 812, 813, 814, 815, 816, 817, 818, 819, 820, 821, 822, 823, 824, 825,
+        826, 827, 828, 829, 830, 834, 835, 836, 840, 841, 842, 844, 848, 858, 859, 860,
+        861, 862, 863, 868, 869, 877, 879, 880, 921, 922, 923, 10000, 10001, 10002, 10003, 10004,
+        10005, 10006, 10007, 10008, 10009, 10010, 10011, 10012, 10013, 10014, 10015, 10016, 10017, 10018, 10019, 10020,
+        10021, 10022, 10023, 10024, 10025, 10026, 10027, 10028, 10029, 10030, 10031, 10032, 11000, 11001,
+    )
 
-    /** Curated slider specs exposed in the Appearance Shape editor. */
+    /** Return the wire byte index for an official `avatar_lad.xml` parameter [paramId], or -1 if absent. */
+    fun wireIndexForParamId(paramId: Int): Int = TRANSMITTED_PARAM_IDS.indexOf(paramId)
+
+    // Verified transmitted visual-param wire indices in AvatarAppearance (avatar_lad.xml ID order).
+    const val IDX_HEIGHT = 25          // id 33: Height
+    const val IDX_BODY_THICKNESS = 26  // id 34: Thickness (Body Thickness)
+    const val IDX_SHOULDER_WIDTH = 28  // id 36: Shoulders
+    const val IDX_HIP_WIDTH = 29       // id 37: Hip Width
+    const val IDX_TORSO_LENGTH = 30    // id 38: Torso Length
+    const val IDX_BREAST_SIZE = 35     // id 105: Breast Size
+    const val IDX_BELLY_SIZE = 60      // id 157: Belly Size
+    const val IDX_FOOT_SIZE = 85       // id 515: Foot_Size
+    const val IDX_BODY_FAT = 101       // id 637: Body Fat
+    const val IDX_HAND_SIZE = 118      // id 675: Hand Size
+    const val IDX_HEAD_SIZE = 121      // id 682: Head Size
+    const val IDX_NECK_THICKNESS = 122 // id 683: Neck Thickness
+    const val IDX_LEG_LENGTH = 126     // id 692: Leg Length
+    const val IDX_ARM_LENGTH = 127     // id 693: Arm Length
+    const val IDX_NECK_LENGTH = 149    // id 756: Neck Length
+    const val IDX_BUTT_SIZE = 166      // id 795: Butt Size
+    const val IDX_WAIST_HEIGHT = 202   // id 842: Hip Length (waist/hip height)
+
+    /** Curated slider specs exposed in the Appearance Shape editor (hover height uses AgentPreferences). */
     val EDITABLE_SLIDERS: List<ShapeSliderSpec> = listOf(
         ShapeSliderSpec(33, IDX_HEIGHT, "Height", "Body", 0.50f),
         ShapeSliderSpec(34, IDX_BODY_THICKNESS, "Body Thickness", "Body", 0.45f),
-        ShapeSliderSpec(35, IDX_BODY_FAT, "Body Fat", "Body", 0.25f),
+        ShapeSliderSpec(637, IDX_BODY_FAT, "Body Fat", "Body", 0.25f),
         ShapeSliderSpec(36, IDX_SHOULDER_WIDTH, "Shoulder Width", "Torso", 0.50f),
         ShapeSliderSpec(38, IDX_TORSO_LENGTH, "Torso Length", "Torso", 0.50f),
-        ShapeSliderSpec(44, IDX_BREAST_SIZE, "Chest / Breast Size", "Torso", 0.50f),
-        ShapeSliderSpec(45, IDX_BELLY_SIZE, "Belly Size", "Torso", 0.25f),
+        ShapeSliderSpec(105, IDX_BREAST_SIZE, "Chest / Breast Size", "Torso", 0.50f),
+        ShapeSliderSpec(157, IDX_BELLY_SIZE, "Belly Size", "Torso", 0.25f),
         ShapeSliderSpec(37, IDX_HIP_WIDTH, "Hip Width", "Legs", 0.50f),
-        ShapeSliderSpec(46, IDX_BUTT_SIZE, "Butt Size", "Legs", 0.45f),
-        ShapeSliderSpec(39, IDX_LEG_LENGTH, "Leg Length", "Legs", 0.50f),
-        ShapeSliderSpec(40, IDX_ARM_LENGTH, "Arm Length", "Arms", 0.50f),
-        ShapeSliderSpec(41, IDX_HEAD_SIZE, "Head Size", "Head", 0.50f),
-        ShapeSliderSpec(42, IDX_NECK_LENGTH, "Neck Length", "Head", 0.50f),
-        ShapeSliderSpec(43, IDX_NECK_THICKNESS, "Neck Thickness", "Head", 0.50f),
-        ShapeSliderSpec(47, IDX_HAND_SIZE, "Hand Size", "Extremities", 0.50f),
-        ShapeSliderSpec(48, IDX_FOOT_SIZE, "Foot Size", "Extremities", 0.50f),
-        ShapeSliderSpec(50, IDX_HOVER, "Hover Height", "Body", 0.50f),
+        ShapeSliderSpec(842, IDX_WAIST_HEIGHT, "Waist Height", "Legs", 0.50f),
+        ShapeSliderSpec(795, IDX_BUTT_SIZE, "Butt Size", "Legs", 0.45f),
+        ShapeSliderSpec(692, IDX_LEG_LENGTH, "Leg Length", "Legs", 0.50f),
+        ShapeSliderSpec(693, IDX_ARM_LENGTH, "Arm Length", "Arms", 0.50f),
+        ShapeSliderSpec(682, IDX_HEAD_SIZE, "Head Size", "Head", 0.50f),
+        ShapeSliderSpec(756, IDX_NECK_LENGTH, "Neck Length", "Head", 0.50f),
+        ShapeSliderSpec(683, IDX_NECK_THICKNESS, "Neck Thickness", "Head", 0.50f),
+        ShapeSliderSpec(675, IDX_HAND_SIZE, "Hand Size", "Extremities", 0.50f),
+        ShapeSliderSpec(515, IDX_FOOT_SIZE, "Foot Size", "Extremities", 0.50f),
     )
 
-    /** Build a neutral 218-byte visual-param array with default slider values. */
+    /** Build a neutral 254-byte visual-param array with default slider values. */
     fun defaultParams(): ByteArray = ByteArray(STANDARD_PARAM_COUNT) { 128.toByte() }.also { out ->
         for (s in EDITABLE_SLIDERS) {
             out[s.paramIndex] = (s.defaultNormalized * 255f).toInt().coerceIn(0, 255).toByte()
@@ -104,6 +129,7 @@ object VisualParams {
             return (u - neutral) * 2f // approx -1..+1
         }
 
+        val height = signed(IDX_HEIGHT)
         val thickness = signed(IDX_BODY_THICKNESS, 0.45f)
         val fat = signed(IDX_BODY_FAT, 0.25f)
         val shoulders = signed(IDX_SHOULDER_WIDTH)
@@ -119,22 +145,27 @@ object VisualParams {
         val butt = signed(IDX_BUTT_SIZE, 0.45f)
         val handSize = signed(IDX_HAND_SIZE)
         val footSize = signed(IDX_FOOT_SIZE)
-        val hover = signed(IDX_HOVER)
+        val waistHeight = signed(IDX_WAIST_HEIGHT)
 
-        val scales = HashMap<String, Vec3>(28)
+        val scales = HashMap<String, Vec3>(30)
         val offsets = HashMap<String, Vec3>(18)
 
         fun setScale(name: String, sx: Float, sy: Float, sz: Float) {
             scales[name] = Vec3(sx.coerceIn(0.45f, 2.2f), sy.coerceIn(0.45f, 2.2f), sz.coerceIn(0.45f, 2.2f))
         }
 
-        // Core structural bone offsets (torso/leg/arm/neck/shoulder proportions)
-        if (torsoLen != 0f) {
-            offsets["mTorso"] = Vec3(0f, 0f, torsoLen * 0.04f)
-            offsets["mChest"] = Vec3(0f, 0f, torsoLen * 0.06f)
+        // Core structural bone offsets (height/torso/waist/leg/arm/neck/shoulder proportions)
+        val torsoOffsetZ = torsoLen * 0.04f + height * 0.03f + waistHeight * 0.035f
+        val chestOffsetZ = torsoLen * 0.06f + height * 0.04f
+        if (torsoOffsetZ != 0f) {
+            offsets["mTorso"] = Vec3(0f, 0f, torsoOffsetZ)
         }
-        if (neckLen != 0f) {
-            offsets["mHead"] = Vec3(0f, 0f, neckLen * 0.035f)
+        if (chestOffsetZ != 0f) {
+            offsets["mChest"] = Vec3(0f, 0f, chestOffsetZ)
+        }
+        val headOffsetZ = neckLen * 0.035f + height * 0.02f
+        if (headOffsetZ != 0f) {
+            offsets["mHead"] = Vec3(0f, 0f, headOffsetZ)
         }
         if (shoulders != 0f) {
             offsets["mCollarLeft"] = Vec3(0f, shoulders * 0.035f, 0f)
@@ -146,20 +177,28 @@ object VisualParams {
             offsets["mElbowRight"] = Vec3(0f, -armLen * 0.045f, 0f)
             offsets["mWristRight"] = Vec3(0f, -armLen * 0.040f, 0f)
         }
-        if (legLen != 0f) {
-            offsets["mKneeLeft"] = Vec3(0f, 0f, -legLen * 0.06f)
-            offsets["mAnkleLeft"] = Vec3(0f, 0f, -legLen * 0.055f)
-            offsets["mKneeRight"] = Vec3(0f, 0f, -legLen * 0.06f)
-            offsets["mAnkleRight"] = Vec3(0f, 0f, -legLen * 0.055f)
+        val kneeOffsetZ = -(legLen * 0.06f + height * 0.05f)
+        val ankleOffsetZ = -(legLen * 0.055f + height * 0.05f)
+        if (kneeOffsetZ != 0f || ankleOffsetZ != 0f) {
+            offsets["mKneeLeft"] = Vec3(0f, 0f, kneeOffsetZ)
+            offsets["mAnkleLeft"] = Vec3(0f, 0f, ankleOffsetZ)
+            offsets["mKneeRight"] = Vec3(0f, 0f, kneeOffsetZ)
+            offsets["mAnkleRight"] = Vec3(0f, 0f, ankleOffsetZ)
         }
 
         // Skeleton bone scales for classic & Bento meshes
+        if (height != 0f || waistHeight != 0f) {
+            val pelvisZ = 1f + height * 0.14f + waistHeight * 0.18f
+            setScale("mPelvis", 1f, 1f, pelvisZ)
+            setScale("mTorso", 1f, 1f, 1f + height * 0.14f)
+            setScale("mChest", 1f, 1f, 1f + height * 0.12f)
+        }
         val headS = 1f + headSize * 0.22f
         setScale("mHead", headS, headS, headS)
         setScale("HEAD", headS, headS, headS)
         val neckXY = 1f + neckThick * 0.28f + fat * 0.12f
-        setScale("mNeck", neckXY, neckXY, 1f + neckLen * 0.20f)
-        setScale("NECK", neckXY, neckXY, 1f + neckLen * 0.20f)
+        setScale("mNeck", neckXY, neckXY, 1f + neckLen * 0.20f + height * 0.08f)
+        setScale("NECK", neckXY, neckXY, 1f + neckLen * 0.20f + height * 0.08f)
 
         val handS = 1f + handSize * 0.25f
         setScale("mWristLeft", handS, handS, handS)
@@ -175,14 +214,14 @@ object VisualParams {
 
         // Fitted-mesh collision-volume scales (critical for mesh bodies & clothing)
         val girth = thickness * 0.24f + fat * 0.26f
-        setScale("PELVIS", 1f + girth + butt * 0.14f, 1f + girth + hips * 0.28f, 1f)
+        setScale("PELVIS", 1f + girth + butt * 0.14f, 1f + girth + hips * 0.28f, 1f + height * 0.12f + waistHeight * 0.18f)
         setScale("BUTT", 1f + butt * 0.38f + fat * 0.18f, 1f + hips * 0.24f + butt * 0.22f, 1f + butt * 0.18f)
-        setScale("BELLY", 1f + belly * 0.42f + fat * 0.26f, 1f + girth + belly * 0.22f, 1f + torsoLen * 0.12f)
-        setScale("LOWER_BACK", 1f + girth * 0.8f, 1f + girth + hips * 0.14f, 1f + torsoLen * 0.10f)
+        setScale("BELLY", 1f + belly * 0.42f + fat * 0.26f, 1f + girth + belly * 0.22f, 1f + torsoLen * 0.12f + height * 0.10f)
+        setScale("LOWER_BACK", 1f + girth * 0.8f, 1f + girth + hips * 0.14f, 1f + torsoLen * 0.10f + height * 0.10f)
         setScale("LEFT_HANDLE", 1f + fat * 0.35f, 1f + fat * 0.40f + hips * 0.15f, 1f)
         setScale("RIGHT_HANDLE", 1f + fat * 0.35f, 1f + fat * 0.40f + hips * 0.15f, 1f)
-        setScale("CHEST", 1f + girth + breast * 0.14f, 1f + girth + shoulders * 0.24f, 1f + torsoLen * 0.12f)
-        setScale("UPPER_BACK", 1f + girth * 0.8f, 1f + girth + shoulders * 0.24f, 1f + torsoLen * 0.12f)
+        setScale("CHEST", 1f + girth + breast * 0.14f, 1f + girth + shoulders * 0.24f, 1f + torsoLen * 0.12f + height * 0.10f)
+        setScale("UPPER_BACK", 1f + girth * 0.8f, 1f + girth + shoulders * 0.24f, 1f + torsoLen * 0.12f + height * 0.10f)
         val pecS = 1f + breast * 0.48f + fat * 0.12f
         setScale("LEFT_PEC", pecS, pecS, pecS)
         setScale("RIGHT_PEC", pecS, pecS, pecS)
@@ -190,21 +229,20 @@ object VisualParams {
         setScale("R_CLAVICLE", 1f + girth * 0.5f, 1f + shoulders * 0.25f, 1f)
 
         val armGirth = 1f + thickness * 0.22f + fat * 0.20f
-        setScale("L_UPPER_ARM", armGirth, 1f + armLen * 0.15f, armGirth)
-        setScale("R_UPPER_ARM", armGirth, 1f + armLen * 0.15f, armGirth)
-        setScale("L_LOWER_ARM", armGirth, 1f + armLen * 0.15f, armGirth)
-        setScale("R_LOWER_ARM", armGirth, 1f + armLen * 0.15f, armGirth)
+        setScale("L_UPPER_ARM", armGirth, 1f + armLen * 0.15f + height * 0.08f, armGirth)
+        setScale("R_UPPER_ARM", armGirth, 1f + armLen * 0.15f + height * 0.08f, armGirth)
+        setScale("L_LOWER_ARM", armGirth, 1f + armLen * 0.15f + height * 0.08f, armGirth)
+        setScale("R_LOWER_ARM", armGirth, 1f + armLen * 0.15f + height * 0.08f, armGirth)
 
         val legGirth = 1f + thickness * 0.24f + fat * 0.22f + hips * 0.10f
-        setScale("L_UPPER_LEG", legGirth, legGirth, 1f + legLen * 0.16f)
-        setScale("R_UPPER_LEG", legGirth, legGirth, 1f + legLen * 0.16f)
-        setScale("L_LOWER_LEG", legGirth * 0.96f, legGirth * 0.96f, 1f + legLen * 0.14f)
-        setScale("R_LOWER_LEG", legGirth * 0.96f, legGirth * 0.96f, 1f + legLen * 0.14f)
+        setScale("L_UPPER_LEG", legGirth, legGirth, 1f + legLen * 0.16f + height * 0.14f)
+        setScale("R_UPPER_LEG", legGirth, legGirth, 1f + legLen * 0.16f + height * 0.14f)
+        setScale("L_LOWER_LEG", legGirth * 0.96f, legGirth * 0.96f, 1f + legLen * 0.14f + height * 0.14f)
+        setScale("R_LOWER_LEG", legGirth * 0.96f, legGirth * 0.96f, 1f + legLen * 0.14f + height * 0.14f)
 
         return AvatarShapeMorph(
             jointScales = scales,
             jointOffsets = offsets,
-            extraHoverZ = hover * 0.25f,
         )
     }
 

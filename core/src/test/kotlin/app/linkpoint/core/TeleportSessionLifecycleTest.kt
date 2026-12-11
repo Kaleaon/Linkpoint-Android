@@ -1,12 +1,21 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.*
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -203,6 +212,140 @@ class TeleportSessionLifecycleTest {
             // Calling setLocalHoverHeight while disconnected stores override safely without throwing.
             session.setLocalHoverHeight(0.25f, syncToGrid = true)
         } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun setLocalHoverHeightPostsAgentPreferencesNeverSendsAppearanceAndTeardownClearsOverride() = runBlocking {
+        assertTrue("Caps.WANTED must request AgentPreferences", "AgentPreferences" in Caps.WANTED)
+
+        val sim = FakeSim()
+        val postedCalls = CopyOnWriteArrayList<Pair<String, String>>()
+        val http = object : Http {
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val text = body.toString(Charsets.UTF_8)
+                postedCalls += url to text
+                return when (url) {
+                    "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("AgentPreferences" to "http://sim.test/agent_prefs")).toByteArray(),
+                    )
+                    "http://sim.test/agent_prefs" -> HttpResponse(200, Llsd.toXml(mapOf("hover_height" to 0.25)).toByteArray())
+                    else -> HttpResponse(200, ByteArray(0))
+                }
+            }
+
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+                HttpResponse(200, ByteArray(0))
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val session = ViewerSession(http, scope)
+        try {
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 42,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "http://sim.test/seed",
+                firstName = "Hover",
+                lastName = "Tester",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = null,
+                inventorySkeleton = emptyList(),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            session.connect(login)
+
+            // Wait for capabilities fetch so AgentPreferences URL is populated.
+            val capDeadline = System.currentTimeMillis() + 5_000L
+            while (session.capabilities.value["AgentPreferences"] == null && System.currentTimeMillis() < capDeadline) {
+                delay(20)
+            }
+            assertEquals("http://sim.test/agent_prefs", session.capabilities.value["AgentPreferences"])
+
+            // Seed server VisualParams with a known byte at index 50 (Hair Sides).
+            val serverParams = VisualParams.defaultParams().also { it[50] = 211.toByte() }
+            session.scene.applyAvatarAppearance(
+                avatarId = sim.agent,
+                textureEntryBytes = ByteArray(0),
+                visualParams = serverParams,
+                appearanceVersion = 1,
+                cofVersion = 1,
+                hoverHeight = Vec3(0f, 0f, 0.05f),
+            )
+            val customSize = Vec3(0.52f, 0.68f, 1.94f)
+            session.scene.putForTest(
+                SimObject(
+                    localId = 100L,
+                    fullId = sim.agent,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(128f, 128f, 25f),
+                    scale = customSize,
+                    rotation = Quat.IDENTITY,
+                ),
+            )
+
+            // Set local hover height and verify it posts LLSD XML to AgentPreferences without sending AgentSetAppearance.
+            session.setLocalHoverHeight(0.25f, syncToGrid = true)
+            val postDeadline = System.currentTimeMillis() + 5_000L
+            while (postedCalls.none { it.first == "http://sim.test/agent_prefs" } && System.currentTimeMillis() < postDeadline) {
+                delay(20)
+            }
+            val prefCall = postedCalls.lastOrNull { it.first == "http://sim.test/agent_prefs" }
+            assertNotNull("Expected POST to AgentPreferences capability", prefCall)
+            val parsedBody = Llsd.parseXml(prefCall!!.second).asLlsdMap()
+            assertNotNull("Expected LLSD map payload", parsedBody)
+            assertEquals(0.25, (parsedBody!!["hover_height"] as Number).toDouble(), 1e-4)
+
+            // Confirm byte 50 was untouched and no AgentSetAppearance UDP packet was sent.
+            assertEquals(211, session.scene.avatarAppearance(sim.agent)!!.visualParams[50].toInt() and 0xFF)
+            delay(80)
+            assertTrue(
+                "setLocalHoverHeight must never send AgentSetAppearance",
+                sim.received.none { it == Msg.AgentSetAppearance },
+            )
+
+            // Verify syncAvatarAppearance encodes the avatar's actual bounding size.
+            session.syncAvatarAppearance(serverParams)
+            val appDeadline = System.currentTimeMillis() + 5_000L
+            while (sim.packets.none { it.first == Msg.AgentSetAppearance } && System.currentTimeMillis() < appDeadline) {
+                delay(20)
+            }
+            val appearancePkt = sim.packets.lastOrNull { it.first == Msg.AgentSetAppearance }
+            assertNotNull("Expected AgentSetAppearance packet", appearancePkt)
+            val reader = WireReader(appearancePkt!!.second)
+            reader.uuid() // AgentID
+            reader.uuid() // SessionID
+            reader.u32()  // SerialNum
+            val encodedSize = reader.vec3()
+            assertEquals(customSize.x, encodedSize[0], 1e-4f)
+            assertEquals(customSize.y, encodedSize[1], 1e-4f)
+            assertEquals(customSize.z, encodedSize[2], 1e-4f)
+
+            // Logout (teardown) must clear localHoverHeightOverride so a new session does not inherit 0.25m.
+            session.logout()
+            val overrideField = ViewerSession::class.java.getDeclaredField("localHoverHeightOverride").apply {
+                isAccessible = true
+            }
+            assertNull("teardown() must clear localHoverHeightOverride", overrideField.get(session))
+        } finally {
+            session.logout()
+            sim.close()
             scope.cancel()
         }
     }

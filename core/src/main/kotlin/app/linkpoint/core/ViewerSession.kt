@@ -4616,6 +4616,7 @@ class ViewerSession(
                 agentId = agentId,
                 sessionId = sessionId,
                 serialNum = serial,
+                size = selfAvatarBoundingSize(),
                 visualParams = params,
             ),
         )
@@ -5000,6 +5001,21 @@ class ViewerSession(
     }
 
     @Volatile private var localHoverHeightOverride: Float? = null
+    @Volatile private var hoverPreferencesJob: Job? = null
+
+    private fun selfAvatarBoundingSize(): app.linkpoint.core.scene.Vec3 {
+        val scale = selfId?.let { scene.findByFullId(it) }?.scale
+        return if (
+            scale != null &&
+            scale.x.isFinite() && scale.x > 0.01f &&
+            scale.y.isFinite() && scale.y > 0.01f &&
+            scale.z.isFinite() && scale.z > 0.01f
+        ) {
+            scale
+        } else {
+            app.linkpoint.core.scene.Vec3(0.45f, 0.6f, 1.75f)
+        }
+    }
 
     /** Push current visual shape parameters to the simulator (`AgentSetAppearance`, Low 84). */
     fun syncAvatarAppearance(visualParams: ByteArray) {
@@ -5010,6 +5026,7 @@ class ViewerSession(
                 agentId = agentId,
                 sessionId = sessionId,
                 serialNum = serial,
+                size = selfAvatarBoundingSize(),
                 visualParams = visualParams,
             ),
         )
@@ -5018,32 +5035,31 @@ class ViewerSession(
 
     /**
      * Immediately apply a quick hover-height adjustment (in meters, clamped to [-0.50, +0.50])
-     * to the local avatar in the scene and optionally sync `VisualParams.IDX_HOVER` to the grid.
+     * to the local avatar in the scene and optionally persist `hover_height` via the
+     * `AgentPreferences` capability (matching `LLVOAvatarSelf::sendHoverHeight`).
+     *
+     * Never mutates `VisualParam` bytes or sends `AgentSetAppearance`.
      */
     fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) {
         val clamped = zMeters.coerceIn(-0.5f, 0.5f)
         localHoverHeightOverride = clamped
         val myId = selfId ?: return
         scene.setAvatarHoverHeight(myId, clamped)
-        if (!syncToGrid || _state.value != ConnectionState.CONNECTED || circuit == null) return
-        val existingParams = scene.avatarAppearance(myId)?.visualParams
-        val params = if (existingParams != null && existingParams.size >= VisualParams.STANDARD_PARAM_COUNT) {
-            existingParams.copyOf()
-        } else {
-            VisualParams.defaultParams()
+        if (!syncToGrid || _state.value != ConnectionState.CONNECTED) return
+        val capUrl = _capabilities.value["AgentPreferences"] ?: return
+        val payload = Llsd.toXml(mapOf("hover_height" to clamped.toDouble())).toByteArray()
+        hoverPreferencesJob?.cancel()
+        hoverPreferencesJob = scope.launch(Dispatchers.IO) {
+            runCatching {
+                http.post(
+                    url = capUrl,
+                    body = payload,
+                    contentType = "application/llsd+xml",
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                )
+            }
         }
-        // Map [-0.50m, +0.50m] linearly onto [0, 255] with 0.00m -> 128.
-        val normalized = ((clamped + 0.5f)).coerceIn(0f, 1f)
-        params[VisualParams.IDX_HOVER] = kotlin.math.round(normalized * 255f).toInt().coerceIn(0, 255).toByte()
-        val serial = appearanceSerial.getAndIncrement()
-        circuit?.send(
-            Messages.agentSetAppearance(
-                agentId = agentId,
-                sessionId = sessionId,
-                serialNum = serial,
-                visualParams = params,
-            ),
-        )
     }
 
     /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
@@ -6521,7 +6537,15 @@ class ViewerSession(
         c.send(Messages.agentWearablesRequest(agentId, sessionId))
         val curParams = scene.avatarAppearance(selfId)?.visualParams ?: ByteArray(0)
         val serial = appearanceSerial.getAndIncrement()
-        c.send(Messages.agentSetAppearance(agentId, sessionId, serialNum = serial, visualParams = curParams))
+        c.send(
+            Messages.agentSetAppearance(
+                agentId = agentId,
+                sessionId = sessionId,
+                serialNum = serial,
+                size = selfAvatarBoundingSize(),
+                visualParams = curParams,
+            ),
+        )
         system("Requested Bakes on Mesh & wearable rebake")
     }
 
@@ -8409,6 +8433,9 @@ class ViewerSession(
         wearablesSyncedFromServer = false
         _wornWearables.value = emptyMap()
         wearableSerial.set(1L)
+        hoverPreferencesJob?.cancel()
+        hoverPreferencesJob = null
+        localHoverHeightOverride = null
         _isSeated.value = false
         rlva.clearAll()
         _rlvaRestrictions.value = emptyList()
