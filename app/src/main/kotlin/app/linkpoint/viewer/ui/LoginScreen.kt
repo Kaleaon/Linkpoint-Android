@@ -60,9 +60,11 @@ import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
@@ -81,6 +83,9 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 private enum class StartupOverlay { NONE, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
@@ -748,7 +753,7 @@ fun LoginScreen(host: ViewerHost) {
                                 )
                             }
                         }
-                        Button(
+                        ThemedButton(
                             onClick = {
                                 host.login(grid, name, password, rememberMe, "last", mfa, savePassword, tosAccepted)
                             },
@@ -822,7 +827,7 @@ fun LoginScreen(host: ViewerHost) {
             }
 
             ExposedDropdownMenuBox(expanded = menu, onExpandedChange = { menu = it }) {
-                OutlinedTextField(
+                ThemedTextField(
                     value = grid.label,
                     onValueChange = {},
                     readOnly = true,
@@ -901,7 +906,7 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
-            OutlinedTextField(
+            ThemedTextField(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text(stringResource(R.string.shell_login_avatar_name)) },
@@ -909,7 +914,7 @@ fun LoginScreen(host: ViewerHost) {
                 modifier = Modifier.fillMaxWidth().testTag("login_name_input"),
                 enabled = !working,
             )
-            OutlinedTextField(
+            ThemedTextField(
                 value = password,
                 onValueChange = {
                     password = it
@@ -958,7 +963,7 @@ fun LoginScreen(host: ViewerHost) {
                 )
             }
             if (showMfaField) {
-                OutlinedTextField(
+                ThemedTextField(
                     value = mfa,
                     onValueChange = { raw ->
                         // Accept digits and optional backup-code characters; strip spaces/dashes cleanly.
@@ -1008,7 +1013,7 @@ fun LoginScreen(host: ViewerHost) {
                 else -> "Last location"
             }
             ExposedDropdownMenuBox(expanded = startMenu, onExpandedChange = { startMenu = it }) {
-                OutlinedTextField(
+                ThemedTextField(
                     value = startLabel,
                     onValueChange = {},
                     readOnly = true,
@@ -1054,7 +1059,7 @@ fun LoginScreen(host: ViewerHost) {
                 }
             }
             if (customStartMode) {
-                OutlinedTextField(
+                ThemedTextField(
                     value = customStartInput,
                     onValueChange = { raw ->
                         customStartInput = raw
@@ -1109,7 +1114,7 @@ fun LoginScreen(host: ViewerHost) {
                             .testTag("login_save_password_checkbox"),
                     )
                     if (hasSavedPasswordForAccount) {
-                        TextButton(
+                        ThemedButton(
                             onClick = {
                                 host.clearSavedPasswordFor(grid.key, name)
                                 hasSavedPasswordForAccount = false
@@ -1120,6 +1125,7 @@ fun LoginScreen(host: ViewerHost) {
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("login_clear_saved_password_button"),
+                            variant = ThemedButtonVariant.TEXT,
                         ) {
                             Text(stringResource(R.string.shell_login_clear_saved))
                         }
@@ -1131,12 +1137,13 @@ fun LoginScreen(host: ViewerHost) {
             // is persisted per grid and is the only source of the agree_to_tos assertion.
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (grid.termsUrl.isNotBlank()) {
-                    TextButton(
+                    ThemedButton(
                         onClick = { uriHandler.openUri(grid.termsUrl) },
                         enabled = !working,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("login_tos_link"),
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Text(stringResource(R.string.shell_login_read_the_terms_of_service, grid.label))
                     }
@@ -1171,7 +1178,7 @@ fun LoginScreen(host: ViewerHost) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Button(
+                    ThemedButton(
                         onClick = {},
                         enabled = false,
                         shape = MaterialTheme.shapes.small,
@@ -1184,20 +1191,21 @@ fun LoginScreen(host: ViewerHost) {
                         Spacer(Modifier.width(8.dp))
                         Text(if (layout.uppercaseHeaders) "CONNECTING…" else "Connecting…")
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = { host.cancelLogin() },
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("login_cancel_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         val cancelLabel = stringResource(R.string.action_cancel)
                         Text(if (layout.uppercaseHeaders) cancelLabel.uppercase() else cancelLabel)
                     }
                 }
             } else {
-                Button(
+                ThemedButton(
                     onClick = submitLogin,
                     enabled = canSubmit,
                     shape = MaterialTheme.shapes.small,
@@ -1232,15 +1240,16 @@ fun LoginScreen(host: ViewerHost) {
             )
         }
 
-        when (layout.navChrome) {
-            NavChrome.TOP_PIVOT -> {
+        val look = LocalLinkpointLook.current
+        when {
+            look.look.card == CardStyle.FLAT -> {
                 Column(
                     modifier = containerMod.padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     content = formContent,
                 )
             }
-            NavChrome.LEFT_RAIL -> {
+            look.look.card == CardStyle.RULE -> {
                 Row(modifier = containerMod.height(IntrinsicSize.Min)) {
                     Box(
                         modifier = Modifier
@@ -1256,37 +1265,7 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
-            NavChrome.PIP_BOY -> {
-                Surface(
-                    modifier = containerMod,
-                    shape = RoundedCornerShape(3.dp),
-                    color = cs.background,
-                    contentColor = cs.onBackground,
-                    border = BorderStroke(1.5.dp, cs.primary.copy(alpha = 0.78f)),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = formContent,
-                    )
-                }
-            }
-            NavChrome.STARGATE_COMMAND -> {
-                Surface(
-                    modifier = containerMod,
-                    shape = ChamferedCornerShape(8.dp),
-                    color = cs.surfaceContainerLow,
-                    contentColor = cs.onSurface,
-                    border = BorderStroke(1.5.dp, cs.primary.copy(alpha = 0.60f)),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = formContent,
-                    )
-                }
-            }
-            NavChrome.LIQUID_GLASS -> {
+            layout.navChrome == NavChrome.LIQUID_GLASS -> {
                 Box(
                     modifier = containerMod.themedLiquidGlass(
                         cornerRadius = 28.dp,
@@ -1301,88 +1280,20 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
-                Surface(
-                    modifier = containerMod.bevel3DFrame(raised = true, thickness = 2.dp),
-                    shape = RectangleShape,
-                    color = cs.surfaceContainer,
-                    contentColor = cs.onSurface,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = formContent,
-                    )
-                }
-            }
-            NavChrome.FRUTIGER_AERO -> {
-                Surface(
-                    modifier = containerMod.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh),
-                    shape = RoundedCornerShape(16.dp),
-                    color = cs.surfaceContainerHigh.copy(alpha = 0.86f),
-                    contentColor = cs.onSurface,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = formContent,
-                    )
-                }
-            }
-            NavChrome.PSP_XMB -> {
-                Surface(
-                    modifier = containerMod,
-                    shape = RoundedCornerShape(12.dp),
-                    color = cs.surfaceContainerLow.copy(alpha = 0.78f),
-                    contentColor = cs.onSurface,
-                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = formContent,
-                    )
-                }
-            }
-            NavChrome.MAC_AQUA -> {
-                Surface(
-                    modifier = containerMod,
-                    shape = RoundedCornerShape(14.dp),
-                    color = cs.surface,
-                    contentColor = cs.onSurface,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
-                    shadowElevation = 6.dp,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = formContent,
-                    )
-                }
-            }
-            NavChrome.M3_EXPRESSIVE -> {
-                Surface(
-                    modifier = containerMod,
-                    shape = RoundedCornerShape(24.dp),
-                    color = cs.surfaceContainerLow,
-                    contentColor = cs.onSurface,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f)),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = formContent,
-                    )
-                }
-            }
             else -> {
+                val decoratedMod = when (layout.navChrome) {
+                    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> containerMod.bevel3DFrame(raised = true, thickness = 2.dp)
+                    NavChrome.FRUTIGER_AERO -> containerMod.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh)
+                    else -> containerMod
+                }
+                val isBeveled = layout.navChrome == NavChrome.WINAMP_CLASSIC || layout.navChrome == NavChrome.WIN95_CLASSIC
                 Surface(
-                    modifier = containerMod,
-                    shape = MaterialTheme.shapes.medium,
-                    color = cs.surface,
-                    contentColor = cs.onSurface,
-                    border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant) else null,
+                    modifier = decoratedMod,
+                    shape = look.cardShape,
+                    color = look.cardSurface,
+                    contentColor = look.cardContentColor,
+                    border = if (isBeveled) null else look.cardBorder,
+                    shadowElevation = look.cardElevation,
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp),
@@ -1419,13 +1330,14 @@ fun LoginScreen(host: ViewerHost) {
                 .fillMaxWidth()
                 .widthIn(max = if (wideLayout) 1100.dp else 540.dp)
             val appearanceButton: @Composable (Modifier) -> Unit = { btnMod ->
-                OutlinedButton(
+                ThemedButton(
                     onClick = { showAppearance = true },
                     shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = btnMod
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("login_appearance_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -1439,13 +1351,14 @@ fun LoginScreen(host: ViewerHost) {
                 }
             }
             val mcpButton: @Composable () -> Unit = {
-                OutlinedButton(
+                ThemedButton(
                     onClick = { startupOverlay = StartupOverlay.MCP_AGENT },
                     shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("login_mcp_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.SmartToy, contentDescription = "MCP Agent", modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -1458,13 +1371,14 @@ fun LoginScreen(host: ViewerHost) {
                 }
             }
             val settingsButton: @Composable () -> Unit = {
-                FilledTonalButton(
+                ThemedButton(
                     onClick = { startupOverlay = StartupOverlay.SETTINGS },
                     shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("login_settings_button"),
+                    variant = ThemedButtonVariant.TONAL,
                 ) {
                     Icon(Icons.Filled.Settings, contentDescription = "Settings", modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -1587,7 +1501,7 @@ fun LoginScreen(host: ViewerHost) {
             val savedCrashCount = savedReports.count {
                 it.severity == BugReportSeverity.FATAL_CRASH || it.severity == BugReportSeverity.NATIVE_OR_ANR
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = {
                     openedDiagnosticsDirectly = true
                     startupOverlay = StartupOverlay.DIAGNOSTICS
@@ -1600,6 +1514,7 @@ fun LoginScreen(host: ViewerHost) {
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics { contentDescription = "Send bug report to GitHub or view saved crash reports" }
                     .testTag("login_send_bug_report_button"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -1667,7 +1582,7 @@ private fun AddCustomGridDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
-                OutlinedTextField(
+                ThemedTextField(
                     value = uriText,
                     onValueChange = {
                         uriText = it
@@ -1680,7 +1595,7 @@ private fun AddCustomGridDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth().testTag("custom_grid_uri_input"),
                 )
-                OutlinedTextField(
+                ThemedTextField(
                     value = nicknameText,
                     onValueChange = { nicknameText = it },
                     label = { Text(stringResource(R.string.shell_login_grid_label_optional)) },
@@ -1711,7 +1626,7 @@ private fun AddCustomGridDialog(
             }
         },
         confirmButton = {
-            Button(
+            ThemedButton(
                 enabled = !probing && uriText.isNotBlank(),
                 onClick = {
                     probing = true
@@ -1734,10 +1649,11 @@ private fun AddCustomGridDialog(
             }
         },
         dismissButton = {
-            TextButton(
+            ThemedButton(
                 enabled = !probing,
                 onClick = onDismiss,
                 modifier = Modifier.testTag("custom_grid_cancel"),
+                variant = ThemedButtonVariant.TEXT,
             ) {
                 Text(stringResource(R.string.shell_login_cancel))
             }
