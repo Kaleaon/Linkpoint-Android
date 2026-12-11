@@ -264,10 +264,10 @@ private fun GridInfoDetails(
                     else -> cs.onSurfaceVariant
                 }
                 Text(stringResource(R.string.shell_grid_splash_status, statusText), style = MaterialTheme.typography.bodySmall, color = statusColor)
-                val gridError = info?.error
-                if (!gridError.isNullOrBlank()) {
+                val splashError = info?.error
+                if (!splashError.isNullOrBlank()) {
                     Text(
-                        stringResource(R.string.shell_grid_splash_note, gridError),
+                        stringResource(R.string.shell_grid_splash_note, splashError),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )

@@ -2,8 +2,8 @@
     <string name="upload_choose_file">Choose %1$s File…</string>
     <string name="upload_selected_file">Selected: %1$s</string>
     <string name="upload_section_details">3. Inventory Details &amp; Permissions</string>
-    <string name="upload_grid_ready">Grid Ready · NewFileAgentInventory active · Target: %1$s</string>
-    <string name="upload_grid_no_cap">Connected region does not advertise NewFileAgentInventory.</string>
+    <string name="upload_grid_ready">Grid Ready · Upload active · Target: %1$s</string>
+    <string name="upload_grid_no_cap">Grid asset upload unavailable in this region</string>
     <string name="upload_grid_offline">Not connected to a grid — you can still convert .dae → glTF 2.0 and save .glb locally.</string>
     <string name="upload_folder_current">Current Folder</string>
     <string name="upload_folder_default">Default (%1$s)</string>
