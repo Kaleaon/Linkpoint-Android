@@ -311,6 +311,13 @@ class ViewerSession(
     val rlvaVisionSphere: StateFlow<RlvaVisionSphereState> = _rlvaVisionSphere
     /** Tracks inventory item IDs attached during this session alongside COF & wearables for RLVa `@getinvworn`. */
     private val attachedItemIds = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val _wornAttachmentIds = MutableStateFlow<Set<UUID>>(emptySet())
+    /** Reactive set of inventory item IDs attached during this session. */
+    val wornAttachmentIds: StateFlow<Set<UUID>> = _wornAttachmentIds
+
+    private fun syncWornAttachmentIds() {
+        _wornAttachmentIds.value = attachedItemIds.toSet()
+    }
 
     fun setRlvaEnabled(enabled: Boolean) {
         rlva.enabled = enabled
@@ -3789,28 +3796,24 @@ class ViewerSession(
         var created: InventoryItem? = null
         repeat(4) { attempt ->
             delay(if (attempt == 0) 450L else 600L)
-            runCatching { fetchInventoryFolder(folderId) }
+            try {
+                fetchInventoryFolder(folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Retry on the next polling attempt.
+            }
             val candidates = _inventory.value.items[folderId].orEmpty()
                 .filter { it.assetType == 7 && it.id !in beforeIds }
             created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
                 ?: candidates.firstOrNull()
             if (created != null) return@repeat
         }
-        val finalItem = created ?: InventoryItem(
-            id = txId,
-            parentId = folderId,
-            name = cleanName,
-            assetType = 7,
-            invType = 7,
-            description = cleanDesc,
-            assetId = txId,
-        ).also { fallback ->
-            _inventory.update { st ->
-                val cur = st.items[folderId].orEmpty()
-                st.copy(items = st.items + (folderId to (cur + fallback)))
-            }
-        }
-        if (bodyText.isNotEmpty() && created != null) {
+        val finalItem = created
+            ?: throw java.io.IOException(
+                "Timed out waiting for simulator to create notecard \"$cleanName\". Please try again.",
+            )
+        if (bodyText.isNotEmpty()) {
             val newAsset = saveNotecardText(finalItem, bodyText)
             if (newAsset != null) {
                 return finalItem.copy(assetId = newAsset)
@@ -3933,6 +3936,7 @@ class ViewerSession(
                     )
                     attachedItemIds += targetId
                     attachedItemIds += rawItem.id
+                    syncWornAttachmentIds()
                 }
             }
         }
@@ -3972,6 +3976,7 @@ class ViewerSession(
                 attachedItemIds.remove(targetId)
                 attachedItemIds.remove(rawItem.id)
                 attachedItemIds.remove(item.id)
+                syncWornAttachmentIds()
             }
         }
         if (wearablesChanged) {
@@ -4894,7 +4899,7 @@ class ViewerSession(
         }
 
         for (att in attachmentItems) {
-            attachInventoryItem(att, 0x80)
+            attachInventoryItem(att, attachmentPt = 0, append = true)
         }
 
         val folder = _inventory.value.folders[folderId]
@@ -5040,9 +5045,10 @@ class ViewerSession(
 
     /**
      * Attach an object/mesh inventory item to [attachmentPt] (0 = Default) via `RezSingleAttachmentFromInv`.
+     * When [append] is true, sets bit `0x80` (`ATTACHMENT_ADD`) so existing attachments are preserved.
      * Clothing (`assetType == 5`) and body parts (`assetType == 13`) are automatically routed to [wearItem].
      */
-    fun attachInventoryItem(item: InventoryItem, attachmentPt: Int = 0): Boolean {
+    fun attachInventoryItem(item: InventoryItem, attachmentPt: Int = 0, append: Boolean = false): Boolean {
         requireConnected()
         val inv = _inventory.value
         val resolved = inv.resolveItem(item)
@@ -5060,15 +5066,21 @@ class ViewerSession(
                 agentId = agentId,
                 sessionId = sessionId,
                 itemId = targetId,
-                ownerId = agentId,
+                ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
                 attachmentPt = attachmentPt,
+                append = append,
+                itemFlags = resolved.flags,
+                groupMask = resolved.groupMask,
+                everyoneMask = resolved.everyoneMask,
+                nextOwnerMask = resolved.nextOwnerMask,
                 name = resolved.name,
                 description = resolved.description,
             ),
         )
         attachedItemIds += targetId
         attachedItemIds += item.id
-        system("Attaching ${resolved.name}…")
+        syncWornAttachmentIds()
+        system(if (append) "Adding ${resolved.name}…" else "Attaching ${resolved.name}…")
         return true
     }
 
@@ -5097,6 +5109,7 @@ class ViewerSession(
         circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
         attachedItemIds.remove(targetId)
         attachedItemIds.remove(itemId)
+        syncWornAttachmentIds()
         if (cofId != null) {
             val staleLinks = _inventory.value.items[cofId].orEmpty()
                 .filter { it.id == itemId || it.id == targetId || (it.assetType == AT_LINK && it.assetId == targetId) }
@@ -5105,6 +5118,45 @@ class ViewerSession(
                 scope.launch { runCatching { removeCofLinkItems(cofId, staleLinks) } }
             }
         }
+        return true
+    }
+
+    /**
+     * Offer an inventory item to another resident via `ImprovedInstantMessage` (`ImDialog.INVENTORY_OFFERED`)
+     * with `Messages.encodeInventoryOfferBucket`. Rejects items lacking Transfer permission or links.
+     */
+    fun giveInventory(item: InventoryItem, toResidentId: UUID, recipientName: String? = null): Boolean {
+        requireConnected()
+        if (toResidentId == Messages.NULL_UUID || toResidentId == agentId) {
+            _notices.tryEmit(ViewerNotice.Error("Select a valid resident to give \"${item.name}\" to."))
+            return false
+        }
+        val inv = _inventory.value
+        val resolved = inv.resolveItem(item)
+        if (item.isLink || resolved.isLink) {
+            _notices.tryEmit(ViewerNotice.Error("Inventory links cannot be given directly."))
+            return false
+        }
+        if (!resolved.canTransfer) {
+            _notices.tryEmit(ViewerNotice.Error("Cannot give \"${resolved.name}\": No Transfer permission."))
+            return false
+        }
+        val offerSessionId = UUID.randomUUID()
+        val bucket = Messages.encodeInventoryOfferBucket(resolved.assetType, resolved.id)
+        circuit!!.send(
+            Messages.instantMessage(
+                agentId = agentId,
+                sessionId = sessionId,
+                fromName = login!!.fullName,
+                toId = toResidentId,
+                text = resolved.name,
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionIdForIm = offerSessionId,
+                binaryBucket = bucket,
+            ),
+        )
+        val recipientLabel = recipientName?.trim()?.takeIf { it.isNotEmpty() } ?: toResidentId.toString()
+        system("Offered \"${resolved.name}\" to $recipientLabel")
         return true
     }
 
@@ -5198,12 +5250,21 @@ class ViewerSession(
                     agentId = agentId,
                     sessionId = sessionId,
                     itemId = att.id,
-                    ownerId = agentId,
+                    ownerId = att.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
                     attachmentPt = 0,
+                    append = true,
+                    itemFlags = att.flags,
+                    groupMask = att.groupMask,
+                    everyoneMask = att.everyoneMask,
+                    nextOwnerMask = att.nextOwnerMask,
                     name = att.name,
                     description = att.description,
                 ),
             )
+            attachedItemIds += att.id
+        }
+        if (attachments.isNotEmpty()) {
+            syncWornAttachmentIds()
         }
         val count = appliedWearables.size + attachments.size
         if (count > 0) {
@@ -7636,7 +7697,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y
@@ -8281,6 +8342,7 @@ class ViewerSession(
         _rlvaRestrictions.value = emptyList()
         _rlvaVisionSphere.value = RlvaVisionSphereState.INACTIVE
         attachedItemIds.clear()
+        syncWornAttachmentIds()
         _teleportSession.value = null
         _teleportHistory.value = TeleportHistoryState()
         _autoPilot.value = AutoPilotState.Idle

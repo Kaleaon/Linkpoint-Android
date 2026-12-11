@@ -99,7 +99,51 @@ object InventoryActionLogic {
     /** Returns true when [item] (or its resolved `AT_LINK` target) can be worn or attached. */
     fun isWearableOrAttachable(state: InventoryState, item: InventoryItem): Boolean {
         val eff = state.effectiveAssetType(item)
-        return eff == ASSET_CLOTHING || eff == ASSET_BODY_PART || eff == ASSET_OBJECT
+        return eff == ASSET_CLOTHING || eff == ASSET_BODY_PART || eff == ASSET_OBJECT || eff == ASSET_MESH
+    }
+
+    /**
+     * Gate notecard saving:
+     * - New notecards require a non-blank title.
+     * - Existing notecards require actual edits (`body != initialBody`).
+     * - Disabled while a save is already in progress.
+     */
+    fun canSaveNotecard(
+        isCreate: Boolean,
+        title: String,
+        body: String,
+        initialBody: String,
+        saving: Boolean,
+    ): Boolean = !saving && if (isCreate) title.isNotBlank() else body != initialBody
+
+    /** Formats a Second Life permission bitmask as `Copy · Modify · Transfer` / `No ...`. */
+    fun permissionMaskSummary(mask: Long): String {
+        val copy = if ((mask and InventoryItem.PERM_COPY) != 0L) "Copy" else "No Copy"
+        val modify = if ((mask and InventoryItem.PERM_MODIFY) != 0L) "Modify" else "No Modify"
+        val transfer = if ((mask and InventoryItem.PERM_TRANSFER) != 0L) "Transfer" else "No Transfer"
+        return "$copy · $modify · $transfer"
+    }
+
+    /** Human-readable current-owner permission summary for an [InventoryItem]. */
+    fun permissionSummary(item: InventoryItem): String = permissionMaskSummary(item.ownerMask)
+
+    /** True when [item] can be offered to another resident via `Give to Resident`. */
+    fun canGiveItem(item: InventoryItem): Boolean = !item.isLink && item.canTransfer
+
+    /** True when [item] (or its link target) is tracked as currently attached or linked in Current Outfit. */
+    fun isItemAttached(
+        item: InventoryItem,
+        state: InventoryState,
+        wornAttachmentIds: Set<UUID>,
+    ): Boolean {
+        val targetId = state.linkTargetId(item)
+        if (item.id in wornAttachmentIds || targetId in wornAttachmentIds) return true
+        val cofId = state.folders.values.firstOrNull { it.typeDefault == 46 }?.id ?: return false
+        return state.items[cofId].orEmpty().any { cofItem ->
+            cofItem.id == item.id ||
+                cofItem.id == targetId ||
+                (cofItem.assetType == ASSET_LINK && (cofItem.assetId == item.id || cofItem.assetId == targetId))
+        }
     }
 
     /**
