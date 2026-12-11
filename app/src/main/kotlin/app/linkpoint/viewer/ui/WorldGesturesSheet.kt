@@ -63,7 +63,13 @@ fun WorldGesturesSheet(
     LaunchedEffect(inv.folders.size) {
         val gestureFolder = inv.folders.values.firstOrNull { it.typeDefault == 21 }?.id
         if (gestureFolder != null && gestureFolder !in inv.loaded) {
-            runCatching { host.session.fetchInventoryFolder(gestureFolder) }
+            try {
+                host.session.fetchInventoryFolder(gestureFolder)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort folder load; active gestures remain usable.
+            }
         }
     }
 

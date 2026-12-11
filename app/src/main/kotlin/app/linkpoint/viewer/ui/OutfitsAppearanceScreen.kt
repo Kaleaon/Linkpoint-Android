@@ -78,9 +78,48 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/**
+ * Runs an outfit Wear/Add coroutine action at the UI boundary so recoverable inventory or network
+ * failures surface a clean status message instead of crashing uncaught on the main thread.
+ */
+internal suspend fun executeOutfitWearAction(
+    folderName: String,
+    replace: Boolean,
+    action: suspend () -> Boolean,
+): String = try {
+    val ok = action()
+    if (ok) {
+        if (replace) "Wearing $folderName" else "Added $folderName"
+    } else {
+        "Blocked by RLVa"
+    }
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    e.message?.takeIf { it.isNotBlank() }
+        ?: if (replace) "Could not wear $folderName" else "Could not add $folderName"
+}
+
+/**
+ * Runs an inventory folder fetch at the UI boundary, rethrowing [CancellationException] and
+ * returning a user-facing error message on failure (or `null` on success).
+ */
+internal suspend fun executeInventoryFolderFetch(
+    fallbackError: String = "Could not load inventory folder.",
+    fetch: suspend () -> Unit,
+): String? = try {
+    fetch()
+    null
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    e.message?.takeIf { it.isNotBlank() } ?: fallbackError
+}
 
 /**
  * **Outfits, Inventory Actions & Body Shape Studio**:
@@ -149,13 +188,23 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
 
     LaunchedEffect(cofId, myOutfitsId) {
         loading = true
-        if (cofId != null && cofId !in inv.loaded) {
-            runCatching { host.session.fetchInventoryFolder(cofId) }
+        try {
+            var fetchError: String? = null
+            if (cofId != null && cofId !in inv.loaded) {
+                fetchError = executeInventoryFolderFetch("Could not load Current Outfit folder.") {
+                    host.session.fetchInventoryFolder(cofId)
+                }
+            }
+            if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
+                val outfitsErr = executeInventoryFolderFetch("Could not load My Outfits folder.") {
+                    host.session.fetchInventoryFolder(myOutfitsId)
+                }
+                if (fetchError == null) fetchError = outfitsErr
+            }
+            if (fetchError != null) status = fetchError
+        } finally {
+            loading = false
         }
-        if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
-            runCatching { host.session.fetchInventoryFolder(myOutfitsId) }
-        }
-        loading = false
     }
 
     val wornItems = cofId?.let { inv.items[it] }.orEmpty()
@@ -197,9 +246,23 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         onClick = {
                             scope.launch {
                                 loading = true
-                                if (cofId != null) runCatching { host.session.fetchInventoryFolder(cofId) }
-                                if (myOutfitsId != null) runCatching { host.session.fetchInventoryFolder(myOutfitsId) }
-                                loading = false
+                                try {
+                                    var fetchError: String? = null
+                                    if (cofId != null) {
+                                        fetchError = executeInventoryFolderFetch("Could not refresh Current Outfit folder.") {
+                                            host.session.fetchInventoryFolder(cofId)
+                                        }
+                                    }
+                                    if (myOutfitsId != null) {
+                                        val outfitsErr = executeInventoryFolderFetch("Could not refresh My Outfits folder.") {
+                                            host.session.fetchInventoryFolder(myOutfitsId)
+                                        }
+                                        if (fetchError == null) fetchError = outfitsErr
+                                    }
+                                    if (fetchError != null) status = fetchError
+                                } finally {
+                                    loading = false
+                                }
                             }
                         },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfits_refresh_button"),
@@ -278,8 +341,9 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         active = true,
                         onClick = {
                             scope.launch {
-                                val ok = host.session.wearOutfitFolder(folder.id, replace = true)
-                                status = if (ok) "Wearing ${folder.name}" else "Blocked by RLVa"
+                                status = executeOutfitWearAction(folder.name, replace = true) {
+                                    host.session.wearOutfitFolder(folder.id, replace = true)
+                                }
                             }
                         },
                         modifier = Modifier.testTag("outfit_wear_${folder.id}"),
@@ -288,8 +352,9 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         label = "Add",
                         onClick = {
                             scope.launch {
-                                val ok = host.session.wearOutfitFolder(folder.id, replace = false)
-                                status = if (ok) "Added ${folder.name}" else "Blocked by RLVa"
+                                status = executeOutfitWearAction(folder.name, replace = false) {
+                                    host.session.wearOutfitFolder(folder.id, replace = false)
+                                }
                             }
                         },
                         modifier = Modifier.testTag("outfit_add_${folder.id}"),
@@ -410,9 +475,14 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             onSave = { outfitName ->
                 showSaveOutfit = false
                 scope.launch {
-                    runCatching { host.session.saveCurrentOutfitAs(outfitName) }
-                        .onSuccess { status = if (it != null) "Saved outfit \"$outfitName\"" else "Could not save outfit" }
-                        .onFailure { status = it.message ?: "Save failed" }
+                    try {
+                        val savedId = host.session.saveCurrentOutfitAs(outfitName)
+                        status = if (savedId != null) "Saved outfit \"$outfitName\"" else "Could not save outfit"
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        status = e.message?.takeIf { it.isNotBlank() } ?: "Save failed"
+                    }
                 }
             },
         )
@@ -425,8 +495,12 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             initialName = pendingRename.name,
             onDismiss = { renameTarget = null },
             onRename = { newName ->
-                host.session.renameInventoryFolder(pendingRename.id, newName)
-                status = "Renamed outfit to \"$newName\""
+                try {
+                    host.session.renameInventoryFolder(pendingRename.id, newName)
+                    status = "Renamed outfit to \"$newName\""
+                } catch (e: Exception) {
+                    status = e.message?.takeIf { it.isNotBlank() } ?: "Rename failed"
+                }
                 renameTarget = null
             },
         )
@@ -441,9 +515,13 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             confirmButton = {
                 Button(
                     onClick = {
-                        host.session.purgeInventoryFolder(pendingDelete.id)
-                        host.session.removeInventoryFolder(pendingDelete.id)
-                        status = "Deleted outfit \"${pendingDelete.name}\""
+                        try {
+                            host.session.purgeInventoryFolder(pendingDelete.id)
+                            host.session.removeInventoryFolder(pendingDelete.id)
+                            status = "Deleted outfit \"${pendingDelete.name}\""
+                        } catch (e: Exception) {
+                            status = e.message?.takeIf { it.isNotBlank() } ?: "Delete failed"
+                        }
                         deleteTarget = null
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("delete_outfit_confirm"),
@@ -476,8 +554,14 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
     LaunchedEffect(current) {
         if (current in inv.loaded) return@LaunchedEffect
         loading = true
-        runCatching { host.session.fetchInventoryFolder(current) }
-        loading = false
+        try {
+            val fetchError = executeInventoryFolderFetch("Could not load inventory folder.") {
+                host.session.fetchInventoryFolder(current)
+            }
+            if (fetchError != null) status = fetchError
+        } finally {
+            loading = false
+        }
     }
 
     val folders = inv.children(current)
@@ -753,6 +837,8 @@ private fun TextureUploadTab(host: ViewerHost) {
                 } ?: throw IllegalStateException("Could not read selected image")
                 val id = host.session.uploadTexture(assetName.ifBlank { "Mobile Texture" }, bytes)
                 statusMsg = "Uploaded texture asset: $id"
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 errorMsg = e.message ?: "Upload failed (grid may require upload fee or capability)"
                 statusMsg = null

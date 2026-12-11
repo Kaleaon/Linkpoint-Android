@@ -3638,7 +3638,13 @@ class ViewerSession(
         var created: InventoryItem? = null
         repeat(4) { attempt ->
             delay(if (attempt == 0) 450L else 600L)
-            runCatching { fetchInventoryFolder(folderId) }
+            try {
+                fetchInventoryFolder(folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort refresh while polling for newly created notecard.
+            }
             val candidates = _inventory.value.items[folderId].orEmpty()
                 .filter { it.assetType == 7 && it.id !in beforeIds }
             created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
@@ -4464,7 +4470,13 @@ class ViewerSession(
         }
         val cofId = currentOutfitFolderId()
         if (cofId != null && cofId !in _inventory.value.loaded) {
-            runCatching { fetchInventoryFolder(cofId) }
+            try {
+                fetchInventoryFolder(cofId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort COF sync before equipping outfit.
+            }
         }
 
         val inv = _inventory.value
@@ -6077,7 +6089,13 @@ class ViewerSession(
         val parentId = myOutfitsFolderId() ?: _inventory.value.rootId ?: return null
         val cofId = currentOutfitFolderId()
         if (cofId != null && cofId !in _inventory.value.loaded) {
-            runCatching { fetchInventoryFolder(cofId) }
+            try {
+                fetchInventoryFolder(cofId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort COF sync before saving outfit.
+            }
         }
         val newFolderId = createInventoryFolderAsync(parentId, cleanName)
         val inv = _inventory.value
@@ -6728,18 +6746,30 @@ class ViewerSession(
         else -> -1
     }
 
-    private fun inventoryAssetId(item: Map<String, Any?>): UUID? {
-        val assetId = when {
-            "linked_id" in item -> item["linked_id"] as? UUID
-            "asset_id" in item -> item["asset_id"] as? UUID
-            else -> (item["shadow_id"] as? UUID)
-                ?.takeUnless { it == UUID(0L, 0L) }
-                ?.let {
-                    val key = UUID.fromString("3c115e51-04f4-523c-9fa6-98aff1034730")
-                    UUID(it.mostSignificantBits xor key.mostSignificantBits, it.leastSignificantBits xor key.leastSignificantBits)
-                }
+    private fun parseLlsdUuid(value: Any?): UUID? = when (value) {
+        is UUID -> value
+        is String -> value.trim().takeIf { it.isNotEmpty() }?.let { raw ->
+            runCatching { UUID.fromString(raw) }.getOrNull()
         }
-        return assetId?.takeUnless { it == UUID(0L, 0L) }
+        else -> null
+    }
+
+    private fun firstNonNilLlsdUuid(map: Map<String, Any?>, vararg keys: String): UUID? {
+        for (key in keys) {
+            val candidate = parseLlsdUuid(map[key])?.takeUnless { it == Llsd.NIL_UUID }
+            if (candidate != null) return candidate
+        }
+        return null
+    }
+
+    private fun inventoryAssetId(item: Map<String, Any?>): UUID? {
+        firstNonNilLlsdUuid(item, "linked_id", "asset_id")?.let { return it }
+        return firstNonNilLlsdUuid(item, "shadow_id")
+            ?.let {
+                val key = UUID.fromString("3c115e51-04f4-523c-9fa6-98aff1034730")
+                UUID(it.mostSignificantBits xor key.mostSignificantBits, it.leastSignificantBits xor key.leastSignificantBits)
+            }
+            ?.takeUnless { it == Llsd.NIL_UUID }
     }
 
     /** Fetch the contents of one inventory folder through the region's inventory capability. */
@@ -6749,8 +6779,13 @@ class ViewerSession(
         val request = Llsd.toXml(mapOf("folders" to listOf(mapOf("folder_id" to folderId, "owner_id" to agentId, "fetch_folders" to true, "fetch_items" to true, "sort_order" to 1))))
         val r = http.post(cap, request.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 60_000)
         if (!r.ok) throw java.io.IOException("Inventory service answered HTTP ${r.status}")
-        val response = Llsd.parseXml(r.body).asLlsdMap()
-            ?: throw java.io.IOException("Inventory service returned an invalid response.")
+        val response = try {
+            Llsd.parseXml(r.body).asLlsdMap()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw java.io.IOException("Inventory service returned an invalid response.", e)
+        } ?: throw java.io.IOException("Inventory service returned an invalid response.")
         val folderRecords = response["folders"].asLlsdList()
             ?: throw java.io.IOException("Inventory service returned no folder list.")
         val folderUpdates = ArrayList<InventoryFolder>()
@@ -6762,7 +6797,7 @@ class ViewerSession(
         var skippedRecords = 0
         for (record in folderRecords) {
             val fm = record.asLlsdMap()
-            val fid = fm?.get("folder_id") as? UUID
+            val fid = fm?.let { firstNonNilLlsdUuid(it, "folder_id", "category_id", "id") }
             if (fm == null || fid == null) {
                 skippedRecords++
                 continue
@@ -6771,12 +6806,12 @@ class ViewerSession(
             val items = fm["items"].asLlsdList().orEmpty()
             for (category in categories) {
                 val cm = category.asLlsdMap()
-                val categoryId = cm?.get("category_id") as? UUID
+                val categoryId = cm?.let { firstNonNilLlsdUuid(it, "category_id", "folder_id", "id") }
                 if (cm == null || categoryId == null) {
                     skippedRecords++
                     continue
                 }
-                val categoryParentId = (cm["parent_id"] as? UUID) ?: fid
+                val categoryParentId = parseLlsdUuid(cm["parent_id"]) ?: fid
                 if (categoryParentId != fid) {
                     skippedRecords++
                     continue
@@ -6792,12 +6827,12 @@ class ViewerSession(
             }
             newItems[fid] = items.mapNotNull { item ->
                 val im = item.asLlsdMap()
-                val itemId = im?.get("item_id") as? UUID
+                val itemId = im?.let { firstNonNilLlsdUuid(it, "item_id", "id") }
                 if (im == null || itemId == null) {
                     skippedRecords++
                     return@mapNotNull null
                 }
-                val itemParentId = (im["parent_id"] as? UUID) ?: fid
+                val itemParentId = parseLlsdUuid(im["parent_id"]) ?: fid
                 if (itemParentId != fid) {
                     skippedRecords++
                     return@mapNotNull null
