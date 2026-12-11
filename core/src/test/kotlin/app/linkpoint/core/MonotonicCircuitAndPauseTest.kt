@@ -303,15 +303,27 @@ class MonotonicCircuitAndPauseTest {
             sim.close() // Simulator goes completely silent.
 
             // Drive the 3 unanswered StartPingCheck probes (10s, 15s, 20s) + timeout at 25s (< 60s silenceTimeoutMs).
-            fakeMono.set(11_000L)
-            eventually { activeCircuit.unansweredPingCount.takeIf { it == 1 } }
-            fakeMono.set(16_000L)
-            eventually { activeCircuit.unansweredPingCount.takeIf { it == 2 } }
-            fakeMono.set(21_000L)
-            eventually { activeCircuit.unansweredPingCount.takeIf { it == 3 } }
+            // Any datagram sent by FakeSim right before sim.close() may still be drained from the OS loopback
+            // receive buffer by Circuit.receiveLoop(), which refreshes lastReceivedAt and resets unansweredPings.
+            // Advancing fakeMono relative to activeCircuit.lastReceivedAt and current unansweredPingCount ensures
+            // probes 1, 2, 3 always fire at +10s, +15s, +20s after the final received packet.
+            for (expectedPings in 1..3) {
+                eventually {
+                    val count = activeCircuit.unansweredPingCount
+                    if (count < expectedPings) {
+                        val nextAt = activeCircuit.lastReceivedAt + 10_000L + count * 5_000L
+                        if (fakeMono.get() < nextAt) fakeMono.set(nextAt)
+                    }
+                    activeCircuit.unansweredPingCount.takeIf { it == expectedPings }
+                }
+            }
             assertEquals(ConnectionState.CONNECTED, session.state.value)
 
-            fakeMono.set(26_000L)
+            fakeMono.set(activeCircuit.lastReceivedAt + 25_000L)
+            assertTrue(
+                "Ping timeout must fire well before the 60s passive silenceTimeoutMs fallback",
+                fakeMono.get() - activeCircuit.lastReceivedAt < 60_000L,
+            )
             val disconnected = eventually { notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
             assertTrue(disconnected.reason.contains("stopped responding"))
             eventually { session.state.value.takeIf { it == ConnectionState.DISCONNECTED } }
