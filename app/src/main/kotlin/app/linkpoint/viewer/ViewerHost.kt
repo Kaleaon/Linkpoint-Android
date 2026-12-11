@@ -70,6 +70,7 @@ import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraBookmark
+import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
@@ -310,6 +311,8 @@ class ViewerHost(
     val meshes = MeshFetcher(http, scope, { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } }, diskCache = caches.meshesAssets)
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
     val materials = MaterialFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.gltfAssets)
+    /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
+    val legacyMaterials = LegacyMaterialFetcher(http, scope, { session.capabilities.value["RenderMaterials"] })
     /** Avatar & Animesh `.anim` keyframe animations fetched via ViewerAsset. */
     val animations = AnimFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.meshesAssets)
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
@@ -486,6 +489,8 @@ class ViewerHost(
     val profileTarget = MutableStateFlow<Pair<UUID, String>?>(null)
     /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
     val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+    /** Optional target sub-tab inside PeopleHubScreen (e.g. legacy `debug_tab=RADAR` -> Nearby). */
+    val peopleHubTab = MutableStateFlow<app.linkpoint.viewer.ui.PeopleHubTab?>(null)
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
@@ -656,6 +661,7 @@ class ViewerHost(
                     pendingTeleportPrompt.value = null
                     paymentTarget.value = null
                     groupTarget.value = null
+                    peopleHubTab.value = null
                     notificationDrawerOpen.value = false
                     pendingWebLinkModal.value = null
                     backgroundNotifications.cancelAllBackgroundNotifications()
@@ -702,6 +708,57 @@ class ViewerHost(
                 delay(1_000L)
                 if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
                     evaluateAoNow()
+                }
+            }
+        }
+        // Play UI sound cues for unmuted incoming 1-to-1 IMs (respecting Do Not Disturb).
+        scope.launch {
+            var lastSoundedImId = Long.MIN_VALUE
+            session.chat.collect { entries ->
+                if (entries.isEmpty()) {
+                    lastSoundedImId = Long.MIN_VALUE
+                    return@collect
+                }
+                val muted = session.mutedIds.value
+                val dnd = session.doNotDisturb.value
+                var shouldPlay = false
+                for (e in entries) {
+                    if (e.id <= lastSoundedImId) continue
+                    lastSoundedImId = e.id
+                    if (e.kind == ChatKind.IM && !e.outgoing && !dnd && (e.fromId == null || e.fromId !in muted)) {
+                        shouldPlay = true
+                    }
+                }
+                if (shouldPlay) {
+                    uiSounds.play(UiSoundEffect.IM_RECEIVED)
+                }
+            }
+        }
+        // Play FRIEND_ONLINE chime when an unmuted friend comes online after initial roster load.
+        scope.launch {
+            var initialized = false
+            var prevOnline = emptyMap<UUID, Boolean?>()
+            session.friends.collect { friends ->
+                if (friends.isEmpty()) {
+                    if (session.state.value == ConnectionState.DISCONNECTED) {
+                        initialized = false
+                        prevOnline = emptyMap()
+                    }
+                    return@collect
+                }
+                if (!initialized) {
+                    initialized = true
+                    prevOnline = friends.associate { it.id to it.online }
+                    return@collect
+                }
+                val muted = session.mutedIds.value
+                val dnd = session.doNotDisturb.value
+                val cameOnline = !dnd && friends.any { f ->
+                    f.online == true && prevOnline[f.id] != true && f.id !in muted
+                }
+                prevOnline = friends.associate { it.id to it.online }
+                if (cameOnline) {
+                    uiSounds.play(UiSoundEffect.FRIEND_ONLINE)
                 }
             }
         }
@@ -1294,6 +1351,7 @@ class ViewerHost(
             activeBeacon.value = null
             paymentTarget.value = null
             profileTarget.value = null
+            peopleHubTab.value = null
             pendingTeleportPrompt.value = null
             notificationDrawerOpen.value = false
             pendingWebLinkModal.value = null
@@ -2464,6 +2522,7 @@ class ViewerHost(
         if (aggressive) {
             meshes.trimMemory()
             materials.trimMemory()
+            legacyMaterials.trimMemory()
             sounds.trimMemory()
         }
     }
@@ -2653,6 +2712,7 @@ class ViewerHost(
             notificationDrawerOpen.value = false
             pendingWebLinkModal.value = null
             backgroundNotifications.cancelAllBackgroundNotifications()
+            peopleHubTab.value = null
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 activeBeacon.value = null
                 paymentTarget.value = null
@@ -2815,6 +2875,24 @@ class ViewerHost(
                 )
             }
         }
+    }
+
+    /**
+     * Record an accepted inventory offer in the shopping-tools banner.
+     * Delivery into inventory is not confirmed by the accept itself, so the
+     * summary says exactly that instead of claiming the item arrived.
+     */
+    fun recordInventoryDelivery(itemName: String, source: String, itemCount: Int, confirmed: Boolean) {
+        val name = itemName.ifBlank { "Inventory item" }
+        val from = source.ifBlank { "unknown sender" }
+        unpackProgress.value = UnpackProgressState.Done(
+            name,
+            if (confirmed) {
+                "Delivered from $from ($itemCount item(s))."
+            } else {
+                "Accepted from $from ($itemCount item(s)); delivery not yet confirmed — check your inventory."
+            },
+        )
     }
 
     fun deleteUnpackedBox(boxLocalId: Long) {
