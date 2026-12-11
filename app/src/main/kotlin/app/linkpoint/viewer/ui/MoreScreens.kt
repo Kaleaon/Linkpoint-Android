@@ -248,7 +248,7 @@ private enum class MoreScreen(
 fun MoreScreen(
     host: ViewerHost,
     returnTab: Tab? = null,
-    onReturnTab: () -> Unit = {},
+    onReturnToTab: (Tab) -> Unit = {},
 ) {
     var backStack by rememberSaveable(
         stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
@@ -287,7 +287,7 @@ fun MoreScreen(
     val navigateBack: () -> Unit = {
         val step = MoreRouteStack.stepBack(routeStack, returnTab)
         backStack = MoreRouteStack.encode(step.stack)
-        if (step.restoredTab != null) onReturnTab()
+        step.restoredTab?.let(onReturnToTab)
     }
     BackHandler(enabled = s != null, onBack = navigateBack)
     if (s == null) {

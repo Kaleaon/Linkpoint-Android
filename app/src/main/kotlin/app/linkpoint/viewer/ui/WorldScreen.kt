@@ -1219,9 +1219,10 @@ fun WorldScreen(
                                 val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
                                 val attachSuffix = if (stats.attachments > 0) " · ${stats.attachments} att" else ""
                                 val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} GPU-skin" else ""
-                                val shadowSuffix = if (stats.sunShadowsActive) " · Shadows on" else ""
+                                val particlesLabel = "${stats.particles} Particles"
+                                val shadowSuffix = if (stats.sunShadowsActive) " · Shadows" else ""
                                 Text(
-                                    "${stats.avatars} avatars$attachSuffix$gpuSuffix$jellySuffix · ${stats.particles} Particles$shadowSuffix",
+                                    stringResource(R.string.world_world_avatars_particles, stats.avatars, attachSuffix, gpuSuffix, jellySuffix, particlesLabel, shadowSuffix),
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                                 if (stats.meshesPending > 0 || stats.texturesPending > 0) {

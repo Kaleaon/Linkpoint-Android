@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PlayArrow
@@ -309,7 +307,8 @@ fun LovenseConsentBanner(
     modifier: Modifier = Modifier,
 ) {
     val status by host.lovenseStatus.collectAsState()
-    if (!status.enabled || status.panicStopped) return
+    val doNotDisturb by host.session.doNotDisturb.collectAsState()
+    if (doNotDisturb || !status.enabled || status.panicStopped) return
     val prompt = status.pendingPrompts.firstOrNull() ?: return
     val cs = MaterialTheme.colorScheme
 
