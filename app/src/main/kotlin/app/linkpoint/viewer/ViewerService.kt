@@ -12,13 +12,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import app.linkpoint.core.model.ConnectionState
 
 /**
  * Keeps the process (and so the UDP circuit, instant messages, parcel music/media streams, and
@@ -32,13 +32,23 @@ import androidx.core.content.ContextCompat
  * Returns `START_NOT_STICKY` so OS process death does not restart an orphaned service or hold a
  * Wi-Fi lock without an active session. Ongoing status and voice/media updates use
  * [NotificationManager.notify] in place when backgrounded instead of calling
- * `startForegroundService` from the background.
+ * `startForegroundService` from the background. Explicit logout or the Disconnect notification
+ * action stops the service cleanly.
  */
 open class ViewerService : Service() {
-    private var wifiLock: WifiManager.WifiLock? = null
+    private var fallbackLockManager: PowerAndWifiLockManager? = null
 
     @Volatile
     internal var currentFgsType: Int = 0
+
+    @Volatile
+    internal var lastConnectionState: ConnectionState = ConnectionState.CONNECTED
+
+    @Volatile
+    internal var lastGridName: String? = null
+
+    @Volatile
+    internal var lastRegionName: String? = null
 
     @Volatile
     internal var lastStatusText: String = DEFAULT_STATUS
@@ -100,8 +110,19 @@ open class ViewerService : Service() {
             activeInstance = null
         }
         currentFgsType = 0
-        releaseWifiLock()
+        resolveLockManager()?.releaseAll()
+        fallbackLockManager = null
         super.onDestroy()
+    }
+
+    private fun resolveHost(): ViewerHost? =
+        (application as? LinkpointApp)?.takeIf { runCatching { it.host }.isSuccess }?.host
+
+    private fun resolveLockManager(): PowerAndWifiLockManager? {
+        resolveHost()?.let { return it.powerAndWifiLocks }
+        return fallbackLockManager ?: runCatching { PowerAndWifiLockManager.create(this) }
+            .getOrNull()
+            ?.also { fallbackLockManager = it }
     }
 
     internal open fun currentSdkInt(): Int = Build.VERSION.SDK_INT
@@ -129,25 +150,10 @@ open class ViewerService : Service() {
     }
 
     internal open fun syncWifiLock() {
-        val want = app.linkpoint.viewer.data.Prefs(this).keepWifiOn
-        if (want && wifiLock == null) {
-            val wm = applicationContext.getSystemService(WifiManager::class.java)
-            wifiLock = wm?.createWifiLock(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL,
-                "Linkpoint",
-            )?.apply {
-                setReferenceCounted(false)
-                runCatching { acquire() }
-            }
-        } else if (!want) {
-            releaseWifiLock()
-        }
-    }
-
-    private fun releaseWifiLock() {
-        wifiLock?.let { if (it.isHeld) it.release() }
-        wifiLock = null
+        val keepWifiOn = app.linkpoint.viewer.data.Prefs(this).keepWifiOn
+        val sessionActive = lastConnectionState != ConnectionState.DISCONNECTED &&
+            lastConnectionState != ConnectionState.LOGGING_OUT
+        resolveLockManager()?.syncWifiLock(keepWifiOn = keepWifiOn, sessionActive = sessionActive)
     }
 
     internal open fun buildNotification(
@@ -162,6 +168,9 @@ open class ViewerService : Service() {
         voiceActive = voiceActive,
         mediaActive = mediaActive,
         nowPlaying = nowPlaying,
+        connectionState = lastConnectionState,
+        gridName = lastGridName,
+        regionName = lastRegionName,
     )
 
     internal fun applyForegroundNotification(
@@ -241,6 +250,18 @@ open class ViewerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_DISCONNECT) {
+            isRunning = false
+            if (activeInstance === this) {
+                activeInstance = null
+            }
+            resolveHost()?.logout()
+            resolveLockManager()?.releaseAll()
+            runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+            requestStopSelf(startId)
+            return START_NOT_STICKY
+        }
+
         if (!hasActiveSession(intent)) {
             isRunning = false
             if (activeInstance === this) {
@@ -251,12 +272,23 @@ open class ViewerService : Service() {
         }
 
         val safeIntent = intent!!
+        val host = resolveHost()
+        val stateName = safeIntent.getStringExtra(EXTRA_STATE)
+        val connectionState = stateName?.let { raw ->
+            ConnectionState.entries.firstOrNull { it.name == raw }
+        } ?: host?.session?.state?.value ?: ConnectionState.CONNECTED
+        val gridName = safeIntent.getStringExtra(EXTRA_GRID_NAME)?.takeIf { it.isNotBlank() }
+        val regionName = safeIntent.getStringExtra(EXTRA_REGION_NAME)?.takeIf { it.isNotBlank() }
+            ?: host?.session?.region?.value?.name?.takeIf { it.isNotBlank() }
         val voiceActive = safeIntent.getBooleanExtra(EXTRA_VOICE_ACTIVE, false)
         val mediaActive = safeIntent.getBooleanExtra(EXTRA_MEDIA_ACTIVE, false)
         val nowPlaying = safeIntent.getStringExtra(EXTRA_NOW_PLAYING)?.takeIf { it.isNotBlank() }
         val statusText = safeIntent.getStringExtra(EXTRA_STATUS)?.takeIf { it.isNotBlank() } ?: DEFAULT_STATUS
         val foregroundEligible = safeIntent.getBooleanExtra(EXTRA_FOREGROUND_ELIGIBLE, false)
 
+        lastConnectionState = connectionState
+        lastGridName = gridName
+        lastRegionName = regionName
         lastStatusText = statusText
         lastVoiceActive = voiceActive
         lastMediaActive = mediaActive
@@ -297,7 +329,11 @@ open class ViewerService : Service() {
 
     companion object {
         const val NOTIFICATION_ID = 1
+        const val ACTION_DISCONNECT = "app.linkpoint.viewer.action.DISCONNECT"
         const val EXTRA_ACTIVE_SESSION = "active_session"
+        const val EXTRA_STATE = "connection_state"
+        const val EXTRA_GRID_NAME = "grid_name"
+        const val EXTRA_REGION_NAME = "region_name"
         const val EXTRA_VOICE_ACTIVE = "voice_active"
         const val EXTRA_MEDIA_ACTIVE = "media_active"
         const val EXTRA_NOW_PLAYING = "now_playing"
@@ -306,6 +342,8 @@ open class ViewerService : Service() {
         internal const val DEFAULT_STATUS = "Connected"
         private const val CHANNEL = "connection"
         private const val TAG = "ViewerService"
+        private const val REQ_RETURN = 10
+        private const val REQ_DISCONNECT = 11
 
         @Volatile
         var isRunning: Boolean = false
@@ -318,6 +356,8 @@ open class ViewerService : Service() {
             if (intent == null) return false
             if (intent.getBooleanExtra(EXTRA_ACTIVE_SESSION, false)) return true
             if (!intent.getStringExtra(EXTRA_STATUS).isNullOrBlank()) return true
+            val stateName = intent.getStringExtra(EXTRA_STATE)
+            if (!stateName.isNullOrBlank() && stateName != ConnectionState.DISCONNECTED.name) return true
             return false
         }
 
@@ -367,23 +407,65 @@ open class ViewerService : Service() {
             voiceActive: Boolean,
             mediaActive: Boolean,
             nowPlaying: String?,
+            connectionState: ConnectionState = ConnectionState.CONNECTED,
+            gridName: String? = null,
+            regionName: String? = null,
         ): Notification {
             val nm = context.getSystemService(NotificationManager::class.java)
             nm?.createNotificationChannel(
                 NotificationChannel(CHANNEL, context.getString(R.string.service_channel), NotificationManager.IMPORTANCE_LOW),
             )
-            val open = PendingIntent.getActivity(
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            val openPending = PendingIntent.getActivity(
                 context,
-                0,
-                Intent(context, MainActivity::class.java),
-                PendingIntent.FLAG_IMMUTABLE,
+                REQ_RETURN,
+                openIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val disconnectIntent = Intent(context, ViewerService::class.java).apply {
+                action = ACTION_DISCONNECT
+            }
+            val disconnectPending = PendingIntent.getService(
+                context,
+                REQ_DISCONNECT,
+                disconnectIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val statusOverride = statusText?.takeIf { it.isNotBlank() && (regionName.isNullOrBlank() || it != DEFAULT_STATUS) }
+            val info = ConnectionNotificationInfo(
+                connectionState = connectionState,
+                gridName = gridName,
+                regionName = regionName,
+                voiceActive = voiceActive,
+                mediaActive = mediaActive,
+                nowPlaying = nowPlaying,
+                statusOverride = statusOverride,
             )
             return NotificationCompat.Builder(context, CHANNEL)
-                .setContentTitle(context.getString(R.string.service_title))
-                .setContentText(formatNotificationContentText(statusText, voiceActive, mediaActive, nowPlaying))
+                .setContentTitle(
+                    info.formatTitle(
+                        appName = context.getString(R.string.app_name),
+                        connectedFallbackTitle = context.getString(R.string.service_title),
+                    ),
+                )
+                .setContentText(info.formatContentText())
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentIntent(open)
+                .setContentIntent(openPending)
                 .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .addAction(
+                    android.R.drawable.ic_menu_view,
+                    context.getString(R.string.service_action_return),
+                    openPending,
+                )
+                .addAction(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    context.getString(R.string.service_action_disconnect),
+                    disconnectPending,
+                )
                 .build()
         }
 
@@ -398,6 +480,9 @@ open class ViewerService : Service() {
             voiceActive: Boolean? = null,
             mediaActive: Boolean? = null,
             nowPlaying: String? = null,
+            connectionState: ConnectionState? = null,
+            gridName: String? = null,
+            regionName: String? = null,
         ): Boolean {
             if (!isRunning) return false
             val instance = activeInstance
@@ -407,8 +492,14 @@ open class ViewerService : Service() {
             val resolvedVoice = voiceActive ?: instance?.lastVoiceActive ?: false
             val resolvedMedia = mediaActive ?: instance?.lastMediaActive ?: false
             val resolvedNowPlaying = nowPlaying?.takeIf { it.isNotBlank() } ?: instance?.lastNowPlaying
+            val resolvedState = connectionState ?: instance?.lastConnectionState ?: ConnectionState.CONNECTED
+            val resolvedGrid = gridName?.takeIf { it.isNotBlank() } ?: instance?.lastGridName
+            val resolvedRegion = regionName?.takeIf { it.isNotBlank() } ?: instance?.lastRegionName
 
             if (instance != null) {
+                instance.lastConnectionState = resolvedState
+                instance.lastGridName = resolvedGrid
+                instance.lastRegionName = resolvedRegion
                 instance.lastStatusText = resolvedStatus
                 instance.lastVoiceActive = resolvedVoice
                 instance.lastMediaActive = resolvedMedia
@@ -430,6 +521,9 @@ open class ViewerService : Service() {
                 voiceActive = resolvedVoice,
                 mediaActive = resolvedMedia,
                 nowPlaying = resolvedNowPlaying,
+                connectionState = resolvedState,
+                gridName = resolvedGrid,
+                regionName = resolvedRegion,
             )
             val nm = context.getSystemService(NotificationManager::class.java)
             runCatching { nm?.notify(NOTIFICATION_ID, notification) }
