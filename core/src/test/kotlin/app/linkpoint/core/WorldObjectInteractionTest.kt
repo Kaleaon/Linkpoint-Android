@@ -130,12 +130,11 @@ class WorldObjectInteractionTest {
                 }
                 assertEquals("Friendly Pal", ownerName)
 
-                // 4. Sit on Object #1 -> sends AgentRequestSit + AgentSit and seats avatar even under concurrent movement ticks.
+                // 4. Sit on Object #1 -> sends AgentRequestSit, waits for AvatarSitResponse, sends AgentSit, and seats avatar once parented.
                 assertFalse(session.isSeated.value)
                 assertTrue(session.sitOn(benchId))
-                // Simulate WorldScreen's 10 Hz movement loop ticking immediately before simulator parent update arrives.
+                // Simulate WorldScreen's 10 Hz idle movement loop ticking during sit handshake.
                 session.setMovement(forward = 0, strafe = 0)
-                assertTrue("Optimistic sit state must survive movement tick", session.isSeated.value)
 
                 eventually<Boolean>(what = "AgentRequestSit & AgentSit packets") {
                     if (Msg.AgentRequestSit in grid.packetsReceived && Msg.AgentSit in grid.packetsReceived) true else null
@@ -143,6 +142,9 @@ class WorldObjectInteractionTest {
                 assertTrue(grid.sitRequestsReceived.any { it.first == benchId })
                 eventually(what = "avatar parented to bench #1") {
                     session.scene.get(40L)?.takeIf { it.parentId == 1L }
+                }
+                eventually<Boolean>(what = "session marked seated after parenting") {
+                    if (session.isSeated.value) true else null
                 }
                 assertTrue(session.isSeated.value)
 

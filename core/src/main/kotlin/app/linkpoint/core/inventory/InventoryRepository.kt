@@ -136,13 +136,13 @@ class InventoryRepository(
         invType: Int = 18,
         name: String,
         description: String = "",
-    ): String =
+    ): String? =
         withFallback(
             aisCall = { it.createLink(folderId, targetId, assetType, invType, name, description) },
             udpCall = { udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description) },
         )
 
-    suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String> {
+    suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> {
         if (links.isEmpty()) return emptyList()
         return withFallback(
             aisCall = { it.createLinks(folderId, links) },
@@ -164,7 +164,7 @@ class InventoryRepository(
     suspend fun createLinksWithVersions(
         folderId: String,
         links: List<AisLinkRequest>,
-    ): AisMutationResult<List<String>> {
+    ): AisMutationResult<List<String?>> {
         if (links.isEmpty()) return AisMutationResult(emptyList())
         return withFallback(
             aisCall = { it.createLinksWithVersions(folderId, links) },
@@ -192,9 +192,12 @@ class InventoryRepository(
         invType: Int = 18,
         name: String,
         description: String = "",
-    ): AisMutationResult<String> =
+    ): AisMutationResult<String?> =
         withFallback(
-            aisCall = { it.createLinkWithVersions(folderId, targetId, assetType, invType, name, description) },
+            aisCall = {
+                val res = it.createLinkWithVersions(folderId, targetId, assetType, invType, name, description)
+                AisMutationResult(res.value, res.updatedCategoryVersions)
+            },
             udpCall = { AisMutationResult(udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description)) },
         )
 

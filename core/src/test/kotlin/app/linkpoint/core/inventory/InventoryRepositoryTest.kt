@@ -266,7 +266,7 @@ class InventoryRepositoryTest {
             override suspend fun deleteFolder(folderId: String): Boolean = true
             override suspend fun deleteItem(itemId: String): Boolean = true
             override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
-            override suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String> {
+            override suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> {
                 aisBatchCalls++
                 return links.map { "ais-link-${it.targetId}" }
             }
@@ -282,7 +282,7 @@ class InventoryRepositoryTest {
         assertEquals(1, aisBatchCalls)
         assertTrue(udpDataSource.operationLog.isEmpty())
 
-        // Default AisOperations.createLinks throws 501 -> falls back sequentially to UDP linkItem
+        // Default AisOperations.createLinks throws 501 -> falls back sequentially to UDP linkItem (returning null without sender)
         val defaultAis = object : AisOperations {
             override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
             override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
@@ -292,10 +292,58 @@ class InventoryRepositoryTest {
             override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
         }
         val fallbackRepo = InventoryRepository(defaultAis, udpDataSource)
-        assertEquals(listOf("t-1", "t-2", "t-3"), fallbackRepo.createLinks("cof-1", requests))
+        assertEquals(listOf<String?>(null, null, null), fallbackRepo.createLinks("cof-1", requests))
         assertEquals(3, udpDataSource.operationLog.size)
         assertTrue(udpDataSource.operationLog[0].contains("targetId=t-1"))
         assertTrue(udpDataSource.operationLog[1].contains("targetId=t-2"))
         assertTrue(udpDataSource.operationLog[2].contains("targetId=t-3"))
+    }
+
+    @Test
+    fun createLinkNeverFallsBackToTargetIdOverUdpOrAis() = runBlocking {
+        val folderUuid = "00000000-0000-4000-8000-000000000010"
+        val targetUuid = "10000000-0000-4000-8000-000000000020"
+        val serverLinkUuid = "20000000-0000-4000-8000-000000000030"
+
+        // 1. UDP without packetSender returns null instead of targetUuid.
+        val noSenderRepo = InventoryRepository(null, UdpInventoryDataSource(packetSender = null))
+        assertNull(noSenderRepo.createLink(folderUuid, targetUuid, name = "Jacket"))
+
+        // 2. UDP packetSender returning null or targetUuid is rejected as null; distinct link UUID succeeds.
+        val senderResults = mutableListOf<String?>(null, targetUuid, serverLinkUuid)
+        val sender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: java.util.UUID, targetFolderId: java.util.UUID) = Unit
+            override fun removeFolder(folderId: java.util.UUID) = Unit
+            override fun purgeFolder(folderId: java.util.UUID) = Unit
+            override fun moveItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) = Unit
+            override fun removeItem(itemId: java.util.UUID) = Unit
+            override suspend fun linkItem(
+                folderId: java.util.UUID,
+                targetId: java.util.UUID,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String? = senderResults.removeAt(0)
+        }
+        val udpRepo = InventoryRepository(null, UdpInventoryDataSource(packetSender = sender))
+        assertNull(udpRepo.createLink(folderUuid, targetUuid, name = "Jacket"))
+        assertNull(udpRepo.createLink(folderUuid, targetUuid, name = "Jacket"))
+        assertEquals(serverLinkUuid, udpRepo.createLink(folderUuid, targetUuid, name = "Jacket"))
+
+        // 3. AIS response omitting link ID throws AisHttpException rather than falling back to targetUuid.
+        val aisClient = AisClient(
+            OkHttpAisTransport { _, _, _, _ -> AisHttpResponse(200, "{}") },
+            "http://grid.example/ais",
+        )
+        val aisRepo = InventoryRepository(aisClient, UdpInventoryDataSource(packetSender = sender))
+        try {
+            aisRepo.createLink(folderUuid, targetUuid, name = "Jacket")
+            fail("Expected AisHttpException when AIS omits link ID")
+        } catch (e: AisHttpException) {
+            assertEquals(200, e.statusCode)
+        }
     }
 }

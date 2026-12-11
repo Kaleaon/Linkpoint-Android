@@ -347,7 +347,7 @@ class AisClientTest {
     }
 
     @Test
-    fun testCreateLinksMatchesLlsdXmlAndFallsBackPositionallyOrToTargetId() = runBlocking {
+    fun testCreateLinksMatchesLlsdXmlAndFallsBackPositionallyOrToNull() = runBlocking {
         val llsdXml = """
             <?xml version="1.0" encoding="UTF-8"?>
             <llsd>
@@ -389,7 +389,7 @@ class AisClientTest {
             listOf(
                 "aaaa0000-0000-4000-8000-000000000001",
                 "aaaa0000-0000-4000-8000-000000000002",
-                "11110000-0000-4000-8000-000000000003", // fallback to targetId when omitted
+                null, // never fall back to targetId when omitted
             ),
             ids,
         )
@@ -428,7 +428,36 @@ class AisClientTest {
         val ids = aisClient.createLinks("cof-1", requests)
         assertEquals(120, ids.size)
         assertEquals(3, postCount) // ceil(120 / 50) = 3
-        assertEquals("target-1", ids.first())
-        assertEquals("target-120", ids.last())
+        assertTrue(ids.all { it == null })
+    }
+
+    @Test
+    fun createLinkExtractsNewLinkIdAndRejectsBlankOrTargetIdResponses() = runBlocking {
+        val targetId = "11111111-2222-3333-4444-555555555555"
+        val serverLinkId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        val responses = mutableListOf(
+            AisHttpResponse(201, """{"_embedded":{"links":[{"item_id":"$serverLinkId","target_id":"$targetId"}]}}"""),
+            AisHttpResponse(201, ""),
+            AisHttpResponse(200, "{}"),
+            AisHttpResponse(200, """{"item_id":"$targetId"}"""),
+        )
+        val client = AisClient(
+            OkHttpAisTransport { _, _, _, _ -> responses.removeAt(0) },
+            "http://grid.example/ais",
+        )
+
+        val created = client.createLink("cof-folder-1", targetId, name = "Red Shirt")
+        assertEquals(serverLinkId, created)
+
+        val expectedStatuses = listOf(201, 200, 200)
+        for (expectedStatus in expectedStatuses) {
+            try {
+                client.createLink("cof-folder-1", targetId, name = "Red Shirt")
+                fail("createLink must reject responses that omit a distinct new link ID")
+            } catch (e: AisHttpException) {
+                assertEquals(expectedStatus, e.statusCode)
+                assertTrue(e.message!!.contains("new link ID"))
+            }
+        }
     }
 }

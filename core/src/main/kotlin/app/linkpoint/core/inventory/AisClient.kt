@@ -119,14 +119,14 @@ interface AisOperations {
         throw AisCapabilityUnavailableException(501, "createLink not implemented by ${this::class.simpleName}")
     }
 
-    suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String> {
+    suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> {
         throw AisCapabilityUnavailableException(501, "createLinks not implemented by ${this::class.simpleName}")
     }
 
     suspend fun createLinksWithVersions(
         folderId: String,
         links: List<AisLinkRequest>,
-    ): AisMutationResult<List<String>> = AisMutationResult(
+    ): AisMutationResult<List<String?>> = AisMutationResult(
         createLinks(folderId, links),
     )
 
@@ -389,9 +389,9 @@ class AisClient(
         name: String,
         description: String,
     ): AisMutationResult<String> {
-        val result = createLinksWithVersions(
+        val (statusCode, result) = postLinkChunk(
             folderId = folderId,
-            links = listOf(
+            chunk = listOf(
                 AisLinkRequest(
                     targetId = targetId,
                     assetType = assetType,
@@ -401,40 +401,27 @@ class AisClient(
                 ),
             ),
         )
-        return AisMutationResult(result.value.first(), result.updatedCategoryVersions)
+        val linkId = result.value.firstOrNull()
+        if (linkId.isNullOrBlank() || linkId.equals(targetId, ignoreCase = true)) {
+            throw AisHttpException(statusCode, "AIS link creation response did not include a new link ID")
+        }
+        return AisMutationResult(linkId, result.updatedCategoryVersions)
     }
 
-    override suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String> =
+    override suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> =
         createLinksWithVersions(folderId, links).value
 
     override suspend fun createLinksWithVersions(
         folderId: String,
         links: List<AisLinkRequest>,
-    ): AisMutationResult<List<String>> {
+    ): AisMutationResult<List<String?>> {
         if (links.isEmpty()) return AisMutationResult(emptyList())
-        val createdIds = ArrayList<String>(links.size)
+        val createdIds = ArrayList<String?>(links.size)
         val updatedVersions = LinkedHashMap<String, Int>()
         for (chunk in links.chunked(maxLinksPerBatch)) {
-            val linkEntries = chunk.map { req ->
-                buildJsonObject {
-                    put("linked_id", req.targetId)
-                    put("type", req.assetType)
-                    put("inv_type", req.invType)
-                    put("name", req.name)
-                    put("desc", req.description)
-                }
-            }
-            val bodyPayload = buildJsonObject {
-                put("links", JsonArray(linkEntries))
-            }.toString()
-            val response = transport.execute(
-                method = "POST",
-                url = "$baseUrl/category/$folderId",
-                body = bodyPayload,
-                headers = mapOf("Content-Type" to "application/json"),
-            )
-            createdIds.addAll(extractLinkIdsFromResponse(response.body, folderId, chunk))
-            for ((catId, ver) in extractUpdatedCategoryVersions(response.body, defaultFolderId = folderId)) {
+            val (_, chunkResult) = postLinkChunk(folderId, chunk)
+            createdIds.addAll(chunkResult.value)
+            for ((catId, ver) in chunkResult.updatedCategoryVersions) {
                 val existing = updatedVersions[catId]
                 if (existing == null || ver > existing) {
                     updatedVersions[catId] = ver
@@ -442,6 +429,33 @@ class AisClient(
             }
         }
         return AisMutationResult(createdIds, updatedVersions)
+    }
+
+    private suspend fun postLinkChunk(
+        folderId: String,
+        chunk: List<AisLinkRequest>,
+    ): Pair<Int, AisMutationResult<List<String?>>> {
+        val linkEntries = chunk.map { req ->
+            buildJsonObject {
+                put("linked_id", req.targetId)
+                put("type", req.assetType)
+                put("inv_type", req.invType)
+                put("name", req.name)
+                put("desc", req.description)
+            }
+        }
+        val bodyPayload = buildJsonObject {
+            put("links", JsonArray(linkEntries))
+        }.toString()
+        val response = transport.execute(
+            method = "POST",
+            url = "$baseUrl/category/$folderId",
+            body = bodyPayload,
+            headers = mapOf("Content-Type" to "application/json"),
+        )
+        val ids = extractLinkIdsFromResponse(response.body, folderId, chunk)
+        val versions = extractUpdatedCategoryVersions(response.body, defaultFolderId = folderId)
+        return response.statusCode to AisMutationResult(ids, versions)
     }
 
     fun parseEmbeddedPayload(responseBody: String): AisEmbeddedResponse {
@@ -551,9 +565,14 @@ class AisClient(
         responseBody: String,
         folderId: String,
         requests: List<AisLinkRequest>,
-    ): List<String> {
+    ): List<String?> {
         if (requests.isEmpty()) return emptyList()
-        if (responseBody.isBlank()) return requests.map { it.targetId }
+        if (responseBody.isBlank()) return List(requests.size) { null }
+
+        fun isValidLinkId(candidate: String?, targetId: String): Boolean =
+            !candidate.isNullOrBlank() &&
+                !candidate.equals(folderId, ignoreCase = true) &&
+                !candidate.equals(targetId, ignoreCase = true)
 
         val trimmed = responseBody.trimStart()
         val parsed = if (trimmed.startsWith("<")) {
@@ -564,11 +583,10 @@ class AisClient(
 
         if (parsed.isEmpty()) {
             return if (requests.size == 1) {
-                val fallback = requests[0].targetId
-                val extracted = extractIdFromResponse(responseBody, fallback)
-                listOf(if (extracted.equals(folderId, ignoreCase = true)) fallback else extracted)
+                val extracted = extractIdFromResponse(responseBody, "")
+                listOf(extracted.takeIf { isValidLinkId(it, requests[0].targetId) })
             } else {
-                requests.map { it.targetId }
+                List(requests.size) { null }
             }
         }
 
@@ -583,11 +601,11 @@ class AisClient(
             }
             if (matchIdx != null) {
                 used[matchIdx] = true
-                matched[i] = parsed[matchIdx].linkId
+                matched[i] = parsed[matchIdx].linkId.takeIf { isValidLinkId(it, wantedTarget) }
             }
         }
 
-        // Pass 2: positional fallback, then next unused entry, then request.targetId
+        // Pass 2: positional fallback, then next unused entry; never fall back to request.targetId
         for (i in requests.indices) {
             if (matched[i] != null) continue
             val fallbackIdx = when {
@@ -596,13 +614,11 @@ class AisClient(
             }
             if (fallbackIdx != null) {
                 used[fallbackIdx] = true
-                matched[i] = parsed[fallbackIdx].linkId
-            } else {
-                matched[i] = requests[i].targetId
+                matched[i] = parsed[fallbackIdx].linkId.takeIf { isValidLinkId(it, requests[i].targetId) }
             }
         }
 
-        return List(requests.size) { matched[it] ?: requests[it].targetId }
+        return matched.toList()
     }
 
     private fun extractLinksFromJson(responseBody: String): List<ParsedLinkEntry> {
