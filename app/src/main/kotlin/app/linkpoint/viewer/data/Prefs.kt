@@ -773,6 +773,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("keep_world_scene_in_background", true)
         set(v) = sp.edit { putBoolean("keep_world_scene_in_background", v) }
 
+    /** Show the collapsible Favorites bar below the top header across main viewer tabs. */
+    var showFavoritesBar: Boolean
+        get() = sp.getBoolean("show_favorites_bar", true)
+        set(v) = sp.edit { putBoolean("show_favorites_bar", v) }
+
     /** Selected 3D rendering backend (`filament` or `opengl_es`; default `filament`). */
     var renderEngineBackendKey: String
         get() = sp.getString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.DEFAULT.key)

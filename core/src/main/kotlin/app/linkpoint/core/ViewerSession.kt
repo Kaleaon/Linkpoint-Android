@@ -76,6 +76,7 @@ import app.linkpoint.core.tools.LovenseEffect
 import app.linkpoint.core.tools.LovenseEngine
 import app.linkpoint.core.tools.LovenseStandardApiClient
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 import app.linkpoint.core.tools.PresenceAutoReplyPolicy
 import app.linkpoint.core.tools.PresenceConfig
@@ -299,6 +300,21 @@ class ViewerSession(
     val rawMessages: SharedFlow<Received> = _raw
     private val _inventory = MutableStateFlow(InventoryState())
     val inventory: StateFlow<InventoryState> = _inventory
+    private val _favoriteLandmarks = MutableStateFlow<List<InventoryItem>>(emptyList())
+    /** Reactive list of landmark items inside the resident's `Favorites` system folder (`typeDefault == 23`). */
+    val favoriteLandmarks: StateFlow<List<InventoryItem>> = _favoriteLandmarks
+    private val _allLandmarks = MutableStateFlow<List<InventoryItem>>(emptyList())
+    /** Reactive list of non-Trash landmark items across loaded inventory folders (preferring `Landmarks`, `typeDefault == 3`). */
+    val allLandmarks: StateFlow<List<InventoryItem>> = _allLandmarks
+
+    init {
+        scope.launch(Dispatchers.Unconfined) {
+            _inventory.collect { inv ->
+                _favoriteLandmarks.value = extractFavoriteLandmarks(inv)
+                _allLandmarks.value = extractAllLandmarks(inv)
+            }
+        }
+    }
     private val _inventoryDeliveries = MutableSharedFlow<InventoryDeliveryEvent>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** Live inventory deliveries received via `UpdateCreateInventoryItem` (Low 267) and `BulkUpdateInventory` (Low 281). */
     val inventoryDeliveries: SharedFlow<InventoryDeliveryEvent> = _inventoryDeliveries
@@ -1241,6 +1257,14 @@ class ViewerSession(
     private val groupSessionOrder = LinkedHashSet<UUID>()
     private var movementDone: CompletableDeferred<Unit>? = null
     private var logoutDone: CompletableDeferred<Unit>? = null
+    private class RegionNameSearchWait(
+        val query: String,
+        val results: LinkedHashMap<Pair<Int, Int>, MapBlockInfo> = LinkedHashMap(),
+        val done: CompletableDeferred<List<MapBlockInfo>> = CompletableDeferred(),
+    )
+
+    private val mapSearchLock = Any()
+    @Volatile private var activeRegionSearch: RegionNameSearchWait? = null
     private var mapReply: CompletableDeferred<List<MapBlockInfo>>? = null
     @Volatile private var pendingMapNameTarget: String? = null
     @Volatile private var mapBlockRequestActiveUntilMs: Long = 0L
@@ -1291,6 +1315,10 @@ class ViewerSession(
         _mapBlocks.value = emptyMap()
         pendingMapNameTarget = null
         mapBlockRequestActiveUntilMs = 0L
+        synchronized(mapSearchLock) {
+            activeRegionSearch?.done?.cancel()
+            activeRegionSearch = null
+        }
         picksWaits.values.forEach { it.cancel() }; picksWaits.clear()
         pickDetailWaits.values.forEach { it.cancel() }; pickDetailWaits.clear()
         classifiedsWaits.values.forEach { it.cancel() }; classifiedsWaits.clear()
@@ -2968,13 +2996,35 @@ class ViewerSession(
                         next
                     }
                 }
+                val canonicalSentinel = m.blocks.any { it.x == 0 && it.y == 0 && it.name.isBlank() }
+                val emptyReplyWithoutMapBlocks = m.blocks.isEmpty() && clock() >= mapBlockRequestActiveUntilMs
+                val searchCompletedThisPacket = synchronized(mapSearchLock) {
+                    val search = activeRegionSearch
+                    if (search != null) {
+                        for (b in m.blocks) {
+                            if (b.x == 0 && b.y == 0 && b.name.isBlank()) continue
+                            if (MapTiles.isBlockOnline(b) && b.name.contains(search.query, ignoreCase = true)) {
+                                search.results[b.x to b.y] = b
+                            }
+                        }
+                        if (canonicalSentinel) {
+                            val snapshot = sortRegionSearchResults(search.results.values, search.query)
+                            activeRegionSearch = null
+                            search.done.complete(snapshot)
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                }
                 val target = pendingMapNameTarget
                 val waiter = mapReply
                 if (waiter != null) {
                     val matched = target != null && m.blocks.any { it.name.equals(target, ignoreCase = true) }
-                    val canonicalSentinel = m.blocks.any { it.x == 0 && it.y == 0 && it.name.isBlank() }
-                    val emptyReplyWithoutMapBlocks = m.blocks.isEmpty() && clock() >= mapBlockRequestActiveUntilMs
-                    if (target == null || matched || canonicalSentinel || emptyReplyWithoutMapBlocks) {
+                    val sentinelForTeleport = !searchCompletedThisPacket && (canonicalSentinel || emptyReplyWithoutMapBlocks)
+                    if (target == null || matched || sentinelForTeleport) {
                         waiter.complete(m.blocks)
                     }
                 }
@@ -3672,8 +3722,14 @@ class ViewerSession(
     /**
      * Create a Landmark inventory item at the resident's current region and coordinates
      * (`CreateInventoryItem`, Low 305, `assetType = 3`, `invType = 3`).
+     * When [addToFavorites] is true and a `Favorites` system folder (`typeDefault == 23`) exists,
+     * also saves a pinned copy in `Favorites`.
      */
-    fun createLandmarkHere(customName: String? = null, customDescription: String? = null): UUID? {
+    fun createLandmarkHere(
+        customName: String? = null,
+        customDescription: String? = null,
+        addToFavorites: Boolean = false,
+    ): UUID? {
         requireConnected()
         val cur = _region.value ?: return null
         val simName = cur.name?.takeIf { it.isNotBlank() } ?: "Region"
@@ -3685,7 +3741,7 @@ class ViewerSession(
         val defaultName = if (parcelName != null) "$parcelName, $simName ($px, $py, $pz)" else "$simName ($px, $py, $pz)"
         val lmName = customName?.trim()?.takeIf { it.isNotEmpty() } ?: defaultName
         val lmDesc = customDescription?.trim()?.takeIf { it.isNotEmpty() } ?: "$simName ($px, $py, $pz)"
-        val folderId = defaultFolderForAssetType(3)
+        val folderId = defaultFolderForAssetType(FT_LANDMARK)
         val txId = UUID.randomUUID()
         recordLocalInventoryTransaction(txId)
         recordLocalInventoryIds(txId)
@@ -3711,11 +3767,46 @@ class ViewerSession(
             description = lmDesc,
             assetId = txId,
         )
+        val favFolderId = if (addToFavorites) favoritesFolderId()?.takeIf { it != folderId } else null
+        val favItem = if (favFolderId != null) {
+            val favTxId = UUID.randomUUID()
+            recordLocalInventoryTransaction(favTxId)
+            recordLocalInventoryIds(favTxId)
+            circuit!!.send(
+                Messages.createInventoryItem(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    folderId = favFolderId,
+                    transactionId = favTxId,
+                    assetType = 3,
+                    invType = 3,
+                    wearableType = 0,
+                    name = lmName,
+                    description = lmDesc,
+                ),
+            )
+            InventoryItem(
+                id = favTxId,
+                parentId = favFolderId,
+                name = lmName,
+                assetType = 3,
+                invType = 3,
+                description = lmDesc,
+                assetId = favTxId,
+            )
+        } else {
+            null
+        }
         _inventory.update { st ->
             val existing = st.items[folderId].orEmpty()
-            st.copy(items = st.items + (folderId to (existing + syntheticItem)))
+            var nextItems = st.items + (folderId to (existing + syntheticItem))
+            if (favFolderId != null && favItem != null) {
+                val existingFav = nextItems[favFolderId].orEmpty()
+                nextItems = nextItems + (favFolderId to (existingFav + favItem))
+            }
+            st.copy(items = nextItems)
         }
-        system("Created landmark \"$lmName\"")
+        system(if (favItem != null) "Created landmark \"$lmName\" and pinned to Favorites" else "Created landmark \"$lmName\"")
         return txId
     }
 
@@ -4329,6 +4420,137 @@ class ViewerSession(
     }
 
     fun trashFolderId(): UUID? = _inventory.value.trashFolderId()
+
+    /** Resolve the `Favorites` system folder (`typeDefault == 23`), if present in inventory. */
+    fun favoritesFolderId(inv: InventoryState = _inventory.value): UUID? =
+        inv.folders.values.firstOrNull { it.typeDefault == FT_FAVORITES }?.id
+
+    /** Resolve the `Landmarks` system folder (`typeDefault == 3`), if present in inventory. */
+    fun landmarksFolderId(inv: InventoryState = _inventory.value): UUID? =
+        inv.folders.values.firstOrNull { it.typeDefault == FT_LANDMARK }?.id
+
+    /** Resolve the effective landmark asset UUID for [item], following `AT_LINK` targets when loaded. */
+    fun resolveLandmarkAssetId(item: InventoryItem): UUID? =
+        _inventory.value.resolveItem(item).assetId ?: item.assetId
+
+    /** Lazily hydrate both the `Favorites` (`typeDefault == 23`) and `Landmarks` (`typeDefault == 3`) folders. */
+    suspend fun ensurePlacesFoldersLoaded() {
+        if (_state.value != ConnectionState.CONNECTED) return
+        if (favoritesFolderId() == null || landmarksFolderId() == null) {
+            val rootId = _inventory.value.rootId
+            if (rootId != null) {
+                ensureInventoryFolderLoaded(rootId)
+            }
+        }
+        favoritesFolderId()?.let { ensureInventoryFolderLoaded(it) }
+        landmarksFolderId()?.let { ensureInventoryFolderLoaded(it) }
+    }
+
+    /** Fire-and-forget wrapper for [ensurePlacesFoldersLoaded] safe to call from UI effects. */
+    fun loadPlacesFolders() {
+        if (_state.value != ConnectionState.CONNECTED) return
+        scope.launch {
+            try {
+                ensurePlacesFoldersLoaded()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Non-fatal: Places UI falls back to already-loaded inventory items.
+            }
+        }
+    }
+
+    /** Copy a landmark into the `Favorites` folder (`typeDefault == 23`) if not already pinned. */
+    suspend fun pinLandmarkToFavoritesAsync(itemId: UUID): UUID? {
+        requireConnected()
+        ensurePlacesFoldersLoaded()
+        val inv = _inventory.value
+        val favId = favoritesFolderId(inv)
+            ?: throw IllegalStateException("This grid has no Favorites folder.")
+        val source = inv.findItem(itemId)
+            ?: throw IllegalArgumentException("Landmark not found: $itemId")
+        if (source.parentId == favId) return source.id
+        val sourceAssetId = inv.resolveItem(source).assetId
+        val existingFav = inv.items[favId].orEmpty().firstOrNull { fav ->
+            val favResolved = inv.resolveItem(fav)
+            fav.id == source.id ||
+                (sourceAssetId != null && favResolved.assetId == sourceAssetId) ||
+                (sourceAssetId == null && fav.name.equals(source.name, ignoreCase = true))
+        }
+        if (existingFav != null) return existingFav.id
+        return copyInventoryItemAsync(source.id, favId, newName = source.name)
+    }
+
+    fun pinLandmarkToFavorites(itemId: UUID) {
+        requireConnected()
+        scope.launch {
+            try {
+                pinLandmarkToFavoritesAsync(itemId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not pin landmark to Favorites"))
+            }
+        }
+    }
+
+    /**
+     * Remove a landmark from the `Favorites` folder (`typeDefault == 23`).
+     * Moves the Favorites entry to Trash if another copy exists outside Favorites,
+     * or moves it into `Landmarks` (`typeDefault == 3`) if it only existed in Favorites.
+     */
+    suspend fun unpinLandmarkFromFavoritesAsync(itemId: UUID): Boolean {
+        requireConnected()
+        ensurePlacesFoldersLoaded()
+        val inv = _inventory.value
+        val favId = favoritesFolderId(inv) ?: return false
+        val favItems = inv.items[favId].orEmpty()
+        val directMatch = favItems.firstOrNull { it.id == itemId }
+        val targetItem = directMatch ?: run {
+            val source = inv.findItem(itemId) ?: return false
+            val sourceAssetId = inv.resolveItem(source).assetId
+            favItems.firstOrNull { fav ->
+                val favResolved = inv.resolveItem(fav)
+                (sourceAssetId != null && favResolved.assetId == sourceAssetId) ||
+                    (sourceAssetId == null && fav.name.equals(source.name, ignoreCase = true))
+            }
+        } ?: return false
+
+        val resolvedAsset = inv.resolveItem(targetItem).assetId
+        val trashId = inv.trashFolderId()
+        val existsOutsideFavorites = inv.items.any { (folderId, list) ->
+            folderId != favId && folderId != trashId && list.any { other ->
+                other.id != targetItem.id &&
+                    inv.effectiveAssetType(other) == FT_LANDMARK &&
+                    ((resolvedAsset != null && inv.resolveItem(other).assetId == resolvedAsset) ||
+                        (resolvedAsset == null && other.name.equals(targetItem.name, ignoreCase = true)))
+            }
+        }
+        val destFolder = when {
+            existsOutsideFavorites && trashId != null -> trashId
+            !existsOutsideFavorites -> landmarksFolderId(inv) ?: trashId
+            else -> null
+        }
+        if (destFolder != null && destFolder != favId) {
+            moveInventoryItemAsync(targetItem.id, destFolder)
+        } else {
+            removeInventoryItemAsync(targetItem.id)
+        }
+        return true
+    }
+
+    fun unpinLandmarkFromFavorites(itemId: UUID) {
+        requireConnected()
+        scope.launch {
+            try {
+                unpinLandmarkFromFavoritesAsync(itemId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not unpin landmark from Favorites"))
+            }
+        }
+    }
 
     /** Resolve the resident's preferred destination folder for an incoming asset type, falling back to inventory root. */
     fun defaultFolderForAssetType(assetType: Int): UUID {
@@ -8858,13 +9080,46 @@ class ViewerSession(
     /** Query simulator map blocks in the grid rectangle `[minX..maxX] x [minY..maxY]` (`MapBlockRequest` -> `MapBlockReply`). */
     fun requestMapBlocks(minX: Int, maxX: Int, minY: Int, maxY: Int) {
         if (_state.value != ConnectionState.CONNECTED) return
-        if (pendingMapNameTarget != null) return
+        if (pendingMapNameTarget != null || activeRegionSearch != null) return
         mapBlockRequestActiveUntilMs = clock() + 3_000L
         val loX = minOf(minX, maxX).coerceIn(0, 65535)
         val hiX = maxOf(minX, maxX).coerceIn(0, 65535)
         val loY = minOf(minY, maxY).coerceIn(0, 65535)
         val hiY = maxOf(minY, maxY).coerceIn(0, 65535)
         circuit?.send(Messages.mapBlockRequest(agentId, sessionId, loX, hiX, loY, hiY))
+    }
+
+    /**
+     * Live partial-name World Map region search (`MapNameRequest` -> accumulated `MapBlockReply`).
+     * Accumulates all online matching [MapBlockInfo] entries until the `(0, 0, "")` sentinel
+     * arrives or [timeoutMs] elapses, isolated from active [teleport] lookups and viewport
+     * [requestMapBlocks] tile fetches.
+     */
+    suspend fun searchRegionsByName(query: String, timeoutMs: Long = 8_000L): List<MapBlockInfo> {
+        requireConnected()
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val search = RegionNameSearchWait(query = trimmed)
+        synchronized(mapSearchLock) {
+            activeRegionSearch?.let { previous ->
+                val snapshot = sortRegionSearchResults(previous.results.values, previous.query)
+                previous.done.complete(snapshot)
+            }
+            activeRegionSearch = search
+        }
+        circuit!!.send(Messages.mapNameRequest(agentId, sessionId, trimmed))
+        return try {
+            withTimeoutOrNull(timeoutMs) { search.done.await() }
+                ?: synchronized(mapSearchLock) {
+                    sortRegionSearchResults(search.results.values, search.query)
+                }
+        } finally {
+            synchronized(mapSearchLock) {
+                if (activeRegionSearch === search) {
+                    activeRegionSearch = null
+                }
+            }
+        }
     }
 
     private fun seedCurrentRegionMapBlock() {
@@ -11188,6 +11443,10 @@ class ViewerSession(
         _terrainVersion.value = 0
         pendingMapNameTarget = null
         mapBlockRequestActiveUntilMs = 0L
+        synchronized(mapSearchLock) {
+            activeRegionSearch?.done?.cancel()
+            activeRegionSearch = null
+        }
         picksWaits.values.forEach { it.cancel() }; picksWaits.clear()
         pickDetailWaits.values.forEach { it.cancel() }; pickDetailWaits.clear()
         classifiedsWaits.values.forEach { it.cancel() }; classifiedsWaits.clear()
@@ -11515,9 +11774,71 @@ class ViewerSession(
     }
 
     companion object {
+        const val FT_LANDMARK = 3
+        const val FT_FAVORITES = 23
         const val FT_CURRENT_OUTFIT = 46
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25
+
+        /**
+         * Extract landmark items from the `Favorites` system folder (`typeDefault == 23`),
+         * preserving `AT_LINK` landmarks and sorting alphabetically.
+         */
+        fun extractFavoriteLandmarks(inv: InventoryState): List<InventoryItem> {
+            val favFolderId = inv.folders.values.firstOrNull { it.typeDefault == FT_FAVORITES }?.id
+                ?: return emptyList()
+            return inv.items[favFolderId].orEmpty()
+                .filter { inv.effectiveAssetType(it) == FT_LANDMARK }
+                .sortedBy { it.name.lowercase() }
+        }
+
+        /**
+         * Extract all non-Trash landmarks across loaded inventory folders, preferring entries
+         * outside `Favorites` (`typeDefault == 23`) to avoid duplicating pinned copies while
+         * still including landmarks that only live inside `Favorites`.
+         */
+        fun extractAllLandmarks(inv: InventoryState): List<InventoryItem> {
+            val trashId = inv.trashFolderId()
+            val favId = inv.folders.values.firstOrNull { it.typeDefault == FT_FAVORITES }?.id
+            val primary = ArrayList<InventoryItem>()
+            val seenAssetIds = HashSet<UUID>()
+            val seenNameDesc = HashSet<Pair<String, String>>()
+            for ((folderId, items) in inv.items) {
+                if (folderId == trashId || folderId == favId) continue
+                for (item in items) {
+                    if (inv.effectiveAssetType(item) != FT_LANDMARK) continue
+                    primary += item
+                    inv.resolveItem(item).assetId?.let { seenAssetIds += it }
+                    seenNameDesc += item.name.lowercase() to item.description.lowercase()
+                }
+            }
+            if (favId != null) {
+                for (item in inv.items[favId].orEmpty()) {
+                    if (inv.effectiveAssetType(item) != FT_LANDMARK) continue
+                    val resolvedAsset = inv.resolveItem(item).assetId
+                    val alreadyPresent = (resolvedAsset != null && resolvedAsset in seenAssetIds) ||
+                        (item.name.lowercase() to item.description.lowercase()) in seenNameDesc
+                    if (!alreadyPresent) {
+                        primary += item
+                    }
+                }
+            }
+            return primary.sortedBy { it.name.lowercase() }
+        }
+
+        /** Sort region search matches: exact match first, prefix match second, then alphabetical. */
+        fun sortRegionSearchResults(blocks: Collection<MapBlockInfo>, query: String): List<MapBlockInfo> {
+            val q = query.trim()
+            return blocks.sortedWith(
+                compareBy<MapBlockInfo>(
+                    { !it.name.equals(q, ignoreCase = true) },
+                    { !it.name.startsWith(q, ignoreCase = true) },
+                    { it.name.lowercase() },
+                    { it.x },
+                    { it.y },
+                ),
+            )
+        }
         private const val SIT_TRANSITION_GRACE_MS = 3_000L
         private const val SIT_REQUEST_TIMEOUT_MS = 5_000L
         private const val SIT_AUTOPILOT_TIMEOUT_MS = 15_000L
