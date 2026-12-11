@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.audio
 
 import android.content.Context
-import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -469,7 +469,7 @@ internal class StreamPlayer(
             }
         })
 
-        val mediaItem = MediaItem.fromUri(Uri.parse(url))
+        val mediaItem = MediaItem.fromUri(url.toUri())
         if (isHlsStream || StreamUrlResolver.isHlsUrl(url)) {
             val hlsSource = HlsMediaSource.Factory(dsFactory).createMediaSource(mediaItem)
             exo.setMediaSource(hlsSource)

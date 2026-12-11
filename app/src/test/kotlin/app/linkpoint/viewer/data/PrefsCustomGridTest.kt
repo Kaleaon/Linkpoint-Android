@@ -4,13 +4,17 @@ import android.content.SharedPreferences
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.tools.Contact
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private class InMemorySharedPreferences : SharedPreferences {
     val data = LinkedHashMap<String, Any?>()
+    var editCalls = 0
+    var applyCalls = 0
 
     override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
     override fun getString(key: String?, defValue: String?): String? = (data[key] as? String) ?: defValue
@@ -23,28 +27,32 @@ private class InMemorySharedPreferences : SharedPreferences {
     override fun getBoolean(key: String?, defValue: Boolean): Boolean = (data[key] as? Boolean) ?: defValue
     override fun contains(key: String?): Boolean = data.containsKey(key)
 
-    override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
-        private val staged = LinkedHashMap<String, Any?>()
-        private val removals = HashSet<String>()
-        private var clearAll = false
+    override fun edit(): SharedPreferences.Editor {
+        editCalls++
+        return object : SharedPreferences.Editor {
+            private val staged = LinkedHashMap<String, Any?>()
+            private val removals = HashSet<String>()
+            private var clearAll = false
 
-        override fun putString(key: String, value: String?): SharedPreferences.Editor = apply {
-            if (value == null) removals += key else { removals -= key; staged[key] = value }
-        }
-        override fun putStringSet(key: String, values: MutableSet<String>?): SharedPreferences.Editor = apply {
-            if (values == null) removals += key else { removals -= key; staged[key] = values.toSet() }
-        }
-        override fun putInt(key: String, value: Int): SharedPreferences.Editor = apply { removals -= key; staged[key] = value }
-        override fun putLong(key: String, value: Long): SharedPreferences.Editor = apply { removals -= key; staged[key] = value }
-        override fun putFloat(key: String, value: Float): SharedPreferences.Editor = apply { removals -= key; staged[key] = value }
-        override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor = apply { removals -= key; staged[key] = value }
-        override fun remove(key: String): SharedPreferences.Editor = apply { staged.remove(key); removals += key }
-        override fun clear(): SharedPreferences.Editor = apply { clearAll = true; staged.clear(); removals.clear() }
-        override fun commit(): Boolean { apply(); return true }
-        override fun apply() {
-            if (clearAll) data.clear()
-            for (k in removals) data.remove(k)
-            data.putAll(staged)
+            override fun putString(key: String, value: String?): SharedPreferences.Editor = apply {
+                if (value == null) removals += key else { removals -= key; staged[key] = value }
+            }
+            override fun putStringSet(key: String, values: MutableSet<String>?): SharedPreferences.Editor = apply {
+                if (values == null) removals += key else { removals -= key; staged[key] = values.toSet() }
+            }
+            override fun putInt(key: String, value: Int): SharedPreferences.Editor = apply { removals -= key; staged[key] = value }
+            override fun putLong(key: String, value: Long): SharedPreferences.Editor = apply { removals -= key; staged[key] = value }
+            override fun putFloat(key: String, value: Float): SharedPreferences.Editor = apply { removals -= key; staged[key] = value }
+            override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor = apply { removals -= key; staged[key] = value }
+            override fun remove(key: String): SharedPreferences.Editor = apply { staged.remove(key); removals += key }
+            override fun clear(): SharedPreferences.Editor = apply { clearAll = true; staged.clear(); removals.clear() }
+            override fun commit(): Boolean { apply(); return true }
+            override fun apply() {
+                applyCalls++
+                if (clearAll) data.clear()
+                for (k in removals) data.remove(k)
+                data.putAll(staged)
+            }
         }
     }
 
@@ -149,5 +157,156 @@ class PrefsCustomGridTest {
         assertEquals(0, prefs.savedPasswordCount())
         assertFalse(sp.contains(agniPwd))
         assertTrue(sp.contains(agniMfa))
+    }
+
+    @Test
+    fun migratedPrefsSettersPersistAndClampValues() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        prefs.paletteKey = "amber"
+        prefs.layoutKey = "pipboy"
+        prefs.crtEffectsEnabled = false
+        prefs.glassEffectsEnabled = false
+        prefs.rememberedName = "Ada Lovelace"
+        prefs.remember = false
+        prefs.startLocation = "home"
+        prefs.localGridEnabled = true
+        prefs.localGridShareable = true
+        prefs.masterMuted = true
+        prefs.masterVolume = 1.5f
+        prefs.soundOn = false
+        prefs.soundVolume = -0.25f
+        prefs.musicOn = false
+        prefs.musicVolume = 0.42f
+        prefs.mediaOn = false
+        prefs.mediaVolume = 2.0f
+        prefs.uiSoundsOn = false
+        prefs.uiSoundsVolume = 0.35f
+        prefs.earsAtCamera = false
+        prefs.customMusicUrl = "  https://stream.example.org/live.mp3  "
+        prefs.dynamicSkyIbl = false
+        prefs.shadowDetail = 99
+        prefs.glowOn = false
+        prefs.mediaAutoPlayEnable = false
+        prefs.mediaTentativeAutoPlay = false
+        prefs.customCameraSnapRaw = "15|10|3.5|true"
+        prefs.savePasswordEnabled = true
+        prefs.setTosAccepted(Grid.AGNI.key, true)
+        prefs.setTosAccepted("   ", true)
+        prefs.rlvaEnabled = true
+        prefs.vramBudgetMb = 4096
+        prefs.maxAvatarComplexity = 10_000
+        prefs.stereoPreviewEnabled = true
+        prefs.gpuSkinningEnabled = false
+        prefs.shadowResolutionScale = 3.0f
+        prefs.xrIpdMm = 90f
+        prefs.xrHeadTrackingEnabled = false
+        prefs.inputConfigRaw = "{\"bindings\":[]}"
+        prefs.bugAutoCaptureEnabled = false
+        prefs.updateSkippedTag = "v2.1.0"
+        prefs.updateLastCheckMs = 1_700_000_000_000L
+        prefs.bugLastExitTimestampMs = 1_700_000_123_456L
+
+        val contact = Contact(
+            id = "00000000-0000-0000-0000-000000000001",
+            name = "Test Resident",
+            note = "Friend",
+            savedAt = 100L,
+            updatedAt = 200L,
+        )
+        prefs.saveContacts(listOf(contact))
+
+        val firstDeviceId = prefs.deviceId
+        assertTrue(firstDeviceId.isNotBlank())
+        assertEquals(firstDeviceId, Prefs(sp).deviceId)
+
+        val reloaded = Prefs(sp)
+        assertEquals("amber", reloaded.paletteKey)
+        assertEquals("pipboy", reloaded.layoutKey)
+        assertFalse(reloaded.crtEffectsEnabled)
+        assertFalse(reloaded.glassEffectsEnabled)
+        assertEquals("Ada Lovelace", reloaded.rememberedName)
+        assertFalse(reloaded.remember)
+        assertEquals("home", reloaded.startLocation)
+        assertTrue(reloaded.localGridEnabled)
+        assertTrue(reloaded.localGridShareable)
+        assertTrue(reloaded.masterMuted)
+        assertEquals(1.0f, reloaded.masterVolume, 0.0001f)
+        assertFalse(reloaded.soundOn)
+        assertEquals(0.0f, reloaded.soundVolume, 0.0001f)
+        assertFalse(reloaded.musicOn)
+        assertEquals(0.42f, reloaded.musicVolume, 0.0001f)
+        assertFalse(reloaded.mediaOn)
+        assertEquals(1.0f, reloaded.mediaVolume, 0.0001f)
+        assertFalse(reloaded.uiSoundsOn)
+        assertEquals(0.35f, reloaded.uiSoundsVolume, 0.0001f)
+        assertFalse(reloaded.earsAtCamera)
+        assertEquals("https://stream.example.org/live.mp3", reloaded.customMusicUrl)
+        assertFalse(reloaded.dynamicSkyIbl)
+        assertEquals(2, reloaded.shadowDetail)
+        assertFalse(reloaded.glowOn)
+        assertFalse(reloaded.mediaAutoPlayEnable)
+        assertFalse(reloaded.mediaTentativeAutoPlay)
+        assertEquals("15|10|3.5|true", reloaded.customCameraSnapRaw)
+        assertTrue(reloaded.savePasswordEnabled)
+        assertTrue(reloaded.tosAccepted(Grid.AGNI.key))
+        assertFalse(reloaded.tosAccepted("   "))
+        assertTrue(reloaded.rlvaEnabled)
+        assertEquals(1024, reloaded.vramBudgetMb)
+        assertEquals(20_000, reloaded.maxAvatarComplexity)
+        assertTrue(reloaded.stereoPreviewEnabled)
+        assertFalse(reloaded.gpuSkinningEnabled)
+        assertEquals(1.5f, reloaded.shadowResolutionScale, 0.0001f)
+        assertEquals(74f, reloaded.xrIpdMm, 0.0001f)
+        assertFalse(reloaded.xrHeadTrackingEnabled)
+        assertEquals("{\"bindings\":[]}", reloaded.inputConfigRaw)
+        assertFalse(reloaded.bugAutoCaptureEnabled)
+        assertEquals("v2.1.0", reloaded.updateSkippedTag)
+        assertEquals(1_700_000_000_000L, reloaded.updateLastCheckMs)
+        assertEquals(1_700_000_123_456L, reloaded.bugLastExitTimestampMs)
+        assertEquals(listOf(contact), reloaded.loadContacts())
+
+        prefs.inputConfigRaw = null
+        assertNull(reloaded.inputConfigRaw)
+    }
+
+    @Test
+    fun legacyGridKeyMigratesToLocalAndPersists() {
+        val sp = InMemorySharedPreferences()
+        sp.data["grid"] = Grid.LEGACY_MOCK_KEY
+        val prefs = Prefs(sp)
+
+        assertEquals(Grid.LOCAL.key, prefs.gridKey)
+        assertEquals(Grid.LOCAL.key, sp.data["grid"])
+        assertEquals(1, sp.editCalls)
+        assertEquals(1, sp.applyCalls)
+    }
+
+    @Test
+    fun secretStoreRemoveWithPrefixSkipsEditWhenEmptyAndRemovesMatches() {
+        val sp = InMemorySharedPreferences()
+        sp.data["mfa:agni:alice"] = "enc-mfa"
+        val store = SecretStore(sp)
+
+        store.removeWithPrefix("pwd:")
+        assertEquals(0, sp.editCalls)
+        assertEquals(0, sp.applyCalls)
+        assertTrue(sp.contains("mfa:agni:alice"))
+
+        sp.data["pwd:agni:alice"] = "enc-pwd-1"
+        sp.data["pwd:local:bob"] = "enc-pwd-2"
+        store.removeWithPrefix("pwd:")
+
+        assertEquals(1, sp.editCalls)
+        assertEquals(1, sp.applyCalls)
+        assertFalse(sp.contains("pwd:agni:alice"))
+        assertFalse(sp.contains("pwd:local:bob"))
+        assertTrue(sp.contains("mfa:agni:alice"))
+
+        store.remove("mfa:agni:alice")
+        assertFalse(sp.contains("mfa:agni:alice"))
+        assertEquals(2, sp.editCalls)
+        assertEquals(2, sp.applyCalls)
     }
 }

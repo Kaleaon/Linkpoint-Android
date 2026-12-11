@@ -4,8 +4,8 @@ import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
 import android.content.Intent
-import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -428,7 +428,7 @@ fun SoundScreen(host: ViewerHost) {
                                 OutlinedButton(
                                     onClick = {
                                         runCatching {
-                                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(media.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                            ctx.startActivity(Intent(Intent.ACTION_VIEW, media.url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                         }
                                     },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -508,7 +508,7 @@ private fun ParcelVideoPlayerDialog(host: ViewerHost, url: String, volume: Float
                         }
                     }
                 })
-                setMediaItem(MediaItem.fromUri(Uri.parse(url)))
+                setMediaItem(MediaItem.fromUri(url.toUri()))
                 playWhenReady = true
                 prepare()
             }
