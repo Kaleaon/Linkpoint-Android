@@ -459,10 +459,15 @@ object AvatarRig {
         jointPosOverrides: Map<String, Vec3> = emptyMap(),
         poserOverrides: Map<String, Quat> = emptyMap(),
     ): AvatarPose {
-        val clampedH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
+        val baseH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
+        val morphHeightScale = shapeMorph?.heightScale?.takeIf { it.isFinite() && it > 0f } ?: 1f
+        val clampedH = (baseH * morphHeightScale).coerceIn(0.6f, 4.0f)
         val hScale = clampedH / REST_HEIGHT
-        val extraHover = shapeMorph?.extraHoverZ ?: 0f
-        val pelvisBaseZ = -0.5f * clampedH + SOLE_TO_PELVIS * hScale + (if (hoverZ.isFinite()) hoverZ.coerceIn(-2f, 2f) else 0f) + extraHover
+        val resolvedHover = when {
+            hoverZ.isFinite() && kotlin.math.abs(hoverZ) > 1e-4f -> hoverZ
+            else -> shapeMorph?.extraHoverZ?.takeIf { it.isFinite() } ?: 0f
+        }.coerceIn(-2f, 2f)
+        val pelvisBaseZ = -0.5f * clampedH + SOLE_TO_PELVIS * hScale + resolvedHover
 
         val localRot = HashMap(proceduralLocalRotations(motion, phaseSeconds))
         val pelvisOffsetZ = proceduralPelvisOffsetZ(motion, phaseSeconds, hScale)
