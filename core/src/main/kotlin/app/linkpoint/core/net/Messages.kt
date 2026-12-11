@@ -88,6 +88,8 @@ sealed class Incoming {
         val terrainDetail: List<UUID> = emptyList(),
         /** Terrain start heights and height ranges at the SW, SE, NW, NE corners (message order 00, 01, 10, 11). */
         val terrainStartHeights: FloatArray? = null, val terrainHeightRanges: FloatArray? = null,
+        val simOwner: UUID? = null,
+        val isEstateManager: Boolean = false,
     ) : Incoming()
     data class TerrainLayer(val type: Int, val data: ByteArray) : Incoming()
     data class AvatarProperties(
@@ -2274,7 +2276,8 @@ object Messages {
             }
             Msg.RegionHandshake -> {
                 val flags = r.u32(); val access = r.u8(); val name = r.str1()
-                r.uuid(); r.bool()
+                val simOwner = r.uuid().takeIf { it != NULL_UUID }
+                val isEstateManager = r.bool()
                 val water = r.f32()
                 // The terrain block is optional for our purposes: a short message still names the region.
                 try {
@@ -2283,9 +2286,9 @@ object Messages {
                     val detail = List(4) { r.uuid() }
                     val starts = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     val ranges = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
-                    Incoming.RegionHandshake(name, access, flags, water, null, detail, starts, ranges)
+                    Incoming.RegionHandshake(name, access, flags, water, null, detail, starts, ranges, simOwner, isEstateManager)
                 } catch (_: IllegalArgumentException) {
-                    Incoming.RegionHandshake(name, access, flags, water, null)
+                    Incoming.RegionHandshake(name, access, flags, water, null, simOwner = simOwner, isEstateManager = isEstateManager)
                 }
             }
             Msg.AgentMovementComplete -> {
@@ -2310,7 +2313,7 @@ object Messages {
                 val groups = ArrayList<GroupInfo>(n)
                 repeat(n) {
                     val gid = r.uuid()
-                    val powers = r.u64()
+                    val powers = r.u64() // GroupPowers
                     val acceptNotices = r.bool()
                     r.uuid() // GroupInsigniaID
                     val contribution = r.s32()

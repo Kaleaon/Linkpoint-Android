@@ -186,13 +186,14 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 
-private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
+private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, EEP_EDITOR, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
 
 @Composable
 internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
@@ -397,7 +398,6 @@ fun WorldScreen(
     val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
     val activeTeleport by host.session.teleportSession.collectAsState()
     val activeError by host.errorRecoveryManager.activeError.collectAsState()
-    val axes by host.worldInput.axes.collectAsState()
     val inputConfig by host.worldInput.config.collectAsState()
 
     var selectedPick by remember { mutableStateOf<PickHit?>(null) }
@@ -445,7 +445,6 @@ fun WorldScreen(
     var captureStatus by remember { mutableStateOf<String?>(null) }
     var selectedSnapshotFormat by remember { mutableStateOf(SnapshotFormat.JPEG) }
     var selectedSnapshotResolution by remember { mutableStateOf(SnapshotResolution.NATIVE) }
-    var showEepEditor by remember { mutableStateOf(false) }
     val connectionState by host.session.state.collectAsState()
     var hudMenuOpen by remember { mutableStateOf(false) }
     var hudEditLayoutMode by remember { mutableStateOf(false) }
@@ -470,17 +469,20 @@ fun WorldScreen(
             hudPanExpanded = false
             diagnosticPickMode = false
             quickTouchBanner = null
-            showEepEditor = false
         }
     }
     LaunchedEffect(connectionState) {
         if (connectionState == ConnectionState.DISCONNECTED || connectionState == ConnectionState.LOGGING_OUT) {
-            showEepEditor = false
+            if (activeTool == ActiveWorldTool.EEP_EDITOR) {
+                activeTool = ActiveWorldTool.NONE
+            }
         }
     }
     LaunchedEffect(rlvaEnabled, rlvaRestrictions) {
         if (!canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
-            showEepEditor = false
+            if (activeTool == ActiveWorldTool.EEP_EDITOR) {
+                activeTool = ActiveWorldTool.NONE
+            }
         }
     }
 
@@ -519,7 +521,6 @@ fun WorldScreen(
         hudMenuOpen ||
         hudEditLayoutMode ||
         showHoverPopover ||
-        showEepEditor ||
         capturing360 ||
         pendingTeleportPrompt != null ||
         pendingChatCommandPrompt != null ||
@@ -705,13 +706,12 @@ fun WorldScreen(
         }
     }
 
-    // Back button closes diagnostic pick mode, HUD Adjust mode, hover popover, EEP dialog, HUD menu, pick sheet, or floating tool drawer first.
-    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showHoverPopover || showEepEditor || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
+    // Back button closes diagnostic pick mode, HUD Adjust mode, hover popover, HUD menu, pick sheet, or floating tool drawer first.
+    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showHoverPopover || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
         when {
             diagnosticPickMode -> diagnosticPickMode = false
             hudEditLayoutMode -> hudEditLayoutMode = false
             showHoverPopover -> showHoverPopover = false
-            showEepEditor -> showEepEditor = false
             hudMenuOpen -> hudMenuOpen = false
             selectedPick != null -> selectedPick = null
             else -> activeTool = ActiveWorldTool.NONE
@@ -1403,23 +1403,11 @@ fun WorldScreen(
 
             // Dual-ring center reticle crosshair in Mouselook or when using a game controller
             // (outer reticleHalo + inner primary ring holds >= 3.0:1 over both sunlit and dark 3D scenes).
-            if (!capturing360 && (renderer.cameraRig.mode == CameraMode.MOUSELOOK || axes.hardwareActive)) {
-                val lp = LocalLinkpoint.current
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(20.dp)
-                        .border(2.dp, lp.reticleHalo, CircleShape)
-                        .testTag("world_mouselook_reticle"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .border(1.5.dp, cs.primary, CircleShape),
-                    )
-                }
-            }
+            WorldCenterReticle(
+                capturing360 = capturing360,
+                isMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK,
+                hardwareActiveFlow = host.worldInput.hardwareActive,
+            )
 
             Box(
                 Modifier
@@ -1604,6 +1592,7 @@ fun WorldScreen(
                     val secondaryToolActive = activeTool in setOf(
                         ActiveWorldTool.TOOLS_MENU,
                         ActiveWorldTool.PHOTOTOOLS,
+                        ActiveWorldTool.EEP_EDITOR,
                         ActiveWorldTool.POSER,
                         ActiveWorldTool.MCP_CENTER,
                         ActiveWorldTool.AREA_SEARCH,
@@ -1735,7 +1724,7 @@ fun WorldScreen(
                 }
             }
 
-            // 1-tap Zen 3D toggle (plus compact Notification Center badge while in Zen mode)
+            // 1-tap Zen 3D toggle (plus always-reachable MCP Kill Switch chip & Zen Notification Center badge)
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -1743,6 +1732,20 @@ fun WorldScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
+                    McpHudKillSwitchChip(
+                        killSwitchEngaged = mcpKillSwitchEngaged,
+                        pendingCount = mcpPendingApprovals.size,
+                        onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
+                        onOpenCenter = {
+                            selectedPick = null
+                            if (zenMode) {
+                                onToggleZen()
+                            }
+                            activeTool = ActiveWorldTool.MCP_CENTER
+                        },
+                    )
+                }
                 if (zenMode) {
                     MasterAudioMuteButton(
                         muted = audioSettings.masterMuted,
@@ -1949,19 +1952,19 @@ fun WorldScreen(
             // Accessible >= 48dp Movement Pad (non-overlapping top-start mode toggle above pad)
             if (!zenMode && !imeVisible) {
                 val layout = LocalLinkpointLayout.current
-                val padAlpha = when {
-                    hudEditLayoutMode -> 0.45f
-                    axes.hardwareActive && (inputConfig.keyboardEnabled || inputConfig.gamepadEnabled) -> 0.45f
-                    else -> 1f
-                }
-                Column(
-                    horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(layout.spacingUnit),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance)
-                        .alpha(padAlpha),
-                ) {
+                WorldMovementPadContainer(
+                    hardwareActiveFlow = host.worldInput.hardwareActive,
+                    hudEditLayoutMode = hudEditLayoutMode,
+                    hardwareInputEnabled = inputConfig.keyboardEnabled || inputConfig.gamepadEnabled,
+                ) { padAlpha ->
+                    Column(
+                        horizontalAlignment = Alignment.Start,
+                        verticalArrangement = Arrangement.spacedBy(layout.spacingUnit),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance)
+                            .alpha(padAlpha),
+                    ) {
                     // Non-overlapping 48dp circular tonal toggle above the movement pad
                     FilledTonalIconButton(
                         onClick = {
@@ -2040,6 +2043,7 @@ fun WorldScreen(
                             )
                         }
                     }
+                }
                 }
 
                 // Bottom-end Lumiya-style clean cluster: Fly + expandable Cam/Hover (+ Up/Down only while flying, HUD only when worn)
@@ -2887,7 +2891,7 @@ fun WorldScreen(
                         onCapture360 = { trigger360Panorama() },
                         onOpenEepEditor = {
                             if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
-                                showEepEditor = true
+                                activeTool = ActiveWorldTool.EEP_EDITOR
                             }
                         },
                         onHideHud = {
@@ -2896,6 +2900,15 @@ fun WorldScreen(
                         },
                         onCameraChanged = { camModeLabel = renderer.cameraRig.mode.label },
                         onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                            .widthIn(max = 400.dp)
+                            .fillMaxWidth(),
+                    )
+                    ActiveWorldTool.EEP_EDITOR -> EepEditorDialog(
+                        host = host,
+                        onDismiss = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
@@ -3115,7 +3128,14 @@ fun WorldScreen(
                                 icon = Icons.Filled.Map,
                                 active = miniMapState.visible,
                                 accent = cs.primary,
-                                onClick = { host.setMiniMapVisible(!miniMapState.visible) },
+                                onClick = {
+                                    val enable = !miniMapState.visible
+                                    host.setMiniMapVisible(enable)
+                                    if (enable) {
+                                        selectedPick = null
+                                        activeTool = ActiveWorldTool.NONE
+                                    }
+                                },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_minimap_chip"),
@@ -3298,26 +3318,14 @@ fun WorldScreen(
                     miniMapState = miniMapState,
                     nearbyAvatars = nearbyAvatars,
                     autoPilotState = autoPilotState,
-                    cameraYawRad = renderer.cameraRig.yaw,
+                    cameraYawFlow = renderer.cameraRig.yawFlow,
                     rlvaEnabled = rlvaEnabled,
                     showMinimap = activeTool == ActiveWorldTool.NONE && pick == null,
                 )
+            }
 
-                // Always-reachable Local MCP Server Kill Switch chip & live Agent Action Approval Card
-                if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
-                    McpHudKillSwitchChip(
-                        killSwitchEngaged = mcpKillSwitchEngaged,
-                        pendingCount = mcpPendingApprovals.size,
-                        onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
-                        onOpenCenter = {
-                            selectedPick = null
-                            activeTool = ActiveWorldTool.MCP_CENTER
-                        },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 10.dp, end = 64.dp),
-                    )
-                }
+            // Always-reachable live Agent Action Approval Card (single-owner: suppressed while MCP_CENTER drawer renders its inline card)
+            if (activeTool != ActiveWorldTool.MCP_CENTER) {
                 mcpPendingApprovals.firstOrNull()?.let { pendingApproval ->
                     McpApprovalOverlayCard(
                         pending = pendingApproval,
@@ -3326,7 +3334,7 @@ fun WorldScreen(
                         onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 112.dp, start = 12.dp, end = 12.dp),
+                            .padding(top = if (zenMode) 68.dp else 112.dp, start = 12.dp, end = 12.dp),
                     )
                 }
             }
@@ -3396,12 +3404,6 @@ fun WorldScreen(
                 }
             }
         }
-        if (showEepEditor) {
-            EepEditorDialog(
-                host = host,
-                onDismiss = { showEepEditor = false },
-            )
-        }
         }
     }
 }
@@ -3448,52 +3450,103 @@ private fun DirectionalPadButton(
 }
 
 @Composable
+private fun BoxScope.WorldCenterReticle(
+    capturing360: Boolean,
+    isMouselook: Boolean,
+    hardwareActiveFlow: StateFlow<Boolean>,
+) {
+    val hardwareActive by hardwareActiveFlow.collectAsState()
+    if (!capturing360 && (isMouselook || hardwareActive)) {
+        val cs = MaterialTheme.colorScheme
+        val lp = LocalLinkpoint.current
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(20.dp)
+                .border(2.dp, lp.reticleHalo, CircleShape)
+                .testTag("world_mouselook_reticle"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .border(1.5.dp, cs.primary, CircleShape),
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorldMovementPadContainer(
+    hardwareActiveFlow: StateFlow<Boolean>,
+    hudEditLayoutMode: Boolean,
+    hardwareInputEnabled: Boolean,
+    content: @Composable (padAlpha: Float) -> Unit,
+) {
+    val hardwareActive by hardwareActiveFlow.collectAsState()
+    val padAlpha = when {
+        hudEditLayoutMode -> 0.45f
+        hardwareActive && hardwareInputEnabled -> 0.45f
+        else -> 1f
+    }
+    content(padAlpha)
+}
+
+@Composable
 private fun BoxScope.WorldMinimapAndAutopilotHud(
     host: ViewerHost,
     miniMapState: MiniMapState,
     nearbyAvatars: List<NearbyAvatar>,
     autoPilotState: AutoPilotState,
-    cameraYawRad: Float,
+    cameraYawFlow: StateFlow<Float>,
     rlvaEnabled: Boolean,
     showMinimap: Boolean,
 ) {
-    val needsMinimap = showMinimap && miniMapState.visible
+    val rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap()
+    val rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation()
+    val needsMinimap = showMinimap && miniMapState.visible && rlvaCanShowMinimap
     val needsAutopilot = miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle
     if (!needsMinimap && !needsAutopilot) return
     val agentPos by host.session.agentPosition.collectAsState()
     val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
-    if (showMinimap) {
-        WorldMinimapOverlay(
-            state = miniMapState,
-            selfPos = selfPosVec,
-            selfId = host.session.selfId,
-            cameraYawRad = cameraYawRad,
-            nearbyAvatars = nearbyAvatars,
-            rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap(),
-            rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation(),
-            onTapWalk = { x, y ->
-                host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
-            },
-            onLongPressTeleport = { x, y ->
-                host.session.teleportLocal(x, y, selfPosVec.z)
-            },
-            onCycleZoom = host::cycleMiniMapZoom,
-            onToggleRotate = host::toggleMiniMapRotation,
-            onClose = { host.setMiniMapVisible(false) },
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 64.dp, end = 10.dp),
-        )
-    }
-    WaypointAutopilotStrip(
-        selfPos = selfPosVec,
-        waypoint = miniMapState.activeWaypoint,
-        autoPilotState = autoPilotState,
-        onStop = { host.stopWalkToWaypoint("Cancelled by user") },
+    Column(
         modifier = Modifier
-            .align(Alignment.TopCenter)
-            .padding(top = 60.dp, start = 10.dp, end = 10.dp),
-    )
+            .align(Alignment.TopEnd)
+            .padding(top = 64.dp, end = 10.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (needsMinimap) {
+            val cameraYawRad by cameraYawFlow.collectAsState()
+            WorldMinimapOverlay(
+                state = miniMapState,
+                selfPos = selfPosVec,
+                selfId = host.session.selfId,
+                cameraYawRad = cameraYawRad,
+                nearbyAvatars = nearbyAvatars,
+                rlvaCanShowMinimap = rlvaCanShowMinimap,
+                rlvaCanShowLocation = rlvaCanShowLocation,
+                onTapWalk = { x, y ->
+                    host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
+                },
+                onLongPressTeleport = { x, y ->
+                    host.session.teleportLocal(x, y, selfPosVec.z)
+                },
+                onCycleZoom = host::cycleMiniMapZoom,
+                onToggleRotate = host::toggleMiniMapRotation,
+                onClose = { host.setMiniMapVisible(false) },
+            )
+        }
+        if (needsAutopilot) {
+            WaypointAutopilotStrip(
+                selfPos = selfPosVec,
+                waypoint = miniMapState.activeWaypoint,
+                autoPilotState = autoPilotState,
+                onStop = { host.stopWalkToWaypoint("Cancelled by user") },
+                modifier = if (needsMinimap) Modifier.widthIn(max = 176.dp) else Modifier,
+            )
+        }
+    }
 }
 
 internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {

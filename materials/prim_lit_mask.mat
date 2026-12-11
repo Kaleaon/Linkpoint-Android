@@ -94,7 +94,6 @@ material {
         { type : float,  name : uWaterFogDensity },
         { type : float,  name : uWaterFogKS },
         { type : float,  name : uWaterHeight },
-        { type : float3, name : uEyePos },
         // Analytic amblit term (design §6, E-6 remainder, session 262; pinned
         // softenLightF.glsl:174 + atmosphericsFuncs.glsl at cf58687): the
         // per-frame grey scalar (uAmblitGrey), the light direction for the
@@ -319,7 +318,7 @@ fragment {
     void postLighting(inout vec4 color, vec2 uv) {
         vec3 fragPos = getWorldPosition();
         if (fragPos.z > materialParams.uWaterHeight) return;
-        vec3 eyePos = materialParams.uEyePos;
+        vec3 eyePos = getWorldCameraPosition();
         vec3 view = normalize(fragPos - eyePos);
         float es = -view.z;
         float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);
