@@ -293,8 +293,14 @@ class AgentWearablesAndCofSyncTest {
                 }
                 val r = WireReader(wearingPacket.second)
                 r.uuid(); r.uuid()
-                val wearingEntries = List(r.u8()) { r.uuid() to r.u8() }
-                assertTrue(wearingEntries.any { it.first == jacketItemId && it.second == WearableType.JACKET.code })
+                val slotCount = r.u8()
+                val slots = (0 until slotCount).associate {
+                    val itemId = r.uuid()
+                    val code = r.u8()
+                    code to itemId
+                }
+                assertEquals(WearableType.entries.size, slots.size)
+                assertEquals(jacketItemId, slots[WearableType.JACKET.code])
                 assertFalse(
                     "Client must never send simulator-only AgentWearablesUpdate",
                     sim.received.any { it == Msg.AgentWearablesUpdate },
@@ -367,16 +373,22 @@ class AgentWearablesAndCofSyncTest {
                 assertEquals(hairItemId, worn[WearableType.HAIR]?.itemId)
                 assertEquals(eyesItemId, worn[WearableType.EYES]?.itemId)
 
-                // Verify AgentIsNowWearing carried true WearableType codes, RezSingleAttachmentFromInv was sent ONLY for the 3D object,
+                // Verify AgentIsNowWearing carried all WearableType codes, RezSingleAttachmentFromInv was sent ONLY for the 3D object,
                 // UDP LinkInventoryItem fallback was used for COF links, and AgentSetAppearance was sent.
-                val wearingPkt = eventually {
+                val wearablesPkt = eventually {
                     sim.receivedPackets.lastOrNull { it.first == Msg.AgentIsNowWearing }
                 }
-                val r = WireReader(wearingPkt.second)
+                val r = WireReader(wearablesPkt.second)
                 r.uuid(); r.uuid()
-                val wearingEntries = List(r.u8()) { r.uuid() to r.u8() }
-                assertTrue(wearingEntries.any { it.first == jacketItemId && it.second == WearableType.JACKET.code })
-                assertTrue(wearingEntries.any { it.first == newShapeItemId && it.second == WearableType.SHAPE.code })
+                val slotCount = r.u8()
+                val slots = (0 until slotCount).associate {
+                    val itemId = r.uuid()
+                    val code = r.u8()
+                    code to itemId
+                }
+                assertEquals(jacketItemId, slots[WearableType.JACKET.code])
+                assertEquals(newShapeItemId, slots[WearableType.SHAPE.code])
+                assertEquals(Messages.NULL_UUID, slots[WearableType.SHIRT.code])
                 assertFalse(
                     "Client must never send simulator-only AgentWearablesUpdate",
                     sim.received.any { it == Msg.AgentWearablesUpdate },
