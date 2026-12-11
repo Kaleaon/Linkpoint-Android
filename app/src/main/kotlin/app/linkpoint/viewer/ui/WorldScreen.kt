@@ -191,6 +191,8 @@ fun WorldScreen(
     onToggleZen: () -> Unit = {},
     onFocusChat: () -> Unit = {},
     onOpenGraphicsSettings: () -> Unit = {},
+    isSplitCockpitDocked: Boolean = false,
+    onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -362,8 +364,17 @@ fun WorldScreen(
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
     var quickTouchBanner by remember { mutableStateOf<Pair<PickHit, String>?>(null) }
     var activeTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
+    val currentSplitCockpitDocked by rememberUpdatedState(isSplitCockpitDocked)
+    val currentOnOpenDockedPane by rememberUpdatedState(onOpenDockedPane)
     LaunchedEffect(activeTool) {
         host.reportWorldTool(activeTool.name)
+    }
+    LaunchedEffect(isSplitCockpitDocked) {
+        if (isSplitCockpitDocked &&
+            (activeTool == ActiveWorldTool.AREA_SEARCH || activeTool == ActiveWorldTool.VOICE_MIXER)
+        ) {
+            activeTool = ActiveWorldTool.NONE
+        }
     }
     val mcpWorldToolReq by host.pendingWorldToolNavigation.collectAsState()
     LaunchedEffect(mcpWorldToolReq) {
@@ -828,7 +839,13 @@ fun WorldScreen(
                 }
                 WorldAction.TOGGLE_ZEN_HUD -> onToggleZen()
                 WorldAction.OPEN_QUICK_MENU -> {
-                    activeTool = if (activeTool == ActiveWorldTool.AREA_SEARCH) ActiveWorldTool.NONE else ActiveWorldTool.AREA_SEARCH
+                    val openDocked = currentOnOpenDockedPane
+                    if (currentSplitCockpitDocked && openDocked != null) {
+                        if (activeTool == ActiveWorldTool.AREA_SEARCH) activeTool = ActiveWorldTool.NONE
+                        openDocked(SplitCockpitPane.SEARCH)
+                    } else {
+                        activeTool = if (activeTool == ActiveWorldTool.AREA_SEARCH) ActiveWorldTool.NONE else ActiveWorldTool.AREA_SEARCH
+                    }
                 }
                 else -> Unit
             }
@@ -1346,7 +1363,12 @@ fun WorldScreen(
                             host = host,
                             onOpenControls = {
                                 selectedPick = null
-                                activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
+                                if (isSplitCockpitDocked && onOpenDockedPane != null) {
+                                    if (activeTool == ActiveWorldTool.VOICE_MIXER) activeTool = ActiveWorldTool.NONE
+                                    onOpenDockedPane(SplitCockpitPane.VOICE)
+                                } else {
+                                    activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
+                                }
                             },
                         )
                         ThemedHudChip(
@@ -2380,19 +2402,21 @@ fun WorldScreen(
                             .widthIn(max = 420.dp)
                             .fillMaxWidth(),
                     )
-                    ActiveWorldTool.AREA_SEARCH -> AreaSearchPanel(
-                        host = host,
-                        onFocusTarget = { pos ->
-                            renderer.cameraRig.focusOn(pos)
-                            camModeLabel = renderer.cameraRig.mode.label
-                        },
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 420.dp)
-                            .fillMaxWidth(),
-                    )
+                    ActiveWorldTool.AREA_SEARCH -> if (!isSplitCockpitDocked) {
+                        AreaSearchPanel(
+                            host = host,
+                            onFocusTarget = { pos ->
+                                renderer.cameraRig.focusOn(pos)
+                                camModeLabel = renderer.cameraRig.mode.label
+                            },
+                            onClose = { activeTool = ActiveWorldTool.NONE },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                                .widthIn(max = 420.dp)
+                                .fillMaxWidth(),
+                        )
+                    }
                     ActiveWorldTool.PHOTOTOOLS -> PhototoolsDrawer(
                         host = host,
                         cameraRig = renderer.cameraRig,
@@ -2441,15 +2465,17 @@ fun WorldScreen(
                             McpControlCenterScreen(host = host)
                         }
                     }
-                    ActiveWorldTool.VOICE_MIXER -> VoiceControlsSheet(
-                        host = host,
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 400.dp)
-                            .fillMaxWidth(),
-                    )
+                    ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked) {
+                        VoiceControlsSheet(
+                            host = host,
+                            onClose = { activeTool = ActiveWorldTool.NONE },
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                                .widthIn(max = 400.dp)
+                                .fillMaxWidth(),
+                        )
+                    }
                     ActiveWorldTool.RLVA_AUDIT -> RlvaAuditSheet(
                         host = host,
                         onClose = { activeTool = ActiveWorldTool.NONE },
@@ -2629,7 +2655,12 @@ fun WorldScreen(
                                 active = activeTool == ActiveWorldTool.AREA_SEARCH,
                                 onClick = {
                                     selectedPick = null
-                                    activeTool = ActiveWorldTool.AREA_SEARCH
+                                    if (isSplitCockpitDocked && onOpenDockedPane != null) {
+                                        activeTool = ActiveWorldTool.NONE
+                                        onOpenDockedPane(SplitCockpitPane.SEARCH)
+                                    } else {
+                                        activeTool = ActiveWorldTool.AREA_SEARCH
+                                    }
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
