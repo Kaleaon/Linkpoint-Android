@@ -1003,9 +1003,10 @@ private fun NotificationCategorySettingRow(
             onCheckedChange = onCheckedChange,
             modifier = Modifier.testTag(toggleTag),
         )
-        TextButton(
+        ThemedButton(
             onClick = { onOpenChannelSettings(channel) },
             modifier = Modifier.testTag(channelButtonTag),
+            variant = ThemedButtonVariant.TEXT,
         ) {
             Icon(
                 imageVector = Icons.Filled.Notifications,
