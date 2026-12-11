@@ -58,6 +58,7 @@ class MockGrid(
     val controlFlagsReceived = java.util.concurrent.CopyOnWriteArrayList<Long>()
     val selectedObjectsReceived = java.util.concurrent.CopyOnWriteArrayList<Long>()
     val deselectedObjectsReceived = java.util.concurrent.CopyOnWriteArrayList<Long>()
+    val detachedObjectsReceived = java.util.concurrent.CopyOnWriteArrayList<Long>()
     @Volatile var pendingSitTargetId: UUID? = null
     @Volatile var seatedOnLocalId: Long = 0L
 
@@ -68,6 +69,9 @@ class MockGrid(
         val position: Vec3,
         val uv: Vec3,
         val st: Vec3,
+        val isUpdate: Boolean = false,
+        val objectId: UUID? = null,
+        val timeSinceLastMs: Long = 0L,
     )
 
     @Volatile var currentBalance: Int = 1234
@@ -333,6 +337,32 @@ class MockGrid(
                             )
                         }
                     }
+                    Msg.ObjectGrabUpdate -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        val objectId = r.uuid()
+                        r.vec3() // GrabOffsetInitial
+                        r.vec3() // GrabPosition
+                        val timeSinceLast = r.u32()
+                        val count = r.u8()
+                        if (count > 0) {
+                            val face = r.s32()
+                            val pos = r.vec3()
+                            val uv = r.vec3()
+                            val st = r.vec3()
+                            touchesReceived += RecordedTouch(
+                                isDeGrab = false,
+                                localId = 0L,
+                                faceIndex = face,
+                                position = Vec3(pos[0], pos[1], pos[2]),
+                                uv = Vec3(uv[0], uv[1], uv[2]),
+                                st = Vec3(st[0], st[1], st[2]),
+                                isUpdate = true,
+                                objectId = objectId,
+                                timeSinceLastMs = timeSinceLast,
+                            )
+                        }
+                    }
                     Msg.ObjectDeGrab -> {
                         val r = WireReader(p.body)
                         r.uuid(); r.uuid()
@@ -352,6 +382,12 @@ class MockGrid(
                                 st = Vec3(st[0], st[1], st[2]),
                             )
                         }
+                    }
+                    Msg.ObjectDetach -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        val n = r.u8()
+                        repeat(n) { detachedObjectsReceived += r.u32() }
                     }
                     Msg.ObjectSelect -> {
                         val r = WireReader(p.body)

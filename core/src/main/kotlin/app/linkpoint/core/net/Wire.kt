@@ -107,6 +107,7 @@ object Msg {
     val ObjectDescription = low(108)
     val ObjectSelect = low(110)
     val ObjectDeselect = low(111)
+    val ObjectDetach = low(113)
     val ObjectLink = low(115)
     val ObjectDelink = low(116)
     val ObjectGrab = low(117)

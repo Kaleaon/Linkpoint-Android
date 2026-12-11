@@ -611,43 +611,81 @@ class WorldRenderer(
     private val predictiveWarmQueue = ArrayDeque<UUID>()
     private var lastPredictivePreloadScheduleNs: Long = 0L
 
-    // ---- HUD state (Lumiya parity; rendered by [hudRenderer]) -------------------------------
-    /**
-     * The worn HUD currently displayed, or null. Written by [selectHud] (UI thread
-     * and the sync below); read on the render thread. Lumiya displays ONE HUD.
-     */
-    @Volatile override var displayedHudId: Long? = null; private set
+    // ---- HUD state (multi-HUD anchored compositor; rendered by [hudRenderer]) ---------------
+    private val multiHudState = MultiHudState(
+        minScale = HUD_SCALE_MIN,
+        maxScale = HUD_SCALE_MAX,
+        maxOffset = HUD_OFFSET_MAX,
+    )
+    override val visibleHudIds: List<Long> get() = multiHudState.visibleHudIds
+    /** The HUD currently targeted for Adjust HUD mode, or topmost visible HUD, or null. */
+    override val displayedHudId: Long? get() = multiHudState.displayedHudId
     /** True while the user explicitly enabled Adjust HUD mode to drag/pinch HUD layout. */
     @Volatile override var hudEditLayoutMode: Boolean = false
-    /** The user's HUD scale factor (Lumiya's hudScaleFactor; 1 = Lumiya's default fit). */
-    @Volatile override var hudScaleFactor: Float = 1f
-    /** The user's HUD pan, in view units: X is screen-horizontal (feeds HUD y), Y screen-vertical (feeds HUD z). */
-    @Volatile override var hudOffsetX: Float = 0f
-    @Volatile override var hudOffsetY: Float = 0f
-    /** The worn HUDs the picker offers, refreshed on the object sync cadence. */
+    /** The active HUD's scale factor (1 = default fit). */
+    override val hudScaleFactor: Float get() = multiHudState.activeTransform().scaleFactor
+    /** The active HUD's horizontal pan in view units (feeds HUD y). */
+    override val hudOffsetX: Float get() = multiHudState.activeTransform().offsetX
+    /** The active HUD's vertical pan in view units (feeds HUD z). */
+    override val hudOffsetY: Float get() = multiHudState.activeTransform().offsetY
+    /** The worn HUDs the menu offers, refreshed on the object sync cadence. */
     @Volatile override var wornHuds: List<HudOption> = emptyList(); private set
-    private var lastWornHudIds: Set<Long> = emptySet()
     private val hudRenderer = HudRenderer(engine, session, meshes, sculpts, this)
+    @Volatile private var activeHudGrab: HudPickHit? = null
+
+    override fun hudTransformFor(id: Long): HudLayoutTransform = multiHudState.transformFor(id)
+    override fun hudLayoutSnapshots(): Map<Long, HudLayoutTransform> = multiHudState.layoutSnapshots()
 
     /**
-     * Display [id] (null hides the HUD). Switching HUDs resets the scale and
-     * offsets, exactly as Lumiya's displayHUD does.
+     * Display [id] (null hides all HUDs). Preserves per-HUD saved offsets and scale.
      */
     override fun selectHud(id: Long?) {
-        if (id == displayedHudId) return
-        displayedHudId = id
-        if (id == null) hudEditLayoutMode = false
-        hudScaleFactor = 1f
-        hudOffsetX = 0f
-        hudOffsetY = 0f
+        multiHudState.selectHud(id)
+        if (displayedHudId == null) {
+            hudEditLayoutMode = false
+            cancelActiveHudGrab()
+        }
+        attachedSurface?.invalidateVirtualNodes()
+    }
+
+    override fun setHudVisible(id: Long, visible: Boolean) {
+        if (multiHudState.setVisible(id, visible)) {
+            if (!visible && activeHudGrab?.hudRootId == id) cancelActiveHudGrab()
+            if (visibleHudIds.isEmpty()) hudEditLayoutMode = false
+            attachedSurface?.invalidateVirtualNodes()
+        }
+    }
+
+    override fun toggleHudVisibility(id: Long) {
+        val wasVisible = id in visibleHudIds
+        setHudVisible(id, !wasVisible)
+    }
+
+    override fun showAllHuds() {
+        if (multiHudState.showAll(wornHuds.map { it.localId })) {
+            attachedSurface?.invalidateVirtualNodes()
+        }
+    }
+
+    override fun hideAllHuds() {
+        if (multiHudState.hideAll()) {
+            hudEditLayoutMode = false
+            cancelActiveHudGrab()
+            attachedSurface?.invalidateVirtualNodes()
+        }
+    }
+
+    override fun startEditingHud(id: Long) {
+        cancelActiveHudGrab()
+        multiHudState.focusForEdit(id)
+        hudEditLayoutMode = true
         attachedSurface?.invalidateVirtualNodes()
     }
 
     /** Single-pointer HUD scale adjustment (`+` / `-` buttons on `WorldScreen`). */
     override fun adjustHudScale(delta: Float) {
-        val next = (hudScaleFactor + delta).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
-        if (next != hudScaleFactor) {
-            hudScaleFactor = next
+        val res = multiHudState.adjustScale(delta)
+        if (res != null && res.second) {
             LinkpointHaptics.perform(attachedSurface, HapticEffect.SLIDER_STEP, hapticsEnabled)
         }
         attachedSurface?.invalidateVirtualNodes()
@@ -655,41 +693,59 @@ class WorldRenderer(
 
     /** Single-pointer HUD pan adjustment in view units. */
     override fun nudgeHudOffset(deltaX: Float, deltaY: Float) {
-        hudOffsetX = (hudOffsetX + deltaX).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-        hudOffsetY = (hudOffsetY + deltaY).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+        multiHudState.nudgeOffset(deltaX, deltaY)
         attachedSurface?.invalidateVirtualNodes()
     }
 
-    /** Reset displayed HUD scale and pan offsets to default centered fit. */
+    /** Reset active HUD scale and pan offsets to default anchored fit. */
     override fun resetHudLayout() {
-        hudScaleFactor = 1f
-        hudOffsetX = 0f
-        hudOffsetY = 0f
+        multiHudState.resetActiveLayout()
         LinkpointHaptics.perform(attachedSurface, HapticEffect.CONFIRM, hapticsEnabled)
         attachedSurface?.invalidateVirtualNodes()
     }
 
-    /** Restore displayed HUD selection and layout offsets/scale across an in-place engine swap. */
-    override fun restoreHudLayout(displayedHudId: Long?, scaleFactor: Float, offsetX: Float, offsetY: Float) {
-        this.displayedHudId = displayedHudId
-        if (displayedHudId == null) hudEditLayoutMode = false
-        hudScaleFactor = scaleFactor.coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
-        hudOffsetX = offsetX.coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-        hudOffsetY = offsetY.coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+    /** Restore multi-HUD visibility and per-HUD layout offsets/scale across an in-place engine swap. */
+    override fun restoreHudLayout(
+        displayedHudId: Long?,
+        scaleFactor: Float,
+        offsetX: Float,
+        offsetY: Float,
+        visibleHudIds: List<Long>,
+        layouts: Map<Long, HudLayoutTransform>,
+        knownWornHudIds: List<Long>,
+    ) {
+        multiHudState.restore(
+            displayedHudId = displayedHudId,
+            scaleFactor = scaleFactor,
+            offsetX = offsetX,
+            offsetY = offsetY,
+            visibleIds = visibleHudIds,
+            savedLayouts = layouts,
+            knownWornIds = knownWornHudIds,
+        )
+        if (this.displayedHudId == null) hudEditLayoutMode = false
         attachedSurface?.invalidateVirtualNodes()
     }
 
+    private fun cancelActiveHudGrab() {
+        val grab = activeHudGrab ?: return
+        activeHudGrab = null
+        session.endTouchObject(grab.pick.localId, grab.pick.faceIndex, grab.position, grab.pick.uv, grab.pick.st)
+    }
+
     /**
-     * Lumiya's worn-HUD discovery (selectHUDtoDisplay's list): our own avatar's
-     * children whose attachment point is a HUD point, minus the ones whose name
-     * starts with '#' (the worn-but-hidden convention). When the worn set goes
-     * from empty to exactly one, that HUD displays itself — Lumiya's one-HUD
-     * convenience, applied at wear time. A displayed HUD that is detached (or
-     * whose set otherwise stops containing it) is hidden.
+     * Worn-HUD discovery: our own avatar's children whose attachment point is a HUD point,
+     * minus the ones whose name starts with '#' (the worn-but-hidden convention). All newly
+     * worn non-hidden HUDs auto-display at their AttachmentPoint anchors, and detached HUDs
+     * are removed from the visible set automatically.
      */
     private fun updateWornHuds() {
         val me = ownLocalId
-        if (me == null) { wornHuds = emptyList(); lastWornHudIds = emptySet(); return }
+        if (me == null) {
+            wornHuds = emptyList()
+            multiHudState.clearWornTracking()
+            return
+        }
         val list = session.scene.wornHudCandidates(me)
             .mapNotNull { o ->
                 val point = AttachmentPoint.of(o.attachmentPoint) ?: return@mapNotNull null
@@ -698,11 +754,15 @@ class WorldRenderer(
                 HudOption(o.localId, o.attachmentPoint, name ?: "HUD · ${point.name}", point.name)
             }
         wornHuds = list
-        val ids = list.map { it.localId }.toSet()
-        val current = displayedHudId
-        if (current != null && current !in ids) selectHud(null)
-        else if (current == null && lastWornHudIds.isEmpty() && ids.size == 1) selectHud(ids.first())
-        lastWornHudIds = ids
+        val changed = multiHudState.reconcileWornHuds(list.map { it.localId })
+        if (changed) {
+            val activeGrab = activeHudGrab
+            if (activeGrab != null && activeGrab.hudRootId !in visibleHudIds) {
+                cancelActiveHudGrab()
+            }
+            if (visibleHudIds.isEmpty()) hudEditLayoutMode = false
+            attachedSurface?.invalidateVirtualNodes()
+        }
     }
 
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
@@ -983,6 +1043,7 @@ class WorldRenderer(
     }
 
     override fun stop() {
+        cancelActiveHudGrab()
         started = false
         lastFrame = 0L
         lastRenderedFrameNanos = 0L
@@ -4190,14 +4251,59 @@ class WorldRenderer(
                     lastDownTimeMs = e.eventTime
                     tapDetector.onDown(e.x, e.y, e.eventTime)
                     worldSv?.onViewportTouchDown?.invoke()
+                    if (!hudEditActive && !diagnosticPickMode && visibleHudIds.isNotEmpty() && v.width > 0 && v.height > 0) {
+                        val hit = hudRenderer.pickAt(e.x, e.y, v.width, v.height)
+                        if (hit != null && session.beginTouchObject(
+                                hit.pick.localId,
+                                hit.pick.faceIndex,
+                                hit.position,
+                                hit.pick.uv,
+                                hit.pick.st,
+                            )
+                        ) {
+                            activeHudGrab = hit
+                            LinkpointHaptics.perform(v, HapticEffect.HUD_TAP, hapticsEnabled)
+                        } else {
+                            activeHudGrab = null
+                        }
+                    } else {
+                        cancelActiveHudGrab()
+                    }
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (activeHudGrab != null) return true
                     if (e.pointerCount == 2) {
                         LinkpointHaptics.perform(v, HapticEffect.GESTURE_START, hapticsEnabled)
                     }
                     if (e.pointerCount >= 2) tapDetector.onPointerDown(spread(e))
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    val grab = activeHudGrab
+                    if (grab != null) {
+                        val repick = if (v.width > 0 && v.height > 0) {
+                            hudRenderer.pickHud(grab.hudRootId, e.x, e.y, v.width, v.height)
+                        } else {
+                            null
+                        }
+                        val nextPos = repick?.position
+                            ?: app.linkpoint.core.scene.HudLayout.touchPosition(
+                                grab.point,
+                                e.x,
+                                e.y,
+                                v.width.coerceAtLeast(1).toFloat(),
+                                v.height.coerceAtLeast(1).toFloat(),
+                            )
+                        val nextFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
+                        val nextUv = repick?.pick?.uv ?: grab.pick.uv
+                        val nextSt = repick?.pick?.st ?: grab.pick.st
+                        activeHudGrab = if (repick != null) {
+                            repick
+                        } else {
+                            grab.copy(position = nextPos)
+                        }
+                        session.updateTouchObject(grab.pick.localId, nextFace, nextPos, nextUv, nextSt)
+                        return true
+                    }
                     val move = tapDetector.onMove(
                         x = e.x,
                         y = e.y,
@@ -4206,29 +4312,53 @@ class WorldRenderer(
                     )
                     if (move.isPinching) {
                         if (hudEditActive) {
-                            hudScaleFactor = (hudScaleFactor * move.pinchRatio).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
+                            multiHudState.multiplyScale(move.pinchRatio)
                         } else {
                             distance = (distance / move.pinchRatio.coerceAtLeast(0.05f)).coerceIn(1.5f, 80f)
                         }
                     } else if (move.isDragging && (move.panDx != 0f || move.panDy != 0f)) {
                         if (hudEditActive) {
-                            // Dragging pans the displayed HUD only while Adjust HUD mode is explicitly active.
+                            // Dragging pans the active HUD only while Adjust HUD mode is explicitly active.
                             val unit = (v.height.coerceAtLeast(1) / 2f) // pixels per view unit (half-height = 1)
-                            hudOffsetX = (hudOffsetX - move.panDx / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-                            hudOffsetY = (hudOffsetY - move.panDy / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+                            multiHudState.nudgeOffset(-move.panDx / unit, -move.panDy / unit)
                         } else {
                             cameraRig.handleTouchDrag(move.panDx, move.panDy)
                         }
                     }
                 }
                 MotionEvent.ACTION_POINTER_UP -> {
+                    if (activeHudGrab != null) return true
                     val remIdx = if (e.actionIndex == 0 && e.pointerCount > 1) 1 else 0
                     tapDetector.onPointerUp(e.getX(remIdx), e.getY(remIdx))
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    cancelActiveHudGrab()
                     tapDetector.onCancel()
                 }
                 MotionEvent.ACTION_UP -> {
+                    val grab = activeHudGrab
+                    if (grab != null) {
+                        activeHudGrab = null
+                        val repick = if (v.width > 0 && v.height > 0) {
+                            hudRenderer.pickHud(grab.hudRootId, e.x, e.y, v.width, v.height)
+                        } else {
+                            null
+                        }
+                        val endPos = repick?.position
+                            ?: app.linkpoint.core.scene.HudLayout.touchPosition(
+                                grab.point,
+                                e.x,
+                                e.y,
+                                v.width.coerceAtLeast(1).toFloat(),
+                                v.height.coerceAtLeast(1).toFloat(),
+                            )
+                        val endFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
+                        val endUv = repick?.pick?.uv ?: grab.pick.uv
+                        val endSt = repick?.pick?.st ?: grab.pick.st
+                        session.endTouchObject(grab.pick.localId, endFace, endPos, endUv, endSt)
+                        tapDetector.onCancel()
+                        return true
+                    }
                     val touchExploration = worldSv?.isTouchExplorationEnabled() == true
                     val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
                     if (tapDetector.onUp(e.x, e.y, upTimeMs)) {

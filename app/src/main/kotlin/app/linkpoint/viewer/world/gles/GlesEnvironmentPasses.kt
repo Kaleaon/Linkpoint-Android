@@ -918,11 +918,23 @@ internal class GlesHudPass(
         val localMatrix: FloatArray,
     )
 
-    private var builtForId: Long? = null
-    private var builtFingerprint: Int = 0
-    private var incomplete: Boolean = false
-    private var extents: HudExtents? = null
-    private val members = ArrayList<HudMember>()
+    private data class HudSnapshot(
+        val rootObj: SimObject,
+        val placements: List<HudPrimPlacement>,
+        val extents: HudExtents,
+    )
+
+    private class GlesHudSlot(
+        val hudId: Long,
+        val members: ArrayList<HudMember> = ArrayList(),
+        var placements: List<HudPrimPlacement> = emptyList(),
+        var extents: HudExtents? = null,
+        var fingerprint: Int = 0,
+        var incomplete: Boolean = false,
+    )
+
+    private val slots = LinkedHashMap<Long, GlesHudSlot>()
+    @Volatile private var snapshots: Map<Long, HudSnapshot> = emptyMap()
     private val orthoProj = FloatArray(16)
     private val combinedModel = FloatArray(16)
     private var aspect: Float = 1f
@@ -934,44 +946,67 @@ internal class GlesHudPass(
 
     fun syncAndDraw(
         program: GlesProgram?,
-        displayedHudId: Long?,
-        hudScaleFactor: Float,
-        hudOffsetX: Float,
-        hudOffsetY: Float,
+        visibleHudIds: List<Long>,
+        transformFor: (Long) -> app.linkpoint.viewer.world.HudLayoutTransform,
     ) {
-        if (displayedHudId == null) {
-            if (builtForId != null) clearMembers()
+        if (visibleHudIds.isEmpty()) {
+            if (slots.isNotEmpty()) clearMembers()
             return
         }
-        val rootObj = session.scene.get(displayedHudId)
-        if (rootObj == null) {
-            if (builtForId != null) clearMembers()
-            return
+
+        val visibleSet = visibleHudIds.toHashSet()
+        var snapshotsDirty = false
+        val iter = slots.entries.iterator()
+        while (iter.hasNext()) {
+            val (id, slot) = iter.next()
+            if (id !in visibleSet || session.scene.get(id) == null) {
+                destroySlotMembers(slot)
+                iter.remove()
+                snapshotsDirty = true
+            }
         }
-        val ms = session.scene.members(rootObj)
-        val fp = fingerprint(rootObj, ms)
-        if (displayedHudId != builtForId || fp != builtFingerprint || incomplete) {
-            rebuild(rootObj, ms, fp)
+
+        val drawSlots = ArrayList<Pair<GlesHudSlot, SimObject>>(visibleHudIds.size)
+        for (id in visibleHudIds) {
+            val rootObj = session.scene.get(id) ?: continue
+            val slot = slots.getOrPut(id) {
+                snapshotsDirty = true
+                GlesHudSlot(id)
+            }
+            val ms = session.scene.members(rootObj)
+            val fp = fingerprint(rootObj, ms)
+            if (fp != slot.fingerprint || slot.incomplete || slot.extents == null) {
+                rebuildSlot(slot, rootObj, ms, fp)
+                snapshotsDirty = true
+            }
+            if (slot.extents != null && slot.members.isNotEmpty()) {
+                drawSlots += slot to rootObj
+            }
         }
-        val ext = extents ?: return
-        if (program == null || members.isEmpty()) return
+
+        if (snapshotsDirty) {
+            publishSnapshots(visibleHudIds)
+        }
+        if (program == null || drawSlots.isEmpty()) return
 
         // Pre-upload HUD textures into GL before clearing depth or drawing any HUD face.
         var queuedHudTextures = false
-        for (m in members) {
-            val liveObj = session.scene.get(m.obj.localId) ?: m.obj
-            for (i in m.faces.indices) {
-                val buf = m.faces[i]
-                val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
-                val texId = if (app?.hasTexture == true) app.textureId else continue
-                if (!textures.isResidentFull(texId)) {
-                    textures.enqueuePriority(
-                        id = texId,
-                        priorityTier = PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
-                        distanceSq = 0f,
-                        highPriority = true,
-                    )
-                    queuedHudTextures = true
+        for ((slot, _) in drawSlots) {
+            for (m in slot.members) {
+                val liveObj = session.scene.get(m.obj.localId) ?: m.obj
+                for (i in m.faces.indices) {
+                    val buf = m.faces[i]
+                    val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
+                    val texId = if (app?.hasTexture == true) app.textureId else continue
+                    if (!textures.isResidentFull(texId)) {
+                        textures.enqueuePriority(
+                            id = texId,
+                            priorityTier = PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
+                            distanceSq = 0f,
+                            highPriority = true,
+                        )
+                        queuedHudTextures = true
+                    }
                 }
             }
         }
@@ -979,7 +1014,7 @@ internal class GlesHudPass(
             textures.drainPriorityQueueAndCollectUploaded(maxItems = 6)
         }
 
-        // Lumiya's classic HUD pass: clear depth only so the HUD draws cleanly over the 3D scene.
+        // Lumiya's classic HUD pass: clear depth only so all HUDs draw cleanly over the 3D scene.
         GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glDepthMask(true)
@@ -987,153 +1022,239 @@ internal class GlesHudPass(
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
 
-        val fit = HudLayout.fitMatrix(ext, hudScaleFactor, hudOffsetX, hudOffsetY)
         program.use()
         GLES20.glUniformMatrix4fv(program.uniform("uOrthoProj"), 1, false, orthoProj, 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform1i(program.uniform("uTex"), 0)
 
-        for (m in members) {
-            val liveObj = session.scene.get(m.obj.localId) ?: m.obj
-            Matrix.multiplyMM(combinedModel, 0, fit, 0, m.localMatrix, 0)
-            GLES20.glUniformMatrix4fv(program.uniform("uModel"), 1, false, combinedModel, 0)
-            for (i in m.faces.indices) {
-                val buf = m.faces[i]
-                val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
-                val c = app?.color ?: floatArrayOf(1f, 1f, 1f, 1f)
-                if (c[3] < 0.01f) continue
-                val texId = if (app?.hasTexture == true) app.textureId else null
-                val tex = texId?.let { textures.peekResident(it) ?: textures.get(it, highPriority = true) }
-                if (tex?.isFullyTransparent == true) continue
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex?.glId ?: textures.whiteTextureId)
-                GLES20.glUniform4f(program.uniform("uColor"), c[0], c[1], c[2], c[3])
-                GLES20.glUniform4f(
-                    program.uniform("uUvTransform"),
-                    app?.repeatU ?: 1f,
-                    app?.repeatV ?: 1f,
-                    app?.offsetU ?: 0f,
-                    app?.offsetV ?: 0f,
-                )
-                val rot = app?.rotation ?: 0f
-                GLES20.glUniform2f(program.uniform("uUvRot"), cos(rot), sin(rot))
-                GLES20.glUniform1f(program.uniform("uAlphaCutoff"), 0.01f)
-                GlesGeometryBuilder.drawMesh(program, buf)
+        for ((orderIndex, pair) in drawSlots.withIndex()) {
+            val (slot, rootObj) = pair
+            val ext = slot.extents ?: continue
+            val transform = transformFor(slot.hudId)
+            val point = AttachmentPoint.of(rootObj.attachmentPoint)
+            val fit = HudLayout.fitMatrix(
+                extents = ext,
+                userScale = transform.scaleFactor,
+                offsetH = transform.offsetX,
+                offsetV = transform.offsetY,
+                anchorY = point?.anchorY ?: 0f,
+                anchorZ = point?.anchorZ ?: 0f,
+                aspect = aspect,
+                zOffset = orderIndex * HUD_LAYER_Z_STEP,
+            )
+            for (m in slot.members) {
+                val liveObj = session.scene.get(m.obj.localId) ?: m.obj
+                Matrix.multiplyMM(combinedModel, 0, fit, 0, m.localMatrix, 0)
+                GLES20.glUniformMatrix4fv(program.uniform("uModel"), 1, false, combinedModel, 0)
+                for (i in m.faces.indices) {
+                    val buf = m.faces[i]
+                    val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
+                    val c = app?.color ?: floatArrayOf(1f, 1f, 1f, 1f)
+                    if (c[3] < 0.01f) continue
+                    val texId = if (app?.hasTexture == true) app.textureId else null
+                    val tex = texId?.let { textures.peekResident(it) ?: textures.get(it, highPriority = true) }
+                    if (tex?.isFullyTransparent == true) continue
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex?.glId ?: textures.whiteTextureId)
+                    GLES20.glUniform4f(program.uniform("uColor"), c[0], c[1], c[2], c[3])
+                    GLES20.glUniform4f(
+                        program.uniform("uUvTransform"),
+                        app?.repeatU ?: 1f,
+                        app?.repeatV ?: 1f,
+                        app?.offsetU ?: 0f,
+                        app?.offsetV ?: 0f,
+                    )
+                    val rot = app?.rotation ?: 0f
+                    GLES20.glUniform2f(program.uniform("uUvRot"), cos(rot), sin(rot))
+                    GLES20.glUniform1f(program.uniform("uAlphaCutoff"), 0.01f)
+                    GlesGeometryBuilder.drawMesh(program, buf)
+                }
             }
         }
         GLES20.glDisable(GLES20.GL_BLEND)
     }
 
+    fun pickAt(
+        visibleHudIds: List<Long>,
+        transformFor: (Long) -> app.linkpoint.viewer.world.HudLayoutTransform,
+        x: Float,
+        y: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+    ): app.linkpoint.viewer.world.HudPickHit? {
+        if (visibleHudIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) return null
+        for (id in visibleHudIds.asReversed()) {
+            val hit = pickHud(id, transformFor(id), x, y, viewWidth, viewHeight)
+            if (hit != null) return hit
+        }
+        return null
+    }
+
+    fun pickHud(
+        hudRootId: Long,
+        transform: app.linkpoint.viewer.world.HudLayoutTransform,
+        x: Float,
+        y: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+    ): app.linkpoint.viewer.world.HudPickHit? {
+        if (viewWidth <= 0 || viewHeight <= 0) return null
+        val snap = snapshotFor(hudRootId) ?: return null
+        val point = AttachmentPoint.of(snap.rootObj.attachmentPoint) ?: return null
+        val safeAspect = (viewWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.1f)
+        val ndcX = 2f * x / viewWidth.coerceAtLeast(1) - 1f
+        val ndcY = 1f - 2f * y / viewHeight.coerceAtLeast(1)
+        val (origin, dir) = HudLayout.pickRay(
+            ndcX = ndcX,
+            ndcY = ndcY,
+            aspect = safeAspect,
+            extents = snap.extents,
+            userScale = transform.scaleFactor,
+            offsetH = transform.offsetX,
+            offsetV = transform.offsetY,
+            anchorY = point.anchorY,
+            anchorZ = point.anchorZ,
+        )
+        val prims = snap.placements.mapNotNull { p ->
+            val liveObj = session.scene.get(p.obj.localId) ?: p.obj
+            val faces = cpuFacesFor(liveObj) ?: return@mapNotNull null
+            HudPickPrim(liveObj.localId, p, liveObj.scale, faces, faces.map { liveObj.textures?.face(it.faceIndex) })
+        }
+        val hit = HudLayout.pick(origin, dir, prims) ?: return null
+        val position = HudLayout.touchPosition(point, x, y, viewWidth.toFloat(), viewHeight.toFloat())
+        return app.linkpoint.viewer.world.HudPickHit(hudRootId, point, hit, position)
+    }
+
     fun onTap(
-        displayedHudId: Long?,
-        hudScaleFactor: Float,
-        hudOffsetX: Float,
-        hudOffsetY: Float,
+        visibleHudIds: List<Long>,
+        transformFor: (Long) -> app.linkpoint.viewer.world.HudLayoutTransform,
         x: Float,
         y: Float,
         viewWidth: Int,
         viewHeight: Int,
     ): Boolean {
-        val id = displayedHudId ?: return false
-        val rootObj = session.scene.get(id) ?: return false
-        val ext = extents ?: return false
-        val ndcX = 2f * x / viewWidth.coerceAtLeast(1) - 1f
-        val ndcY = 1f - 2f * y / viewHeight.coerceAtLeast(1)
-        val (origin, dir) = HudLayout.pickRay(ndcX, ndcY, aspect, ext, hudScaleFactor, hudOffsetX, hudOffsetY)
-        val prims = members.mapNotNull { m ->
-            val faces = cpuFacesFor(m.obj) ?: return@mapNotNull null
-            HudPickPrim(m.obj.localId, m.placement, m.obj.scale, faces, faces.map { m.obj.textures?.face(it.faceIndex) })
-        }
-        val hit = HudLayout.pick(origin, dir, prims) ?: return false
-        val point = AttachmentPoint.of(rootObj.attachmentPoint) ?: return false
-        val position = HudLayout.touchPosition(point, x, y, viewWidth.toFloat())
-        session.touchObject(hit.localId, hit.faceIndex, position, hit.uv, hit.st)
+        val hit = pickAt(visibleHudIds, transformFor, x, y, viewWidth, viewHeight) ?: return false
+        session.touchObject(hit.pick.localId, hit.pick.faceIndex, hit.position, hit.pick.uv, hit.pick.st)
         return true
     }
 
     fun virtualNodes(
-        displayedHudId: Long?,
-        hudScaleFactor: Float,
-        hudOffsetX: Float,
-        hudOffsetY: Float,
+        visibleHudIds: List<Long>,
+        transformFor: (Long) -> app.linkpoint.viewer.world.HudLayoutTransform,
         viewWidth: Int,
         viewHeight: Int,
     ): List<VirtualWorldNode> {
-        if (displayedHudId == null || viewWidth <= 0 || viewHeight <= 0) return emptyList()
-        val root = session.scene.get(displayedHudId) ?: return emptyList()
-        val ext = extents ?: return emptyList()
+        if (visibleHudIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) return emptyList()
         val safeAspect = (viewWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.1f)
-        val fit = HudLayout.fitMatrix(ext, hudScaleFactor, hudOffsetX, hudOffsetY)
-        val rootLabel = root.fullId?.let { session.knownName(it) }?.trim()?.takeIf { it.isNotEmpty() }
-            ?: AttachmentPoint.of(root.attachmentPoint)?.let { "HUD ${it.name}" }
-            ?: "HUD"
-        val out = ArrayList<VirtualWorldNode>(members.size)
+        val out = ArrayList<VirtualWorldNode>()
         val corners = floatArrayOf(-0.5f, 0.5f)
         val minTargetPx = minOf(36, viewWidth, viewHeight).coerceAtLeast(1)
-        for ((idx, m) in members.withIndex()) {
-            val live = session.scene.get(m.obj.localId) ?: m.obj
-            val s = live.scale
-            var minPx = Float.MAX_VALUE; var maxPx = -Float.MAX_VALUE
-            var minPy = Float.MAX_VALUE; var maxPy = -Float.MAX_VALUE
-            var frontZ = -Float.MAX_VALUE
-            for (sx in corners) for (sy in corners) for (sz in corners) {
-                val pt = m.placement.position + m.placement.rotation.rotate(Vec3(sx * s.x, sy * s.y, sz * s.z))
-                val vp = HudLayout.applyMatrix(fit, pt)
-                val px = ((vp.x / safeAspect) + 1f) * 0.5f * viewWidth
-                val py = (1f - vp.y) * 0.5f * viewHeight
-                if (px < minPx) minPx = px; if (px > maxPx) maxPx = px
-                if (py < minPy) minPy = py; if (py > maxPy) maxPy = py
-                if (vp.z > frontZ) frontZ = vp.z
-            }
-            if (maxPx < 0f || minPx > viewWidth || maxPy < 0f || minPy > viewHeight) continue
-            val cx = ((minPx + maxPx) * 0.5f).coerceIn(0f, viewWidth.toFloat())
-            val cy = ((minPy + maxPy) * 0.5f).coerceIn(0f, viewHeight.toFloat())
-            var left = minPx.roundToInt().coerceIn(0, viewWidth - 1)
-            var right = maxPx.roundToInt().coerceIn(left + 1, viewWidth)
-            var top = minPy.roundToInt().coerceIn(0, viewHeight - 1)
-            var bottom = maxPy.roundToInt().coerceIn(top + 1, viewHeight)
-            if (right - left < minTargetPx) {
-                left = (cx.roundToInt() - minTargetPx / 2).coerceIn(0, (viewWidth - minTargetPx).coerceAtLeast(0))
-                right = (left + minTargetPx).coerceAtMost(viewWidth)
-            }
-            if (bottom - top < minTargetPx) {
-                top = (cy.roundToInt() - minTargetPx / 2).coerceIn(0, (viewHeight - minTargetPx).coerceAtLeast(0))
-                bottom = (top + minTargetPx).coerceAtMost(viewHeight)
-            }
-            val name = live.fullId?.let { session.knownName(it) }?.trim()?.takeIf { it.isNotEmpty() }
-            val hover = live.text?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }?.take(64)
-            val label = buildString {
-                append(hover ?: name ?: "$rootLabel Button")
-                if (members.size > 1) append(" (${idx + 1})")
-            }
-            out += VirtualWorldNode(
-                virtualId = app.linkpoint.viewer.world.WorldSurfaceView.hudVirtualId(live.localId),
-                boundsInParent = Rect(left, top, right, bottom),
-                label = label,
-                roleDescription = "HUD control",
-                isHudPrim = true,
-                localId = live.localId,
-                centerXPx = cx,
-                centerYPx = cy,
-                hitPriority = frontZ,
+
+        for ((orderIndex, hudId) in visibleHudIds.withIndex()) {
+            val snap = snapshotFor(hudId) ?: continue
+            val point = AttachmentPoint.of(snap.rootObj.attachmentPoint)
+            val transform = transformFor(hudId)
+            val fit = HudLayout.fitMatrix(
+                extents = snap.extents,
+                userScale = transform.scaleFactor,
+                offsetH = transform.offsetX,
+                offsetV = transform.offsetY,
+                anchorY = point?.anchorY ?: 0f,
+                anchorZ = point?.anchorZ ?: 0f,
+                aspect = safeAspect,
+                zOffset = orderIndex * HUD_LAYER_Z_STEP,
             )
+            val rootLabel = snap.rootObj.fullId?.let { session.knownName(it) }?.trim()?.takeIf { it.isNotEmpty() }
+                ?: point?.let { "HUD ${it.name}" }
+                ?: "HUD"
+            for ((idx, p) in snap.placements.withIndex()) {
+                val live = session.scene.get(p.obj.localId) ?: p.obj
+                val s = live.scale
+                var minPx = Float.MAX_VALUE; var maxPx = -Float.MAX_VALUE
+                var minPy = Float.MAX_VALUE; var maxPy = -Float.MAX_VALUE
+                var frontZ = -Float.MAX_VALUE
+                for (sx in corners) for (sy in corners) for (sz in corners) {
+                    val pt = p.position + p.rotation.rotate(Vec3(sx * s.x, sy * s.y, sz * s.z))
+                    val vp = HudLayout.applyMatrix(fit, pt)
+                    val px = ((vp.x / safeAspect) + 1f) * 0.5f * viewWidth
+                    val py = (1f - vp.y) * 0.5f * viewHeight
+                    if (px < minPx) minPx = px; if (px > maxPx) maxPx = px
+                    if (py < minPy) minPy = py; if (py > maxPy) maxPy = py
+                    if (vp.z > frontZ) frontZ = vp.z
+                }
+                if (maxPx < 0f || minPx > viewWidth || maxPy < 0f || minPy > viewHeight) continue
+                val cx = ((minPx + maxPx) * 0.5f).coerceIn(0f, viewWidth.toFloat())
+                val cy = ((minPy + maxPy) * 0.5f).coerceIn(0f, viewHeight.toFloat())
+                var left = minPx.roundToInt().coerceIn(0, viewWidth - 1)
+                var right = maxPx.roundToInt().coerceIn(left + 1, viewWidth)
+                var top = minPy.roundToInt().coerceIn(0, viewHeight - 1)
+                var bottom = maxPy.roundToInt().coerceIn(top + 1, viewHeight)
+                if (right - left < minTargetPx) {
+                    left = (cx.roundToInt() - minTargetPx / 2).coerceIn(0, (viewWidth - minTargetPx).coerceAtLeast(0))
+                    right = (left + minTargetPx).coerceAtMost(viewWidth)
+                }
+                if (bottom - top < minTargetPx) {
+                    top = (cy.roundToInt() - minTargetPx / 2).coerceIn(0, (viewHeight - minTargetPx).coerceAtLeast(0))
+                    bottom = (top + minTargetPx).coerceAtMost(viewHeight)
+                }
+                val name = live.fullId?.let { session.knownName(it) }?.trim()?.takeIf { it.isNotEmpty() }
+                val hover = live.text?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }?.take(64)
+                val label = buildString {
+                    append(hover ?: name ?: "$rootLabel Button")
+                    if (snap.placements.size > 1) append(" (${idx + 1})")
+                }
+                out += VirtualWorldNode(
+                    virtualId = app.linkpoint.viewer.world.WorldSurfaceView.hudVirtualId(live.localId),
+                    boundsInParent = Rect(left, top, right, bottom),
+                    label = label,
+                    roleDescription = "HUD control",
+                    isHudPrim = true,
+                    localId = live.localId,
+                    centerXPx = cx,
+                    centerYPx = cy,
+                    hitPriority = orderIndex * 20f + frontZ,
+                )
+            }
         }
+        out.sortWith(compareBy({ it.boundsInParent.top / 24 }, { it.boundsInParent.left }, { -it.hitPriority }))
         return out
     }
 
-    private fun rebuild(rootObj: SimObject, ms: List<SimObject>, fp: Int) {
-        clearMembers()
-        builtForId = rootObj.localId
-        builtFingerprint = fp
-        incomplete = false
+    private fun snapshotFor(hudId: Long): HudSnapshot? {
+        snapshots[hudId]?.let { return it }
+        val root = session.scene.get(hudId) ?: return null
+        val ms = session.scene.members(root)
+        val pls = ms.mapNotNull { o ->
+            session.scene.relativeTransform(o, root)?.let { (p, r) -> HudPrimPlacement(o, p, r) }
+        }
+        val ext = HudLayout.extents(pls) ?: return null
+        return HudSnapshot(root, pls, ext)
+    }
+
+    private fun publishSnapshots(visibleIds: List<Long>) {
+        val next = LinkedHashMap<Long, HudSnapshot>(visibleIds.size)
+        for (id in visibleIds) {
+            val slot = slots[id] ?: continue
+            val root = session.scene.get(id) ?: continue
+            val ext = slot.extents ?: continue
+            next[id] = HudSnapshot(root, slot.placements, ext)
+        }
+        snapshots = next
+    }
+
+    private fun rebuildSlot(slot: GlesHudSlot, rootObj: SimObject, ms: List<SimObject>, fp: Int) {
+        destroySlotMembers(slot)
+        slot.fingerprint = fp
+        slot.incomplete = false
         val pls = ms.mapNotNull { o ->
             session.scene.relativeTransform(o, rootObj)?.let { (p, r) -> HudPrimPlacement(o, p, r) }
         }
-        extents = HudLayout.extents(pls)
+        slot.placements = pls
+        slot.extents = HudLayout.extents(pls)
         for (p in pls) {
             val mask = Geometry.mirrorMask(p.obj.scale.x, p.obj.scale.y, p.obj.scale.z)
             val uploaded = uploadHudFaces(p.obj, mask)
             if (uploaded == null) {
-                incomplete = true
+                slot.incomplete = true
                 continue
             }
             if (uploaded.isEmpty()) continue
@@ -1142,7 +1263,7 @@ internal class GlesHudPass(
                 p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w,
                 kotlin.math.abs(p.obj.scale.x), kotlin.math.abs(p.obj.scale.y), kotlin.math.abs(p.obj.scale.z),
             )
-            members += HudMember(
+            slot.members += HudMember(
                 obj = p.obj,
                 placement = p,
                 faces = uploaded,
@@ -1150,6 +1271,14 @@ internal class GlesHudPass(
                 localMatrix = m,
             )
         }
+    }
+
+    private fun destroySlotMembers(slot: GlesHudSlot) {
+        for (m in slot.members) for (f in m.faces) f.destroy()
+        slot.members.clear()
+        slot.placements = emptyList()
+        slot.extents = null
+        slot.incomplete = false
     }
 
     private fun uploadHudFaces(o: SimObject, mask: Int): List<GlesMeshBuffer>? {
@@ -1223,13 +1352,14 @@ internal class GlesHudPass(
     }
 
     fun clearMembers() {
-        for (m in members) for (f in m.faces) f.destroy()
-        members.clear()
-        extents = null
-        builtForId = null
-        builtFingerprint = 0
-        incomplete = false
+        for (slot in slots.values) destroySlotMembers(slot)
+        slots.clear()
+        snapshots = emptyMap()
     }
 
     fun destroy() = clearMembers()
+
+    private companion object {
+        const val HUD_LAYER_Z_STEP = 0.02f
+    }
 }

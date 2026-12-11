@@ -27,6 +27,7 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaEntry
@@ -5108,6 +5109,25 @@ class ViewerSession(
         return true
     }
 
+    /**
+     * Detach a worn attachment (such as a HUD) directly by [localId] without blocking on
+     * synchronous inventory fetches. Enforces RLVa `@detach=n` restrictions before sending
+     * `ObjectDetach`.
+     */
+    fun detachWornObject(localId: Long, attachmentPointName: String = ""): Boolean {
+        requireConnected()
+        val resolvedPointName = attachmentPointName.ifBlank {
+            val pointId = scene.get(localId)?.attachmentPoint ?: 0
+            AttachmentPoint.of(pointId)?.name.orEmpty()
+        }
+        if (!rlva.canDetach(resolvedPointName)) {
+            _notices.tryEmit(ViewerNotice.Error("Detaching is restricted by RLVa"))
+            return false
+        }
+        circuit!!.send(Messages.objectDetach(agentId, sessionId, listOf(localId)))
+        return true
+    }
+
     /** Rez an inventory object 2 meters in front of our avatar with authentic metadata and CRC32. */
     fun rezInventoryItem(item: InventoryItem) {
         requireConnected()
@@ -7614,15 +7634,20 @@ class ViewerSession(
         resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.DISMISSED, "Dismissed")
     }
 
-    /**
-     * Touch an object face: ObjectGrab immediately followed by ObjectDeGrab, the
-     * pair a tap means (Lumiya's TouchObjectFace). This is the wire half of HUD
-     * interaction — the renderer picks the object/face and computes the
-     * SurfaceInfo ([position], [uv], [st] — see [Messages.objectGrab]) — and it
-     * works for any object, HUD or in-world.
-     */
-    fun touchObject(localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3): Boolean {
-        requireConnected()
+    private data class ActiveTouchGrab(
+        val localId: Long,
+        val objectId: UUID,
+        val lastUpdateMs: Long,
+        val faceIndex: Int,
+        val position: Vec3,
+        val uv: Vec3,
+        val st: Vec3,
+    )
+
+    private val touchGrabLock = Any()
+    private var activeTouchGrab: ActiveTouchGrab? = null
+
+    private fun checkTouchAllowed(localId: Long, position: Vec3): Boolean {
         val maxTouch = rlva.maxTouchDistanceMeters()
         if (maxTouch != null) {
             val sceneObj = scene.get(localId)
@@ -7636,7 +7661,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y
@@ -7649,6 +7674,113 @@ class ViewerSession(
                 }
             }
         }
+        return true
+    }
+
+    /**
+     * Begin a sustained touch grab on an object face (`ObjectGrab`, Low 117). Pair with
+     * [updateTouchObject] while dragging and [endTouchObject] on release or cancel.
+     */
+    fun beginTouchObject(
+        localId: Long,
+        faceIndex: Int,
+        position: Vec3,
+        uv: Vec3,
+        st: Vec3,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        requireConnected()
+        if (!checkTouchAllowed(localId, position)) return false
+        val previous = synchronized(touchGrabLock) {
+            val prev = activeTouchGrab
+            val objectId = scene.get(localId)?.fullId ?: Messages.NULL_UUID
+            activeTouchGrab = ActiveTouchGrab(
+                localId = localId,
+                objectId = objectId,
+                lastUpdateMs = nowMs,
+                faceIndex = faceIndex,
+                position = position,
+                uv = uv,
+                st = st,
+            )
+            prev
+        }
+        val c = circuit!!
+        if (previous != null) {
+            c.send(Messages.objectDeGrab(agentId, sessionId, previous.localId, previous.faceIndex, previous.position, previous.uv, previous.st))
+        }
+        c.send(Messages.objectGrab(agentId, sessionId, localId, faceIndex, position, uv, st))
+        return true
+    }
+
+    /**
+     * Stream updated surface coordinates for an active touch grab (`ObjectGrabUpdate`, Low 118),
+     * throttled to at most 20 updates/second ([TOUCH_GRAB_UPDATE_MIN_INTERVAL_MS]) to avoid
+     * flooding the simulator circuit during drag gestures.
+     */
+    fun updateTouchObject(
+        localId: Long,
+        faceIndex: Int,
+        position: Vec3,
+        uv: Vec3,
+        st: Vec3,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val c = circuit ?: return false
+        val updateInfo = synchronized(touchGrabLock) {
+            val current = activeTouchGrab ?: return false
+            if (current.localId != localId) return false
+            val elapsedMs = nowMs - current.lastUpdateMs
+            if (elapsedMs < TOUCH_GRAB_UPDATE_MIN_INTERVAL_MS) return false
+            activeTouchGrab = current.copy(
+                lastUpdateMs = nowMs,
+                faceIndex = faceIndex,
+                position = position,
+                uv = uv,
+                st = st,
+            )
+            current.objectId to elapsedMs.coerceAtLeast(0L)
+        }
+        c.send(
+            Messages.objectGrabUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                objectId = updateInfo.first,
+                faceIndex = faceIndex,
+                position = position,
+                uv = uv,
+                st = st,
+                timeSinceLastMs = updateInfo.second,
+            ),
+        )
+        return true
+    }
+
+    /**
+     * Release an active touch grab (`ObjectDeGrab`, Low 119). Safe to call on gesture cancel
+     * or renderer pause; always clears local grab tracking even if disconnected.
+     */
+    fun endTouchObject(localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3): Boolean {
+        synchronized(touchGrabLock) {
+            if (activeTouchGrab?.localId == localId) {
+                activeTouchGrab = null
+            }
+        }
+        val c = circuit ?: return false
+        c.send(Messages.objectDeGrab(agentId, sessionId, localId, faceIndex, position, uv, st))
+        return true
+    }
+
+    /**
+     * Touch an object face: ObjectGrab immediately followed by ObjectDeGrab, the
+     * pair a tap means (Lumiya's TouchObjectFace). This is the wire half of HUD
+     * interaction — the renderer picks the object/face and computes the
+     * SurfaceInfo ([position], [uv], [st] — see [Messages.objectGrab]) — and it
+     * works for any object, HUD or in-world.
+     */
+    fun touchObject(localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3): Boolean {
+        requireConnected()
+        if (!checkTouchAllowed(localId, position)) return false
         circuit!!.send(Messages.objectGrab(agentId, sessionId, localId, faceIndex, position, uv, st))
         circuit!!.send(Messages.objectDeGrab(agentId, sessionId, localId, faceIndex, position, uv, st))
         return true
@@ -8394,6 +8526,8 @@ class ViewerSession(
         private const val MAX_CAP_REFRESHES = 4
         /** Seed-gone re-probes (1+2+4+8s backoff, ~15s total) before disconnecting for re-login. */
         private const val MAX_SEED_GONE_PROBES = 4
+        /** Minimum interval between ObjectGrabUpdate packets (50ms = max 20 updates/sec). */
+        const val TOUCH_GRAB_UPDATE_MIN_INTERVAL_MS = 50L
     }
 
     private suspend fun agentUpdateLoop() {

@@ -223,6 +223,9 @@ fun WorldScreen(
                     scaleFactor = previous.hudScaleFactor,
                     offsetX = previous.hudOffsetX,
                     offsetY = previous.hudOffsetY,
+                    visibleHudIds = previous.visibleHudIds,
+                    layouts = previous.hudLayoutSnapshots(),
+                    knownWornHudIds = previous.wornHuds.map { it.localId },
                 )
                 engine.hudEditLayoutMode = previous.hudEditLayoutMode
                 engine.renderDebugFilter = previous.renderDebugFilter
@@ -664,6 +667,7 @@ fun WorldScreen(
     var stats by remember { mutableStateOf(renderer.stats) }
     var wornHuds by remember { mutableStateOf(renderer.wornHuds) }
     var displayedHud by remember { mutableStateOf(renderer.displayedHudId) }
+    var visibleHudIds by remember { mutableStateOf(renderer.visibleHudIds) }
     LaunchedEffect(displayedHud) {
         if (displayedHud == null) {
             hudEditLayoutMode = false
@@ -996,6 +1000,7 @@ fun WorldScreen(
                 host.updateLatestWorldStats(stats)
                 wornHuds = renderer.wornHuds
                 displayedHud = renderer.displayedHudId
+                visibleHudIds = renderer.visibleHudIds
                 hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
                 if (displayedHud == null && hudEditLayoutMode) {
                     hudEditLayoutMode = false
@@ -2210,47 +2215,110 @@ fun WorldScreen(
                         if (wornHuds.isNotEmpty()) {
                             Box {
                                 FilterChip(
-                                    selected = displayedHud != null,
+                                    selected = visibleHudIds.isNotEmpty(),
                                     onClick = {
                                         performHaptic(HapticEffect.CHIP_TAP)
-                                        if (wornHuds.size == 1) {
-                                            val only = wornHuds[0].localId
-                                            val nextId = if (displayedHud == only) null else only
-                                            renderer.selectHud(nextId)
-                                            displayedHud = renderer.displayedHudId
-                                            hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                                            if (displayedHud == null) hudEditLayoutMode = false
-                                        } else {
-                                            hudMenuOpen = true
-                                        }
+                                        hudMenuOpen = true
                                     },
                                     shape = MaterialTheme.shapes.small,
-                                    label = { Text("HUD") },
+                                    label = {
+                                        Text(
+                                            if (visibleHudIds.size > 1) "HUD (${visibleHudIds.size})" else "HUD",
+                                        )
+                                    },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("world_hud_button"),
                                 )
                                 DropdownMenu(expanded = hudMenuOpen, onDismissRequest = { hudMenuOpen = false }) {
-                                    for (option in wornHuds) {
-                                        DropdownMenuItem(
-                                            text = { Text(if (displayedHud == option.localId) "${option.label} · shown" else option.label) },
-                                            onClick = {
-                                                renderer.selectHud(option.localId)
-                                                displayedHud = renderer.displayedHudId
-                                                hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                                                hudMenuOpen = false
-                                            },
-                                        )
-                                    }
                                     DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.world_world_none)) },
+                                        text = { Text(stringResource(R.string.world_hud_show_all)) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_hud_show_all"),
                                         onClick = {
-                                            renderer.selectHud(null)
-                                            displayedHud = null
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            renderer.showAllHuds()
+                                            visibleHudIds = renderer.visibleHudIds
+                                            displayedHud = renderer.displayedHudId
+                                            hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.world_hud_hide_all)) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_hud_hide_all"),
+                                        onClick = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            renderer.hideAllHuds()
+                                            visibleHudIds = renderer.visibleHudIds
+                                            displayedHud = renderer.displayedHudId
                                             hudEditLayoutMode = false
                                             hudMenuOpen = false
                                         },
                                     )
+                                    HorizontalDivider()
+                                    for (option in wornHuds) {
+                                        val isShown = option.localId in visibleHudIds
+                                        val statusLabel = stringResource(
+                                            if (isShown) R.string.world_hud_shown_badge else R.string.world_hud_hidden_badge,
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("${option.label} · $statusLabel") },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_hud_toggle_${option.localId}"),
+                                            onClick = {
+                                                performHaptic(HapticEffect.CHIP_TAP)
+                                                renderer.toggleHudVisibility(option.localId)
+                                                visibleHudIds = renderer.visibleHudIds
+                                                displayedHud = renderer.displayedHudId
+                                                hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                                if (displayedHud == null) hudEditLayoutMode = false
+                                            },
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 2.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            TextButton(
+                                                onClick = {
+                                                    performHaptic(HapticEffect.CHIP_TAP)
+                                                    renderer.startEditingHud(option.localId)
+                                                    visibleHudIds = renderer.visibleHudIds
+                                                    displayedHud = renderer.displayedHudId
+                                                    hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                                    hudEditLayoutMode = true
+                                                    hudMenuOpen = false
+                                                },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("world_hud_adjust_${option.localId}"),
+                                            ) {
+                                                Text(stringResource(R.string.world_hud_action_adjust))
+                                            }
+                                            TextButton(
+                                                onClick = {
+                                                    val detached = host.session.detachWornObject(
+                                                        localId = option.localId,
+                                                        attachmentPointName = option.pointName,
+                                                    )
+                                                    performHaptic(if (detached) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                                                    if (detached) {
+                                                        hudMenuOpen = false
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("world_hud_detach_${option.localId}"),
+                                            ) {
+                                                Text(stringResource(R.string.world_hud_action_detach))
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
