@@ -215,6 +215,37 @@ object AvatarRig {
 
     val JOINT_INDEX: Map<String, Int> = JOINTS.withIndex().associate { (i, j) -> j.name to i }
 
+    private val PARENT_INDEX: IntArray = IntArray(JOINTS.size) { i ->
+        JOINTS[i].parent?.let { JOINT_INDEX[it] } ?: -1
+    }
+
+    private val IS_COLLISION_VOLUME: BooleanArray = BooleanArray(JOINTS.size) { i ->
+        val s = JOINTS[i].scale
+        s.x != 1f || s.y != 1f || s.z != 1f
+    }
+
+    private val UNIT_SCALE = Vec3(1f, 1f, 1f)
+
+    private val LEG_LEFT_INDICES = intArrayOf(
+        JOINT_INDEX.getValue("mHipLeft"),
+        JOINT_INDEX.getValue("mKneeLeft"),
+        JOINT_INDEX.getValue("mAnkleLeft"),
+        JOINT_INDEX.getValue("mFootLeft"),
+    )
+
+    private val LEG_RIGHT_INDICES = intArrayOf(
+        JOINT_INDEX.getValue("mHipRight"),
+        JOINT_INDEX.getValue("mKneeRight"),
+        JOINT_INDEX.getValue("mAnkleRight"),
+        JOINT_INDEX.getValue("mFootRight"),
+    )
+
+    private val FOOT_LEFT_IDX = JOINT_INDEX.getValue("mFootLeft")
+    private val FOOT_RIGHT_IDX = JOINT_INDEX.getValue("mFootRight")
+
+    private val REST_PELVIS_TO_FOOT: Float = -(LEG_LEFT_INDICES.sumOf { JOINTS[it].pos.z.toDouble() }.toFloat())
+    private val SOLE_THICKNESS: Float = SOLE_TO_PELVIS - REST_PELVIS_TO_FOOT
+
     /**
      * Exact parent bone + local offset for all 48 body attachment points (`AttachmentPoint` ids
      * 1..30 and 39..55), matching Second Life's `avatar_lad.xml` attachment table.
@@ -460,17 +491,101 @@ object AvatarRig {
         poserOverrides: Map<String, Quat> = emptyMap(),
     ): AvatarPose {
         val baseH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
-        val morphHeightScale = shapeMorph?.heightScale?.takeIf { it.isFinite() && it > 0f } ?: 1f
+        val visualParamsDriveHeight = shapeMorph?.hasVisualParams == true
+        val morphHeightScale = if (visualParamsDriveHeight) {
+            1f
+        } else {
+            shapeMorph?.heightScale?.takeIf { it.isFinite() && it > 0f } ?: 1f
+        }
         val clampedH = (baseH * morphHeightScale).coerceIn(0.6f, 4.0f)
         val hScale = clampedH / REST_HEIGHT
+        val fallbackZScale = if (visualParamsDriveHeight) 1f else hScale
         val resolvedHover = when {
             hoverZ.isFinite() && kotlin.math.abs(hoverZ) > 1e-4f -> hoverZ
             else -> shapeMorph?.extraHoverZ?.takeIf { it.isFinite() } ?: 0f
         }.coerceIn(-2f, 2f)
-        val pelvisBaseZ = -0.5f * clampedH + SOLE_TO_PELVIS * hScale + resolvedHover
+
+        // Propagate morph scales topologically (parent before child).
+        // Standard/Bento joints inherit parent worldScale; fitted-mesh collision volumes keep
+        // unpropagated local shapeMorph scales so they do not double-scale.
+        val worldScale = Array(JOINTS.size) { UNIT_SCALE }
+        if (shapeMorph != null && shapeMorph.jointScales.isNotEmpty()) {
+            for (i in JOINTS.indices) {
+                val j = JOINTS[i]
+                val ms = shapeMorph.scaleFor(j.name)
+                if (IS_COLLISION_VOLUME[i]) {
+                    worldScale[i] = ms
+                } else {
+                    val pIdx = PARENT_INDEX[i]
+                    if (pIdx < 0) {
+                        worldScale[i] = ms
+                    } else {
+                        val ps = worldScale[pIdx]
+                        worldScale[i] = Vec3(ps.x * ms.x, ps.y * ms.y, ps.z * ms.z)
+                    }
+                }
+            }
+        }
+
+        // Per-joint local offsets in parent space (rest/override + shape morph + `.anim`
+        // position tracks), scaled component-wise by parent worldScale.
+        // - `jointPosOverrides` are never multiplied by `hScale` on any axis.
+        // - When `visualParams` are empty or for Animesh, `fallbackZScale` applies only to the Z
+        //   axis of default rest offsets (leaving X and Y widths undistorted).
+        // Computed once: `AnimConstraints.apply` receives these exact parent-scale-adjusted offsets.
+        val localOffsets = Array(JOINTS.size) { i ->
+            val j = JOINTS[i]
+            val pIdx = PARENT_INDEX[i]
+            val ps = if (pIdx < 0) UNIT_SCALE else worldScale[pIdx]
+            val overridePos = jointPosOverrides[j.name]
+            val baseX: Float
+            val baseY: Float
+            val baseZ: Float
+            if (overridePos != null) {
+                baseX = overridePos.x
+                baseY = overridePos.y
+                baseZ = overridePos.z
+            } else {
+                baseX = j.pos.x
+                baseY = j.pos.y
+                baseZ = j.pos.z * fallbackZScale
+            }
+            val morphOff = shapeMorph?.offsetFor(j.name) ?: Vec3.ZERO
+            val animOff = blendedPose?.positions?.get(j.name) ?: Vec3.ZERO
+            Vec3(
+                (baseX + morphOff.x + animOff.x) * ps.x,
+                (baseY + morphOff.y + animOff.y) * ps.y,
+                (baseZ + morphOff.z + animOff.z) * ps.z,
+            )
+        }
+
+        // Derive effective pelvis-to-sole distance from static (non-anim) leg offsets so soles stay
+        // grounded at `-0.5 * clampedH` for short and tall avatars under both VisualParams height
+        // and fallback Z-only scaling.
+        fun staticLegZ(indices: IntArray): Float {
+            var sum = 0f
+            for (idx in indices) {
+                val j = JOINTS[idx]
+                val pIdx = PARENT_INDEX[idx]
+                val psZ = if (pIdx < 0) 1f else worldScale[pIdx].z
+                val baseZ = jointPosOverrides[j.name]?.z ?: (j.pos.z * fallbackZScale)
+                val morphZ = shapeMorph?.offsetFor(j.name)?.z ?: 0f
+                sum += (baseZ + morphZ) * psZ
+            }
+            return -sum
+        }
+        val avgLegZ = 0.5f * (staticLegZ(LEG_LEFT_INDICES) + staticLegZ(LEG_RIGHT_INDICES))
+        val soleThicknessScale = if (visualParamsDriveHeight) {
+            0.5f * (worldScale[FOOT_LEFT_IDX].z + worldScale[FOOT_RIGHT_IDX].z)
+        } else {
+            fallbackZScale
+        }
+        val effectiveSoleToPelvis = (avgLegZ + SOLE_THICKNESS * soleThicknessScale).coerceAtLeast(0.2f)
+        val legHeightScale = effectiveSoleToPelvis / SOLE_TO_PELVIS
+        val pelvisBaseZ = -0.5f * clampedH + effectiveSoleToPelvis + resolvedHover
 
         val localRot = HashMap(proceduralLocalRotations(motion, phaseSeconds))
-        val pelvisOffsetZ = proceduralPelvisOffsetZ(motion, phaseSeconds, hScale)
+        val pelvisOffsetZ = proceduralPelvisOffsetZ(motion, phaseSeconds, legHeightScale)
 
         // Layer real decoded `.anim` keyframe rotations on top of procedural locomotion.
         if (blendedPose != null && blendedPose.rotations.isNotEmpty()) {
@@ -490,21 +605,6 @@ object AvatarRig {
         val animControlsPelvisPos = blendedPose?.positions?.containsKey("mPelvis") == true
         val effectivePelvisOffsetZ = if (animControlsPelvisPos) 0f else pelvisOffsetZ
 
-        // Per-joint local offsets in parent space (rest + shape morph + `.anim`
-        // position tracks), scaled by height. Computed once: the constraint
-        // solver below needs the same values its FK pass uses.
-        val localOffsets = Array(JOINTS.size) { i ->
-            val j = JOINTS[i]
-            val basePos = jointPosOverrides[j.name] ?: j.pos
-            val morphOff = shapeMorph?.offsetFor(j.name) ?: Vec3.ZERO
-            val animOff = blendedPose?.positions?.get(j.name) ?: Vec3.ZERO
-            Vec3(
-                (basePos.x + morphOff.x + animOff.x) * hScale,
-                (basePos.y + morphOff.y + animOff.y) * hScale,
-                (basePos.z + morphOff.z + animOff.z) * hScale,
-            )
-        }
-
         fun runFk(
             rotations: Map<String, Quat>,
             extras: Map<String, Vec3>,
@@ -512,13 +612,14 @@ object AvatarRig {
             val worldPos = Array(JOINTS.size) { Vec3.ZERO }
             val worldRot = Array(JOINTS.size) { Quat.IDENTITY }
             val worldMat = Array(JOINTS.size) { FloatArray(16) }
-            for ((i, j) in JOINTS.withIndex()) {
+            for (i in JOINTS.indices) {
+                val j = JOINTS[i]
                 val lRot = rotations[j.name] ?: Quat.IDENTITY
                 val offset = localOffsets[i] + (extras[j.name] ?: Vec3.ZERO)
-                val pIdx = j.parent?.let { JOINT_INDEX[it] }
+                val pIdx = PARENT_INDEX[i]
                 val pos: Vec3
                 val rot: Quat
-                if (pIdx == null) {
+                if (pIdx < 0) {
                     pos = Vec3(offset.x, offset.y, pelvisBaseZ + effectivePelvisOffsetZ + offset.z)
                     rot = lRot
                 } else {
@@ -529,12 +630,8 @@ object AvatarRig {
                 }
                 worldPos[i] = pos
                 worldRot[i] = rot
-                val ms = shapeMorph?.scaleFor(j.name)
-                if (ms != null) {
-                    composeTrsMatrix(pos, rot, hScale * ms.x, hScale * ms.y, hScale * ms.z, worldMat[i])
-                } else {
-                    composeTrsMatrix(pos, rot, hScale, worldMat[i])
-                }
+                val ws = worldScale[i]
+                composeTrsMatrix(pos, rot, ws.x, ws.y, ws.z, worldMat[i])
             }
             return Triple(worldPos, worldRot, worldMat)
         }
@@ -562,7 +659,7 @@ object AvatarRig {
             worldMat = m2
         }
 
-        return AvatarPose(hScale, pelvisBaseZ + effectivePelvisOffsetZ, worldPos, worldRot, worldMat)
+        return AvatarPose(hScale, pelvisBaseZ + effectivePelvisOffsetZ, worldPos, worldRot, worldMat, worldScale)
     }
 
     /** Intrinsic Z * Y * X Euler angles (radians) -> unit quaternion. */
@@ -586,11 +683,14 @@ class AvatarPose(
     private val positions: Array<Vec3>,
     private val rotations: Array<Quat>,
     private val matrices: Array<FloatArray>,
+    private val scales: Array<Vec3> = Array(AvatarRig.JOINTS.size) { Vec3(1f, 1f, 1f) },
 ) {
     fun jointMatrix(name: String): FloatArray? = AvatarRig.JOINT_INDEX[name]?.let { matrices[it] }
+    internal fun jointMatrixByIndex(index: Int): FloatArray = matrices[index]
     fun pelvisMatrix(): FloatArray = matrices[0]
     fun jointPosition(name: String): Vec3 = AvatarRig.JOINT_INDEX[name]?.let { positions[it] } ?: positions[0]
     fun jointRotation(name: String): Quat = AvatarRig.JOINT_INDEX[name]?.let { rotations[it] } ?: rotations[0]
+    fun jointScale(name: String): Vec3 = AvatarRig.JOINT_INDEX[name]?.let { scales[it] } ?: scales[0]
 
     /**
      * Local (avatar-root space) position and rotation of a body attachment point
@@ -601,7 +701,12 @@ class AvatarPose(
         val idx = AvatarRig.JOINT_INDEX[anchor.bone] ?: 0
         val bonePos = positions[idx]
         val boneRot = rotations[idx]
-        val scaledOff = Vec3(anchor.offset.x * heightScale, anchor.offset.y * heightScale, anchor.offset.z * heightScale)
+        val boneScale = scales[idx]
+        val scaledOff = Vec3(
+            anchor.offset.x * boneScale.x,
+            anchor.offset.y * boneScale.y,
+            anchor.offset.z * boneScale.z,
+        )
         return (bonePos + boneRot.rotate(scaledOff)) to boneRot
     }
 }
@@ -625,6 +730,129 @@ object MeshSkinner {
     }
 
     /**
+     * Static per-skin bind invariants computed once per [LlMesh.MeshSkin]:
+     * - [jointIndices]: index into [AvatarRig.JOINTS] for each skin joint, or `-1` for unknown/custom joints.
+     * - [preparedBind]: flat `jointCount * 16` array storing `diag(scale) * inverseBind[j] * bindShape`
+     *   (with `diag(scale)` baked when collision-volume rest scale applies, or plain `inverseBind[j] * bindShape`).
+     * - [pelvisOffset]: finite pelvis Z offset (or `0f` when absent/non-finite).
+     */
+    internal class PreparedSkin(
+        val jointIndices: IntArray,
+        val preparedBind: FloatArray,
+        val pelvisOffset: Float,
+    )
+
+    internal fun prepareSkin(skin: LlMesh.MeshSkin): PreparedSkin {
+        val count = skin.jointNames.size
+        val jointIndices = IntArray(count)
+        val preparedBind = FloatArray(count * 16)
+        val pelvisOff = skin.pelvisOffset?.takeIf { it.isFinite() } ?: 0f
+        val referenceUnitScale = detectReferenceUnitScale(skin)
+        val tmp = FloatArray(16)
+        for (j in 0 until count) {
+            val resolvedName = resolveJointAlias(skin.jointNames[j])
+            val jointIdx = AvatarRig.JOINT_INDEX[resolvedName]
+            jointIndices[j] = jointIdx ?: -1
+            val ibm = skin.inverseBind[j]
+            mul4(ibm, skin.bindShape, tmp)
+            val base = j * 16
+            if (jointIdx != null) {
+                val jointDef = AvatarRig.JOINTS[jointIdx]
+                if (shouldApplyCollisionVolumeBaseScale(jointDef, ibm, tmp, referenceUnitScale)) {
+                    // Matrix multiplication is associative:
+                    // (jointWorld * diag(sx, sy, sz, 1)) * combinedBind == jointWorld * (diag(sx, sy, sz, 1) * combinedBind).
+                    val sx = jointDef.scale.x
+                    val sy = jointDef.scale.y
+                    val sz = jointDef.scale.z
+                    for (col in 0..3) {
+                        val c = col * 4
+                        preparedBind[base + c] = tmp[c] * sx
+                        preparedBind[base + c + 1] = tmp[c + 1] * sy
+                        preparedBind[base + c + 2] = tmp[c + 2] * sz
+                        preparedBind[base + c + 3] = tmp[c + 3]
+                    }
+                    continue
+                }
+            }
+            System.arraycopy(tmp, 0, preparedBind, base, 16)
+        }
+        return PreparedSkin(jointIndices, preparedBind, pelvisOff)
+    }
+
+    /**
+     * Multiply column-major 4x4 matrix [a] by the 4x4 matrix at [bOffset] in [bFlat], add
+     * [pelvisDeltaZ] to `out[outOffset + 14]`, and enforce affine row 3 `(0, 0, 0, 1)`.
+     */
+    private fun mul4AffineFromFlat(
+        a: FloatArray,
+        bFlat: FloatArray,
+        bOffset: Int,
+        pelvisDeltaZ: Float,
+        out: FloatArray,
+        outOffset: Int,
+    ) {
+        val a0 = a[0]; val a1 = a[1]; val a2 = a[2]
+        val a4 = a[4]; val a5 = a[5]; val a6 = a[6]
+        val a8 = a[8]; val a9 = a[9]; val a10 = a[10]
+        val a12 = a[12]; val a13 = a[13]; val a14 = a[14]
+
+        // Column 0
+        var b0 = bFlat[bOffset]; var b1 = bFlat[bOffset + 1]
+        var b2 = bFlat[bOffset + 2]; var b3 = bFlat[bOffset + 3]
+        out[outOffset] = a0 * b0 + a4 * b1 + a8 * b2 + a12 * b3
+        out[outOffset + 1] = a1 * b0 + a5 * b1 + a9 * b2 + a13 * b3
+        out[outOffset + 2] = a2 * b0 + a6 * b1 + a10 * b2 + a14 * b3
+        out[outOffset + 3] = 0f
+
+        // Column 1
+        b0 = bFlat[bOffset + 4]; b1 = bFlat[bOffset + 5]
+        b2 = bFlat[bOffset + 6]; b3 = bFlat[bOffset + 7]
+        out[outOffset + 4] = a0 * b0 + a4 * b1 + a8 * b2 + a12 * b3
+        out[outOffset + 5] = a1 * b0 + a5 * b1 + a9 * b2 + a13 * b3
+        out[outOffset + 6] = a2 * b0 + a6 * b1 + a10 * b2 + a14 * b3
+        out[outOffset + 7] = 0f
+
+        // Column 2
+        b0 = bFlat[bOffset + 8]; b1 = bFlat[bOffset + 9]
+        b2 = bFlat[bOffset + 10]; b3 = bFlat[bOffset + 11]
+        out[outOffset + 8] = a0 * b0 + a4 * b1 + a8 * b2 + a12 * b3
+        out[outOffset + 9] = a1 * b0 + a5 * b1 + a9 * b2 + a13 * b3
+        out[outOffset + 10] = a2 * b0 + a6 * b1 + a10 * b2 + a14 * b3
+        out[outOffset + 11] = 0f
+
+        // Column 3
+        b0 = bFlat[bOffset + 12]; b1 = bFlat[bOffset + 13]
+        b2 = bFlat[bOffset + 14]; b3 = bFlat[bOffset + 15]
+        out[outOffset + 12] = a0 * b0 + a4 * b1 + a8 * b2 + a12 * b3
+        out[outOffset + 13] = a1 * b0 + a5 * b1 + a9 * b2 + a13 * b3
+        out[outOffset + 14] = a2 * b0 + a6 * b1 + a10 * b2 + a14 * b3 + pelvisDeltaZ
+        out[outOffset + 15] = 1f
+    }
+
+    /**
+     * Compute one column-major 4x4 skinning matrix per joint in [skin] and write them into a
+     * contiguous flat buffer (`skin.jointNames.size * 16` floats). Reuses [outFlat] when non-null
+     * and large enough; otherwise allocates a new array.
+     */
+    fun paletteInto(skin: LlMesh.MeshSkin, pose: AvatarPose, outFlat: FloatArray? = null): FloatArray {
+        val prepared = skin.prepared
+        val jointIndices = prepared.jointIndices
+        val preparedBind = prepared.preparedBind
+        val count = jointIndices.size
+        val needed = count * 16
+        val dst = if (outFlat != null && outFlat.size >= needed) outFlat else FloatArray(needed)
+        val pelvis = pose.pelvisMatrix()
+        val pelvisDeltaZ = if (prepared.pelvisOffset != 0f) prepared.pelvisOffset * pose.heightScale else 0f
+        for (j in 0 until count) {
+            val idx = jointIndices[j]
+            val a = if (idx >= 0) pose.jointMatrixByIndex(idx) else pelvis
+            val base = j * 16
+            mul4AffineFromFlat(a, preparedBind, base, pelvisDeltaZ, dst, base)
+        }
+        return dst
+    }
+
+    /**
      * Precompute one column-major 4x4 skinning matrix per joint in [skin]:
      * `M[j] = JointWorld[j] * InverseBind[j] * BindShape`.
      *
@@ -638,40 +866,16 @@ object MeshSkinner {
      * so their vertices remain in the mesh's authored bind pose.
      */
     fun palette(skin: LlMesh.MeshSkin, pose: AvatarPose): Array<FloatArray> {
+        val prepared = skin.prepared
+        val jointIndices = prepared.jointIndices
+        val preparedBind = prepared.preparedBind
         val pelvis = pose.pelvisMatrix()
-        val pelvisOff = skin.pelvisOffset?.takeIf { it.isFinite() } ?: 0f
-        val referenceUnitScale = detectReferenceUnitScale(skin)
-        val tmp = FloatArray(16)
-        val scaledJoint = FloatArray(16)
-        return Array(skin.jointNames.size) { j ->
-            val resolvedName = resolveJointAlias(skin.jointNames[j])
-            val jointIdx = AvatarRig.JOINT_INDEX[resolvedName]
-            val jointWorld = if (jointIdx != null) pose.jointMatrix(resolvedName) else null
-            val mat = if (jointWorld != null) {
-                val ibm = skin.inverseBind[j]
-                mul4(ibm, skin.bindShape, tmp)
-                val effectiveJoint = applyCollisionVolumeBaseScaleIfNeeded(
-                    jointWorld = jointWorld,
-                    jointDef = AvatarRig.JOINTS[jointIdx!!],
-                    inverseBind = ibm,
-                    combinedBind = tmp,
-                    referenceUnitScale = referenceUnitScale,
-                    out = scaledJoint,
-                )
-                mul4(effectiveJoint, tmp)
-            } else {
-                mul4(skin.inverseBind[j], skin.bindShape, tmp)
-                mul4(pelvis, tmp)
-            }
-            if (pelvisOff != 0f) {
-                mat[14] += pelvisOff * pose.heightScale
-            }
-            // Enforce affine row 3 so GPU matrix skinning strictly matches 3x4 CPU skinning even
-            // when a mesh asset contains malformed row-3 entries in bind_shape/inverse_bind.
-            mat[3] = 0f
-            mat[7] = 0f
-            mat[11] = 0f
-            mat[15] = 1f
+        val pelvisDeltaZ = if (prepared.pelvisOffset != 0f) prepared.pelvisOffset * pose.heightScale else 0f
+        return Array(jointIndices.size) { j ->
+            val idx = jointIndices[j]
+            val a = if (idx >= 0) pose.jointMatrixByIndex(idx) else pelvis
+            val mat = FloatArray(16)
+            mul4AffineFromFlat(a, preparedBind, j * 16, pelvisDeltaZ, mat, 0)
             mat
         }
     }
@@ -742,27 +946,24 @@ object MeshSkinner {
 
     /**
      * Detect whether a collision volume's `inverseBind` matrix carries the baked inverse of its
-     * `avatar_skeleton.xml` rest scale (`u * S_base^-1 * R^T * T^-1`) and, if so, post-multiply
-     * [jointWorld] by `diag(jointDef.scale)`. Non-collision bones and unit-scale inverse-bind
-     * matrices pass through untouched regardless of meter/cm/inch authoring units.
+     * `avatar_skeleton.xml` rest scale (`u * S_base^-1 * R^T * T^-1`). Non-collision bones and
+     * unit-scale inverse-bind matrices return false regardless of meter/cm/inch authoring units.
      */
-    private fun applyCollisionVolumeBaseScaleIfNeeded(
-        jointWorld: FloatArray,
+    private fun shouldApplyCollisionVolumeBaseScale(
         jointDef: AvatarRig.JointDef,
         inverseBind: FloatArray,
         combinedBind: FloatArray,
         referenceUnitScale: Float,
-        out: FloatArray,
-    ): FloatArray {
+    ): Boolean {
         val sx = jointDef.scale.x
         val sy = jointDef.scale.y
         val sz = jointDef.scale.z
-        if (sx == 1f && sy == 1f && sz == 1f) return jointWorld
+        if (sx == 1f && sy == 1f && sz == 1f) return false
         val r0 = rowNorm(inverseBind, 0)
         val r1 = rowNorm(inverseBind, 1)
         val r2 = rowNorm(inverseBind, 2)
         val maxRaw = maxOf(r0, maxOf(r1, r2))
-        val shouldApply = if (referenceUnitScale > 0f) {
+        return if (referenceUnitScale > 0f) {
             maxRaw > referenceUnitScale * 1.5f
         } else {
             val maxCombined = maxOf(
@@ -771,12 +972,6 @@ object MeshSkinner {
             )
             maxRaw > 1.5f || (maxCombined > 1.5f && maxRaw < 0.8f)
         }
-        if (!shouldApply) return jointWorld
-        out[0] = jointWorld[0] * sx; out[1] = jointWorld[1] * sx; out[2] = jointWorld[2] * sx; out[3] = jointWorld[3] * sx
-        out[4] = jointWorld[4] * sy; out[5] = jointWorld[5] * sy; out[6] = jointWorld[6] * sy; out[7] = jointWorld[7] * sy
-        out[8] = jointWorld[8] * sz; out[9] = jointWorld[9] * sz; out[10] = jointWorld[10] * sz; out[11] = jointWorld[11] * sz
-        out[12] = jointWorld[12]; out[13] = jointWorld[13]; out[14] = jointWorld[14]; out[15] = jointWorld[15]
-        return out
     }
 
     /**
@@ -895,6 +1090,28 @@ object MeshSkinner {
             val srcIdx = activeJointIndices[i]
             if (srcIdx in fullPalette.indices) {
                 System.arraycopy(fullPalette[srcIdx], 0, dst, i * 16, 16)
+            }
+        }
+        return dst
+    }
+
+    /**
+     * Gather only [activeJointIndices] from a flat [flatPalette] (`jointCount * 16` floats) into a
+     * contiguous column-major float array (`activeJointIndices.size * 16` floats) for per-face
+     * compacted GPU skinning.
+     */
+    fun flattenCompactedPalette(
+        flatPalette: FloatArray,
+        activeJointIndices: IntArray,
+        out: FloatArray? = null,
+    ): FloatArray {
+        val needed = activeJointIndices.size * 16
+        val dst = if (out != null && out.size >= needed) out else FloatArray(needed)
+        val jointCount = flatPalette.size / 16
+        for (i in activeJointIndices.indices) {
+            val srcIdx = activeJointIndices[i]
+            if (srcIdx in 0 until jointCount) {
+                System.arraycopy(flatPalette, srcIdx * 16, dst, i * 16, 16)
             }
         }
         return dst
