@@ -229,9 +229,9 @@ class AgentWearablesAndCofSyncTest {
                     session.wornWearables.value.takeIf { it.size == 3 }
                 }
                 val worn = session.wornWearables.value
-                assertEquals(shapeItemId, worn[WearableType.SHAPE]?.itemId)
-                assertEquals(skinItemId, worn[WearableType.SKIN]?.itemId)
-                assertEquals(shirtItemId, worn[WearableType.SHIRT]?.itemId)
+                assertEquals(shapeItemId, worn[WearableType.SHAPE]?.single()?.itemId)
+                assertEquals(skinItemId, worn[WearableType.SKIN]?.single()?.itemId)
+                assertEquals(shirtItemId, worn[WearableType.SHIRT]?.single()?.itemId)
                 assertNull(worn[WearableType.PANTS])
             } finally {
                 session.logout()
@@ -285,7 +285,7 @@ class AgentWearablesAndCofSyncTest {
                     flags = WearableType.JACKET.code,
                 )
                 assertTrue(session.attachInventoryItem(jacket))
-                assertEquals(jacketItemId, session.wornWearables.value[WearableType.JACKET]?.itemId)
+                assertEquals(jacketItemId, session.wornWearables.value[WearableType.JACKET]?.single()?.itemId)
 
                 val updatePacket = eventually {
                     sim.receivedPackets.lastOrNull { it.first == Msg.AgentWearablesUpdate }
@@ -355,11 +355,11 @@ class AgentWearablesAndCofSyncTest {
                 val worn = session.wornWearables.value
                 // Old shirt replaced/removed; new jacket worn; shape replaced; skin/hair/eyes preserved!
                 assertNull("Old shirt should be removed on replace=true", worn[WearableType.SHIRT])
-                assertEquals(jacketItemId, worn[WearableType.JACKET]?.itemId)
-                assertEquals(newShapeItemId, worn[WearableType.SHAPE]?.itemId)
-                assertEquals(skinItemId, worn[WearableType.SKIN]?.itemId)
-                assertEquals(hairItemId, worn[WearableType.HAIR]?.itemId)
-                assertEquals(eyesItemId, worn[WearableType.EYES]?.itemId)
+                assertEquals(jacketItemId, worn[WearableType.JACKET]?.single()?.itemId)
+                assertEquals(newShapeItemId, worn[WearableType.SHAPE]?.single()?.itemId)
+                assertEquals(skinItemId, worn[WearableType.SKIN]?.single()?.itemId)
+                assertEquals(hairItemId, worn[WearableType.HAIR]?.single()?.itemId)
+                assertEquals(eyesItemId, worn[WearableType.EYES]?.single()?.itemId)
 
                 // Verify AgentWearablesUpdate carried true WearableType codes, RezSingleAttachmentFromInv was sent ONLY for the 3D object,
                 // UDP LinkInventoryItem fallback was used for COF links, and AgentSetAppearance was sent.

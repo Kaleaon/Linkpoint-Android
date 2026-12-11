@@ -5,6 +5,8 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -377,6 +379,131 @@ class OutfitWearablesAndAttachmentTest {
                 }
                 assertTrue("Save outfit must link target IDs rather than COF link IDs", shapeTargetId in createdLinkTargets)
                 assertFalse("COF link ID must be unwrapped before linking", cofShapeLinkId in createdLinkTargets)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearOutfitFolderPreservesStackedUniversalAndTattooLayersAndSavesAllLinksWithoutDuplicates(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(testHttp(), scope)
+            try {
+                val bomOutfitId = UUID.randomUUID()
+                val clothingFolderId = UUID.randomUUID()
+
+                val shapeId = UUID.randomUUID()
+                val shapeAssetId = UUID.randomUUID()
+                val tattoo1Id = UUID.randomUUID()
+                val tattoo2Id = UUID.randomUUID()
+                val universal1Id = UUID.randomUUID()
+                val universal2Id = UUID.randomUUID()
+                val tattoo1LinkId = UUID.randomUUID()
+                val tattoo2LinkId = UUID.randomUUID()
+                val universal1LinkId = UUID.randomUUID()
+                val universal2LinkId = UUID.randomUUID()
+
+                session.connect(buildLogin(sim))
+                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+
+                val folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                    myOutfitsId to InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                    bomOutfitId to InventoryFolder(bomOutfitId, myOutfitsId, "BoM Layered Outfit", 47, 1),
+                    clothingFolderId to InventoryFolder(clothingFolderId, rootId, "Clothing", 5, 1),
+                )
+                val items = mapOf(
+                    clothingFolderId to listOf(
+                        InventoryItem(shapeId, clothingFolderId, "Base Shape", 13, 18, "", shapeAssetId, flags = WearableType.SHAPE.code),
+                        InventoryItem(tattoo1Id, clothingFolderId, "Body Tattoo", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code),
+                        InventoryItem(tattoo2Id, clothingFolderId, "Face Tattoo", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code),
+                        InventoryItem(universal1Id, clothingFolderId, "Head Universal", 5, 18, "", UUID.randomUUID(), flags = WearableType.UNIVERSAL.code),
+                        InventoryItem(universal2Id, clothingFolderId, "Body Universal", 5, 18, "", UUID.randomUUID(), flags = WearableType.UNIVERSAL.code),
+                    ),
+                    bomOutfitId to listOf(
+                        InventoryItem(tattoo1LinkId, bomOutfitId, "Body Tattoo", 24, 18, "", tattoo1Id, flags = WearableType.TATTOO.code),
+                        InventoryItem(tattoo2LinkId, bomOutfitId, "Face Tattoo", 24, 18, "", tattoo2Id, flags = WearableType.TATTOO.code),
+                        InventoryItem(universal1LinkId, bomOutfitId, "Head Universal", 24, 18, "", universal1Id, flags = WearableType.UNIVERSAL.code),
+                        InventoryItem(universal2LinkId, bomOutfitId, "Body Universal", 24, 18, "", universal2Id, flags = WearableType.UNIVERSAL.code),
+                    ),
+                    cofId to listOf(
+                        InventoryItem(UUID.randomUUID(), cofId, "Base Shape", 24, 18, "", shapeId, flags = WearableType.SHAPE.code),
+                    ),
+                )
+                val invField = ViewerSession::class.java.getDeclaredField("_inventory")
+                invField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val invFlow = invField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<InventoryState>
+                invFlow.value = InventoryState(
+                    rootId = rootId,
+                    folders = folders,
+                    items = items,
+                    loaded = folders.keys,
+                )
+
+                sim.inject(
+                    buildAgentWearablesUpdatePacket(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(Triple(shapeId, shapeAssetId, WearableType.SHAPE.code)),
+                    ),
+                )
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
+
+                assertTrue(session.wearOutfitFolder(bomOutfitId, replace = true))
+
+                val worn = session.wornWearables.value
+                assertEquals(listOf(shapeId), worn[WearableType.SHAPE]?.map { it.itemId })
+                assertEquals(listOf(tattoo1Id, tattoo2Id), worn[WearableType.TATTOO]?.map { it.itemId })
+                assertEquals(listOf(universal1Id, universal2Id), worn[WearableType.UNIVERSAL]?.map { it.itemId })
+
+                val wearingPayload = eventually {
+                    sim.packets.lastOrNull { it.first == Msg.AgentIsNowWearing }
+                        ?.let { decodeAgentIsNowWearing(it.second) }
+                }
+                assertEquals(
+                    listOf(
+                        shapeId to WearableType.SHAPE.code,
+                        tattoo1Id to WearableType.TATTOO.code,
+                        tattoo2Id to WearableType.TATTOO.code,
+                        universal1Id to WearableType.UNIVERSAL.code,
+                        universal2Id to WearableType.UNIVERSAL.code,
+                    ),
+                    wearingPayload,
+                )
+
+                // All stacked BoM links are preserved in COF and recognized as wearables (never attachments).
+                val invNow = session.inventory.value
+                val cofItems = invNow.items[cofId].orEmpty()
+                val cofTargetIds = cofItems.filter { it.assetType == ViewerSession.AT_LINK }.mapNotNull { it.assetId }.toSet()
+                assertTrue(tattoo1Id in cofTargetIds)
+                assertTrue(tattoo2Id in cofTargetIds)
+                assertTrue(universal1Id in cofTargetIds)
+                assertTrue(universal2Id in cofTargetIds)
+                for (cofEntry in cofItems.filter { it.assetType == ViewerSession.AT_LINK }) {
+                    assertTrue("COF AT_LINK wearable must be recognized by isWearableItem", session.isWearableItem(cofEntry, invNow))
+                }
+
+                // saveCurrentOutfitAs links every stacked layer once without duplicates.
+                val linkCountBeforeSave = sim.packets.count { it.first == Msg.LinkInventoryItem }
+                val savedId = session.saveCurrentOutfitAs("Saved BoM Stack")
+                assertNotNull(savedId)
+                val savedTargets = eventually {
+                    sim.packets.filter { it.first == Msg.LinkInventoryItem }
+                        .drop(linkCountBeforeSave)
+                        .takeIf { it.size >= 5 }
+                        ?.map {
+                            val r = WireReader(it.second)
+                            r.uuid(); r.uuid(); r.u32(); r.uuid(); r.uuid()
+                            r.uuid()
+                        }
+                }
+                assertEquals(5, savedTargets.size)
+                assertEquals(setOf(shapeId, tattoo1Id, tattoo2Id, universal1Id, universal2Id), savedTargets.toSet())
             } finally {
                 scope.cancel()
             }

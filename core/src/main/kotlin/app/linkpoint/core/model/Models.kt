@@ -219,6 +219,10 @@ enum class WearableType(val code: Int, val label: String, val isBodyPart: Boolea
     val isMandatoryBodyPart: Boolean
         get() = this == SHAPE || this == SKIN || this == HAIR || this == EYES
 
+    /** True when multiple wearables can be stacked in this slot (false for mandatory body parts and Physics). */
+    val isStackable: Boolean
+        get() = !isMandatoryBodyPart && this != PHYSICS
+
     /** Lowercase RLVa wearable slot name for `@addoutfit:<slot>` / `@remoutfit:<slot>`. */
     val rlvaName: String get() = name.lowercase()
 

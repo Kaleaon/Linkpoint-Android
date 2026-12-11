@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Save
@@ -163,18 +164,19 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
 
     val wornItems = cofId?.let { inv.items[it] }.orEmpty()
     val wornWearablesList = remember(wornWearables) {
-        wornWearables.values.sortedBy { it.wearableType.code }
+        wornWearables.entries
+            .sortedBy { it.key.code }
+            .flatMap { it.value }
     }
     val wornWearableItemIds = remember(wornWearablesList) {
         wornWearablesList.map { it.itemId }.toSet()
     }
-    val wornAttachments = remember(wornItems, wornWearableItemIds) {
+    val wornAttachments = remember(wornItems, wornWearableItemIds, inv) {
         wornItems.filter { item ->
             item.assetType != 25 &&
                 item.id !in wornWearableItemIds &&
                 (item.assetId == null || item.assetId !in wornWearableItemIds) &&
-                item.assetType != 5 &&
-                item.assetType != 13
+                !host.session.isWearableItem(item, inv)
         }
     }
     val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size
@@ -358,10 +360,10 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         icon = Icons.Filled.RemoveCircleOutline,
                         enabled = !isRequiredBodyPart,
                         onClick = {
-                            val ok = host.session.takeOffWearable(worn.wearableType)
+                            val ok = host.session.takeOffWearableItem(worn.itemId)
                             status = if (ok) "Took off $label" else "Cannot remove ${worn.wearableType.label}"
                         },
-                        modifier = Modifier.testTag("worn_takeoff_${worn.wearableType.name.lowercase()}"),
+                        modifier = Modifier.testTag("worn_takeoff_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                     )
                 }
             }
@@ -545,8 +547,9 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
             items(items, key = { it.id }) { item ->
                 val isWearable = item.assetType == 5 || item.assetType == 13
                 val isAttachable = item.assetType == 6 || isWearable
+                val isStackableWearable = isWearable && item.wearableType?.isStackable == true
                 val activeWornSlot = remember(wornWearables, item.id) {
-                    wornWearables.values.firstOrNull { it.itemId == item.id }
+                    wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == item.id }
                 }
                 Surface(
                     shape = MaterialTheme.shapes.small,
@@ -568,20 +571,31 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                                         if (item.assetType == 6) {
                                             attachPickerItem = item
                                         } else {
-                                            val ok = host.session.wearItem(item)
+                                            val ok = host.session.wearItem(item, replace = true)
                                             status = if (ok) "Wearing ${item.name}" else "Blocked by RLVa"
                                         }
                                     },
                                     modifier = Modifier.testTag("inv_wear_${item.id}"),
                                 )
                                 if (isWearable) {
+                                    if (isStackableWearable) {
+                                        ThemedHudChip(
+                                            label = "Add",
+                                            icon = Icons.Filled.Layers,
+                                            onClick = {
+                                                val ok = host.session.wearItem(item, replace = false)
+                                                status = if (ok) "Added ${item.name}" else "Blocked by RLVa"
+                                            },
+                                            modifier = Modifier.testTag("inv_add_${item.id}"),
+                                        )
+                                    }
                                     if (activeWornSlot != null) {
                                         ThemedHudChip(
                                             label = "Take Off",
                                             icon = Icons.Filled.RemoveCircleOutline,
                                             enabled = !activeWornSlot.isMandatoryBodyPart,
                                             onClick = {
-                                                val ok = host.session.takeOffWearable(activeWornSlot.wearableType)
+                                                val ok = host.session.takeOffWearableItem(activeWornSlot.itemId)
                                                 status = if (ok) "Took off ${item.name}" else "Cannot remove ${activeWornSlot.wearableType.label}"
                                             },
                                             modifier = Modifier.testTag("inv_takeoff_${item.id}"),

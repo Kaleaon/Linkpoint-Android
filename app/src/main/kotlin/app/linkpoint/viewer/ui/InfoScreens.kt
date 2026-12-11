@@ -456,7 +456,7 @@ fun InventoryScreen(host: ViewerHost) {
                     item = i,
                     inv = inv,
                     showLocation = visible.isGlobalSearch,
-                    wornWearable = wornWearables.values.firstOrNull { it.itemId == i.id },
+                    wornWearable = wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == i.id },
                     onPrimaryTap = { handlePrimaryItemTap(i) },
                     onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
                 )
@@ -1246,7 +1246,7 @@ private fun InventoryActionBottomSheet(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val wornHeaderEntry = (target as? InventoryTarget.Item)?.let { t ->
-                    wornWearables.values.firstOrNull { it.itemId == t.item.id }
+                    wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == t.item.id }
                 }
                 if (wornHeaderEntry != null) {
                     Surface(
@@ -1353,7 +1353,7 @@ private fun InventoryActionBottomSheet(
                     InventoryActionLogic.ASSET_CLOTHING,
                     InventoryActionLogic.ASSET_BODY_PART -> {
                         val wt = item.wearableType
-                        val wornEntry = wornWearables.values.firstOrNull { it.itemId == item.id }
+                        val wornEntry = wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == item.id }
                         SafeListItem(
                             headlineContent = {
                                 Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
@@ -1371,11 +1371,11 @@ private fun InventoryActionBottomSheet(
                             modifier = Modifier
                                 .clickable(role = Role.Button) {
                                     onDismiss()
-                                    host.session.wearItem(item)
+                                    host.session.wearItem(item, replace = true)
                                 }
                                 .testTag("inventory_sheet_wear_item"),
                         )
-                        if (wt != null && !wt.isBodyPart) {
+                        if (wt != null && wt.isStackable) {
                             SafeListItem(
                                 headlineContent = { Text("Add Layer") },
                                 supportingContent = { Text("Wear on top of existing ${wt.label} layers") },
@@ -1383,7 +1383,7 @@ private fun InventoryActionBottomSheet(
                                 modifier = Modifier
                                     .clickable(role = Role.Button) {
                                         onDismiss()
-                                        host.session.wearItem(item)
+                                        host.session.wearItem(item, replace = false)
                                     }
                                     .testTag("inventory_sheet_add_layer"),
                             )
