@@ -15,7 +15,7 @@ android-kotlin/
 
 ## Build and test
 
-Requirements: JDK 21+ and the Android SDK (platform 37 — package `platforms;android-37.0` — build-tools 37). Set `sdk.dir` in
+Requirements: JDK 21+ and the Android SDK (platform 37.2 — package `platforms;android-37.2` (configured as `compileSdk { version = release(37) { minorApiLevel = 2 } }`) — build-tools 37). Set `sdk.dir` in
 `local.properties` or `ANDROID_HOME`.
 
 ```bash
