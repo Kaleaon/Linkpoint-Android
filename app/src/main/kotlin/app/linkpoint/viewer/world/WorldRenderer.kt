@@ -3414,11 +3414,7 @@ class WorldRenderer(
             val liveNormalTex = normalId?.let { gpuTextures.peekResident(it) } ?: normalTex
             val liveMrTex = mrId?.let { gpuTextures.peekResident(it) } ?: mrTex
             val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it) } ?: emissiveTex
-            val (mi, shaderLabel) = instanceForWithLabel(
-                o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud,
-                isBom = isBom,
-                legacyMaterial = legacyMat,
-            )
+            val (mi, shaderLabel) = instanceForWithLabel(o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud, isBom = isBom, legacyMaterial = legacyMat)
             rm.setMaterialInstanceAt(inst, i, mi)
             d.applied[i] = effectiveId
             d.appliedHidden[i] = false
