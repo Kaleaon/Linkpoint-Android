@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ContentCopy
@@ -265,7 +264,7 @@ internal fun LandmarkCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_landmark_card"),
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         color = cs.surfaceContainerHigh,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
     ) {
@@ -283,7 +282,7 @@ internal fun LandmarkCard(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .background(cs.primaryContainer.copy(alpha = 0.35f)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -387,7 +386,7 @@ internal fun LureCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_lure_card_${lure.id}"),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = cs.surfaceContainer,
         border = BorderStroke(1.5.dp, cs.secondary),
     ) {
@@ -405,7 +404,7 @@ internal fun LureCard(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .background(cs.secondary.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -434,7 +433,7 @@ internal fun LureCard(
             }
             if (lure.text.isNotBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = cs.surfaceContainerHigh.copy(alpha = 0.75f),
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth(),
