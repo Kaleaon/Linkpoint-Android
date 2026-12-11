@@ -334,6 +334,33 @@ class Prefs(private val sp: SharedPreferences) {
         }
     }
 
+    /** Saved Phototools camera bookmarks (versioned JSON, bounded to 50 entries). */
+    fun loadCameraBookmarks(): List<app.linkpoint.core.scene.CameraBookmark> =
+        CameraBookmarkCodec.decode(sp.getString("camera_bookmarks_v1", null))
+
+    fun saveCameraBookmarks(bookmarks: List<app.linkpoint.core.scene.CameraBookmark>) {
+        sp.edit {
+            putString("camera_bookmarks_v1", CameraBookmarkCodec.encode(bookmarks))
+        }
+    }
+
+    /** Per-resident JellyDoll / Always-Render overrides (versioned LRU JSON, bounded to 500 entries). */
+    fun loadAvatarOverrides(): Map<UUID, app.linkpoint.core.scene.AvatarRenderOverride> =
+        AvatarOverrideCodec.decode(sp.getString("avatar_overrides_v1", null))
+
+    fun saveAvatarOverrides(overrides: Map<UUID, app.linkpoint.core.scene.AvatarRenderOverride>) {
+        sp.edit {
+            putString("avatar_overrides_v1", AvatarOverrideCodec.encode(overrides))
+        }
+    }
+
+    /** Per-pack LpLayoutPackSwitcher namespaced panel/slot override map (versioned JSON). */
+    var layoutPackOverrides: Map<String, String>
+        get() = LayoutPackOverridesCodec.decode(sp.getString("layout_pack_overrides_v1", null))
+        set(v) = sp.edit {
+            putString("layout_pack_overrides_v1", LayoutPackOverridesCodec.encode(v))
+        }
+
     /** OpenXR stereo Interpupillary Distance in millimeters (55..74 mm, default 64 mm). */
     var xrIpdMm: Float
         get() = sp.getFloat("xr_ipd_mm", 64f).coerceIn(55f, 74f)

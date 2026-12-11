@@ -143,7 +143,6 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
@@ -1044,7 +1043,7 @@ fun WorldScreen(
     }
 
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
+    val layout by host.activeLayoutPack.collectAsState()
     val hudInsetModifier = if (zenMode) Modifier.systemBarsPadding() else Modifier
 
     Box(Modifier.fillMaxSize()) {

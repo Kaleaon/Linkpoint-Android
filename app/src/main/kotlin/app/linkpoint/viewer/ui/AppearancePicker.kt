@@ -77,13 +77,13 @@ fun AppearanceBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val paletteKey by host.palette.collectAsState()
-    val layoutKey by host.layout.collectAsState()
+    val activeLayout by host.activeLayoutPack.collectAsState()
+    val layoutKey = activeLayout.key
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
     val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val activePalette = Palettes.byKey(paletteKey)
-    val activeLayout = LayoutPacks.byKey(layoutKey)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
