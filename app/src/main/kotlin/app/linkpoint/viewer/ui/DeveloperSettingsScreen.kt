@@ -26,8 +26,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -73,6 +75,8 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 internal fun DeveloperSettingsScreen(
     host: ViewerHost,
     onOpenBugReports: () -> Unit = {},
+    onOpenOfflineGrid: () -> Unit = {},
+    onOpenGridConsole: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -350,6 +354,34 @@ internal fun DeveloperSettingsScreen(
                         Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.settings_developer_settings_open_full_bug_reports_filamat))
+                    }
+                    OutlinedButton(
+                        onClick = onOpenOfflineGrid,
+                        shape = buttonShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = "Open Offline Grid sandbox host controls" }
+                            .testTag("dev_open_offline_grid_button"),
+                    ) {
+                        Icon(Icons.Filled.Dns, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.dev_open_offline_grid))
+                    }
+                    OutlinedButton(
+                        onClick = onOpenGridConsole,
+                        shape = buttonShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = "Open live Grid Telemetry Console" }
+                            .testTag("dev_open_grid_console_button"),
+                    ) {
+                        Icon(Icons.Filled.Terminal, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.dev_open_grid_console))
                     }
 
                     val statusMsg = exportFeedback ?: lastExport

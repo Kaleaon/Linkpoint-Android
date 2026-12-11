@@ -840,7 +840,7 @@ fun BalanceAndPaymentsDialog(
 }
 
 @Composable
-private fun PaymentNoticeRow(
+internal fun PaymentNoticeRow(
     notice: PaymentNotice,
     okColor: androidx.compose.ui.graphics.Color,
     errColor: androidx.compose.ui.graphics.Color,

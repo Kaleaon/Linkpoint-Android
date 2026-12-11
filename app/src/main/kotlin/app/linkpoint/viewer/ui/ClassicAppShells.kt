@@ -9,10 +9,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material3.*
@@ -52,11 +54,11 @@ internal fun WinampClassicShell(
     title: String,
     subtitle: String,
     balance: String,
-    selectedTab: Tab,
+    selectedDestination: NavDestination,
     isWide: Boolean,
     snack: SnackbarHostState,
     host: ViewerHost,
-    onSelectTab: (Tab) -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
     onOpenBalance: () -> Unit,
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
@@ -83,6 +85,7 @@ internal fun WinampClassicShell(
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .padding(horizontal = 4.dp, vertical = 6.dp)
+                    .verticalScroll(rememberScrollState())
                     .selectableGroup()
                     .testTag("shell_winamp_rail"),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -94,12 +97,13 @@ internal fun WinampClassicShell(
                     color = cs.primary,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                 )
-                Tab.entries.forEach { t ->
-                    val active = selectedTab == t
+                NavDestination.ALL_ITEMS.forEach { d ->
+                    val active = selectedDestination == d
                     WinampTransportTabButton(
-                        tab = t,
+                        destination = d,
+                        label = stringResource(d.railLabelRes),
                         active = active,
-                        onClick = { onSelectTab(t) },
+                        onClick = { onSelectDestination(d) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -221,11 +225,12 @@ internal fun WinampClassicShell(
                                 .selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            Tab.entries.forEach { t ->
+                            NavDestination.COMPACT_ITEMS.forEach { d ->
                                 WinampTransportTabButton(
-                                    tab = t,
-                                    active = selectedTab == t,
-                                    onClick = { onSelectTab(t) },
+                                    destination = d,
+                                    label = stringResource(d.labelRes),
+                                    active = selectedDestination.compactSelection() == d,
+                                    onClick = { onSelectDestination(d) },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -256,7 +261,8 @@ private fun WinampGripLines(
 
 @Composable
 private fun WinampTransportTabButton(
-    tab: Tab,
+    destination: NavDestination,
+    label: String,
     active: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -270,7 +276,7 @@ private fun WinampTransportTabButton(
             .bevel3DFrame(sunken = active, doubleBevel = false)
             .selectable(selected = active, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 2.dp, vertical = 5.dp)
-            .testTag("nav_tab_${tab.name.lowercase()}"),
+            .testTag("nav_tab_${destination.testTagKey}"),
         contentAlignment = Alignment.Center,
     ) {
         // Miniature Winamp LED power pip at top-left
@@ -286,13 +292,13 @@ private fun WinampTransportTabButton(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Icon(
-                imageVector = tab.icon,
+                imageVector = destination.icon,
                 contentDescription = null,
                 tint = if (active) cs.primary else cs.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = tab.label.uppercase(),
+                text = label.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
@@ -313,11 +319,11 @@ internal fun Win95ClassicShell(
     title: String,
     subtitle: String,
     balance: String,
-    selectedTab: Tab,
+    selectedDestination: NavDestination,
     isWide: Boolean,
     snack: SnackbarHostState,
     host: ViewerHost,
-    onSelectTab: (Tab) -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
     onOpenBalance: () -> Unit,
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
@@ -343,32 +349,33 @@ internal fun Win95ClassicShell(
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .padding(6.dp)
+                    .verticalScroll(rememberScrollState())
                     .selectableGroup()
                     .testTag("shell_win95_rail"),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Tab.entries.forEach { t ->
-                    val active = selectedTab == t
+                NavDestination.ALL_ITEMS.forEach { d ->
+                    val active = selectedDestination == d
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .background(if (active) cs.surfaceContainerHigh else cs.surface)
                             .bevel3DFrame(sunken = active)
-                            .selectable(selected = active, role = Role.Tab, onClick = { onSelectTab(t) })
+                            .selectable(selected = active, role = Role.Tab, onClick = { onSelectDestination(d) })
                             .padding(horizontal = 6.dp, vertical = 6.dp)
-                            .testTag("nav_tab_${t.name.lowercase()}"),
+                            .testTag("nav_tab_${d.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Icon(
-                            imageVector = t.icon,
+                            imageVector = d.icon,
                             contentDescription = null,
                             tint = if (active) cs.primary else cs.onSurface,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = t.label,
+                            text = stringResource(d.railLabelRes),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                             color = cs.onSurface,
@@ -415,7 +422,7 @@ internal fun Win95ClassicShell(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = selectedTab.icon,
+                                imageVector = selectedDestination.icon,
                                 contentDescription = null,
                                 tint = cs.primary,
                                 modifier = Modifier.size(12.dp),
@@ -485,8 +492,8 @@ internal fun Win95ClassicShell(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .background(cs.surface)
-                                    .bevel3DFrame(sunken = selectedTab == Tab.MORE)
-                                    .clickable(role = Role.Button) { onSelectTab(Tab.MORE) }
+                                    .bevel3DFrame(sunken = selectedDestination.compactSelection() == NavDestination.MORE)
+                                    .clickable(role = Role.Button) { onSelectDestination(NavDestination.MORE) }
                                     .padding(horizontal = 6.dp, vertical = 4.dp)
                                     .testTag("win95_start_button"),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -506,28 +513,28 @@ internal fun Win95ClassicShell(
                                     maxLines = 1,
                                 )
                             }
-                            Tab.entries.forEach { t ->
-                                val active = selectedTab == t
+                            NavDestination.COMPACT_ITEMS.forEach { d ->
+                                val active = selectedDestination.compactSelection() == d
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 48.dp)
                                         .background(if (active) cs.surfaceContainerHigh else cs.surface)
                                         .bevel3DFrame(sunken = active, doubleBevel = false)
-                                        .selectable(selected = active, role = Role.Tab, onClick = { onSelectTab(t) })
+                                        .selectable(selected = active, role = Role.Tab, onClick = { onSelectDestination(d) })
                                         .padding(horizontal = 2.dp, vertical = 4.dp)
-                                        .testTag("nav_tab_${t.name.lowercase()}"),
+                                        .testTag("nav_tab_${d.testTagKey}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
                                     Icon(
-                                        imageVector = t.icon,
+                                        imageVector = d.icon,
                                         contentDescription = null,
                                         tint = if (active) cs.primary else cs.onSurface,
                                         modifier = Modifier.size(16.dp),
                                     )
                                     Text(
-                                        text = t.label,
+                                        text = stringResource(d.labelRes),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontSize = 9.sp,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
@@ -558,11 +565,11 @@ internal fun FrutigerAeroShell(
     title: String,
     subtitle: String,
     balance: String,
-    selectedTab: Tab,
+    selectedDestination: NavDestination,
     isWide: Boolean,
     snack: SnackbarHostState,
     host: ViewerHost,
-    onSelectTab: (Tab) -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
     onOpenBalance: () -> Unit,
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
@@ -600,13 +607,14 @@ internal fun FrutigerAeroShell(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
                         .padding(vertical = 10.dp, horizontal = 6.dp)
                         .selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Tab.entries.forEach { t ->
-                        val active = selectedTab == t
+                    NavDestination.ALL_ITEMS.forEach { d ->
+                        val active = selectedDestination == d
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -625,19 +633,19 @@ internal fun FrutigerAeroShell(
                                         Modifier
                                     },
                                 )
-                                .selectable(selected = active, role = Role.Tab, onClick = { onSelectTab(t) })
+                                .selectable(selected = active, role = Role.Tab, onClick = { onSelectDestination(d) })
                                 .padding(vertical = 6.dp, horizontal = 4.dp)
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${d.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Icon(
-                                imageVector = t.icon,
+                                imageVector = d.icon,
                                 contentDescription = null,
                                 tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
                             Text(
-                                text = t.label,
+                                text = stringResource(d.railLabelRes),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
@@ -687,7 +695,7 @@ internal fun FrutigerAeroShell(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = selectedTab.icon,
+                                imageVector = selectedDestination.icon,
                                 contentDescription = null,
                                 tint = cs.onPrimary,
                                 modifier = Modifier.size(14.dp),
@@ -741,8 +749,8 @@ internal fun FrutigerAeroShell(
                                 .selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Tab.entries.forEach { t ->
-                                val active = selectedTab == t
+                            NavDestination.COMPACT_ITEMS.forEach { d ->
+                                val active = selectedDestination.compactSelection() == d
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
@@ -761,20 +769,20 @@ internal fun FrutigerAeroShell(
                                                 Modifier
                                             },
                                         )
-                                        .selectable(selected = active, role = Role.Tab, onClick = { onSelectTab(t) })
+                                        .selectable(selected = active, role = Role.Tab, onClick = { onSelectDestination(d) })
                                         .padding(vertical = 5.dp, horizontal = 2.dp)
-                                        .testTag("nav_tab_${t.name.lowercase()}"),
+                                        .testTag("nav_tab_${d.testTagKey}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     Icon(
-                                        imageVector = t.icon,
+                                        imageVector = d.icon,
                                         contentDescription = null,
                                         tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Text(
-                                        text = t.label,
+                                        text = stringResource(d.labelRes),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontSize = 10.sp,
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
@@ -812,11 +820,11 @@ internal fun PspXmbShell(
     title: String,
     subtitle: String,
     balance: String,
-    selectedTab: Tab,
+    selectedDestination: NavDestination,
     isWide: Boolean,
     snack: SnackbarHostState,
     host: ViewerHost,
-    onSelectTab: (Tab) -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
     onOpenBalance: () -> Unit,
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
@@ -845,20 +853,21 @@ internal fun PspXmbShell(
                         .statusBarsPadding()
                         .navigationBarsPadding()
                         .padding(vertical = 16.dp, horizontal = 6.dp)
+                        .verticalScroll(rememberScrollState())
                         .selectableGroup()
                         .testTag("shell_psp_xmb_rail"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Tab.entries.forEach { t ->
-                        val active = selectedTab == t
+                    NavDestination.ALL_ITEMS.forEach { d ->
+                        val active = selectedDestination == d
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
-                                .selectable(selected = active, role = Role.Tab, onClick = { onSelectTab(t) })
+                                .selectable(selected = active, role = Role.Tab, onClick = { onSelectDestination(d) })
                                 .padding(vertical = 4.dp)
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${d.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
@@ -870,7 +879,7 @@ internal fun PspXmbShell(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    imageVector = t.icon,
+                                    imageVector = d.icon,
                                     contentDescription = null,
                                     tint = if (active) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.72f),
                                     modifier = Modifier.size(if (active) 24.dp else 19.dp),
@@ -878,7 +887,7 @@ internal fun PspXmbShell(
                             }
                             if (active) {
                                 Text(
-                                    text = t.label,
+                                    text = stringResource(d.railLabelRes),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Medium,
                                     color = cs.onBackground,
@@ -951,15 +960,15 @@ internal fun PspXmbShell(
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Tab.entries.forEach { t ->
-                                    val active = selectedTab == t
+                                NavDestination.COMPACT_ITEMS.forEach { d ->
+                                    val active = selectedDestination.compactSelection() == d
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
                                             .defaultMinSize(minHeight = 52.dp)
-                                            .selectable(selected = active, role = Role.Tab, onClick = { onSelectTab(t) })
+                                            .selectable(selected = active, role = Role.Tab, onClick = { onSelectDestination(d) })
                                             .padding(vertical = 3.dp)
-                                            .testTag("nav_tab_${t.name.lowercase()}"),
+                                            .testTag("nav_tab_${d.testTagKey}"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center,
                                     ) {
@@ -971,14 +980,14 @@ internal fun PspXmbShell(
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Icon(
-                                                imageVector = t.icon,
+                                                imageVector = d.icon,
                                                 contentDescription = null,
                                                 tint = if (active) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.72f),
                                                 modifier = Modifier.size(if (active) 22.dp else 18.dp),
                                             )
                                         }
                                         Text(
-                                            text = t.label,
+                                            text = stringResource(d.labelRes),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontSize = 10.sp,
                                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Light,
@@ -1010,11 +1019,11 @@ internal fun MacAquaShell(
     title: String,
     subtitle: String,
     balance: String,
-    selectedTab: Tab,
+    selectedDestination: NavDestination,
     isWide: Boolean,
     snack: SnackbarHostState,
     host: ViewerHost,
-    onSelectTab: (Tab) -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
     onOpenBalance: () -> Unit,
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
@@ -1045,13 +1054,14 @@ internal fun MacAquaShell(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
                         .padding(vertical = 10.dp, horizontal = 6.dp)
                         .selectableGroup(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Tab.entries.forEach { t ->
-                        val active = selectedTab == t
+                    NavDestination.ALL_ITEMS.forEach { d ->
+                        val active = selectedDestination == d
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1064,20 +1074,20 @@ internal fun MacAquaShell(
                                         Modifier
                                     },
                                 )
-                                .selectable(selected = active, role = Role.Tab, onClick = { onSelectTab(t) })
+                                .selectable(selected = active, role = Role.Tab, onClick = { onSelectDestination(d) })
                                 .padding(vertical = 5.dp, horizontal = 4.dp)
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${d.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Icon(
-                                imageVector = t.icon,
+                                imageVector = d.icon,
                                 contentDescription = null,
                                 tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
                             Text(
-                                text = t.label,
+                                text = stringResource(d.railLabelRes),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 maxLines = 1,
@@ -1158,8 +1168,8 @@ internal fun MacAquaShell(
                                 .selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Tab.entries.forEach { t ->
-                                val active = selectedTab == t
+                            NavDestination.COMPACT_ITEMS.forEach { d ->
+                                val active = selectedDestination.compactSelection() == d
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
@@ -1176,20 +1186,20 @@ internal fun MacAquaShell(
                                                 Modifier
                                             },
                                         )
-                                        .selectable(selected = active, role = Role.Tab, onClick = { onSelectTab(t) })
+                                        .selectable(selected = active, role = Role.Tab, onClick = { onSelectDestination(d) })
                                         .padding(vertical = 4.dp, horizontal = 2.dp)
-                                        .testTag("nav_tab_${t.name.lowercase()}"),
+                                        .testTag("nav_tab_${d.testTagKey}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     Icon(
-                                        imageVector = t.icon,
+                                        imageVector = d.icon,
                                         contentDescription = null,
                                         tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                         modifier = Modifier.size(19.dp),
                                     )
                                     Text(
-                                        text = t.label,
+                                        text = stringResource(d.labelRes),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontSize = 10.sp,
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,

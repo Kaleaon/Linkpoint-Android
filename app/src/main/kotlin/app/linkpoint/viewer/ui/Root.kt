@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -182,11 +183,16 @@ private fun ConnectingScreen(host: ViewerHost, state: ConnectionState) {
 private fun Main(host: ViewerHost, state: ConnectionState) {
     val session = host.session
     val layout = LocalLinkpointLayout.current
-    var tab by rememberSaveable { mutableStateOf(Tab.CHAT) }
+    val initialSplitEligible = LocalConfiguration.current.screenWidthDp >= 840
+    var isSplitViewport by remember { mutableStateOf(initialSplitEligible) }
+    var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
+    val tab = destination.toCompatTab()
     var returnTab by rememberSaveable { mutableStateOf<Tab?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(false) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
     var showBalanceDialog by rememberSaveable { mutableStateOf(false) }
+    var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
+    var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
 
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
@@ -196,47 +202,60 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val imTarget by host.imTarget.collectAsState()
     LaunchedEffect(imTarget) {
         if (imTarget != null) {
-            tab = Tab.CHAT
-            zenMode = false
+            val nav = resolveDeepLinkNavigation(destination, isSplitViewport)
+            destination = nav.destination
+            if (nav.enableSplitCockpit) {
+                splitCockpitEnabled = true
+                nav.splitPane?.let { splitPaneTab = it }
+            }
+            if (nav.exitZenMode) zenMode = false
         }
     }
     val groupTarget by host.groupTarget.collectAsState()
     LaunchedEffect(groupTarget) {
         if (groupTarget != null) {
-            tab = Tab.CHAT
-            zenMode = false
+            val nav = resolveDeepLinkNavigation(destination, isSplitViewport)
+            destination = nav.destination
+            if (nav.enableSplitCockpit) {
+                splitCockpitEnabled = true
+                nav.splitPane?.let { splitPaneTab = it }
+            }
+            if (nav.exitZenMode) zenMode = false
         }
     }
     val debugTab by host.debugTab.collectAsState()
     LaunchedEffect(debugTab) {
         debugTab?.let { name ->
-            Tab.entries.firstOrNull { it.name == name }?.let {
-                tab = it
-                if (it != Tab.WORLD) zenMode = false
+            NavDestination.fromRouteName(name)?.let { target ->
+                destination = target
+                if (target != NavDestination.WORLD) zenMode = false
             }
         }
     }
     val mcpTabReq by host.pendingTabNavigation.collectAsState()
     LaunchedEffect(mcpTabReq) {
         val req = mcpTabReq ?: return@LaunchedEffect
-        Tab.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
-            tab = target
-            if (target != Tab.WORLD) zenMode = false
+        NavDestination.fromRouteName(req.second)?.let { target ->
+            destination = target
+            if (target != NavDestination.WORLD) zenMode = false
         }
         host.consumeTabNavigation(req.first)
     }
     val mcpZenReq by host.pendingZenModeRequest.collectAsState()
     LaunchedEffect(mcpZenReq) {
         val req = mcpZenReq ?: return@LaunchedEffect
-        if (req.second && tab != Tab.WORLD) {
-            tab = Tab.WORLD
+        if (req.second && destination != NavDestination.WORLD) {
+            destination = NavDestination.WORLD
         }
         zenMode = req.second
         host.consumeZenModeRequest(req.first)
     }
-    LaunchedEffect(tab) {
-        if (tab != Tab.WORLD && zenMode) zenMode = false
-        host.reportAppTab(tab.name)
+    LaunchedEffect(destination) {
+        if (destination != NavDestination.WORLD && zenMode) zenMode = false
+        host.reportAppTab(destination.toCompatTab().name)
+        if (destination != NavDestination.MORE) {
+            host.reportMoreSubscreen(destination.toCompatMoreSubscreen())
+        }
     }
     LaunchedEffect(zenMode) {
         host.reportZenMode(zenMode)
@@ -265,16 +284,14 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val residentSubtitle = session.selfName.orEmpty()
     val balanceText = balance?.let { "L$ $it" } ?: "L$ —"
 
-    var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
-    var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
-    var worldVisited by rememberSaveable { mutableStateOf(tab == Tab.WORLD) }
-    LaunchedEffect(tab) {
-        if (tab == Tab.WORLD) worldVisited = true
+    var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
+    LaunchedEffect(destination) {
+        if (destination == NavDestination.WORLD) worldVisited = true
     }
 
     // movableContentOf moves the live WorldScreen (and its active 3D WorldRenderEngine) seamlessly
-    // across tab swaps (IM/Chat/Map/More), split-cockpit toggles, layout packs, and rotations!
+    // across all 12 destination swaps, split-cockpit toggles, layout packs, and rotations!
     // Render backend swaps (Filament <-> OpenGL ES) happen in-place inside WorldScreen so camera
     // pose, flight state, HUD layout, and open tools survive backend switches.
     val worldViewport = remember(host) {
@@ -288,7 +305,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 onOpenGraphicsSettings = {
                     returnTab = Tab.WORLD
                     host.openSettingsRequested.value = true
-                    tab = Tab.MORE
+                    destination = NavDestination.MORE
                 },
             )
         }
@@ -297,7 +314,8 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     // movableContentOf preserves each screen's internal state — and keeps WorldScreen's
     // Filament WorldRenderer alive — across ANY layout pack swap or orientation change!
     val activeContent = remember(host) {
-        movableContentOf { currentTab: Tab, isZen: Boolean, toggleZen: () -> Unit ->
+        movableContentOf { currentDestination: NavDestination, isZen: Boolean, toggleZen: () -> Unit ->
+            val currentTab = currentDestination.toCompatTab()
             val autoPilot by session.autoPilot.collectAsState()
             val doNotDisturb by session.doNotDisturb.collectAsState()
             Box(Modifier.fillMaxSize()) {
@@ -306,7 +324,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                         if (!doNotDisturb) {
                             OffersBanner(host)
                         }
-                        if (currentTab != Tab.RADAR) {
+                        if (currentDestination != NavDestination.RADAR) {
                             AutoPilotStatusBanner(
                                 autoPilot = autoPilot,
                                 onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
@@ -319,6 +337,9 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     }
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val availWidth = maxWidth
+                        LaunchedEffect(availWidth) {
+                            isSplitViewport = availWidth >= 840.dp
+                        }
                         val useSplitCockpit = currentTab == Tab.WORLD && !isZen && availWidth >= 840.dp && splitCockpitEnabled
                         val keepWorldReady = keepWorldInBackground && worldVisited
                         if (useSplitCockpit) {
@@ -338,15 +359,15 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                         } else {
                             Box(Modifier.fillMaxSize()) {
                                 if (currentTab != Tab.WORLD && keepWorldReady) {
-                                    worldViewport(false, false, toggleZen) { tab = Tab.CHAT }
+                                    worldViewport(false, false, toggleZen) { destination = NavDestination.CHAT }
                                 }
-                                when (currentTab) {
-                                    Tab.CHAT -> ChatScreen(host)
-                                    Tab.PEOPLE -> FriendsScreen(host)
-                                    Tab.RADAR -> RadarScreen(host)
-                                    Tab.MAP -> MapScreen(host)
-                                    Tab.WORLD -> {
-                                        worldViewport(true, isZen, toggleZen) { tab = Tab.CHAT }
+                                when (currentDestination) {
+                                    NavDestination.CHAT -> ChatScreen(host)
+                                    NavDestination.FRIENDS -> FriendsScreen(host)
+                                    NavDestination.RADAR -> RadarScreen(host)
+                                    NavDestination.MAP -> MapScreen(host)
+                                    NavDestination.WORLD -> {
+                                        worldViewport(true, isZen, toggleZen) { destination = NavDestination.CHAT }
                                         if (!isZen && availWidth >= 840.dp && !splitCockpitEnabled) {
                                             FilledTonalIconButton(
                                                 onClick = { splitCockpitEnabled = true },
@@ -360,11 +381,17 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                             }
                                         }
                                     }
-                                    Tab.MORE -> MoreScreen(
+                                    NavDestination.INVENTORY -> InventoryScreen(host)
+                                    NavDestination.OUTFITS -> OutfitsAppearanceScreen(host)
+                                    NavDestination.OBJECTS -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
+                                    NavDestination.PARCEL -> ParcelAdminScreen(host)
+                                    NavDestination.TRANSACTIONS -> TransactionsScreen(host)
+                                    NavDestination.MUTE_LIST -> BlockedListScreen(host)
+                                    NavDestination.MORE -> MoreScreen(
                                         host = host,
                                         returnTab = returnTab,
                                         onReturnTab = {
-                                            tab = returnTab ?: Tab.WORLD
+                                            destination = NavDestination.fromCompatTab(returnTab ?: Tab.WORLD)
                                             returnTab = null
                                         },
                                     )
@@ -372,7 +399,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                             }
                         }
                     }
-                    ErrorRecoveryModal(host, onNavigateFallback = { tab = it })
+                    ErrorRecoveryModal(host, onNavigateFallback = { destination = NavDestination.fromCompatTab(it) })
                 }
                 val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
                 TeleportModalSheet(
@@ -398,7 +425,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
             Column(Modifier.keyboardSafeScaffoldBody(pad)) {
                 ErrorRecoveryBanner(host, modifier = Modifier.statusBarsPadding())
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    activeContent(tab, true) { zenMode = false }
+                    activeContent(destination, true) { zenMode = false }
                 }
             }
         }
@@ -414,288 +441,288 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.TOP_PIVOT -> MetroPivotShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.LEFT_RAIL -> RuleAndRailShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.BOTTOM_TERMINAL -> TerminalWireframeShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.BOTTOM_EDITORIAL -> PressEditorialShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.BOTTOM_DOCK -> PolishedGlassShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.ORBITAL_HUD -> OrbitalHudShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.COMPACT_DOCK -> CompactDockShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.PIP_BOY -> PipBoyConsoleShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.STARGATE_COMMAND -> StargateCommandShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.LIQUID_GLASS -> LiquidGlassShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.M3_EXPRESSIVE -> M3ExpressiveShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.WINAMP_CLASSIC -> WinampClassicShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.WIN95_CLASSIC -> Win95ClassicShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.FRUTIGER_AERO -> FrutigerAeroShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.PSP_XMB -> PspXmbShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
 
                 NavChrome.MAC_AQUA -> MacAquaShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
-                    selectedTab = tab,
+                    selectedDestination = destination,
                     isWide = isWide,
                     snack = snack,
                     host = host,
-                    onSelectTab = { tab = it },
+                    onSelectDestination = { destination = it },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
             }
         }
@@ -1140,11 +1167,11 @@ private fun PolishedGlassShell(
     title: String,
     subtitle: String,
     balance: String,
-    selectedTab: Tab,
+    selectedDestination: NavDestination,
     isWide: Boolean,
     snack: SnackbarHostState,
     host: ViewerHost,
-    onSelectTab: (Tab) -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
     onOpenBalance: () -> Unit,
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
@@ -1159,15 +1186,21 @@ private fun PolishedGlassShell(
                 contentColor = cs.onSurface,
                 modifier = Modifier.testTag("shell_polished_rail"),
             ) {
-                Spacer(Modifier.height(8.dp))
-                for (t in Tab.entries) {
-                    NavigationRailItem(
-                        selected = selectedTab == t,
-                        onClick = { onSelectTab(t) },
-                        icon = { Icon(t.icon, contentDescription = null) },
-                        label = { Text(stringResource(t.labelRes), maxLines = 1) },
-                        modifier = Modifier.testTag("nav_tab_${t.name.lowercase()}"),
-                    )
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Spacer(Modifier.height(8.dp))
+                    for (d in NavDestination.ALL_ITEMS) {
+                        NavigationRailItem(
+                            selected = selectedDestination == d,
+                            onClick = { onSelectDestination(d) },
+                            icon = { Icon(d.icon, contentDescription = null) },
+                            label = { Text(stringResource(d.railLabelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.testTag("nav_tab_${d.testTagKey}"),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
             }
             VerticalDivider(color = cs.outlineVariant)
@@ -1231,8 +1264,8 @@ private fun PolishedGlassShell(
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                for (t in Tab.entries) {
-                                    val active = selectedTab == t
+                                for (d in NavDestination.COMPACT_ITEMS) {
+                                    val active = selectedDestination.compactSelection() == d
                                     val pillBg = if (active) cs.primaryContainer else Color.Transparent
                                     val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
                                     Column(
@@ -1244,18 +1277,18 @@ private fun PolishedGlassShell(
                                             .background(pillBg)
                                             .selectable(
                                                 selected = active,
-                                                onClick = { onSelectTab(t) },
+                                                onClick = { onSelectDestination(d) },
                                                 role = Role.Tab,
                                             )
                                             .padding(vertical = 6.dp, horizontal = 2.dp)
-                                            .testTag("nav_tab_${t.name.lowercase()}"),
+                                            .testTag("nav_tab_${d.testTagKey}"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center,
                                     ) {
-                                        Icon(t.icon, contentDescription = null, tint = pillFg, modifier = Modifier.size(20.dp))
+                                        Icon(d.icon, contentDescription = null, tint = pillFg, modifier = Modifier.size(20.dp))
                                         Spacer(Modifier.height(2.dp))
                                         Text(
-                                            stringResource(t.labelRes),
+                                            stringResource(d.labelRes),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = pillFg,
                                             maxLines = 1,
@@ -1280,11 +1313,11 @@ private fun TerminalWireframeShell(
     title: String,
     subtitle: String,
     balance: String,
-    selectedTab: Tab,
+    selectedDestination: NavDestination,
     isWide: Boolean,
     snack: SnackbarHostState,
     host: ViewerHost,
-    onSelectTab: (Tab) -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
     onOpenBalance: () -> Unit,
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
@@ -1316,8 +1349,8 @@ private fun TerminalWireframeShell(
                     modifier = Modifier.fillMaxWidth().selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    for (t in Tab.entries) {
-                        val active = selectedTab == t
+                    for (d in NavDestination.ALL_ITEMS) {
+                        val active = selectedDestination == d
                         val tabFg = if (active) cs.onPrimaryContainer else cs.onSurface
                         Row(
                             modifier = Modifier
@@ -1328,11 +1361,11 @@ private fun TerminalWireframeShell(
                                 .background(if (active) cs.primaryContainer else cs.surface, MaterialTheme.shapes.small)
                                 .selectable(
                                     selected = active,
-                                    onClick = { onSelectTab(t) },
+                                    onClick = { onSelectDestination(d) },
                                     role = Role.Tab,
                                 )
                                 .padding(horizontal = 8.dp, vertical = 8.dp)
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${d.testTagKey}"),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -1342,7 +1375,7 @@ private fun TerminalWireframeShell(
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
                             Text(
-                                text = stringResource(t.labelRes).uppercase(),
+                                text = stringResource(d.railLabelRes).uppercase(),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = tabFg,
                                 maxLines = 1,
@@ -1415,8 +1448,8 @@ private fun TerminalWireframeShell(
                                 .selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            for (t in Tab.entries) {
-                                val active = selectedTab == t
+                            for (d in NavDestination.COMPACT_ITEMS) {
+                                val active = selectedDestination.compactSelection() == d
                                 val tabFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
                                 Column(
                                     modifier = Modifier
@@ -1427,16 +1460,16 @@ private fun TerminalWireframeShell(
                                         .background(if (active) cs.primaryContainer else Color.Transparent, MaterialTheme.shapes.small)
                                         .selectable(
                                             selected = active,
-                                            onClick = { onSelectTab(t) },
+                                            onClick = { onSelectDestination(d) },
                                             role = Role.Tab,
                                         )
                                         .padding(vertical = 5.dp, horizontal = 2.dp)
-                                        .testTag("nav_tab_${t.name.lowercase()}"),
+                                        .testTag("nav_tab_${d.testTagKey}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
                                     Icon(
-                                        t.icon,
+                                        d.icon,
                                         contentDescription = null,
                                         tint = tabFg,
                                         modifier = Modifier.size(16.dp),
@@ -1451,7 +1484,7 @@ private fun TerminalWireframeShell(
                                             )
                                         }
                                         Text(
-                                            text = t.label.uppercase(),
+                                            text = stringResource(d.labelRes).uppercase(),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = tabFg,
                                             maxLines = 1,
@@ -1479,11 +1512,11 @@ private fun LcarsSplitFrameShell(
     title: String,
     subtitle: String,
     balance: String,
-    selectedTab: Tab,
+    selectedDestination: NavDestination,
     isWide: Boolean,
     snack: SnackbarHostState,
     host: ViewerHost,
-    onSelectTab: (Tab) -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
     onOpenBalance: () -> Unit,
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
@@ -1494,7 +1527,10 @@ private fun LcarsSplitFrameShell(
     val spineWidth = if (isWide) 114.dp else 78.dp
     val blockColors = listOf(cs.primary, cs.secondary, cs.tertiary, cs.primaryContainer, cs.secondary, cs.tertiary)
     val blockOnColors = listOf(cs.onPrimary, cs.onSecondary, cs.onTertiary, cs.onPrimaryContainer, cs.onSecondary, cs.onTertiary)
-    val lcarsCodes = listOf("01-CHT", "02-PPL", "03-RDR", "04-MAP", "05-WRL", "06-SYS")
+    val lcarsCodes = listOf(
+        "01-CHT", "02-FRD", "03-RDR", "04-MAP", "05-WRL", "06-INV",
+        "07-OFT", "08-OBJ", "09-PRC", "10-LDN", "11-MUT", "12-SYS",
+    )
 
     Scaffold(
         containerColor = Color.Black,
@@ -1649,14 +1685,14 @@ private fun LcarsSplitFrameShell(
                         .selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Tab.entries.forEachIndexed { idx, t ->
-                        val active = selectedTab == t
+                    NavDestination.ALL_ITEMS.forEachIndexed { idx, d ->
+                        val active = selectedDestination == d
                         val bg = if (active) cs.onBackground else blockColors[idx % blockColors.size]
                         val fg = if (active) Color.Black else blockOnColors[idx % blockOnColors.size]
-                        val code = lcarsCodes.getOrElse(idx) { "0${idx + 1}-LP" }
+                        val code = lcarsCodes.getOrElse(idx) { "${(idx + 1).toString().padStart(2, '0')}-LP" }
                         val shape = RoundedCornerShape(
                             topStart = 2.dp,
-                            bottomStart = if (idx == Tab.entries.lastIndex) 20.dp else 2.dp,
+                            bottomStart = if (idx == NavDestination.ALL_ITEMS.lastIndex) 20.dp else 2.dp,
                             topEnd = 14.dp,
                             bottomEnd = 14.dp,
                         )
@@ -1669,11 +1705,11 @@ private fun LcarsSplitFrameShell(
                                 .background(bg)
                                 .selectable(
                                     selected = active,
-                                    onClick = { onSelectTab(t) },
+                                    onClick = { onSelectDestination(d) },
                                     role = Role.Tab,
                                 )
                                 .padding(horizontal = 6.dp, vertical = 5.dp)
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${d.testTagKey}"),
                             horizontalAlignment = Alignment.End,
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -1689,10 +1725,10 @@ private fun LcarsSplitFrameShell(
                                     color = fg.copy(alpha = 0.8f),
                                     maxLines = 1,
                                 )
-                                Icon(t.icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+                                Icon(d.icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
                             }
                             Text(
-                                text = t.label.uppercase(),
+                                text = stringResource(d.railLabelRes).uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 0.8.sp,
@@ -1750,10 +1786,10 @@ private fun MetroPivotShell(
     title: String,
     subtitle: String,
     balance: String,
-    selectedTab: Tab,
+    selectedDestination: NavDestination,
     snack: SnackbarHostState,
     host: ViewerHost,
-    onSelectTab: (Tab) -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
     onOpenBalance: () -> Unit,
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
@@ -1814,23 +1850,23 @@ private fun MetroPivotShell(
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    for (t in Tab.entries) {
-                        val active = selectedTab == t
+                    for (d in NavDestination.ALL_ITEMS) {
+                        val active = selectedDestination == d
                         Column(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .selectable(
                                     selected = active,
-                                    onClick = { onSelectTab(t) },
+                                    onClick = { onSelectDestination(d) },
                                     role = Role.Tab,
                                 )
                                 .padding(top = 2.dp, bottom = 4.dp)
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${d.testTagKey}"),
                             verticalArrangement = Arrangement.Bottom,
                         ) {
                             Text(
-                                text = stringResource(t.labelRes).lowercase(),
+                                text = stringResource(d.labelRes).lowercase(),
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontSize = 30.sp,
                                 lineHeight = 34.sp,
@@ -1865,7 +1901,7 @@ private fun MetroPivotShell(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "${stringResource(selectedTab.labelRes).lowercase()}  ·  $balance",
+                        text = "${stringResource(selectedDestination.labelRes).lowercase()}  ·  $balance",
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -1892,11 +1928,11 @@ private fun RuleAndRailShell(
     title: String,
     subtitle: String,
     balance: String,
-    selectedTab: Tab,
+    selectedDestination: NavDestination,
     isWide: Boolean,
     snack: SnackbarHostState,
     host: ViewerHost,
-    onSelectTab: (Tab) -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
     onOpenBalance: () -> Unit,
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
@@ -1931,8 +1967,8 @@ private fun RuleAndRailShell(
             )
             Spacer(Modifier.height(10.dp))
             Column(modifier = Modifier.fillMaxWidth().selectableGroup()) {
-                for (t in Tab.entries) {
-                    val active = selectedTab == t
+                for (d in NavDestination.ALL_ITEMS) {
+                    val active = selectedDestination == d
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1941,10 +1977,10 @@ private fun RuleAndRailShell(
                             .background(if (active) cs.surfaceContainerHigh else Color.Transparent)
                             .selectable(
                                 selected = active,
-                                onClick = { onSelectTab(t) },
+                                onClick = { onSelectDestination(d) },
                                 role = Role.Tab,
                             )
-                            .testTag("nav_tab_${t.name.lowercase()}"),
+                            .testTag("nav_tab_${d.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -1960,14 +1996,14 @@ private fun RuleAndRailShell(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Icon(
-                                t.icon,
+                                d.icon,
                                 contentDescription = null,
                                 tint = if (active) cs.primary else cs.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                text = t.label.uppercase(),
+                                text = stringResource(d.railLabelRes).uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (active) cs.onSurface else cs.onSurfaceVariant,
                                 maxLines = 1,
@@ -2032,11 +2068,11 @@ private fun PressEditorialShell(
     title: String,
     subtitle: String,
     balance: String,
-    selectedTab: Tab,
+    selectedDestination: NavDestination,
     isWide: Boolean,
     snack: SnackbarHostState,
     host: ViewerHost,
-    onSelectTab: (Tab) -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
     onOpenBalance: () -> Unit,
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
@@ -2064,8 +2100,8 @@ private fun PressEditorialShell(
                     modifier = Modifier.fillMaxWidth().selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    for (t in Tab.entries) {
-                        val active = selectedTab == t
+                    for (d in NavDestination.ALL_ITEMS) {
+                        val active = selectedDestination == d
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2073,19 +2109,20 @@ private fun PressEditorialShell(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .selectable(
                                     selected = active,
-                                    onClick = { onSelectTab(t) },
+                                    onClick = { onSelectDestination(d) },
                                     role = Role.Tab,
                                 )
                                 .padding(vertical = 8.dp, horizontal = 4.dp)
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${d.testTagKey}"),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = t.label,
+                                text = stringResource(d.labelRes),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                                 color = if (active) cs.primary else cs.onSurfaceVariant,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
@@ -2149,8 +2186,8 @@ private fun PressEditorialShell(
                                 .selectableGroup(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
-                            for (t in Tab.entries) {
-                                val active = selectedTab == t
+                            for (d in NavDestination.COMPACT_ITEMS) {
+                                val active = selectedDestination.compactSelection() == d
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
@@ -2158,10 +2195,10 @@ private fun PressEditorialShell(
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                                         .selectable(
                                             selected = active,
-                                            onClick = { onSelectTab(t) },
+                                            onClick = { onSelectDestination(d) },
                                             role = Role.Tab,
                                         )
-                                        .testTag("nav_tab_${t.name.lowercase()}"),
+                                        .testTag("nav_tab_${d.testTagKey}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
                                     Box(
@@ -2172,14 +2209,14 @@ private fun PressEditorialShell(
                                     )
                                     Spacer(Modifier.height(6.dp))
                                     Icon(
-                                        t.icon,
+                                        d.icon,
                                         contentDescription = null,
                                         tint = if (active) cs.onSurface else cs.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = t.label,
+                                        text = stringResource(d.labelRes),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                                         color = if (active) cs.onSurface else cs.onSurfaceVariant,
@@ -2205,11 +2242,11 @@ private fun OrbitalHudShell(
     title: String,
     subtitle: String,
     balance: String,
-    selectedTab: Tab,
+    selectedDestination: NavDestination,
     isWide: Boolean,
     snack: SnackbarHostState,
     host: ViewerHost,
-    onSelectTab: (Tab) -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
     onOpenBalance: () -> Unit,
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
@@ -2243,8 +2280,8 @@ private fun OrbitalHudShell(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    for (t in Tab.entries) {
-                        val active = selectedTab == t
+                    for (d in NavDestination.ALL_ITEMS) {
+                        val active = selectedDestination == d
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2259,23 +2296,23 @@ private fun OrbitalHudShell(
                                 .background(if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f))
                                 .selectable(
                                     selected = active,
-                                    onClick = { onSelectTab(t) },
+                                    onClick = { onSelectDestination(d) },
                                     role = Role.Tab,
                                 )
                                 .padding(vertical = 8.dp, horizontal = 4.dp)
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${d.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
                             Icon(
-                                t.icon,
+                                d.icon,
                                 contentDescription = null,
                                 tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = t.label.uppercase(),
+                                text = stringResource(d.railLabelRes).uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 maxLines = 1,
@@ -2364,8 +2401,8 @@ private fun OrbitalHudShell(
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                for (t in Tab.entries) {
-                                    val active = selectedTab == t
+                                for (d in NavDestination.COMPACT_ITEMS) {
+                                    val active = selectedDestination.compactSelection() == d
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
@@ -2375,22 +2412,22 @@ private fun OrbitalHudShell(
                                             .background(if (active) cs.primaryContainer else Color.Transparent)
                                             .selectable(
                                                 selected = active,
-                                                onClick = { onSelectTab(t) },
+                                                onClick = { onSelectDestination(d) },
                                                 role = Role.Tab,
                                             )
                                             .padding(vertical = 6.dp, horizontal = 2.dp)
-                                            .testTag("nav_tab_${t.name.lowercase()}"),
+                                            .testTag("nav_tab_${d.testTagKey}"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center,
                                     ) {
                                         Icon(
-                                            t.icon,
+                                            d.icon,
                                             contentDescription = null,
                                             tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Text(
-                                            text = t.label.uppercase(),
+                                            text = stringResource(d.labelRes).uppercase(),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                             maxLines = 1,
@@ -2415,11 +2452,11 @@ private fun CompactDockShell(
     title: String,
     subtitle: String,
     balance: String,
-    selectedTab: Tab,
+    selectedDestination: NavDestination,
     isWide: Boolean,
     snack: SnackbarHostState,
     host: ViewerHost,
-    onSelectTab: (Tab) -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
     onOpenBalance: () -> Unit,
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
@@ -2443,8 +2480,8 @@ private fun CompactDockShell(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                for (t in Tab.entries) {
-                    val active = selectedTab == t
+                for (d in NavDestination.ALL_ITEMS) {
+                    val active = selectedDestination == d
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2454,22 +2491,22 @@ private fun CompactDockShell(
                             .background(if (active) cs.primaryContainer else Color.Transparent)
                             .selectable(
                                 selected = active,
-                                onClick = { onSelectTab(t) },
+                                onClick = { onSelectDestination(d) },
                                 role = Role.Tab,
                             )
                             .padding(vertical = 6.dp, horizontal = 2.dp)
-                            .testTag("nav_tab_${t.name.lowercase()}"),
+                            .testTag("nav_tab_${d.testTagKey}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Icon(
-                            t.icon,
+                            d.icon,
                             contentDescription = null,
                             tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = t.label,
+                            text = stringResource(d.railLabelRes),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             maxLines = 1,
@@ -2534,8 +2571,8 @@ private fun CompactDockShell(
                                 .selectableGroup(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
-                            for (t in Tab.entries) {
-                                val active = selectedTab == t
+                            for (d in NavDestination.COMPACT_ITEMS) {
+                                val active = selectedDestination.compactSelection() == d
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
@@ -2545,22 +2582,22 @@ private fun CompactDockShell(
                                         .background(if (active) cs.primaryContainer else Color.Transparent)
                                         .selectable(
                                             selected = active,
-                                            onClick = { onSelectTab(t) },
+                                            onClick = { onSelectDestination(d) },
                                             role = Role.Tab,
                                         )
                                         .padding(vertical = 4.dp, horizontal = 2.dp)
-                                        .testTag("nav_tab_${t.name.lowercase()}"),
+                                        .testTag("nav_tab_${d.testTagKey}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
                                     Icon(
-                                        t.icon,
+                                        d.icon,
                                         contentDescription = null,
                                         tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Text(
-                                        text = t.label,
+                                        text = stringResource(d.labelRes),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                         maxLines = 1,
