@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,11 +36,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -56,8 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -78,7 +73,11 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedStackedTrack
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.TrackSegment
 import java.util.Locale
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -170,40 +169,31 @@ private fun CacheStackedUsageChart(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val trackColor = cs.surfaceVariant
     val segmentColors = remember(cs) {
         CacheBucket.entries.associateWith { bucketAccentColor(it, cs) }
     }
     val totalUsed = buckets.sumOf { it.bytesUsed.coerceAtLeast(0L) }
     val denom = maxOf(totalLimitBytes, totalUsed, 1L).toDouble()
+    val segments = remember(buckets, denom, segmentColors, cs) {
+        buckets.mapNotNull { stat ->
+            if (stat.bytesUsed <= 0L) null
+            else TrackSegment(
+                fraction = (stat.bytesUsed.toDouble() / denom).toFloat(),
+                color = segmentColors[stat.bucket] ?: cs.primary,
+            )
+        }
+    }
 
-    Canvas(
+    ThemedStackedTrack(
+        segments = segments,
         modifier = modifier
-            .fillMaxWidth()
-            .height(16.dp)
-            .clip(RoundedCornerShape(8.dp))
             .semantics {
                 contentDescription = "Cache storage breakdown chart showing ${AssetCacheManager.formatBytes(totalUsed)} used of ${AssetCacheManager.formatBytes(totalLimitBytes)}"
             }
             .testTag("settings_cache_stacked_chart"),
-    ) {
-        drawRect(color = trackColor, topLeft = Offset.Zero, size = size)
-        var cursorX = 0f
-        val minNonZeroPx = 3.dp.toPx()
-        for (stat in buckets) {
-            if (stat.bytesUsed <= 0L || cursorX >= size.width) continue
-            val rawW = ((stat.bytesUsed.toDouble() / denom) * size.width).toFloat()
-            val w = maxOf(minNonZeroPx, rawW).coerceAtMost(size.width - cursorX)
-            if (w > 0f) {
-                drawRect(
-                    color = segmentColors[stat.bucket] ?: cs.primary,
-                    topLeft = Offset(cursorX, 0f),
-                    size = Size(w, size.height),
-                )
-                cursorX += w
-            }
-        }
-    }
+        height = 16.dp,
+        shape = RoundedCornerShape(8.dp),
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -318,7 +308,8 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         color = cs.tertiary,
                     )
                 }
-                Slider(
+                ThemedLabeledSlider(
+                    label = "Max total cache limit",
                     value = mbToSliderPosition(sliderMb),
                     onValueChange = { pos ->
                         val nextMb = sliderPositionToMb(pos)
@@ -326,7 +317,9 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         limitInput = CacheLimitInputCodec.formatForInput(nextMb, inputInGb)
                     },
                     onValueChangeFinished = { host.setCacheTotalLimitMb(sliderMb) },
-                    modifier = Modifier.testTag("settings_cache_budget_slider"),
+                    valueFormatter = { AssetCacheManager.formatMbBudget(sliderMb) },
+                    showHeader = false,
+                    sliderModifier = Modifier.testTag("settings_cache_budget_slider"),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -602,11 +595,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                                 Text(stringResource(R.string.settings_cache_settings_clear))
                             }
                         }
-                        LinearProgressIndicator(
-                            progress = { bucketRatio },
-                            color = bucketColor,
-                            trackColor = cs.surfaceVariant,
-                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                        ThemedLinearTrack(
+                            progress = bucketRatio,
+                            fillColor = bucketColor,
+                            height = 6.dp,
+                            shape = RoundedCornerShape(3.dp),
                         )
                         val statsLine = buildString {
                             append(AssetCacheManager.formatBytes(bucketStat.bytesUsed))
