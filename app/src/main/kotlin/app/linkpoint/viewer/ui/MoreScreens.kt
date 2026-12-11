@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountCircle
@@ -149,13 +150,6 @@ private enum class MoreScreen(
         icon = Icons.Filled.Checkroom,
         isQuickTile = true,
     ),
-    GROUPS(
-        labelRes = R.string.more_groups_label,
-        shortTitleRes = R.string.more_groups_label,
-        subtitleRes = R.string.more_groups_subtitle,
-        icon = Icons.Filled.Groups,
-        isQuickTile = true,
-    ),
     GRID_SEARCH(
         labelRes = R.string.more_grid_search_label,
         shortTitleRes = R.string.more_grid_search_short,
@@ -197,12 +191,6 @@ private enum class MoreScreen(
         labelRes = R.string.more_sound_label,
         subtitleRes = R.string.more_sound_subtitle,
         icon = Icons.AutoMirrored.Filled.VolumeUp,
-        section = MoreSection.WORLD_SOCIAL,
-    ),
-    CONTACTS(
-        labelRes = R.string.more_contacts_label,
-        subtitleRes = R.string.more_contacts_subtitle,
-        icon = Icons.Filled.Contacts,
         section = MoreSection.WORLD_SOCIAL,
     ),
     BLOCKED(
@@ -690,11 +678,9 @@ fun MoreScreen(
             MoreScreen.GESTURES -> GesturesScreen(host)
             MoreScreen.AREA_SEARCH -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
             MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
-            MoreScreen.GROUPS -> GroupsScreen(host)
             MoreScreen.PARCEL -> ParcelAdminScreen(host)
             MoreScreen.SOUND -> SoundScreen(host)
             MoreScreen.BLOCKED -> BlockedListScreen(host)
-            MoreScreen.CONTACTS -> ContactsScreen(host)
             MoreScreen.CALENDAR -> CalendarScreen()
             MoreScreen.SETTINGS -> SettingsScreen(
                 host = host,
@@ -713,7 +699,7 @@ fun MoreScreen(
 }
 
 @Composable
-private fun ContactsScreen(host: ViewerHost) {
+internal fun ContactsScreen(host: ViewerHost) {
     val contacts by host.contacts.collectAsState()
     var editing by remember { mutableStateOf<Contact?>(null) }
     val ctx = LocalContext.current
@@ -741,13 +727,26 @@ private fun ContactsScreen(host: ViewerHost) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (contactUuid != null) {
                             IconButton(
+                                onClick = { host.imTarget.value = contactUuid to c.name },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("contact_im_${c.id}"),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "Send IM to ${c.name}")
+                            }
+                            IconButton(
                                 onClick = { host.openProfile(contactUuid, c.name) },
-                                modifier = Modifier.testTag("contact_open_profile_${c.id}"),
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("contact_open_profile_${c.id}"),
                             ) {
                                 Icon(Icons.Filled.Person, contentDescription = "Open profile for ${c.name}")
                             }
                         }
-                        IconButton({ host.deleteContact(c.id) }) { Icon(Icons.Filled.Delete, "Delete") }
+                        IconButton(
+                            onClick = { host.deleteContact(c.id) },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) { Icon(Icons.Filled.Delete, "Delete") }
                     }
                 },
                 modifier = Modifier.clickable(role = Role.Button) { editing = c },

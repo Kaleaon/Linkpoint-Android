@@ -351,7 +351,7 @@ class McpPolicyController(
         val entry = McpAuditEntry(
             id = UUID.randomUUID().toString().take(10),
             timestampMs = clock(),
-            clientName = clientName.take(40),
+            clientName = clientName.take(64),
             action = action,
             summary = summary.take(160),
             decision = decision,
