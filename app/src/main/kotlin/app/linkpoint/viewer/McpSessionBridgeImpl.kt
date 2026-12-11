@@ -873,7 +873,8 @@ class McpSessionBridgeImpl(
                 val ok = if (item != null) {
                     session.takeOffOrDetachItem(item)
                 } else if (itemUuid != null) {
-                    session.detachInventoryItem(itemUuid)
+                    val pointName = session.resolveAttachmentPointName(itemUuid).orEmpty()
+                    session.detachInventoryItem(itemUuid, pointName)
                 } else {
                     return McpExecutionResult(isError = true, text = "Matching inventory item not found.")
                 }
