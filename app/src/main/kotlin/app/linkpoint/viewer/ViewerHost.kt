@@ -85,6 +85,7 @@ import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlDestination
@@ -163,14 +164,6 @@ data class DisconnectNotice(
         }
     }
 }
-
-/** Progress state for the Inventory boxed-object Quick Unpacker flow. */
-/** Active Phototools sky preset selection shown in Quick-Prefs. */
-data class PhototoolsSkyState(
-    val activePreset: String = "Region",
-    val azimuthDeg: Float = 0f,
-    val elevationDeg: Float = 0f,
-)
 
 /** One sub-view entry inside a screen's CSUB sub-view list. */
 data class SubViewEntry(
@@ -271,14 +264,21 @@ class ScreenSubViewRegistry(
     }
 }
 
+/** Progress state for the Inventory boxed-object Quick Unpacker flow. */
 sealed class UnpackProgressState {
     data object Idle : UnpackProgressState()
     data class Working(val itemName: String, val stepLabel: String) : UnpackProgressState()
     data class Done(val itemName: String, val summary: String) : UnpackProgressState()
-    /** Copy could not be confirmed; box stays in-world until the user deletes it. */
-    data class Unconfirmed(val itemName: String = "", val reason: String, val boxLocalId: Long) : UnpackProgressState()
+    data class Unconfirmed(val itemName: String, val reason: String, val boxLocalId: Long) : UnpackProgressState()
     data class Error(val itemName: String, val reason: String) : UnpackProgressState()
 }
+
+/** Hoisted Phototools / Quick-Prefs EEP sky preset and sun orientation state. */
+data class PhototoolsSkyState(
+    val activePreset: String = "Region",
+    val sunAzimuthDeg: Float = 45f,
+    val sunElevationDeg: Float = 55f,
+)
 
 /**
  * Application-scoped owner of the live session, so a rotation or a backgrounded activity does not
@@ -551,18 +551,6 @@ class ViewerHost(
     val activeBeacon = MutableStateFlow<WorldBeacon?>(null)
     /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
     val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(prefs.loadCameraBookmarks())
-    /** Active Phototools sky preset (Quick-Prefs lighting chips). */
-    val phototoolsSkyState = MutableStateFlow(PhototoolsSkyState())
-
-    fun setPhototoolsSkyPreset(name: String, azimuthDeg: Float = 0f, elevationDeg: Float = 0f) {
-        phototoolsSkyState.value = PhototoolsSkyState(name, azimuthDeg, elevationDeg)
-    }
-
-    /** Delete an unpacked box left in-world after an unconfirmed copy. */
-    fun deleteUnpackedBox(boxLocalId: Long) {
-        runCatching { session.deleteObject(boxLocalId) }
-        unpackProgress.value = UnpackProgressState.Idle
-    }
     /** One-shot camera focus target requested by Area Search or WorldActionSheet. */
     val focusCameraTarget = MutableStateFlow<Vec3?>(null)
     /** Quick-touch mode toggle: short 3D taps send ObjectGrab/ObjectDeGrab directly instead of opening the sheet. */
@@ -608,8 +596,13 @@ class ViewerHost(
 
     /** Aurora dynamic weather settings (persisted preset + live intensity/wind/lightning). */
     val weatherSettings = MutableStateFlow(WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings())
+    /** Hoisted Phototools & Quick-Prefs sky preset and sun orientation state. */
+    val phototoolsSkyState = MutableStateFlow(PhototoolsSkyState())
     /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
-    val cinematicLook = MutableStateFlow(CinematicLookSettings.DEFAULT)
+    val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
+    /** Opt-in Lovense local bridge configuration (strictly disabled by default). */
+    val lovenseConfig = MutableStateFlow(prefs.loadLovenseConfig())
+    val lovenseStatus get() = session.lovenseStatus
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
     val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))
@@ -776,6 +769,7 @@ class ViewerHost(
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
             ),
         )
+        session.lovense.updateConfig(lovenseConfig.value)
         // Drive built-in client-side Animation Overrider whenever locomotion or AO profile changes.
         scope.launch {
             kotlinx.coroutines.flow.combine(
@@ -1678,12 +1672,89 @@ class ViewerHost(
         weatherSettings.value = next
     }
 
+    fun setPhototoolsSkyPreset(
+        preset: String,
+        azimuthDeg: Float? = null,
+        elevationDeg: Float? = null,
+    ) {
+        phototoolsSkyState.update { current ->
+            current.copy(
+                activePreset = preset,
+                sunAzimuthDeg = azimuthDeg ?: current.sunAzimuthDeg,
+                sunElevationDeg = elevationDeg ?: current.sunElevationDeg,
+            )
+        }
+    }
+
     fun updateCinematicLook(next: CinematicLookSettings) {
         cinematicLook.value = next
+        prefs.saveCinematicLook(next)
     }
 
     fun resetCinematicLook() {
         cinematicLook.value = CinematicLookSettings.DEFAULT
+        prefs.saveCinematicLook(CinematicLookSettings.DEFAULT)
+    }
+
+    // ---- Lovense Local Bridge (Opt-In, strictly OFF by default) ----
+    fun setLovenseEnabled(enabled: Boolean) {
+        updateLovenseConfig(lovenseConfig.value.copy(enabled = enabled))
+    }
+
+    fun updateLovenseConfig(next: LovenseConfig) {
+        val clamped = next.copy(
+            host = next.host.trim().ifBlank { LovenseConfig.DEFAULT_HOST },
+            httpPort = next.httpPort.coerceIn(1, 65535),
+            httpsPort = next.httpsPort.coerceIn(1, 65535),
+            intensityCap = next.intensityCap.coerceIn(LovenseConfig.MIN_INTENSITY_CAP, LovenseConfig.MAX_INTENSITY_CAP),
+        )
+        prefs.lovenseEnabled = clamped.enabled
+        prefs.lovenseHost = clamped.host
+        prefs.lovenseHttpPort = clamped.httpPort
+        prefs.lovenseHttpsPort = clamped.httpsPort
+        prefs.lovenseUseHttps = clamped.useHttps
+        prefs.lovenseIntensityCap = clamped.intensityCap
+        prefs.saveLovenseTrustedOwners(clamped.trustedOwners)
+        lovenseConfig.value = clamped
+        session.lovense.updateConfig(clamped)
+    }
+
+    fun approveLovensePrompt(
+        objectId: UUID,
+        approveOwnerForSession: Boolean = false,
+        trustOwnerPermanently: Boolean = false,
+    ) {
+        val trusted = session.lovense.approvePrompt(
+            objectId = objectId,
+            approveOwnerForSession = approveOwnerForSession,
+            trustOwnerPermanently = trustOwnerPermanently,
+        )
+        if (trusted != lovenseConfig.value.trustedOwners) {
+            prefs.saveLovenseTrustedOwners(trusted)
+            lovenseConfig.update { it.copy(trustedOwners = trusted) }
+        }
+    }
+
+    fun denyLovensePrompt(objectId: UUID) {
+        session.lovense.denyPrompt(objectId)
+    }
+
+    fun panicStopLovense() {
+        session.lovense.panicStop()
+    }
+
+    fun resumeLovense() {
+        session.lovense.resume()
+    }
+
+    fun lovenseResume() = resumeLovense()
+
+    fun discoverLovenseToys() {
+        scope.launch { runCatching { session.lovense.discoverToys() } }
+    }
+
+    fun sendLovenseTestPulse() {
+        scope.launch { runCatching { session.lovense.sendTestPulse() } }
     }
 
     // ---- Black Dragon–Inspired Avatar Poser Studio ----
@@ -2805,22 +2876,47 @@ class ViewerHost(
                     session.createInventoryFolderAsync(parentId, boxName)
                 }.getOrElse { parentId }
 
-                var copied = 0
-                for (entry in contents) {
-                    session.copyTaskInventoryToFolder(targetObj.localId, destFolderId, entry.itemId)
-                    copied++
-                    delay(60L)
+                var confirmedDeliveries = 0
+                val deliveryCollector = scope.launch {
+                    session.inventoryDeliveries.collect { event ->
+                        if (destFolderId in event.folderIds || parentId in event.folderIds) {
+                            val matchingItems = event.items.count { it.parentId == destFolderId || it.parentId == parentId }
+                            confirmedDeliveries += matchingItems.coerceAtLeast(1)
+                        }
+                    }
+                }
+                try {
+                    for (entry in contents) {
+                        session.copyTaskInventoryToFolder(targetObj.localId, destFolderId, entry.itemId)
+                        delay(60L)
+                    }
+
+                    unpackProgress.value = UnpackProgressState.Working(boxName, "Verifying inventory delivery…")
+                    repeat(10) {
+                        if (confirmedDeliveries >= contents.size) return@repeat
+                        delay(250L)
+                    }
+                    runCatching { session.fetchInventoryFolder(destFolderId) }
+                } finally {
+                    deliveryCollector.cancel()
                 }
 
-                unpackProgress.value = UnpackProgressState.Working(boxName, "Cleaning up temporary box…")
-                delay(350L)
-                runCatching { session.deleteObject(targetObj.localId) }
-                runCatching { session.fetchInventoryFolder(destFolderId) }
-
-                unpackProgress.value = UnpackProgressState.Done(
-                    boxName,
-                    "Copied $copied item${if (copied == 1) "" else "s"} into \"$boxName\".",
-                )
+                val folderItemsCount = session.inventory.value.items[destFolderId]?.size ?: 0
+                val deliveredCount = maxOf(confirmedDeliveries, folderItemsCount)
+                if (deliveredCount == 0) {
+                    unpackProgress.value = UnpackProgressState.Unconfirmed(
+                        itemName = boxName,
+                        reason = "Simulator did not confirm delivery into \"$boxName\" yet. Box was kept in-world so you can verify or delete it manually.",
+                        boxLocalId = targetObj.localId,
+                    )
+                } else {
+                    unpackProgress.value = UnpackProgressState.Working(boxName, "Cleaning up temporary box…")
+                    runCatching { session.deleteObject(targetObj.localId) }
+                    unpackProgress.value = UnpackProgressState.Done(
+                        boxName,
+                        "Copied $deliveredCount item${if (deliveredCount == 1) "" else "s"} into \"$boxName\".",
+                    )
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -2829,6 +2925,13 @@ class ViewerHost(
                     e.message ?: "Unpacking failed.",
                 )
             }
+        }
+    }
+
+    fun deleteUnpackedBox(boxLocalId: Long) {
+        scope.launch {
+            runCatching { session.deleteObject(boxLocalId) }
+            unpackProgress.value = UnpackProgressState.Idle
         }
     }
 }
