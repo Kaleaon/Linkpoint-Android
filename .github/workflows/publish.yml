@@ -161,11 +161,32 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
+      - name: Decode release signing keystore
+        id: release-keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${RELEASE_KEYSTORE_BASE64}" ]; then
+            echo "ERROR: RELEASE_KEYSTORE_BASE64 secret is not configured." >&2
+            exit 1
+          fi
+          KEYSTORE_PATH="${RUNNER_TEMP}/release.keystore"
+          umask 077
+          printf '%s' "${RELEASE_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > "${KEYSTORE_PATH}"
+          chmod 600 "${KEYSTORE_PATH}"
+          test -s "${KEYSTORE_PATH}"
+          echo "path=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
+
       - name: Run tests, AAR metadata checks, lint, and build release APK
         env:
           LINKPOINT_VERSION_CODE: ${{ steps.version.outputs.code }}
           LINKPOINT_VERSION_NAME: ${{ steps.version.outputs.name }}
           BUG_REPORT_KEY: ${{ secrets.BUG_REPORT_KEY }}
+          RELEASE_KEYSTORE_PATH: ${{ steps.release-keystore.outputs.path }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: >-
           ./gradlew
           :core:test
@@ -178,6 +199,22 @@ jobs:
           --build-cache
           --no-daemon
           --stacktrace
+          "-PrequireReleaseSigning=true"
+
+      - name: Shred and remove temporary release keystore
+        if: always()
+        env:
+          KEYSTORE_PATH: ${{ steps.release-keystore.outputs.path }}
+        run: |
+          set -euo pipefail
+          TARGET="${KEYSTORE_PATH:-${RUNNER_TEMP}/release.keystore}"
+          if [ -f "$TARGET" ]; then
+            if command -v shred >/dev/null 2>&1; then
+              shred -u -z -n 3 "$TARGET"
+            else
+              rm -f "$TARGET"
+            fi
+          fi
 
       - name: Verify MockGrid OAR archive generation
         run: |
@@ -200,13 +237,27 @@ jobs:
             app/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
-      - name: Prepare APK and SHA-256 checksum
+      - name: Verify release APK signature and prepare SHA-256 checksum
         id: apk
         env:
           VERSION_NAME: ${{ steps.version.outputs.name }}
+          SDK_DIR: ${{ steps.android-sdk.outputs.dir }}
         run: |
+          set -euo pipefail
           SRC="app/build/outputs/apk/release/app-release.apk"
           test -f "$SRC"
+          APKSIGNER="${SDK_DIR}/build-tools/37.0.0/apksigner"
+          test -x "$APKSIGNER"
+          CERT_INFO="$("$APKSIGNER" verify --min-sdk-version 26 --print-certs "$SRC")"
+          echo "$CERT_INFO"
+          if printf '%s\n' "$CERT_INFO" | grep -Fqi "CN=Android Debug"; then
+            echo "ERROR: Release APK is signed with an Android Debug certificate." >&2
+            exit 1
+          fi
+          if printf '%s\n' "$CERT_INFO" | grep -Fqi "bd1f908d53b8cd33bbc57cba968791a2dfe219cf8299cb17b4a530fece521487"; then
+            echo "ERROR: Release APK is signed with the retired debug.keystore certificate." >&2
+            exit 1
+          fi
           mkdir -p dist
           APK_FILENAME="Linkpoint-${VERSION_NAME}.apk"
           SHA256_FILENAME="${APK_FILENAME}.sha256"
@@ -282,7 +333,7 @@ jobs:
           cat > "$NOTES_FILE" <<EOF
           Automatic build of \`main\` at ${COMMIT_SHA}.
 
-          **Install:** download \`${APK_FILENAME}\` below and open it on your Android device. It installs over any previous Linkpoint build published from this repo — same signing key, higher versionCode (${VERSION_CODE}).
+          **Install:** download \`${APK_FILENAME}\` below and open it on your Android device. Releases are signed with Linkpoint's private release key (versionCode ${VERSION_CODE}). If you are upgrading from an older build signed with the retired \`debug.keystore\`, uninstall the old app once before installing this APK (future releases will update in place).
 
           **APK SHA-256:** \`${APK_SHA256}\`
 
