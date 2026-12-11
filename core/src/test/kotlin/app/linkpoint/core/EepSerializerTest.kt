@@ -1,10 +1,13 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
+import app.linkpoint.core.env.KnownSkies
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import java.util.UUID
@@ -13,10 +16,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,11 +57,70 @@ class EepSerializerTest {
         val parsed = Llsd.parseXml(xml).asLlsdMap()
         val regionEnv = RegionEnvironment.fromLlsd(parsed)
         assertNotNull(regionEnv)
-        assertFalse(regionEnv!!.estimated)
+        assertEquals(7200.0, regionEnv!!.dayLength, 1e-6)
+        assertFalse(regionEnv.estimated)
         assertFalse(regionEnv.isFixed)
         val midnight = regionEnv.sample(0.0)
         val midday = regionEnv.sample(3600.0)
         assertTrue(abs(midnight.sky.starBrightness - midday.sky.starBrightness) > 10.0)
+    }
+
+    @Test fun applyEnvironmentToGridClearsLocalOverrideAndPublishesUpdatedEnvironment() = runBlocking {
+        var putUrl: String? = null
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
+                HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
+                HttpResponse(404, ByteArray(0))
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                putUrl = url
+                return HttpResponse(200, ByteArray(0))
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val session = ViewerSession(fakeHttp, scope)
+            val stateField = ViewerSession::class.java.getDeclaredField("_state")
+            stateField.isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            (stateField.get(session) as MutableStateFlow<ConnectionState>).value = ConnectionState.CONNECTED
+            val capsField = ViewerSession::class.java.getDeclaredField("_capabilities")
+            capsField.isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            (capsField.get(session) as MutableStateFlow<Map<String, String>>).value =
+                mapOf("ExtEnvironment" to "https://sim.example/cap/ExtEnvironment")
+
+            // Install a local fixed preview override first (like previewLocally() does)
+            session.setFixedEnvironment(Env.DEFAULT_SKY, Env.DEFAULT_WATER, KnownSkies.SUNSET)
+            assertEquals(EnvironmentSelection.LOCAL, session.environmentSelection.value)
+            assertTrue(session.environment.value.isFixed)
+            assertEquals(KnownSkies.SUNSET, session.fixedSkyAssetId.value)
+
+            val tunedSky = EnvironmentSerializer.withSunAngles(
+                base = Env.DEFAULT_SKY,
+                azimuthDeg = 180.0,
+                elevationDeg = 45.0,
+                sunlight = doubleArrayOf(1.1, 0.9, 0.7),
+                ambient = doubleArrayOf(0.3, 0.3, 0.3),
+                blueHorizon = doubleArrayOf(0.4, 0.6, 0.9),
+                starBrightness = 75.0,
+            )
+            session.applyEnvironmentToGrid(
+                sky = tunedSky,
+                water = Env.DEFAULT_WATER,
+                parcelLocalId = 7,
+                dayLength = 21600.0,
+            )
+
+            assertEquals("https://sim.example/cap/ExtEnvironment?parcelid=7", putUrl)
+            assertEquals(EnvironmentSelection.REGION, session.environmentSelection.value)
+            assertNull(session.fixedSkyAssetId.value)
+            assertFalse(session.environment.value.isFixed)
+            assertEquals(21600.0, session.environment.value.dayLength, 1e-6)
+            assertEquals(75.0, session.environment.value.sample(0.0).sky.starBrightness, 1e-2)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun setPreviewDayCycleUpdatesEnvironmentAndResetWorks() {

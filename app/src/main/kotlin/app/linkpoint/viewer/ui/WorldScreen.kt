@@ -192,7 +192,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 
-private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
+private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, EEP_EDITOR, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
 
 @Composable
 internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
@@ -445,7 +445,6 @@ fun WorldScreen(
     var captureStatus by remember { mutableStateOf<String?>(null) }
     var selectedSnapshotFormat by remember { mutableStateOf(SnapshotFormat.JPEG) }
     var selectedSnapshotResolution by remember { mutableStateOf(SnapshotResolution.NATIVE) }
-    var showEepEditor by remember { mutableStateOf(false) }
     val connectionState by host.session.state.collectAsState()
     var hudMenuOpen by remember { mutableStateOf(false) }
     var hudEditLayoutMode by remember { mutableStateOf(false) }
@@ -470,17 +469,20 @@ fun WorldScreen(
             hudPanExpanded = false
             diagnosticPickMode = false
             quickTouchBanner = null
-            showEepEditor = false
         }
     }
     LaunchedEffect(connectionState) {
         if (connectionState == ConnectionState.DISCONNECTED || connectionState == ConnectionState.LOGGING_OUT) {
-            showEepEditor = false
+            if (activeTool == ActiveWorldTool.EEP_EDITOR) {
+                activeTool = ActiveWorldTool.NONE
+            }
         }
     }
     LaunchedEffect(rlvaEnabled, rlvaRestrictions) {
         if (!canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
-            showEepEditor = false
+            if (activeTool == ActiveWorldTool.EEP_EDITOR) {
+                activeTool = ActiveWorldTool.NONE
+            }
         }
     }
 
@@ -519,7 +521,6 @@ fun WorldScreen(
         hudMenuOpen ||
         hudEditLayoutMode ||
         showHoverPopover ||
-        showEepEditor ||
         capturing360 ||
         pendingTeleportPrompt != null ||
         pendingChatCommandPrompt != null ||
@@ -705,13 +706,12 @@ fun WorldScreen(
         }
     }
 
-    // Back button closes diagnostic pick mode, HUD Adjust mode, hover popover, EEP dialog, HUD menu, pick sheet, or floating tool drawer first.
-    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showHoverPopover || showEepEditor || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
+    // Back button closes diagnostic pick mode, HUD Adjust mode, hover popover, HUD menu, pick sheet, or floating tool drawer first.
+    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showHoverPopover || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
         when {
             diagnosticPickMode -> diagnosticPickMode = false
             hudEditLayoutMode -> hudEditLayoutMode = false
             showHoverPopover -> showHoverPopover = false
-            showEepEditor -> showEepEditor = false
             hudMenuOpen -> hudMenuOpen = false
             selectedPick != null -> selectedPick = null
             else -> activeTool = ActiveWorldTool.NONE
@@ -1604,6 +1604,7 @@ fun WorldScreen(
                     val secondaryToolActive = activeTool in setOf(
                         ActiveWorldTool.TOOLS_MENU,
                         ActiveWorldTool.PHOTOTOOLS,
+                        ActiveWorldTool.EEP_EDITOR,
                         ActiveWorldTool.POSER,
                         ActiveWorldTool.MCP_CENTER,
                         ActiveWorldTool.AREA_SEARCH,
@@ -2887,7 +2888,7 @@ fun WorldScreen(
                         onCapture360 = { trigger360Panorama() },
                         onOpenEepEditor = {
                             if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
-                                showEepEditor = true
+                                activeTool = ActiveWorldTool.EEP_EDITOR
                             }
                         },
                         onHideHud = {
@@ -2896,6 +2897,15 @@ fun WorldScreen(
                         },
                         onCameraChanged = { camModeLabel = renderer.cameraRig.mode.label },
                         onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                            .widthIn(max = 400.dp)
+                            .fillMaxWidth(),
+                    )
+                    ActiveWorldTool.EEP_EDITOR -> EepEditorDialog(
+                        host = host,
+                        onDismiss = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
@@ -3395,12 +3405,6 @@ fun WorldScreen(
                     )
                 }
             }
-        }
-        if (showEepEditor) {
-            EepEditorDialog(
-                host = host,
-                onDismiss = { showEepEditor = false },
-            )
         }
         }
     }

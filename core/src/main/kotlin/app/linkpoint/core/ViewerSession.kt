@@ -8211,7 +8211,10 @@ class ViewerSession(
         if (!resp.ok) throw java.io.IOException("ExtEnvironment update failed (HTTP ${resp.status})")
         RegionEnvironment.fromLlsd(payload)?.let { updated ->
             regionEnvironment = updated
-            if (localEnvironment == null) _environment.value = updated
+            localEnvironment = null
+            _environmentSelection.value = EnvironmentSelection.REGION
+            _fixedSkyAssetId.value = null
+            _environment.value = updated
         }
         system(if (parcelLocalId != null) "Applied EEP environment to parcel" else "Applied EEP environment to region")
     }
