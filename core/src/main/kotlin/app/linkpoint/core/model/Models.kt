@@ -257,18 +257,46 @@ data class InventoryState(
     /** Folders whose contents have been fetched. */
     val loaded: Set<UUID> = emptySet(),
 ) {
-    fun children(folder: UUID): List<InventoryFolder> =
-        folders.values.filter { it.parentId == folder }.sortedBy { it.name.lowercase() }
-
-    /** Find an item anywhere in the currently loaded folders by its [itemId]. */
-    fun findItem(itemId: UUID): InventoryItem? {
+    private val itemById: Map<UUID, InventoryItem> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (items.isEmpty()) return@lazy emptyMap()
+        var total = 0
         for (list in items.values) {
-            for (it in list) {
-                if (it.id == itemId) return it
+            total += list.size
+        }
+        if (total == 0) return@lazy emptyMap()
+        val index = HashMap<UUID, InventoryItem>((total * 4) / 3 + 1)
+        for (list in items.values) {
+            for (item in list) {
+                index.putIfAbsent(item.id, item)
             }
         }
-        return null
+        index
     }
+
+    private val childrenByParent: Map<UUID, List<InventoryFolder>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (folders.isEmpty()) return@lazy emptyMap()
+        val grouped = HashMap<UUID, ArrayList<InventoryFolder>>()
+        for (folder in folders.values) {
+            val parentId = folder.parentId ?: continue
+            grouped.getOrPut(parentId) { ArrayList() }.add(folder)
+        }
+        for (list in grouped.values) {
+            if (list.size > 1) {
+                list.sortBy { it.name.lowercase() }
+            }
+        }
+        grouped
+    }
+
+    private val trashFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        folders.values.firstOrNull { it.typeDefault == 14 }?.id
+    }
+
+    fun children(folder: UUID): List<InventoryFolder> =
+        childrenByParent[folder].orEmpty()
+
+    /** Find an item anywhere in the currently loaded folders by its [itemId]. */
+    fun findItem(itemId: UUID): InventoryItem? = itemById[itemId]
 
     /**
      * Follow `AT_LINK` (`assetType == 24`) targets when the linked target item is loaded in
@@ -336,7 +364,7 @@ data class InventoryState(
     }
 
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
-    fun trashFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 14 }?.id
+    fun trashFolderId(): UUID? = trashFolderIdCached
 
     /** True when [folderId] is the root folder or carries a protected system `typeDefault != -1` (excluding `FT_OUTFIT = 47`). */
     fun isProtectedFolder(folderId: UUID): Boolean {
@@ -379,9 +407,9 @@ data class InventoryState(
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
             if (!result.add(current)) continue
-            for (f in folders.values) {
-                if (f.parentId == current && f.id !in result) {
-                    queue.add(f.id)
+            for (child in childrenByParent[current].orEmpty()) {
+                if (child.id !in result) {
+                    queue.add(child.id)
                 }
             }
         }

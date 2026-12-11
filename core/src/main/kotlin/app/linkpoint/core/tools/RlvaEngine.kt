@@ -562,8 +562,8 @@ class RlvaEngine(
     /** Locate the `#RLV` root folder directly under `inv.rootId`, or null if absent. */
     fun findSharedRootFolder(inv: InventoryState): InventoryFolder? {
         val rootId = inv.rootId ?: return null
-        return inv.folders.values.firstOrNull {
-            it.parentId == rootId && it.name.equals(SHARED_ROOT_NAME, ignoreCase = true)
+        return inv.children(rootId).firstOrNull {
+            it.name.equals(SHARED_ROOT_NAME, ignoreCase = true)
         }
     }
 
@@ -578,8 +578,8 @@ class RlvaEngine(
         var current = rlvRoot
         for (seg in segments) {
             if (seg.startsWith(".")) return null
-            val next = inv.folders.values.firstOrNull {
-                it.parentId == current.id && !it.name.startsWith(".") && it.name.equals(seg, ignoreCase = true)
+            val next = inv.children(current.id).firstOrNull {
+                !it.name.startsWith(".") && it.name.equals(seg, ignoreCase = true)
             } ?: return null
             current = next
         }
