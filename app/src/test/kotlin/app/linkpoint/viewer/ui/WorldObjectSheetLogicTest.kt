@@ -81,12 +81,10 @@ class WorldObjectSheetLogicTest {
             Regex("""WorldPicker\.localSitOffset\(hit,\s*session\.scene\)""").findAll(actionSheetSrc).count() >= 2,
         )
 
-        val infoScreensSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
-        val standBlockedCountInInfo = Regex("""Stand blocked by RLVa""").findAll(infoScreensSrc).count()
-        assertEquals(
-            "Both header and row Stand buttons in InfoScreens must show 'Stand blocked by RLVa' when standUp() returns false",
-            2,
-            standBlockedCountInInfo,
+        val areaSearchSrc = readAppSource("app/linkpoint/viewer/ui/AreaSearchPanel.kt")
+        assertTrue(
+            "AreaSearchPanel Stand action must show 'Stand blocked by RLVa' when standUp() returns false",
+            areaSearchSrc.contains("Stand blocked by RLVa"),
         )
 
         val worldScreenSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
