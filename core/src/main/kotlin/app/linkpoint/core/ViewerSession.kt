@@ -197,6 +197,21 @@ class ViewerSession(
     val state: StateFlow<ConnectionState> = _state
     private val _chat = MutableStateFlow<List<ChatEntry>>(emptyList())
     val chat: StateFlow<List<ChatEntry>> = _chat
+    private val _unreadLocalChat = MutableStateFlow(0)
+    /** Unread incoming local chat / object IM / system lines since the resident last viewed Local chat. */
+    val unreadLocalChat: StateFlow<Int> = _unreadLocalChat
+    private val _unreadImCounts = MutableStateFlow<Map<UUID, Int>>(emptyMap())
+    /** Per-session unread incoming 1-to-1 IM counts keyed by IM session UUID. */
+    val unreadImCounts: StateFlow<Map<UUID, Int>> = _unreadImCounts
+    private val _unreadGroupCounts = MutableStateFlow<Map<UUID, Int>>(emptyMap())
+    /** Per-group unread incoming group chat counts keyed by group UUID. */
+    val unreadGroupCounts: StateFlow<Map<UUID, Int>> = _unreadGroupCounts
+    private val _unreadNoticeCount = MutableStateFlow(0)
+    /** Total unread incoming group notices across all groups. */
+    val unreadNoticeCount: StateFlow<Int> = _unreadNoticeCount
+    private val _unreadGroupNoticeCounts = MutableStateFlow<Map<UUID, Int>>(emptyMap())
+    /** Per-group unread incoming group notice counts keyed by group UUID. */
+    val unreadGroupNoticeCounts: StateFlow<Map<UUID, Int>> = _unreadGroupNoticeCounts
     private val _friends = MutableStateFlow<List<Friend>>(emptyList())
     val friends: StateFlow<List<Friend>> = _friends
     private val _nearby = MutableStateFlow<List<NearbyAvatar>>(emptyList())
@@ -934,6 +949,7 @@ class ViewerSession(
         check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
         _state.value = ConnectionState.CONNECTING
         _chat.value = emptyList(); _region.value = null; _agentPosition.value = null; _balance.value = null; scene.clear(); heightmap.clear(); _terrainVersion.value = heightmap.version
+        resetUnreadCounts()
         _waterPrims.value = emptyMap(); waterPrimTracker.clear()
         _payPrices.value = emptyMap(); _paymentNotices.value = emptyList()
         names.clear(); requestedNames.clear(); _knownNames.value = emptyMap()
@@ -2026,6 +2042,10 @@ class ViewerSession(
                         clock(),
                     ),
                 )
+                val isSelfEcho = ::agentId.isInitialized && m.sourceId == agentId
+                if (!isSelfEcho) {
+                    _unreadLocalChat.update { it + 1 }
+                }
             }
             is Incoming.InstantMessage -> {
                 val propFlag = if (m.dialog == ImDialog.MESSAGE_FROM_AGENT || m.dialog == ImDialog.SESSION_SEND || m.dialog == ImDialog.MESSAGE_FROM_OBJECT) MuteFlags.TEXT_CHAT else 0L
@@ -2107,6 +2127,23 @@ class ViewerSession(
                 for ((id, first, last) in m.names) names[id] = "$first $last".trim()
                 _knownNames.value = names.toMap()
                 _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
+                _chat.update { list ->
+                    var changed = false
+                    val updated = list.map { e ->
+                        if (e.kind == ChatKind.IM && e.outgoing && e.peerName.isNullOrBlank()) {
+                            val resolved = e.fromId?.let { names[it] }
+                            if (!resolved.isNullOrBlank()) {
+                                changed = true
+                                e.copy(peerName = resolved)
+                            } else {
+                                e
+                            }
+                        } else {
+                            e
+                        }
+                    }
+                    if (changed) updated else list
+                }
                 _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
@@ -2615,7 +2652,27 @@ class ViewerSession(
             ImDialog.MESSAGE_FROM_AGENT -> {
                 if (!m.fromGroup) {
                     _typingPeers.update { it - from }
-                    addChat(ChatEntry(nextId(), ChatKind.IM, from, m.fromName, text, 1, m.sessionId, false, entryTs))
+                    if (from != Messages.NULL_UUID && m.fromName.isNotBlank() && names[from].isNullOrBlank()) {
+                        names[from] = m.fromName
+                        _knownNames.value = names.toMap()
+                    }
+                    addChat(
+                        ChatEntry(
+                            nextId(),
+                            ChatKind.IM,
+                            from,
+                            m.fromName,
+                            text,
+                            1,
+                            m.sessionId,
+                            false,
+                            entryTs,
+                            peerName = m.fromName.takeIf { it.isNotBlank() },
+                        ),
+                    )
+                    if (!::agentId.isInitialized || from != agentId) {
+                        _unreadImCounts.update { cur -> cur + (m.sessionId to ((cur[m.sessionId] ?: 0) + 1)) }
+                    }
                     val autoReply = if (isOffline) null else presenceAutoReplyPolicy.evaluateReply(
                         config = _presenceConfig.value,
                         senderId = from,
@@ -2647,6 +2704,7 @@ class ViewerSession(
                                 m.sessionId,
                                 true,
                                 clock(),
+                                peerName = m.fromName.takeIf { it.isNotBlank() },
                             ),
                         )
                     }
@@ -2667,8 +2725,12 @@ class ViewerSession(
                             m.sessionId,
                             false,
                             clock(),
+                            peerName = m.fromName.takeIf { it.isNotBlank() },
                         ),
                     )
+                    if (!::agentId.isInitialized || from != agentId) {
+                        _unreadImCounts.update { cur -> cur + (m.sessionId to ((cur[m.sessionId] ?: 0) + 1)) }
+                    }
                 }
             }
             ImDialog.SESSION_SEND -> {
@@ -2676,7 +2738,10 @@ class ViewerSession(
                     appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
                 }
             }
-            ImDialog.MESSAGE_FROM_OBJECT -> addChat(ChatEntry(nextId(), ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, clock()))
+            ImDialog.MESSAGE_FROM_OBJECT -> {
+                addChat(ChatEntry(nextId(), ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, clock()))
+                _unreadLocalChat.update { it + 1 }
+            }
             ImDialog.INVENTORY_OFFERED, ImDialog.TASK_INVENTORY_OFFERED -> {
                 val parsed = Messages.parseInventoryOfferBucket(m.binaryBucket)
                 val offerId = if (m.sessionId != UUID(0, 0)) m.sessionId else UUID.randomUUID()
@@ -2744,6 +2809,7 @@ class ViewerSession(
                 _groupNotices.update { list ->
                     (listOf(notice) + list.filterNot { it.id == notice.id }).take(MAX_GROUP_NOTICES)
                 }
+                incrementUnreadNotice(parsed.groupId)
             }
             ImDialog.LURE_USER -> {
                 val cfg = _presenceConfig.value
@@ -2859,6 +2925,7 @@ class ViewerSession(
             receivedAt = clock(),
         )
         _receivedGroupNotices.update { (listOf(entry) + it).take(50) }
+        incrementUnreadNotice(groupId)
         system("[Group Notice] ${m.fromName}: $subject")
     }
 
@@ -3059,6 +3126,7 @@ class ViewerSession(
         fromLocalSend: Boolean = false,
     ) {
         val now = clock()
+        var appendedIncoming = false
         _groupChat.update { cur ->
             val existing = cur[groupId].orEmpty()
             // Avoid duplicating our own optimistic outgoing message if the simulator echoes it back
@@ -3066,6 +3134,9 @@ class ViewerSession(
             if (!fromLocalSend && fromId != null && ::agentId.isInitialized && fromId == agentId) {
                 val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in -2_000L..10_000L }
                 if (recentSelf != null) return@update cur
+            }
+            if (!outgoing && !fromLocalSend && !(fromId != null && ::agentId.isInitialized && fromId == agentId)) {
+                appendedIncoming = true
             }
             val updated = (existing + GroupChatEntry(
                 id = nextId(),
@@ -3077,6 +3148,9 @@ class ViewerSession(
                 timestampMs = now,
             )).takeLast(MAX_GROUP_CHAT_PER_SESSION)
             cur + (groupId to updated)
+        }
+        if (appendedIncoming) {
+            _unreadGroupCounts.update { cur -> cur + (groupId to ((cur[groupId] ?: 0) + 1)) }
         }
     }
 
@@ -7309,13 +7383,89 @@ class ViewerSession(
         }
     }
 
-    fun sendInstantMessage(toId: UUID, text: String) {
+    fun sendInstantMessage(toId: UUID, text: String, peerName: String? = null) {
         requireConnected()
         val t = text.trim()
         if (t.isEmpty()) return
         val sid = Messages.imSessionId(agentId, toId)
+        val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
+            ?: names[toId]?.takeIf { it.isNotBlank() }
+            ?: _friends.value.firstOrNull { it.id == toId }?.name?.takeIf { it.isNotBlank() }
+        if (resolvedPeer == null && toId != Messages.NULL_UUID) {
+            requestNames(listOf(toId))
+        }
         circuit!!.send(Messages.instantMessage(agentId, sessionId, login!!.fullName, toId, t))
-        addChat(ChatEntry(nextId(), ChatKind.IM, toId, login!!.fullName, t, 1, sid, true, clock()))
+        addChat(
+            ChatEntry(
+                id = nextId(),
+                kind = ChatKind.IM,
+                fromId = toId,
+                fromName = login!!.fullName,
+                text = t,
+                chatType = 1,
+                sessionId = sid,
+                outgoing = true,
+                timestampMs = clock(),
+                peerName = resolvedPeer,
+            ),
+        )
+    }
+
+    /** Clears unread count for Local Chat / Object IMs. */
+    fun markLocalChatRead() {
+        _unreadLocalChat.value = 0
+    }
+
+    /** Clears unread count for a specific 1-to-1 IM session. */
+    fun markImSessionRead(sessionId: UUID) {
+        _unreadImCounts.update { cur -> if (cur.containsKey(sessionId)) cur - sessionId else cur }
+    }
+
+    /** Clears unread counts for all 1-to-1 IM sessions. */
+    fun markAllImsRead() {
+        _unreadImCounts.value = emptyMap()
+    }
+
+    /** Clears unread count for a specific group chat session. */
+    fun markGroupChatRead(groupId: UUID) {
+        _unreadGroupCounts.update { cur -> if (cur.containsKey(groupId)) cur - groupId else cur }
+    }
+
+    /** Clears unread counts for all group chat sessions. */
+    fun markAllGroupChatsRead() {
+        _unreadGroupCounts.value = emptyMap()
+    }
+
+    /** Clears unread group notice counts globally (when [groupId] is null) or for one group. */
+    fun markGroupNoticesRead(groupId: UUID? = null) {
+        if (groupId == null) {
+            _unreadNoticeCount.value = 0
+            _unreadGroupNoticeCounts.value = emptyMap()
+            return
+        }
+        var removed = 0
+        _unreadGroupNoticeCounts.update { cur ->
+            removed = cur[groupId] ?: 0
+            if (removed > 0) cur - groupId else cur
+        }
+        if (removed > 0) {
+            _unreadNoticeCount.update { (it - removed).coerceAtLeast(0) }
+        }
+    }
+
+    private fun incrementUnreadNotice(groupId: UUID) {
+        _unreadNoticeCount.update { it + 1 }
+        if (groupId != Messages.NULL_UUID) {
+            _unreadGroupNoticeCounts.update { cur -> cur + (groupId to ((cur[groupId] ?: 0) + 1)) }
+        }
+    }
+
+    private fun resetUnreadCounts() {
+        _unreadLocalChat.value = 0
+        _unreadImCounts.value = emptyMap()
+        _unreadGroupCounts.value = emptyMap()
+        _unreadNoticeCount.value = 0
+        _unreadGroupNoticeCounts.value = emptyMap()
     }
 
     /**
@@ -8723,6 +8873,7 @@ class ViewerSession(
         _groupChat.value = emptyMap()
         _activeGroupSessions.value = emptySet()
         _groupNotices.value = emptyList()
+        resetUnreadCounts()
         groupNames.clear()
         requestedGroupNames.clear()
         startedGroupSessions.clear()

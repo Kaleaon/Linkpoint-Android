@@ -17,6 +17,8 @@ data class ChatEntry(
     val sessionId: UUID? = null,
     val outgoing: Boolean = false,
     val timestampMs: Long,
+    /** Resolved conversation peer name (recipient on outgoing IMs, sender on incoming IMs). */
+    val peerName: String? = null,
 )
 
 data class Friend(val id: UUID, val name: String?, val online: Boolean?, val rightsGiven: Int, val rightsHas: Int)

@@ -475,6 +475,8 @@ class ViewerHost(
     val profileTarget = MutableStateFlow<Pair<UUID, String>?>(null)
     /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
     val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+    /** Optional target sub-tab inside PeopleHubScreen (e.g. legacy `debug_tab=RADAR` -> Nearby). */
+    val peopleHubTab = MutableStateFlow<app.linkpoint.viewer.ui.PeopleHubTab?>(null)
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
@@ -645,6 +647,7 @@ class ViewerHost(
                     pendingTeleportPrompt.value = null
                     paymentTarget.value = null
                     groupTarget.value = null
+                    peopleHubTab.value = null
                     notificationDrawerOpen.value = false
                     pendingWebLinkModal.value = null
                     unpackProgress.value = UnpackProgressState.Idle
@@ -690,6 +693,57 @@ class ViewerHost(
                 delay(1_000L)
                 if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
                     evaluateAoNow()
+                }
+            }
+        }
+        // Play UI sound cues for unmuted incoming 1-to-1 IMs (respecting Do Not Disturb).
+        scope.launch {
+            var lastSoundedImId = Long.MIN_VALUE
+            session.chat.collect { entries ->
+                if (entries.isEmpty()) {
+                    lastSoundedImId = Long.MIN_VALUE
+                    return@collect
+                }
+                val muted = session.mutedIds.value
+                val dnd = session.doNotDisturb.value
+                var shouldPlay = false
+                for (e in entries) {
+                    if (e.id <= lastSoundedImId) continue
+                    lastSoundedImId = e.id
+                    if (e.kind == ChatKind.IM && !e.outgoing && !dnd && (e.fromId == null || e.fromId !in muted)) {
+                        shouldPlay = true
+                    }
+                }
+                if (shouldPlay) {
+                    uiSounds.play(UiSoundEffect.IM_RECEIVED)
+                }
+            }
+        }
+        // Play FRIEND_ONLINE chime when an unmuted friend comes online after initial roster load.
+        scope.launch {
+            var initialized = false
+            var prevOnline = emptyMap<UUID, Boolean?>()
+            session.friends.collect { friends ->
+                if (friends.isEmpty()) {
+                    if (session.state.value == ConnectionState.DISCONNECTED) {
+                        initialized = false
+                        prevOnline = emptyMap()
+                    }
+                    return@collect
+                }
+                if (!initialized) {
+                    initialized = true
+                    prevOnline = friends.associate { it.id to it.online }
+                    return@collect
+                }
+                val muted = session.mutedIds.value
+                val dnd = session.doNotDisturb.value
+                val cameOnline = !dnd && friends.any { f ->
+                    f.online == true && prevOnline[f.id] != true && f.id !in muted
+                }
+                prevOnline = friends.associate { it.id to it.online }
+                if (cameOnline) {
+                    uiSounds.play(UiSoundEffect.FRIEND_ONLINE)
                 }
             }
         }
@@ -1308,6 +1362,7 @@ class ViewerHost(
             activeBeacon.value = null
             paymentTarget.value = null
             profileTarget.value = null
+            peopleHubTab.value = null
             pendingTeleportPrompt.value = null
             notificationDrawerOpen.value = false
             pendingWebLinkModal.value = null
@@ -2665,6 +2720,7 @@ class ViewerHost(
         scope.launch {
             notificationDrawerOpen.value = false
             pendingWebLinkModal.value = null
+            peopleHubTab.value = null
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 activeBeacon.value = null
                 paymentTarget.value = null
