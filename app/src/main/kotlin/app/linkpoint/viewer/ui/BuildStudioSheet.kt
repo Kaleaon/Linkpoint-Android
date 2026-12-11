@@ -32,9 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -58,6 +56,9 @@ import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import java.util.Locale
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
@@ -544,19 +545,20 @@ fun BuildStudioSheet(
 
 @Composable
 private fun FlagToggle(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-        Text(label, style = MaterialTheme.typography.labelMedium)
-    }
+    ThemedSwitchRow(
+        title = label,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+    )
 }
 
 @Composable
 private fun ShapeSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onValueChange: (Float) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("%.2f".format(value), style = MaterialTheme.typography.labelSmall)
-        }
-        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onValueChange, valueRange = range)
-    }
+    ThemedLabeledSlider(
+        label = label,
+        value = value.coerceIn(range.start, range.endInclusive),
+        onValueChange = onValueChange,
+        valueRange = range,
+        valueFormatter = { String.format(Locale.US, "%.2f", it) },
+    )
 }

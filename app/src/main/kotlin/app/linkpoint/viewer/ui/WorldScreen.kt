@@ -86,7 +86,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -148,10 +147,12 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -2075,8 +2076,9 @@ fun WorldScreen(
                                                 )
                                             }
                                         }
-                                        Slider(
-                                            value = localHoverHeight,
+                                        ThemedLabeledSlider(
+                                            label = stringResource(R.string.hover_height_panel_title),
+                                            value = localHoverHeight.coerceIn(-0.5f, 0.5f),
                                             onValueChange = { next ->
                                                 val prevZero = abs(localHoverHeight) < 0.005f
                                                 val snapped = if (abs(next) < 0.015f) 0f else next
@@ -2086,9 +2088,9 @@ fun WorldScreen(
                                                 host.setLocalHoverHeight(snapped)
                                             },
                                             valueRange = -0.5f..0.5f,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("world_hover_slider"),
+                                            valueFormatter = AccessibleControlsDefaults::formatSignedMeters,
+                                            showHeader = false,
+                                            sliderModifier = Modifier.testTag("world_hover_slider"),
                                         )
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),

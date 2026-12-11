@@ -7,9 +7,12 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -18,6 +21,8 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
@@ -30,10 +35,21 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +59,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -58,6 +75,119 @@ import kotlinx.coroutines.withContext
 sealed interface NotecardEditMode {
     data class Create(val folderId: UUID) : NotecardEditMode
     data class Edit(val item: InventoryItem, val initialText: String) : NotecardEditMode
+}
+
+internal object TexturePreviewAccessibility {
+    const val MIN_ZOOM = 1f
+    const val MAX_ZOOM = 4f
+    const val PAN_LIMIT = 360f
+    const val PAN_STEP = 48f
+    const val ZOOM_STEP = 0.5f
+
+    fun clampZoom(zoom: Float): Float = zoom.coerceIn(MIN_ZOOM, MAX_ZOOM)
+
+    fun clampPan(pan: Offset, zoom: Float): Offset =
+        if (zoom <= 1.01f) {
+            Offset.Zero
+        } else {
+            Offset(
+                x = pan.x.coerceIn(-PAN_LIMIT, PAN_LIMIT),
+                y = pan.y.coerceIn(-PAN_LIMIT, PAN_LIMIT),
+            )
+        }
+
+    fun stepZoom(currentZoom: Float, delta: Float): Float = clampZoom(currentZoom + delta)
+
+    fun stepPan(currentPan: Offset, dx: Float, dy: Float, zoom: Float): Offset =
+        clampPan(Offset(currentPan.x + dx, currentPan.y + dy), zoom)
+
+    fun formatZoomState(zoom: Float, pan: Offset): String {
+        val zoomText = "Zoom ${AccessibleControlsDefaults.formatMultiplier(clampZoom(zoom))}"
+        return if (zoom > 1.01f && (pan.x != 0f || pan.y != 0f)) {
+            "$zoomText, panned"
+        } else {
+            zoomText
+        }
+    }
+
+    fun buildPreviewSemantics(
+        itemName: String,
+        zoom: Float,
+        pan: Offset,
+        onZoomIn: () -> Unit,
+        onZoomOut: () -> Unit,
+        onPan: (dx: Float, dy: Float) -> Unit,
+        onReset: () -> Unit,
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        contentDescription = "Texture preview of $itemName"
+        stateDescription = formatZoomState(zoom, pan)
+        customActions = buildList {
+            if (zoom < MAX_ZOOM - 0.01f) {
+                add(CustomAccessibilityAction("Zoom in") { onZoomIn(); true })
+            }
+            if (zoom > MIN_ZOOM + 0.01f) {
+                add(CustomAccessibilityAction("Zoom out") { onZoomOut(); true })
+            }
+            if (zoom > 1.01f) {
+                add(CustomAccessibilityAction("Pan left") { onPan(PAN_STEP, 0f); true })
+                add(CustomAccessibilityAction("Pan right") { onPan(-PAN_STEP, 0f); true })
+                add(CustomAccessibilityAction("Pan up") { onPan(0f, PAN_STEP); true })
+                add(CustomAccessibilityAction("Pan down") { onPan(0f, -PAN_STEP); true })
+                add(CustomAccessibilityAction("Reset view") { onReset(); true })
+            }
+        }
+    }
+
+    fun handlePreviewKeyEvent(
+        key: Key,
+        type: KeyEventType,
+        zoom: Float,
+        onZoomIn: () -> Unit,
+        onZoomOut: () -> Unit,
+        onPan: (dx: Float, dy: Float) -> Unit,
+        onReset: () -> Unit,
+    ): Boolean {
+        if (type != KeyEventType.KeyDown) return false
+        return when (key) {
+            Key.Equals, Key.Plus, Key.NumPadAdd -> {
+                onZoomIn()
+                true
+            }
+            Key.Minus, Key.NumPadSubtract -> {
+                onZoomOut()
+                true
+            }
+            Key.Zero, Key.R -> {
+                onReset()
+                true
+            }
+            Key.DirectionLeft -> if (zoom > 1.01f) {
+                onPan(PAN_STEP, 0f)
+                true
+            } else {
+                false
+            }
+            Key.DirectionRight -> if (zoom > 1.01f) {
+                onPan(-PAN_STEP, 0f)
+                true
+            } else {
+                false
+            }
+            Key.DirectionUp -> if (zoom > 1.01f) {
+                onPan(0f, PAN_STEP)
+                true
+            } else {
+                false
+            }
+            Key.DirectionDown -> if (zoom > 1.01f) {
+                onPan(0f, -PAN_STEP)
+                true
+            } else {
+                false
+            }
+            else -> false
+        }
+    }
 }
 
 /**
@@ -166,6 +296,19 @@ fun InventoryTexturePreviewDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val applyZoom: (Float) -> Unit = { next ->
+                    val clamped = TexturePreviewAccessibility.clampZoom(next)
+                    zoom = clamped
+                    pan = TexturePreviewAccessibility.clampPan(pan, clamped)
+                }
+                val applyPan: (Float, Float) -> Unit = { dx, dy ->
+                    pan = TexturePreviewAccessibility.stepPan(pan, dx, dy, zoom)
+                }
+                val resetView: () -> Unit = {
+                    zoom = TexturePreviewAccessibility.MIN_ZOOM
+                    pan = Offset.Zero
+                }
+
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = cs.surfaceContainerHigh,
@@ -174,18 +317,35 @@ fun InventoryTexturePreviewDialog(
                         .fillMaxWidth()
                         .height(260.dp)
                         .clip(MaterialTheme.shapes.medium)
+                        .testTag("texture_preview_surface")
+                        .focusable()
+                        .onKeyEvent { event ->
+                            TexturePreviewAccessibility.handlePreviewKeyEvent(
+                                key = event.key,
+                                type = event.type,
+                                zoom = zoom,
+                                onZoomIn = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, TexturePreviewAccessibility.ZOOM_STEP)) },
+                                onZoomOut = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, -TexturePreviewAccessibility.ZOOM_STEP)) },
+                                onPan = applyPan,
+                                onReset = resetView,
+                            )
+                        }
+                        .semantics(
+                            properties = TexturePreviewAccessibility.buildPreviewSemantics(
+                                itemName = item.name,
+                                zoom = zoom,
+                                pan = pan,
+                                onZoomIn = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, TexturePreviewAccessibility.ZOOM_STEP)) },
+                                onZoomOut = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, -TexturePreviewAccessibility.ZOOM_STEP)) },
+                                onPan = applyPan,
+                                onReset = resetView,
+                            ),
+                        )
                         .pointerInput(previewBitmap) {
                             detectTransformGestures { _, panChange, zoomChange, _ ->
-                                val nextZoom = (zoom * zoomChange).coerceIn(1f, 4f)
+                                val nextZoom = TexturePreviewAccessibility.clampZoom(zoom * zoomChange)
                                 zoom = nextZoom
-                                pan = if (nextZoom <= 1.01f) {
-                                    Offset.Zero
-                                } else {
-                                    Offset(
-                                        x = (pan.x + panChange.x).coerceIn(-360f, 360f),
-                                        y = (pan.y + panChange.y).coerceIn(-360f, 360f),
-                                    )
-                                }
+                                pan = TexturePreviewAccessibility.stepPan(pan, panChange.x, panChange.y, nextZoom)
                             }
                         },
                 ) {
@@ -281,6 +441,54 @@ fun InventoryTexturePreviewDialog(
                             onClick = { showCheckerboard = !showCheckerboard },
                             modifier = Modifier.testTag("texture_preview_checkerboard_toggle"),
                         )
+                    }
+                    if (zoom > 1.01f) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(
+                                onClick = { applyPan(TexturePreviewAccessibility.PAN_STEP, 0f) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("texture_preview_pan_left"),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Pan left")
+                            }
+                            IconButton(
+                                onClick = { applyPan(0f, TexturePreviewAccessibility.PAN_STEP) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("texture_preview_pan_up"),
+                            ) {
+                                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Pan up")
+                            }
+                            IconButton(
+                                onClick = { applyPan(0f, -TexturePreviewAccessibility.PAN_STEP) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("texture_preview_pan_down"),
+                            ) {
+                                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Pan down")
+                            }
+                            IconButton(
+                                onClick = { applyPan(-TexturePreviewAccessibility.PAN_STEP, 0f) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("texture_preview_pan_right"),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Pan right")
+                            }
+                            IconButton(
+                                onClick = resetView,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("texture_preview_pan_reset"),
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = "Reset zoom and pan")
+                            }
+                        }
                     }
                     Text(
                         text = "${texWidth} × ${texHeight}px · ${if (hasAlpha) "RGBA (alpha)" else "RGB opaque"}",

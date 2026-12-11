@@ -41,9 +41,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,6 +76,8 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import java.util.Locale
 import kotlin.math.pow
@@ -318,15 +318,18 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         color = cs.tertiary,
                     )
                 }
-                Slider(
-                    value = mbToSliderPosition(sliderMb),
+                ThemedLabeledSlider(
+                    label = "Maximum total cache limit",
+                    value = mbToSliderPosition(sliderMb).coerceIn(0f, 1f),
                     onValueChange = { pos ->
                         val nextMb = sliderPositionToMb(pos)
                         sliderMb = nextMb
                         limitInput = CacheLimitInputCodec.formatForInput(nextMb, inputInGb)
                     },
                     onValueChangeFinished = { host.setCacheTotalLimitMb(sliderMb) },
-                    modifier = Modifier.testTag("settings_cache_budget_slider"),
+                    valueFormatter = { pos -> AssetCacheManager.formatMbBudget(sliderPositionToMb(pos)) },
+                    showHeader = false,
+                    sliderModifier = Modifier.testTag("settings_cache_budget_slider"),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -404,37 +407,27 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     }
                 }
                 HorizontalDivider(color = cs.outlineVariant)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = if (overview.externalLocation) Icons.Filled.SdStorage else Icons.Filled.Storage,
-                        contentDescription = null,
-                        tint = cs.secondary,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.settings_cache_settings_store_caches_in_app_private))
-                        Text(
-                            if (!host.hasExternalCacheDir) {
-                                "Unavailable on this device — using internal app cache"
-                            } else if (overview.externalLocation) {
-                                "App-private external cache (no storage permission required)"
-                            } else {
-                                "Internal app cache directory"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                ThemedSwitchRow(
+                    title = stringResource(R.string.settings_cache_settings_store_caches_in_app_private),
+                    summary = if (!host.hasExternalCacheDir) {
+                        "Unavailable on this device — using internal app cache"
+                    } else if (overview.externalLocation) {
+                        "App-private external cache (no storage permission required)"
+                    } else {
+                        "Internal app cache directory"
+                    },
+                    checked = overview.externalLocation,
+                    enabled = host.hasExternalCacheDir,
+                    onCheckedChange = { host.setCacheLocationExternal(it) },
+                    leadingContent = {
+                        Icon(
+                            imageVector = if (overview.externalLocation) Icons.Filled.SdStorage else Icons.Filled.Storage,
+                            contentDescription = null,
+                            tint = cs.secondary,
                         )
-                    }
-                    Switch(
-                        checked = overview.externalLocation,
-                        enabled = host.hasExternalCacheDir,
-                        onCheckedChange = { host.setCacheLocationExternal(it) },
-                        modifier = Modifier.testTag("settings_cache_external_switch"),
-                    )
-                }
+                    },
+                    modifier = Modifier.testTag("settings_cache_external_switch"),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -459,31 +452,13 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 },
                 accentColor = storageAccent,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_cache_settings_automatic_disk_space_purging),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            stringResource(R.string.settings_cache_settings_automatically_evicts_older_cached_files),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Switch(
-                        checked = autoPurgeEnabled,
-                        onCheckedChange = { next ->
-                            LinkpointHaptics.performToggle(view, next, hapticsEnabled)
-                            host.setCacheAutoPurgeEnabled(next)
-                        },
-                        modifier = Modifier.testTag("settings_cache_autopurge_switch"),
-                    )
-                }
+                ThemedSwitchRow(
+                    title = stringResource(R.string.settings_cache_settings_automatic_disk_space_purging),
+                    summary = stringResource(R.string.settings_cache_settings_automatically_evicts_older_cached_files),
+                    checked = autoPurgeEnabled,
+                    onCheckedChange = { next -> host.setCacheAutoPurgeEnabled(next) },
+                    modifier = Modifier.testTag("settings_cache_autopurge_switch"),
+                )
                 HorizontalDivider(color = cs.outlineVariant)
                 Text(
                     stringResource(R.string.settings_cache_settings_minimum_free_disk_space_headroom, AssetCacheManager.formatMbBudget(minFreeMb)),
@@ -573,28 +548,25 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Switch(
+                            ThemedSwitchRow(
+                                title = bucket.label,
+                                summary = bucket.description,
                                 checked = bucketStat.enabled,
                                 onCheckedChange = { host.setCacheBucketEnabled(bucket, it) },
-                                modifier = Modifier.testTag("settings_cache_toggle_${bucket.dirName}"),
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Box(
+                                leadingContent = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(bucketColor),
+                                    )
+                                },
                                 modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(bucketColor),
+                                    .weight(1f)
+                                    .testTag("settings_cache_toggle_${bucket.dirName}"),
                             )
-                            Spacer(Modifier.width(8.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(bucket.label, style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    bucket.description,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                )
-                            }
                             TextButton(
                                 onClick = { host.clearCacheBucket(bucket) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_clear_${bucket.dirName}"),

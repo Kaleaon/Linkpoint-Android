@@ -699,6 +699,7 @@ fun SkinSlider(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     steps: Int = 0,
     enabled: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val navChrome = LocalLinkpointLayout.current.navChrome
     val cs = MaterialTheme.colorScheme
@@ -723,6 +724,7 @@ fun SkinSlider(
             valueRange = valueRange,
             steps = steps,
             enabled = enabled,
+            onValueChangeFinished = onValueChangeFinished,
             modifier = modifier,
         )
         return
@@ -739,6 +741,7 @@ fun SkinSlider(
         valueRange = valueRange,
         steps = steps,
         enabled = enabled,
+        onValueChangeFinished = onValueChangeFinished,
         modifier = modifier,
         thumb = {
             when (navChrome) {

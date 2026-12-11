@@ -95,6 +95,9 @@ object AccessibleControlsDefaults {
     fun formatMeters(meters: Float): String =
         String.format(Locale.US, "%.1f m", meters)
 
+    fun formatSignedMeters(meters: Float): String =
+        String.format(Locale.US, "%+.2f m", meters)
+
     fun formatMultiplier(multiplier: Float): String =
         String.format(Locale.US, "%.2fx", multiplier)
 
@@ -418,6 +421,7 @@ fun ThemedSwitchRow(
     modifier: Modifier = Modifier,
     summary: String? = null,
     enabled: Boolean = true,
+    leadingContent: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
@@ -440,6 +444,7 @@ fun ThemedSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        leadingContent?.invoke()
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -607,6 +612,7 @@ fun ThemedLabeledSlider(
     valueFormatter: ((Float) -> String)? = null,
     summary: String? = null,
     showHeader: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
@@ -661,6 +667,7 @@ fun ThemedLabeledSlider(
             valueRange = valueRange,
             steps = steps,
             enabled = enabled,
+            onValueChangeFinished = onValueChangeFinished,
             modifier = sliderModifier
                 .fillMaxWidth()
                 .semantics(
