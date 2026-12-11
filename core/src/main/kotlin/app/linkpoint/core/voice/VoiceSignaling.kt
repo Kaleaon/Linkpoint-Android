@@ -69,6 +69,18 @@ class VoiceSignaling(private val http: Http) {
         return root["SimulatorFeatures"].asLlsdMap() ?: root
     }
 
+    /** Fetch SimulatorFeatures via GET from a resolved capability URL without re-POSTing seed_capability. */
+    suspend fun simulatorFeaturesFromCapUrl(capUrl: String): Map<String, Any?>? {
+        val r = http.get(capUrl, mapOf("Accept" to "application/llsd+xml"), 30_000)
+        if (!r.ok) return null
+        val root = try {
+            Llsd.parseXml(r.body).asLlsdMap()
+        } catch (e: Exception) {
+            null
+        } ?: return null
+        return root["SimulatorFeatures"].asLlsdMap() ?: root
+    }
+
     // ------------------------------------------------------------------
     // Typed cap operations
     // ------------------------------------------------------------------

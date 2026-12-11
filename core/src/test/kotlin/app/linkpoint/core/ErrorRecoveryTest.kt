@@ -2,6 +2,8 @@ package app.linkpoint.core
 
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
+import app.linkpoint.core.net.HttpStatusException
+import app.linkpoint.core.net.NonRetryableException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -89,6 +91,74 @@ class ErrorRecoveryTest {
         testScheduler.advanceUntilIdle()
 
         assertEquals(1, executed.get())
+    }
+
+    @Test
+    fun testPermanentHttp4xxFailsFastWithoutRetrying() = runTest {
+        val monitor = BasicNetworkMonitor(true)
+        val manager = ErrorRecoveryManager(monitor, backgroundScope)
+        val attempts404 = AtomicInteger(0)
+        val attempts410 = AtomicInteger(0)
+
+        manager.enqueueRetry("caps", "CAPS_FETCH", "Refresh region capabilities", maxRetries = 3) {
+            attempts404.incrementAndGet()
+            throw HttpStatusException(404, "Seed capability answered HTTP 404")
+        }
+        manager.enqueueRetry("caps", "CAPS_GONE", "Refresh gone cap", maxRetries = 3, reportErrorOnFailure = false) {
+            attempts410.incrementAndGet()
+            throw HttpStatusException(410, "Cap gone")
+        }
+
+        testScheduler.advanceUntilIdle()
+        assertEquals("HTTP 404 must fail fast on attempt 1", 1, attempts404.get())
+        assertEquals("HTTP 410 must fail fast on attempt 1", 1, attempts410.get())
+        assertTrue(manager.telemetryLogs.value.any { it.code == "CAPS_FETCH_PERMANENT_FAILURE" })
+        assertTrue(manager.telemetryLogs.value.none { it.code == "CAPS_FETCH_EXHAUSTED" })
+        assertEquals("CAPS_FETCH", manager.activeError.value?.code)
+        assertEquals(1, manager.activeError.value?.attempts)
+    }
+
+    @Test
+    fun testTransientHttpStatusesStillRetryAndRecover() = runTest {
+        val monitor = BasicNetworkMonitor(true)
+        val manager = ErrorRecoveryManager(monitor, backgroundScope)
+        val attempts = AtomicInteger(0)
+
+        manager.enqueueRetry("caps", "CAPS_TRANSIENT", "Transient cap fetch", maxRetries = 3) {
+            when (attempts.incrementAndGet()) {
+                1 -> throw HttpStatusException(429, "Rate limited")
+                2 -> throw HttpStatusException(503, "Service unavailable")
+                else -> Unit
+            }
+        }
+
+        testScheduler.advanceUntilIdle()
+        assertEquals(3, attempts.get())
+        assertNull(manager.activeError.value)
+        assertTrue(manager.telemetryLogs.value.any { it.code == "CAPS_TRANSIENT_SUCCESS" })
+    }
+
+    @Test
+    fun testNonRetryableExceptionAndSilentReporting() = runTest {
+        val monitor = BasicNetworkMonitor(true)
+        val manager = ErrorRecoveryManager(monitor, backgroundScope)
+        val attempts = AtomicInteger(0)
+
+        manager.enqueueRetry(
+            category = "session",
+            code = "CIRCUIT_TIMEOUT",
+            description = "Reconnecting to region simulator",
+            maxRetries = 2,
+            reportErrorOnFailure = false,
+        ) {
+            attempts.incrementAndGet()
+            throw NonRetryableException("Session evicted")
+        }
+
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, attempts.get())
+        assertNull("reportErrorOnFailure=false must not set activeError", manager.activeError.value)
+        assertTrue(manager.telemetryLogs.value.any { it.code == "CIRCUIT_TIMEOUT_PERMANENT_FAILURE" })
     }
 }
 

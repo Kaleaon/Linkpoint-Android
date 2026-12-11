@@ -33,14 +33,25 @@ object Caps {
         "UpdateNotecardTaskInventory",
         "UpdateNotecardAgentInventory",
         "ChatSessionRequest",
+        "SimulatorFeatures",
     )
 
-    suspend fun fetch(http: Http, seedUrl: String, names: List<String> = WANTED): Map<String, String> {
+    data class SeedResult(
+        val caps: Map<String, String>,
+        val simulatorFeatures: Map<String, Any?>? = null,
+    )
+
+    suspend fun fetchWithFeatures(http: Http, seedUrl: String, names: List<String> = WANTED): SeedResult {
         val r = http.post(seedUrl, Llsd.toXml(names).toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
-        if (!r.ok) throw java.io.IOException("Seed capability answered HTTP ${r.status}")
-        val map = Llsd.parseXml(r.body).asLlsdMap() ?: return emptyMap()
-        return map.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+        if (!r.ok) throw HttpStatusException(r.status, "Seed capability answered HTTP ${r.status}")
+        val map = Llsd.parseXml(r.body).asLlsdMap() ?: return SeedResult(emptyMap(), null)
+        val caps = map.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+        val inlineFeatures = map["SimulatorFeatures"].asLlsdMap()
+        return SeedResult(caps, inlineFeatures)
     }
+
+    suspend fun fetch(http: Http, seedUrl: String, names: List<String> = WANTED): Map<String, String> =
+        fetchWithFeatures(http, seedUrl, names).caps
 }
 
 class SimEvent(val message: String, val body: Map<String, Any?>)

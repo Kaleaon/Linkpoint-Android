@@ -20,6 +20,13 @@ class HttpResponse(val status: Int, val body: ByteArray) {
     val ok: Boolean get() = status in 200..299
 }
 
+/** HTTP failure carrying the server status code so callers can distinguish permanent 4xx from transient errors. */
+class HttpStatusException(val status: Int, message: String) : java.io.IOException(message) {
+    /** True for 4xx statuses that will not succeed on blind retry (excludes 408 Request Timeout and 429 Too Many Requests). */
+    val isPermanentClientError: Boolean
+        get() = status in 400..499 && status != 408 && status != 429
+}
+
 /** Minimal HTTP surface the viewer needs; a fake is used in tests. */
 interface Http {
     suspend fun get(url: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = 30_000): HttpResponse

@@ -125,6 +125,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -562,14 +563,10 @@ class ViewerHost(
                 if (gen > lastGeneration && networkMonitor.isOnline.value) {
                     lastGeneration = gen
                     val st = session.state.value
-                    if (st == ConnectionState.CONNECTED || st == ConnectionState.RECONNECTING) {
-                        bugReporter.recordBreadcrumb("network", "Network handover (gen=$gen); rebinding transport")
-                        errorRecoveryManager.enqueueRetryAsync(
-                            category = "network",
-                            code = "TRANSPORT_REBIND",
-                            description = "Reconnecting to region after network switch",
-                        ) {
-                            session.rebindActiveTransport()
+                    if (st == ConnectionState.CONNECTED) {
+                        bugReporter.recordBreadcrumb("network", "Network handover (gen=$gen); probing active transport")
+                        scope.launch {
+                            session.probeOrReconnectAfterHandover()
                         }
                     }
                 } else {
@@ -753,12 +750,18 @@ class ViewerHost(
             session.notices.collect { notice ->
                 when (notice) {
                     is ViewerNotice.Error -> {
-                        uiSounds.play(UiSoundEffect.ALERT)
-                        bugReporter.captureEvent(
-                            severity = BugReportSeverity.NON_FATAL_ERROR,
-                            title = "Session error: ${notice.text.take(80)}",
-                            message = notice.text,
-                        )
+                        val isHandoverCircuitNoise = session.state.value == ConnectionState.RECONNECTING &&
+                            notice.text == "The simulator did not answer the circuit request"
+                        if (isHandoverCircuitNoise) {
+                            bugReporter.recordBreadcrumb("session", "Suppressed transient rebind error: ${notice.text}")
+                        } else {
+                            uiSounds.play(UiSoundEffect.ALERT)
+                            bugReporter.captureEvent(
+                                severity = BugReportSeverity.NON_FATAL_ERROR,
+                                title = "Session error: ${notice.text.take(80)}",
+                                message = notice.text,
+                            )
+                        }
                     }
                     is ViewerNotice.Disconnected -> {
                         bugReporter.recordBreadcrumb("session", "Disconnected: ${notice.reason}")
@@ -779,12 +782,23 @@ class ViewerHost(
         scope.launch {
             errorRecoveryManager.activeError.collect { err ->
                 if (err != null) {
-                    bugReporter.captureEvent(
-                        severity = BugReportSeverity.NETWORK_ERROR,
-                        title = "[${err.code}] ${err.category}: ${err.message.take(72)}",
-                        message = err.message,
-                        details = "attempts=${err.attempts}; details=${err.details ?: emptyMap<String, String>()}",
-                    )
+                    val isExpectedHandoverRecovery =
+                        !networkMonitor.isOnline.value ||
+                            err.code == "CIRCUIT_TIMEOUT" ||
+                            err.code == "TRANSPORT_REBIND"
+                    if (isExpectedHandoverRecovery) {
+                        bugReporter.recordBreadcrumb(
+                            err.category,
+                            "Transient recovery notice [${err.code}]: ${err.message} (attempts=${err.attempts})",
+                        )
+                    } else {
+                        bugReporter.captureEvent(
+                            severity = BugReportSeverity.NETWORK_ERROR,
+                            title = "[${err.code}] ${err.category}: ${err.message.take(72)}",
+                            message = err.message,
+                            details = "attempts=${err.attempts}; details=${err.details ?: emptyMap<String, String>()}",
+                        )
+                    }
                 }
             }
         }
@@ -1125,6 +1139,12 @@ class ViewerHost(
             repeat(10) { attempt ->
                 if (!userWantsConnected || !autoReconnect.value) return@launch
                 if (session.state.value == ConnectionState.CONNECTED) return@launch
+                if (!networkMonitor.isOnline.value) {
+                    bugReporter.recordBreadcrumb("session", "Auto-reconnect waiting for network connectivity")
+                    networkMonitor.isOnline.first { it }
+                    if (!userWantsConnected || !autoReconnect.value) return@launch
+                    if (session.state.value == ConnectionState.CONNECTED) return@launch
+                }
                 bugReporter.recordBreadcrumb("session", "Auto-reconnect attempt ${attempt + 1}")
                 withContext(Dispatchers.Main) {
                     runCatching {

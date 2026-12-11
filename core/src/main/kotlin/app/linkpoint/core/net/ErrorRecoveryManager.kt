@@ -29,6 +29,9 @@ data class DiagnosticError(
     val details: Map<String, String>? = null,
 )
 
+/** Signals a permanent failure that must not be retried by [ErrorRecoveryManager]. */
+class NonRetryableException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
 data class RetryTask(
     val id: String = UUID.randomUUID().toString(),
     val category: String,
@@ -36,6 +39,7 @@ data class RetryTask(
     val description: String,
     val maxRetries: Int = 3,
     var attempts: Int = 0,
+    val reportErrorOnFailure: Boolean = true,
     val action: suspend () -> Unit,
 )
 
@@ -61,6 +65,11 @@ class ErrorRecoveryManager(
             "seedcapability", "seed_capability", "capability", "capurl", "cap_url",
             "sessionid", "session_id", "circuitcode", "circuit_code",
         )
+
+        fun isNonRetryable(throwable: Throwable): Boolean =
+            generateSequence<Throwable>(throwable) { it.cause }.any { cause ->
+                cause is NonRetryableException || (cause is HttpStatusException && cause.isPermanentClientError)
+            }
 
         fun sanitizeMap(data: Map<String, Any?>?): Map<String, String> {
             if (data == null) return emptyMap()
@@ -129,6 +138,7 @@ class ErrorRecoveryManager(
         code: String,
         description: String,
         maxRetries: Int = 3,
+        reportErrorOnFailure: Boolean = true,
         action: suspend () -> Unit,
     ) {
         val cappedMax = minOf(maxRetries, 3)
@@ -137,6 +147,7 @@ class ErrorRecoveryManager(
             code = code,
             description = description,
             maxRetries = cappedMax,
+            reportErrorOnFailure = reportErrorOnFailure,
             action = action,
         )
 
@@ -153,10 +164,11 @@ class ErrorRecoveryManager(
         code: String,
         description: String,
         maxRetries: Int = 3,
+        reportErrorOnFailure: Boolean = true,
         action: suspend () -> Unit,
     ) {
         scope.launch {
-            enqueueRetry(category, code, description, maxRetries, action)
+            enqueueRetry(category, code, description, maxRetries, reportErrorOnFailure, action)
         }
     }
 
@@ -194,6 +206,27 @@ class ErrorRecoveryManager(
                 _isRetrying.value = synchronized(retryQueue) { retryQueue.isNotEmpty() }
                 throw e
             } catch (e: Exception) {
+                if (isNonRetryable(e)) {
+                    synchronized(retryQueue) { retryQueue.remove(task) }
+                    _isRetrying.value = synchronized(retryQueue) { retryQueue.isNotEmpty() }
+                    logTelemetry(
+                        task.category,
+                        "${task.code}_PERMANENT_FAILURE",
+                        "Non-retryable failure for ${task.description}: ${e.message}",
+                        mapOf("error" to (e.message ?: e::class.java.simpleName))
+                    )
+                    if (task.reportErrorOnFailure) {
+                        _activeError.value = DiagnosticError(
+                            code = task.code,
+                            category = task.category,
+                            message = e.message ?: "Permanent error",
+                            attempts = task.attempts,
+                            details = mapOf("description" to task.description, "nonRetryable" to "true")
+                        )
+                    }
+                    return
+                }
+
                 logTelemetry(
                     task.category,
                     "${task.code}_FAILURE",
@@ -210,15 +243,16 @@ class ErrorRecoveryManager(
         synchronized(retryQueue) { retryQueue.remove(task) }
         _isRetrying.value = synchronized(retryQueue) { retryQueue.isNotEmpty() }
 
-        val error = DiagnosticError(
-            code = task.code,
-            category = task.category,
-            message = "Operation failed after ${task.maxRetries} retries",
-            attempts = task.attempts,
-            details = mapOf("description" to task.description)
-        )
-
-        _activeError.value = error
+        if (task.reportErrorOnFailure) {
+            val error = DiagnosticError(
+                code = task.code,
+                category = task.category,
+                message = "Operation failed after ${task.maxRetries} retries",
+                attempts = task.attempts,
+                details = mapOf("description" to task.description)
+            )
+            _activeError.value = error
+        }
         logTelemetry(task.category, "${task.code}_EXHAUSTED", "Max retries reached for ${task.description}")
     }
 
