@@ -220,4 +220,22 @@ class WorldChatBarTest {
             parseViewerSlashCommand("/42 activate", LocalChatRange.SAY),
         )
     }
+
+    @Test
+    fun stopSlashCommandRoutesThroughHostStopWalkToWaypoint() {
+        fun read(relPath: String): String {
+            val f = listOf(File(relPath), File("app", relPath)).first { it.exists() }
+            return f.readText()
+        }
+
+        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        assertTrue(
+            "dispatchChatOrSlashCommand(host, ...) must wire onStopAutoPilot to host.stopWalkToWaypoint",
+            chatBar.contains("onStopAutoPilot = { reason -> host.stopWalkToWaypoint(reason) }"),
+        )
+        assertTrue(
+            "SlashCommandAction.StopAutoPilot must invoke onStopAutoPilot(\"Auto-Pilot stopped\")",
+            chatBar.contains("SlashCommandAction.StopAutoPilot -> onStopAutoPilot(\"Auto-Pilot stopped\")"),
+        )
+    }
 }
