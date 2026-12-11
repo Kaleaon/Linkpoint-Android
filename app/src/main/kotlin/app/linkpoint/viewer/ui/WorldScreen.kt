@@ -816,7 +816,20 @@ fun WorldScreen(
                     }
                 }
                 WorldAction.TOGGLE_VOICE_MUTE -> {
-                    host.session.voice.setMicrophoneMuted(!host.session.voice.microphoneMuted.value)
+                    val voice = host.session.voice
+                    if (voice.listenOnly.value) {
+                        val hasMic = androidx.core.content.ContextCompat.checkSelfPermission(
+                            ctx,
+                            android.Manifest.permission.RECORD_AUDIO,
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        if (hasMic) {
+                            launch { runCatching { voice.rejoinActiveWithMicrophone() } }
+                        } else {
+                            activeTool = ActiveWorldTool.VOICE_MIXER
+                        }
+                    } else {
+                        voice.setMicrophoneMuted(!voice.microphoneMuted.value)
+                    }
                 }
                 WorldAction.FOCUS_CHAT -> {
                     if (!zenMode && selectedPick == null) {

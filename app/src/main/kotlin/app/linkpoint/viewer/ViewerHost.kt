@@ -89,6 +89,7 @@ import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.LocalUiSounds
@@ -304,6 +305,12 @@ class ViewerHost(
     val animations = AnimFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.meshesAssets)
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
     val sounds = SoundFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.sounds)
+    /** Persist and apply WebRTC voice audio processing settings (AEC, AGC, 5-level NS). */
+    fun updateVoiceProcessingSettings(settings: VoiceProcessingSettings) {
+        prefs.saveVoiceProcessingSettings(settings)
+        session.updateVoiceProcessingSettings(settings)
+    }
+
     /** Native Android WebRTC voice engine wired into `session.voice.engine`. */
     val voiceEngine = AndroidWebRtcVoiceEngine(app)
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
@@ -536,6 +543,7 @@ class ViewerHost(
         McpRuntime.sessionBridge = mcpBridge
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
         session.voice.engine = voiceEngine
+        session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
         session.setRlvaEnabled(prefs.rlvaEnabled)
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(

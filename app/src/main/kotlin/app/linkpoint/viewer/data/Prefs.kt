@@ -100,6 +100,56 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getString("custom_music_url", "") ?: ""
         set(v) = sp.edit().putString("custom_music_url", v.trim()).apply()
 
+    // WebRTC voice audio processing settings (AEC, AGC, 5-level noise suppression).
+    var voiceEchoCancellation: Boolean
+        get() = sp.getBoolean(
+            "voice_echo_cancellation",
+            app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.echoCancellation,
+        )
+        set(v) = sp.edit { putBoolean("voice_echo_cancellation", v) }
+    var voiceAutomaticGainControl: Boolean
+        get() = sp.getBoolean(
+            "voice_automatic_gain_control",
+            app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.automaticGainControl,
+        )
+        set(v) = sp.edit { putBoolean("voice_automatic_gain_control", v) }
+    var voiceNoiseSuppressionLevel: Int
+        get() = sp.getInt(
+            "voice_noise_suppression_level",
+            app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.noiseSuppressionLevel,
+        ).coerceIn(
+            app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
+            app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
+        )
+        set(v) = sp.edit {
+            putInt(
+                "voice_noise_suppression_level",
+                v.coerceIn(
+                    app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
+                    app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
+                ),
+            )
+        }
+
+    fun loadVoiceProcessingSettings(): app.linkpoint.core.voice.VoiceProcessingSettings =
+        app.linkpoint.core.voice.VoiceProcessingSettings(
+            echoCancellation = voiceEchoCancellation,
+            automaticGainControl = voiceAutomaticGainControl,
+            noiseSuppressionLevel = voiceNoiseSuppressionLevel,
+        )
+
+    fun saveVoiceProcessingSettings(settings: app.linkpoint.core.voice.VoiceProcessingSettings) {
+        val clampedNs = settings.noiseSuppressionLevel.coerceIn(
+            app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
+            app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
+        )
+        sp.edit {
+            putBoolean("voice_echo_cancellation", settings.echoCancellation)
+            putBoolean("voice_automatic_gain_control", settings.automaticGainControl)
+            putInt("voice_noise_suppression_level", clampedNs)
+        }
+    }
+
     // Dynamic-sky IBL (Lumiya P3 s31 splice, design §6): the scene's IndirectLight +
     // reflections cubemap + skybox follow the resolved region sky. Default on; off
     // restores the flat-colour skybox and the legacy ambient/directional lighting.
