@@ -3,12 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,17 +12,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
@@ -40,7 +31,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import app.linkpoint.viewer.ui.components.SafeListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -63,11 +53,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.model.AttachmentPoints
-import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ShapeSaveResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.Vec3
@@ -82,10 +69,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
-import java.util.UUID
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * **Outfits & Body Shape Studio**:
@@ -99,12 +83,13 @@ fun OutfitsAppearanceScreen(
     modifier: Modifier = Modifier,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val activeTab = tab.coerceIn(0, 1)
     var shapeHasUnsavedChanges by remember { mutableStateOf(false) }
     var pendingTabSwitch by remember { mutableStateOf<Int?>(null) }
 
     fun requestTabChange(targetTab: Int) {
         if (BodyShapeEditorLogic.shouldPromptOnTabSwitch(
-                currentTab = tab,
+                currentTab = activeTab,
                 targetTab = targetTab,
                 bodyShapeTabIndex = 1,
                 hasUnsavedChanges = shapeHasUnsavedChanges,
@@ -117,21 +102,21 @@ fun OutfitsAppearanceScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        SecondaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
+        SecondaryScrollableTabRow(selectedTabIndex = activeTab, edgePadding = 8.dp) {
             Tab(
-                selected = tab == 0,
+                selected = activeTab == 0,
                 onClick = { requestTabChange(0) },
                 text = { Text(stringResource(R.string.settings_outfits_appearance_outfits)) },
                 modifier = Modifier.testTag("outfits_tab_outfits"),
             )
             Tab(
-                selected = tab == 1,
+                selected = activeTab == 1,
                 onClick = { requestTabChange(1) },
                 text = { Text(stringResource(R.string.settings_outfits_appearance_body_shape)) },
                 modifier = Modifier.testTag("outfits_tab_shape"),
             )
         }
-        when (tab) {
+        when (activeTab) {
             0 -> OutfitsAndWornTab(host)
             else -> BodyShapeSlidersTab(
                 host = host,
