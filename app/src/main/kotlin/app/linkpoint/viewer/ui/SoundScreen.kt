@@ -412,13 +412,14 @@ fun SoundScreen(host: ViewerHost) {
                             modifier = Modifier.linkpointPoliteStatus(),
                         )
                         if (media.isAudioOnly && media.url.isNotBlank()) {
+                            val isMediaPlaying = audio.isMediaPlaying
                             ThemedButton(
-                                onClick = { host.parcelAudio.setUserPlay(!audio.mediaStartedByUser) },
+                                onClick = { host.parcelAudio.toggleMediaPlayback() },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_media_toggle_play"),
                             ) {
-                                Icon(if (audio.mediaStartedByUser) Icons.Filled.Stop else Icons.Filled.PlayArrow, contentDescription = null)
+                                Icon(if (isMediaPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow, contentDescription = null)
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (audio.mediaStartedByUser) "Stop Media" else "Play Media")
+                                Text(if (isMediaPlaying) "Stop Media" else "Play Media")
                             }
                         } else if (media.url.isNotBlank()) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
