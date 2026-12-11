@@ -51,6 +51,7 @@ class GlesWorldRenderer(
     private val meshes: MeshFetcher,
     private val textureFetcher: TextureFetcher,
     private val sculpts: SculptFetcher,
+    private val materialFetcher: MaterialFetcher? = null,
     animFetcher: AnimFetcher? = null,
     private val predictivePreloader: PredictiveTexturePreloader = PredictiveTexturePreloader(),
     private val sharedPool: SharedRenderResourcePool = SharedRenderResourcePool(),
@@ -1536,6 +1537,22 @@ class GlesWorldRenderer(
         }
         if (hasPendingDrawTextures) retainedDrawCache.invalidate()
 
+        env.renderSunShadowMap(
+            depthProgram = lib[GlesShaderProgramId.SHADOW_DEPTH],
+            riggedDepthProgram = lib[GlesShaderProgramId.SHADOW_RIGGED],
+            uniformBuffers = uniformBuffers,
+            uboReady = glContext.isEs3 && uniformBuffers.isReady,
+            opaqueItems = buckets.opaque,
+            lighting = lighting,
+            focusPos = lastCameraPose.center,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            shadowDetail = shadowDetail,
+            shadowResolutionScale = shadowResolutionScale,
+            batterySaverEnabled = batterySaverEnabled,
+            renderTerrain = renderDebugFilter.showTerrain && renderDebugFilter.isolatedLocalId == null,
+        )
+
         val cubemap = cubemapPoseOverride
         if (cubemap != null) {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
@@ -1635,7 +1652,7 @@ class GlesWorldRenderer(
         GLES20.glDepthMask(true)
         GLES20.glEnable(GLES20.GL_CULL_FACE)
         GLES20.glCullFace(GLES20.GL_BACK)
-        drawBucket(buckets.opaque, lib, tex, aurora, directToneMap)
+        drawBucket(buckets.opaque, lib, tex, env, aurora, directToneMap, isTransparentPass = false)
 
         // 4. Water surface & marked water prims
         if (renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
@@ -1648,7 +1665,7 @@ class GlesWorldRenderer(
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
             GLES20.glDepthMask(false)
             GLES20.glDisable(GLES20.GL_CULL_FACE)
-            drawBucket(buckets.transparent, lib, tex, aurora, directToneMap)
+            drawBucket(buckets.transparent, lib, tex, env, aurora, directToneMap, isTransparentPass = true)
             GLES20.glDepthMask(true)
             GLES20.glDisable(GLES20.GL_BLEND)
         }
@@ -1766,12 +1783,37 @@ class GlesWorldRenderer(
 
                 val app = o.textures?.face(buf.faceIndex) ?: d.apps.getOrNull(i)
                 val rgba = app?.color ?: floatArrayOf(1f, 1f, 1f, 1f)
-                val alpha = rgba.getOrElse(3) { 1f }
+                val rawAlpha = rgba.getOrElse(3) { 1f }
+
+                val matId = o.materialIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                val matOverride = session.scene.overridesFor(o.localId)?.get(buf.faceIndex)
+                val pbr = if (matId != null || matOverride != null) {
+                    val fetched = if (matId != null) {
+                        materialFetcher?.request(matId)
+                        val peeked = materialFetcher?.peek(matId)
+                        if (peeked == null && materialFetcher != null && materialFetcher.failure(matId) == null) {
+                            anyPendingTextures = true
+                        }
+                        peeked
+                    } else {
+                        null
+                    }
+                    ResolvedPbr.resolve(fetched, matOverride)
+                } else {
+                    null
+                }
+                d.appliedPbrAlphaMode[i] = pbr?.alphaMode?.name
+
+                val alpha = if (pbr != null) {
+                    (rawAlpha * pbr.baseColor.getOrElse(3) { 1f }).coerceIn(0f, 1f)
+                } else {
+                    rawAlpha
+                }
                 d.appliedFaceAlpha[i] = alpha
 
                 val rawTexId = if (app?.hasTexture == true) app.textureId else null
                 val mediaId = o.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
-                val rawEffectiveId = mediaId ?: rawTexId
+                val rawEffectiveId = effectiveBaseColorTexture(pbr, rawTexId, mediaId)
                 val isBom: Boolean
                 val isInvisibleTex: Boolean
                 val effectiveTexId: UUID?
@@ -1789,41 +1831,92 @@ class GlesWorldRenderer(
                 d.appliedTextureIds[i] = effectiveTexId
 
                 val highPrioTex = auroraSettings.progressiveAvatarStreaming && ownerAv != null
-                val glesTex = if (isJelly || isInvisibleTex) null else effectiveTexId?.let { texId ->
-                    val res = tex.get(texId, highPriority = highPrioTex, targetMaxDimension = targetDim)
+                fun loadSlotTexture(slotTexId: UUID?): GlesTexture? {
+                    if (isJelly || slotTexId == null) return null
+                    val res = tex.get(slotTexId, highPriority = highPrioTex, targetMaxDimension = targetDim)
                     if (res == null || res.isPreviewMip) {
-                        tex.enqueuePriority(texId, prioTier, distSq, targetDim, highPriority = highPrioTex)
+                        tex.enqueuePriority(slotTexId, prioTier, distSq, targetDim, highPriority = highPrioTex)
                         anyPendingTextures = true
                     }
-                    res
+                    return res
                 }
+
+                val glesTex = if (isInvisibleTex) null else loadSlotTexture(effectiveTexId)
                 val hidden = WorldRenderOptimization.shouldHideTransparentFace(
                     hud = false,
                     isInvisibleTexture = isInvisibleTex,
                     alpha = alpha,
                     isBom = isBom,
-                    pbrAlphaMode = null,
+                    pbrAlphaMode = pbr?.alphaMode,
                     textureFullyTransparent = glesTex?.isFullyTransparent == true,
                 )
                 d.appliedHidden[i] = hidden
                 if (hidden) continue
 
+                val normalTex: GlesTexture?
+                val mrTex: GlesTexture?
+                val emissiveTex: GlesTexture?
+                if (pbr != null && glContext.isEs3 && !isJelly) {
+                    val rawNormalId = effectiveSlotTexture(pbr, TextureSlot.NORMAL, mediaId)
+                    val rawMrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, mediaId)
+                    val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
+                    val normalId = if (ownerAv != null) AvatarAppearanceResolver.resolveTexture(rawNormalId, ownerAppState, ownerAv.textures).textureId else rawNormalId
+                    val mrId = if (ownerAv != null) AvatarAppearanceResolver.resolveTexture(rawMrId, ownerAppState, ownerAv.textures).textureId else rawMrId
+                    val emissiveId = if (ownerAv != null) AvatarAppearanceResolver.resolveTexture(rawEmissiveId, ownerAppState, ownerAv.textures).textureId else rawEmissiveId
+                    normalTex = loadSlotTexture(normalId)
+                    mrTex = loadSlotTexture(mrId)
+                    emissiveTex = loadSlotTexture(emissiveId)
+                } else {
+                    normalTex = null
+                    mrTex = null
+                    emissiveTex = null
+                }
+
                 val bomClearAlphaSkin = isBom && glesTex?.isFullyTransparent == true
-                val useAlphaMask = isBom && glesTex != null && glesTex.hasAlpha && !glesTex.isFullyTransparent && alpha >= 0.98f
-                val isTransparent = !useAlphaMask && (alpha < 0.98f || (!bomClearAlphaSkin && glesTex?.hasAlpha == true))
+                val isTransparent: Boolean
+                val alphaCutoff: Float
+                if (pbr != null) {
+                    when (pbr.alphaMode) {
+                        AlphaMode.OPAQUE -> {
+                            isTransparent = false
+                            alphaCutoff = 0f
+                        }
+                        AlphaMode.MASK -> {
+                            isTransparent = false
+                            alphaCutoff = pbr.alphaCutoff
+                        }
+                        AlphaMode.BLEND -> {
+                            isTransparent = true
+                            alphaCutoff = 0f
+                        }
+                    }
+                } else {
+                    val useAlphaMask = isBom && glesTex != null && glesTex.hasAlpha && !glesTex.isFullyTransparent && alpha >= 0.98f
+                    isTransparent = !useAlphaMask && (alpha < 0.98f || (!bomClearAlphaSkin && glesTex?.hasAlpha == true))
+                    alphaCutoff = if (useAlphaMask) 0.5f else 0f
+                }
                 if (isTransparent) d.hasTransparentFace = true
-                val alphaCutoff = if (useAlphaMask) 0.5f else 0f
                 val fullbright = app?.fullbright == true
                 val rot = app?.rotation ?: 0f
                 val glowVal = if (glowOn) (app?.glow ?: 0f) else 0f
 
-                val (r, g, b) = if (isJelly) Triple(0.55f, 0.62f, 0.72f) else Triple(rgba[0], rgba[1], rgba[2])
+                val (r, g, b) = when {
+                    isJelly -> Triple(0.55f, 0.62f, 0.72f)
+                    pbr != null -> Triple(
+                        rgba[0] * pbr.baseColor.getOrElse(0) { 1f },
+                        rgba[1] * pbr.baseColor.getOrElse(1) { 1f },
+                        rgba[2] * pbr.baseColor.getOrElse(2) { 1f },
+                    )
+                    else -> Triple(rgba[0], rgba[1], rgba[2])
+                }
+                val effectiveAlpha = if (pbr?.alphaMode == AlphaMode.OPAQUE) 1f else alpha
                 val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
                 val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
                 val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
                 val shaderLabel = when {
                     canDrawRigged -> "gles_rigged_mesh"
                     fullbright -> "gles_prim_unlit"
+                    pbr != null -> "gles_prim_pbr"
                     else -> "gles_prim_lit"
                 }
                 d.appliedShaderPath[i] = shaderLabel
@@ -1833,7 +1926,7 @@ class GlesWorldRenderer(
                     mesh = buf,
                     modelMatrix = d.tx,
                     textureGlId = glesTex?.glId ?: tex.whiteTextureId,
-                    colorR = r, colorG = g, colorB = b, colorA = alpha,
+                    colorR = r, colorG = g, colorB = b, colorA = effectiveAlpha,
                     repeatU = app?.repeatU ?: 1f,
                     repeatV = app?.repeatV ?: 1f,
                     offsetU = app?.offsetU ?: 0f,
@@ -1849,6 +1942,23 @@ class GlesWorldRenderer(
                     boneCount = if (canDrawRigged) faceBoneCount else 0,
                     distSq = distSq,
                     skeletonGroupKey = if (canDrawRigged) (d.ownerAvatarLocalId ?: localId) else 0L,
+                    isPbr = pbr != null && !isJelly,
+                    metallic = pbr?.metallic ?: 0f,
+                    roughness = pbr?.roughness ?: 0.85f,
+                    emissiveR = if (isJelly) 0f else (pbr?.emissive?.getOrElse(0) { 0f } ?: 0f),
+                    emissiveG = if (isJelly) 0f else (pbr?.emissive?.getOrElse(1) { 0f } ?: 0f),
+                    emissiveB = if (isJelly) 0f else (pbr?.emissive?.getOrElse(2) { 0f } ?: 0f),
+                    doubleSided = pbr?.doubleSided == true,
+                    normalTexGlId = normalTex?.glId ?: 0,
+                    mrTexGlId = mrTex?.glId ?: 0,
+                    emissiveTexGlId = emissiveTex?.glId ?: 0,
+                    hasNormalMap = normalTex != null,
+                    hasMrMap = mrTex != null,
+                    hasEmissiveMap = emissiveTex != null,
+                    baseKhr = pbr?.transforms?.get(TextureSlot.BASE_COLOR),
+                    normalKhr = pbr?.transforms?.get(TextureSlot.NORMAL),
+                    mrKhr = pbr?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS),
+                    emissiveKhr = pbr?.transforms?.get(TextureSlot.EMISSIVE),
                 )
             }
         }
@@ -1876,7 +1986,7 @@ class GlesWorldRenderer(
             sharedPool = sharedPool,
             textureFetcher = textureFetcher,
             prepareTopDownSlab = false,
-            peekMaterial = { null },
+            peekMaterial = { id -> materialFetcher?.peek(id) },
             isTextureAlreadyReadyOrQueued = { id ->
                 tex.isResidentFull(id) ||
                     sharedPool.peekTexture(id) != null ||
@@ -1930,19 +2040,47 @@ class GlesWorldRenderer(
         }
     }
 
+    private fun uploadKhrUniform(prog: GlesProgram, xformName: String, rotName: String, khr: TextureTransform?) {
+        val xLoc = prog.uniform(xformName)
+        val rLoc = prog.uniform(rotName)
+        if (xLoc >= 0) {
+            if (khr != null) {
+                GLES20.glUniform4f(xLoc, khr.offsetU, khr.offsetV, khr.scaleU, khr.scaleV)
+            } else {
+                GLES20.glUniform4f(xLoc, 0f, 0f, 1f, 1f)
+            }
+        }
+        if (rLoc >= 0) {
+            if (khr != null && khr.rotation != 0f) {
+                GLES20.glUniform2f(rLoc, cos(khr.rotation), sin(khr.rotation))
+            } else {
+                GLES20.glUniform2f(rLoc, 1f, 0f)
+            }
+        }
+    }
+
     private fun drawBucket(
         items: List<GlesDrawItem<GlesMeshBuffer>>,
         lib: GlesShaderLibrary,
         tex: GlesTextureCache,
+        env: GlesEnvironmentPasses,
         aurora: AuroraAtmosphereFrame,
         directToneMap: Boolean,
+        isTransparentPass: Boolean,
     ) {
         var activeProg: GlesProgram? = null
         var boundTex = -1
+        var boundNormalTex = -1
+        var boundMrTex = -1
+        var boundEmissiveTex = -1
         var lastBoneMatrices: FloatArray? = null
+        var cullEnabled = !isTransparentPass
         val fogCol = aurora.fogHorizonColor
         val toneMapFlag = if (directToneMap) 1f else 0f
-        val uboReady = glContext.isEs3 && uniformBuffers.isReady
+        val isEs3 = glContext.isEs3
+        val uboReady = isEs3 && uniformBuffers.isReady
+        val shadowActive = isEs3 && env.shadowActiveThisFrame && env.shadowMapTexId != 0
+        val shadowTexel = if (env.shadowMapSize > 0) 1f / env.shadowMapSize.toFloat() else 0.001f
 
         for (item in items) {
             val progId = when {
@@ -1951,11 +2089,44 @@ class GlesWorldRenderer(
                 else -> GlesShaderProgramId.PRIM_LIT
             }
             val prog = lib[progId] ?: continue
+            val isLitProg = progId != GlesShaderProgramId.PRIM_UNLIT
             if (prog !== activeProg) {
                 prog.use()
                 activeProg = prog
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                 GLES20.glUniform1i(prog.uniform("uTex"), 0)
+                if (isEs3 && isLitProg) {
+                    val normLoc = prog.uniform("uNormalMap")
+                    if (normLoc >= 0) GLES20.glUniform1i(normLoc, 1)
+                    val mrLoc = prog.uniform("uMetallicRoughnessMap")
+                    if (mrLoc >= 0) GLES20.glUniform1i(mrLoc, 2)
+                    val emLoc = prog.uniform("uEmissiveMap")
+                    if (emLoc >= 0) GLES20.glUniform1i(emLoc, 3)
+                    val shLoc = prog.uniform("uShadowMap")
+                    if (shLoc >= 0) {
+                        GLES20.glActiveTexture(GLES20.GL_TEXTURE4)
+                        GLES20.glBindTexture(
+                            GLES20.GL_TEXTURE_2D,
+                            if (shadowActive) env.shadowMapTexId else tex.whiteTextureId,
+                        )
+                        GLES20.glUniform1i(shLoc, 4)
+                        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                    }
+                    val lvpLoc = prog.uniform("uLightViewProj")
+                    if (lvpLoc >= 0) {
+                        GLES20.glUniformMatrix4fv(lvpLoc, 1, false, env.lightViewProjMatrix, 0)
+                    }
+                    val spLoc = prog.uniform("uShadowParams")
+                    if (spLoc >= 0) {
+                        GLES20.glUniform4f(
+                            spLoc,
+                            if (shadowActive) 1f else 0f,
+                            shadowTexel,
+                            0.0025f,
+                            0.68f,
+                        )
+                    }
+                }
                 if (!prog.usesFrameUbo || !uboReady) {
                     GLES20.glUniformMatrix4fv(prog.uniform("uViewProj"), 1, false, viewProjMat, 0)
                     GLES20.glUniform3fv(prog.uniform("uFogColor"), 1, fogCol, 0)
@@ -1965,7 +2136,7 @@ class GlesWorldRenderer(
                     GLES20.glUniform1f(prog.uniform("uToneMapEnabled"), toneMapFlag)
                     GLES20.glUniform1f(prog.uniform("uWaterHeight"), lighting.waterHeight)
                     GLES20.glUniform3fv(prog.uniform("uCameraPos"), 1, camPos, 0)
-                    if (progId != GlesShaderProgramId.PRIM_UNLIT) {
+                    if (isLitProg) {
                         GLES20.glUniform3fv(prog.uniform("uLightDir"), 1, lighting.lightDir, 0)
                         GLES20.glUniform3fv(prog.uniform("uLightColor"), 1, lighting.lightColor, 0)
                         GLES20.glUniform3fv(prog.uniform("uAmbientColor"), 1, lighting.ambient, 0)
@@ -1985,6 +2156,12 @@ class GlesWorldRenderer(
                 }
             }
 
+            val wantCull = !isTransparentPass && !item.doubleSided
+            if (wantCull != cullEnabled) {
+                if (wantCull) GLES20.glEnable(GLES20.GL_CULL_FACE) else GLES20.glDisable(GLES20.GL_CULL_FACE)
+                cullEnabled = wantCull
+            }
+
             if (item.isRigged && item.boneMatrices != null && item.boneCount > 0) {
                 val count = minOf(item.boneCount, prog.maxBones)
                 if (prog.usesBoneUbo && uboReady) {
@@ -2002,8 +2179,52 @@ class GlesWorldRenderer(
 
             val glTexId = if (item.textureGlId != 0) item.textureGlId else tex.whiteTextureId
             if (glTexId != boundTex) {
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTexId)
                 boundTex = glTexId
+            }
+            if (isEs3 && isLitProg) {
+                val normGlId = if (item.hasNormalMap && item.normalTexGlId != 0) item.normalTexGlId else tex.whiteTextureId
+                if (normGlId != boundNormalTex) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, normGlId)
+                    boundNormalTex = normGlId
+                }
+                val mrGlId = if (item.hasMrMap && item.mrTexGlId != 0) item.mrTexGlId else tex.whiteTextureId
+                if (mrGlId != boundMrTex) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mrGlId)
+                    boundMrTex = mrGlId
+                }
+                val emGlId = if (item.hasEmissiveMap && item.emissiveTexGlId != 0) item.emissiveTexGlId else tex.whiteTextureId
+                if (emGlId != boundEmissiveTex) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, emGlId)
+                    boundEmissiveTex = emGlId
+                }
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                val pbrParamsLoc = prog.uniform("uPbrParams")
+                if (pbrParamsLoc >= 0) {
+                    GLES20.glUniform4f(pbrParamsLoc, item.metallic, item.roughness, if (item.isPbr) 1f else 0f, 0f)
+                }
+                val pbrFlagsLoc = prog.uniform("uPbrMapFlags")
+                if (pbrFlagsLoc >= 0) {
+                    GLES20.glUniform4f(
+                        pbrFlagsLoc,
+                        if (item.hasNormalMap) 1f else 0f,
+                        if (item.hasMrMap) 1f else 0f,
+                        if (item.hasEmissiveMap) 1f else 0f,
+                        0f,
+                    )
+                }
+                uploadKhrUniform(prog, "uKhrBaseXform", "uKhrBaseRot", item.baseKhr)
+                uploadKhrUniform(prog, "uKhrNormalXform", "uKhrNormalRot", item.normalKhr)
+                uploadKhrUniform(prog, "uKhrMrXform", "uKhrMrRot", item.mrKhr)
+                uploadKhrUniform(prog, "uKhrEmissiveXform", "uKhrEmissiveRot", item.emissiveKhr)
+            }
+            val emissiveLoc = prog.uniform("uEmissiveFactor")
+            if (emissiveLoc >= 0) {
+                GLES20.glUniform3f(emissiveLoc, item.emissiveR, item.emissiveG, item.emissiveB)
             }
             GLES20.glUniformMatrix4fv(prog.uniform("uModel"), 1, false, item.modelMatrix, 0)
             GLES20.glUniform4f(prog.uniform("uColor"), item.colorR, item.colorG, item.colorB, item.colorA)

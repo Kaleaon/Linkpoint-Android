@@ -63,6 +63,7 @@ import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.VSyncMode
@@ -75,6 +76,59 @@ private enum class GraphicsSettingsTab(val label: String) {
     MESH_AVATARS("Mesh & Avatars"),
     LIGHTING("Lighting & Shadows"),
     HARDWARE("Hardware & XR"),
+}
+
+/** Pure-Kotlin shadow UI capability gating for Filament, OpenGL ES 3.0, and OpenGL ES 2.0. */
+internal data class ShadowBackendCapability(
+    val isGlesActive: Boolean,
+    val isGles2Only: Boolean,
+    val sunMoonEnabled: Boolean,
+    val projectorsEnabled: Boolean,
+    val sunMoonSummary: String,
+    val projectorsSummary: String,
+    val sunMoonBadge: String?,
+    val projectorsBadge: String?,
+    val statusLine: String?,
+) {
+    fun effectiveSelectedDetail(rawDetail: Int): Int = when {
+        !sunMoonEnabled -> 0
+        !projectorsEnabled && rawDetail >= 2 -> 1
+        else -> rawDetail.coerceIn(0, 2)
+    }
+}
+
+internal fun resolveShadowBackendCapability(status: RenderBackendStatus): ShadowBackendCapability {
+    val isGles = status.activeBackend == RenderEngineBackend.OPENGL_ES
+    val isEs2Only = isGles && status.detectedGlesMajor in 1..2
+    val sunMoonEnabled = !isEs2Only
+    val projectorsEnabled = !isGles
+    val sunMoonSummary = when {
+        isEs2Only -> "Requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)"
+        isGles -> "Single-map PCF directional Sun/Moon shadows on OpenGL ES 3.0"
+        else -> "4-cascade PCF directional Sun/Moon shadow maps"
+    }
+    val projectorsSummary = if (isGles) {
+        "Spot projector shadow maps require the Filament PBR engine"
+    } else {
+        "Directional CSM + contact shadows + spot projectors"
+    }
+    val statusLine = if (isGles) {
+        val capabilitySuffix = if (isEs2Only) "OpenGL ES 2.0 fallback (shadows off)" else "glTF 2.0 PBR active"
+        "Detected GPU: ${status.detectedGlesLabel} · Active: ${status.activeBackend.label} · $capabilitySuffix"
+    } else {
+        null
+    }
+    return ShadowBackendCapability(
+        isGlesActive = isGles,
+        isGles2Only = isEs2Only,
+        sunMoonEnabled = sunMoonEnabled,
+        projectorsEnabled = projectorsEnabled,
+        sunMoonSummary = sunMoonSummary,
+        projectorsSummary = projectorsSummary,
+        sunMoonBadge = if (isEs2Only) "ES 3.0+" else null,
+        projectorsBadge = if (isGles) "Filament only" else null,
+        statusLine = statusLine,
+    )
 }
 
 /**
@@ -597,6 +651,28 @@ internal fun GraphicsSettingsPanel(
             }
 
             GraphicsSettingsTab.LIGHTING -> {
+                val shadowCap = remember(renderBackendStatus) {
+                    resolveShadowBackendCapability(renderBackendStatus)
+                }
+                val effectiveShadowDetail = shadowCap.effectiveSelectedDetail(shadowDetail)
+                shadowCap.statusLine?.let { statusText ->
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.surfaceVariant.copy(alpha = 0.55f),
+                        contentColor = cs.primary,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_lighting_gles_status"),
+                    ) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
                 ThemedSwitchRow(
                     title = "Atmospheric / Dynamic Sky Lighting",
                     summary = if (skyIbl) "Sky, reflections and IBL lighting follow the region's EEP day cycle"
@@ -617,21 +693,48 @@ internal fun GraphicsSettingsPanel(
                             .selectableGroup(),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        for ((v, label, note) in listOf(
+                        val shadowOptions = listOf(
                             Triple(0, "None", "No shadow maps (fastest)"),
-                            Triple(1, "Sun / Moon", "4-cascade PCF directional Sun/Moon shadow maps"),
-                            Triple(2, "Sun / Moon + Projectors", "Directional CSM + contact shadows + spot projectors"),
-                        )) {
+                            Triple(1, "Sun / Moon", shadowCap.sunMoonSummary),
+                            Triple(2, "Sun / Moon + Projectors", shadowCap.projectorsSummary),
+                        )
+                        for ((v, label, note) in shadowOptions) {
+                            val optionEnabled = when (v) {
+                                0 -> true
+                                1 -> shadowCap.sunMoonEnabled
+                                else -> shadowCap.projectorsEnabled
+                            }
+                            val badge = when (v) {
+                                1 -> shadowCap.sunMoonBadge
+                                2 -> shadowCap.projectorsBadge
+                                else -> null
+                            }
                             ThemedRadioRow(
                                 title = label,
                                 summary = note,
-                                selected = shadowDetail == v,
+                                selected = effectiveShadowDetail == v,
+                                enabled = optionEnabled,
                                 onClick = { host.setShadowDetail(v) },
+                                titleAccessory = badge?.let { badgeLabel ->
+                                    {
+                                        Surface(
+                                            shape = MaterialTheme.shapes.extraSmall,
+                                            color = cs.surfaceVariant,
+                                            contentColor = cs.onSurfaceVariant,
+                                        ) {
+                                            Text(
+                                                text = badgeLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                },
                                 modifier = Modifier.testTag("settings_shadow_detail_$v"),
                             )
                         }
                     }
-                    if (shadowDetail >= 1) {
+                    if (effectiveShadowDetail >= 1 && shadowCap.sunMoonEnabled) {
                         Spacer(Modifier.height(4.dp))
                         ThemedLabeledSlider(
                             label = "Shadow Map Resolution Scale",
