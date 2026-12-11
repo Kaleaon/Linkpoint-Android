@@ -462,7 +462,9 @@ fun WorldChatBar(
     var inputFocused by remember { mutableStateOf(false) }
 
     val shape: Shape = when (pack.navChrome) {
-        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
+        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC,
+        NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL,
+        -> RectangleShape
         NavChrome.LCARS_SPLIT_FRAME -> RoundedCornerShape(
             topStart = 20.dp,
             bottomStart = 20.dp,
@@ -470,21 +472,22 @@ fun WorldChatBar(
             bottomEnd = 10.dp,
         )
         NavChrome.BOTTOM_TERMINAL, NavChrome.BOTTOM_EDITORIAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
-        NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(6.dp)
-        NavChrome.LEFT_RAIL -> RoundedCornerShape(6.dp)
+        NavChrome.STARGATE_COMMAND, NavChrome.CYBERPUNK -> ChamferedCornerShape(6.dp)
         NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(999.dp)
-        NavChrome.PSP_XMB -> RoundedCornerShape(12.dp)
+        NavChrome.PSP_XMB, NavChrome.SKEUOMORPH -> RoundedCornerShape(12.dp)
         NavChrome.COMPACT_DOCK -> RoundedCornerShape(pack.cornerMedium)
         NavChrome.BOTTOM_DOCK, NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(pack.cornerLarge)
     }
 
     val feedShape: Shape = when (pack.navChrome) {
-        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
+        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC,
+        NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL,
+        -> RectangleShape
         NavChrome.BOTTOM_TERMINAL, NavChrome.BOTTOM_EDITORIAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
-        NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(6.dp)
+        NavChrome.STARGATE_COMMAND, NavChrome.CYBERPUNK -> ChamferedCornerShape(6.dp)
         NavChrome.LCARS_SPLIT_FRAME -> RoundedCornerShape(topStart = 16.dp, topEnd = 8.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
         NavChrome.LIQUID_GLASS -> RoundedCornerShape(24.dp)
-        NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(14.dp)
+        NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA, NavChrome.SKEUOMORPH -> RoundedCornerShape(14.dp)
         NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
         NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(20.dp)
         else -> RoundedCornerShape(pack.cornerMedium)
@@ -492,25 +495,26 @@ fun WorldChatBar(
 
     val containerColor = when (pack.navChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> Color.Black.copy(alpha = 0.88f)
-        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> cs.background.copy(alpha = 0.92f)
+        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY, NavChrome.BRUTALIST, NavChrome.CYBERPUNK -> cs.background.copy(alpha = 0.92f)
         NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow.copy(alpha = 0.92f)
-        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer.copy(alpha = 0.96f)
+        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC, NavChrome.SWISS_GRID -> cs.surfaceContainer.copy(alpha = 0.96f)
         NavChrome.LIQUID_GLASS -> cs.surfaceContainerHigh.copy(alpha = 0.76f)
         NavChrome.FRUTIGER_AERO -> cs.surfaceContainerHigh.copy(alpha = 0.84f)
         NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.80f)
         NavChrome.MAC_AQUA -> cs.surface.copy(alpha = 0.94f)
-        NavChrome.ORBITAL_HUD, NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerHigh.copy(alpha = 0.90f)
+        NavChrome.ORBITAL_HUD, NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH -> cs.surfaceContainerHigh.copy(alpha = 0.90f)
         else -> cs.surfaceContainer.copy(alpha = 0.90f)
     }
 
     val border: BorderStroke = when (pack.navChrome) {
-        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> BorderStroke(1.25.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.65f))
+        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY, NavChrome.CYBERPUNK -> BorderStroke(1.25.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.65f))
+        NavChrome.BRUTALIST -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.outline)
         NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.55f))
         NavChrome.LCARS_SPLIT_FRAME -> BorderStroke(1.5.dp, if (inputFocused) cs.primary else cs.secondary.copy(alpha = 0.7f))
         NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, if (inputFocused) cs.primary else Color.White.copy(alpha = 0.28f))
         NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, if (inputFocused) cs.primary else Color.White.copy(alpha = 0.42f))
         NavChrome.PSP_XMB -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.32f))
-        NavChrome.MAC_AQUA -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.outlineVariant)
+        NavChrome.MAC_AQUA, NavChrome.SKEUOMORPH, NavChrome.SWISS_GRID -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.outlineVariant)
         NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> BorderStroke(0.5.dp, Color.Transparent)
         NavChrome.ORBITAL_HUD, NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.45f))
         else -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.outlineVariant.copy(alpha = 0.75f))

@@ -102,7 +102,7 @@ internal fun panelHeaderColors(
         val bg = accentColor.copy(alpha = 1f)
         activeAccentForeground(bg, colorScheme, extra) to bg
     }
-    NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> {
+    NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY, NavChrome.BRUTALIST, NavChrome.CYBERPUNK -> {
         val bg = ColorContrast.blend(colorScheme.background, accentColor, 0.14f)
         val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
         fg to bg
@@ -137,12 +137,12 @@ internal fun panelHeaderColors(
         val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
         fg to bg
     }
-    NavChrome.BOTTOM_DOCK -> {
+    NavChrome.BOTTOM_DOCK, NavChrome.SKEUOMORPH -> {
         val bg = colorScheme.surfaceContainerHigh
         val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
         fg to bg
     }
-    NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL, NavChrome.COMPACT_DOCK -> {
+    NavChrome.LEFT_RAIL, NavChrome.SWISS_GRID, NavChrome.BOTTOM_EDITORIAL, NavChrome.COMPACT_DOCK -> {
         val bg = colorScheme.surfaceContainer
         val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
         fg to bg
@@ -213,7 +213,9 @@ internal fun panelChromeStyle(
     val (headerFg, _) = panelHeaderColors(pack.navChrome, accentColor, colorScheme, extra)
 
     val shape: Shape = when (pack.navChrome) {
-        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
+        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC,
+        NavChrome.SWISS_GRID, NavChrome.BRUTALIST,
+        -> RectangleShape
         NavChrome.LCARS_SPLIT_FRAME -> RoundedCornerShape(
             topStart = 24.dp,
             topEnd = 10.dp,
@@ -222,9 +224,9 @@ internal fun panelChromeStyle(
         )
         NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
         NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
-        NavChrome.LEFT_RAIL -> RoundedCornerShape(6.dp)
-        NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(8.dp)
-        NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(pack.cornerLarge)
+        NavChrome.LEFT_RAIL -> RectangleShape
+        NavChrome.STARGATE_COMMAND, NavChrome.CYBERPUNK -> ChamferedCornerShape(8.dp)
+        NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH -> RoundedCornerShape(pack.cornerLarge)
         NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(14.dp)
         NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
         NavChrome.COMPACT_DOCK -> RoundedCornerShape(pack.cornerMedium)
@@ -233,7 +235,7 @@ internal fun panelChromeStyle(
 
     val containerColor = when (pack.navChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> Color.Black.copy(alpha = 0.94f)
-        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> colorScheme.background.copy(alpha = 0.95f)
+        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY, NavChrome.BRUTALIST, NavChrome.CYBERPUNK -> colorScheme.background.copy(alpha = 0.95f)
         NavChrome.STARGATE_COMMAND -> colorScheme.surfaceContainerLow.copy(alpha = 0.95f)
         NavChrome.TOP_PIVOT -> colorScheme.surface.copy(alpha = 0.97f)
         NavChrome.WINAMP_CLASSIC -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
@@ -243,24 +245,25 @@ internal fun panelChromeStyle(
         NavChrome.MAC_AQUA -> colorScheme.surface.copy(alpha = 0.96f)
         NavChrome.ORBITAL_HUD -> colorScheme.surfaceContainerHigh.copy(alpha = 0.89f)
         NavChrome.LIQUID_GLASS -> Color.Transparent
-        NavChrome.M3_EXPRESSIVE -> colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+        NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH -> colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
         NavChrome.COMPACT_DOCK -> colorScheme.surfaceContainer.copy(alpha = 0.94f)
         NavChrome.BOTTOM_DOCK -> colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
-        NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
+        NavChrome.LEFT_RAIL, NavChrome.SWISS_GRID, NavChrome.BOTTOM_EDITORIAL -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
     }
 
     val border: BorderStroke? = when (pack.navChrome) {
-        NavChrome.BOTTOM_TERMINAL -> BorderStroke(1.dp, accentColor.copy(alpha = 0.7f))
+        NavChrome.BOTTOM_TERMINAL, NavChrome.CYBERPUNK -> BorderStroke(1.dp, accentColor.copy(alpha = 0.7f))
+        NavChrome.BRUTALIST -> BorderStroke(1.dp, colorScheme.outline)
         NavChrome.PIP_BOY -> BorderStroke(1.5.dp, accentColor.copy(alpha = 0.85f))
         NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
         NavChrome.ORBITAL_HUD -> BorderStroke(1.dp, accentColor.copy(alpha = 0.48f))
         NavChrome.LIQUID_GLASS -> null
         NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, Color.White.copy(alpha = 0.42f))
         NavChrome.PSP_XMB -> BorderStroke(0.75.dp, colorScheme.primary.copy(alpha = 0.36f))
-        NavChrome.MAC_AQUA -> BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.75f))
+        NavChrome.MAC_AQUA, NavChrome.SKEUOMORPH -> BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.75f))
         NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.5f))
         NavChrome.COMPACT_DOCK -> BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.65f))
-        NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> BorderStroke(1.dp, colorScheme.outlineVariant)
+        NavChrome.LEFT_RAIL, NavChrome.SWISS_GRID, NavChrome.BOTTOM_EDITORIAL -> BorderStroke(1.dp, colorScheme.outlineVariant)
         NavChrome.BOTTOM_DOCK -> BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.55f))
         NavChrome.LCARS_SPLIT_FRAME, NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> null
     }
@@ -518,6 +521,10 @@ internal fun panelChromeStyle(
         NavChrome.BOTTOM_DOCK,
         NavChrome.LIQUID_GLASS,
         NavChrome.M3_EXPRESSIVE,
+        NavChrome.SKEUOMORPH,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.CYBERPUNK,
         -> PanelChromeStyle(
             shape = shape,
             containerColor = containerColor,
@@ -897,7 +904,9 @@ fun ThemedHudChip(
     val lp = LocalLinkpoint.current
     val isActive = selected ?: active
     val shape: Shape = when (pack.navChrome) {
-        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
+        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC,
+        NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL,
+        -> RectangleShape
         NavChrome.LCARS_SPLIT_FRAME,
         NavChrome.ORBITAL_HUD,
         NavChrome.BOTTOM_DOCK,
@@ -907,9 +916,9 @@ fun ThemedHudChip(
         NavChrome.M3_EXPRESSIVE,
         -> RoundedCornerShape(999.dp)
         NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
-        NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(5.dp)
-        NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(4.dp)
-        NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
+        NavChrome.STARGATE_COMMAND, NavChrome.CYBERPUNK -> ChamferedCornerShape(5.dp)
+        NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(4.dp)
+        NavChrome.PSP_XMB, NavChrome.SKEUOMORPH -> RoundedCornerShape(10.dp)
         NavChrome.COMPACT_DOCK -> RoundedCornerShape(8.dp)
     }
     val (fg, baseBg) = hudChipColors(
@@ -933,17 +942,18 @@ fun ThemedHudChip(
         else -> cs.surfaceContainerHigh.copy(alpha = 0.86f)
     }
     val border = when (pack.navChrome) {
-        NavChrome.BOTTOM_TERMINAL -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
+        NavChrome.BOTTOM_TERMINAL, NavChrome.CYBERPUNK -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
+        NavChrome.BRUTALIST -> BorderStroke(1.dp, cs.outline)
         NavChrome.PIP_BOY -> BorderStroke(1.5.dp, if (isActive) accent else accent.copy(alpha = 0.55f))
         NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, if (isActive) accent else cs.outlineVariant)
         NavChrome.ORBITAL_HUD -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
         NavChrome.LIQUID_GLASS -> if (isActive) BorderStroke(1.dp, Color.White.copy(alpha = 0.42f)) else null
         NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, if (isActive) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.35f))
         NavChrome.PSP_XMB -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant.copy(alpha = 0.45f))
-        NavChrome.MAC_AQUA -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
+        NavChrome.MAC_AQUA, NavChrome.SKEUOMORPH -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
         NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
         NavChrome.LCARS_SPLIT_FRAME -> BorderStroke(1.5.dp, accent)
-        NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> BorderStroke(1.dp, cs.outlineVariant)
+        NavChrome.LEFT_RAIL, NavChrome.SWISS_GRID, NavChrome.BOTTOM_EDITORIAL -> BorderStroke(1.dp, cs.outlineVariant)
         NavChrome.COMPACT_DOCK -> BorderStroke(0.75.dp, if (isActive) accent else cs.outlineVariant)
         NavChrome.BOTTOM_DOCK -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
         NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> null

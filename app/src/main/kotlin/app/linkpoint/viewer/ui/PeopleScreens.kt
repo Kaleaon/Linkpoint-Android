@@ -580,22 +580,26 @@ fun RadarScreen(host: ViewerHost) {
                 )
             }
             val radarShape = when (navChrome) {
-                NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> MaterialTheme.shapes.medium
+                NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA,
+                NavChrome.SKEUOMORPH -> MaterialTheme.shapes.medium
                 else -> MaterialTheme.shapes.small
             }
             val radarSurfaceColor = when (navChrome) {
-                NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL, NavChrome.WINAMP_CLASSIC -> cs.background
+                NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL, NavChrome.WINAMP_CLASSIC,
+                NavChrome.CYBERPUNK -> cs.background
                 NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO -> cs.surfaceContainerLow.copy(alpha = 0.78f)
                 NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.72f)
-                NavChrome.M3_EXPRESSIVE, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
+                NavChrome.M3_EXPRESSIVE, NavChrome.WIN95_CLASSIC, NavChrome.SKEUOMORPH -> cs.surfaceContainer
                 else -> cs.surfaceContainerLow
             }
             val radarBorder = when (navChrome) {
                 NavChrome.PIP_BOY, NavChrome.WINAMP_CLASSIC -> BorderStroke(1.5.dp, primary.copy(alpha = 0.78f))
+                NavChrome.CYBERPUNK -> BorderStroke(1.5.dp, primary.copy(alpha = 0.72f))
+                NavChrome.BRUTALIST -> BorderStroke(2.dp, cs.outline)
                 NavChrome.STARGATE_COMMAND -> BorderStroke(1.5.dp, primary.copy(alpha = 0.58f))
                 NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, Color.White.copy(alpha = 0.34f))
                 NavChrome.PSP_XMB -> BorderStroke(1.dp, primary.copy(alpha = 0.42f))
-                NavChrome.M3_EXPRESSIVE, NavChrome.MAC_AQUA -> BorderStroke(1.25.dp, primary.copy(alpha = 0.45f))
+                NavChrome.M3_EXPRESSIVE, NavChrome.MAC_AQUA, NavChrome.SKEUOMORPH -> BorderStroke(1.25.dp, primary.copy(alpha = 0.45f))
                 else -> BorderStroke(1.dp, outline)
             }
             Surface(

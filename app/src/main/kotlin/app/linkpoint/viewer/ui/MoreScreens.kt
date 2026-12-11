@@ -292,75 +292,81 @@ fun MoreScreen(
 
         val hubSpacing = SettingsThemeStyle.listSpacing(layout)
         val profileShape = when (navChrome) {
-            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
+            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC,
+            NavChrome.SWISS_GRID, NavChrome.BRUTALIST -> RectangleShape
             NavChrome.PIP_BOY -> RoundedCornerShape(3.dp)
-            NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(6.dp)
+            NavChrome.STARGATE_COMMAND, NavChrome.CYBERPUNK -> ChamferedCornerShape(6.dp)
             NavChrome.LIQUID_GLASS -> RoundedCornerShape(26.dp)
             NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(14.dp)
-            NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
+            NavChrome.PSP_XMB, NavChrome.SKEUOMORPH -> RoundedCornerShape(10.dp)
             NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(24.dp)
             else -> MaterialTheme.shapes.large
         }
         val tileShape = when (navChrome) {
-            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
+            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC,
+            NavChrome.SWISS_GRID, NavChrome.BRUTALIST -> RectangleShape
             NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
-            NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(5.dp)
+            NavChrome.STARGATE_COMMAND, NavChrome.CYBERPUNK -> ChamferedCornerShape(5.dp)
             NavChrome.LIQUID_GLASS -> RoundedCornerShape(20.dp)
             NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(12.dp)
-            NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
+            NavChrome.PSP_XMB, NavChrome.SKEUOMORPH -> RoundedCornerShape(10.dp)
             NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(18.dp)
             else -> MaterialTheme.shapes.medium
         }
         val sectionShape = when (navChrome) {
-            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
+            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC,
+            NavChrome.SWISS_GRID, NavChrome.BRUTALIST -> RectangleShape
             NavChrome.PIP_BOY -> RoundedCornerShape(3.dp)
-            NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(6.dp)
+            NavChrome.STARGATE_COMMAND, NavChrome.CYBERPUNK -> ChamferedCornerShape(6.dp)
             NavChrome.LIQUID_GLASS -> RoundedCornerShape(22.dp)
             NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(14.dp)
-            NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
+            NavChrome.PSP_XMB, NavChrome.SKEUOMORPH -> RoundedCornerShape(10.dp)
             NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(20.dp)
             else -> MaterialTheme.shapes.medium
         }
         val profileSurfaceColor = when (navChrome) {
-            NavChrome.PIP_BOY -> cs.background
+            NavChrome.PIP_BOY, NavChrome.CYBERPUNK -> cs.background
             NavChrome.STARGATE_COMMAND -> cs.surfaceContainer
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
+            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC, NavChrome.SKEUOMORPH -> cs.surfaceContainer
             NavChrome.LIQUID_GLASS -> Color.Transparent
             NavChrome.FRUTIGER_AERO -> cs.surfaceContainerHigh.copy(alpha = 0.84f)
             NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.78f)
-            NavChrome.MAC_AQUA -> cs.surface
+            NavChrome.MAC_AQUA, NavChrome.SWISS_GRID, NavChrome.BRUTALIST -> cs.surface
             NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerHigh
             else -> cs.surfaceContainerHigh
         }
         val tileSurfaceColor = when (navChrome) {
-            NavChrome.PIP_BOY -> cs.background
+            NavChrome.PIP_BOY, NavChrome.CYBERPUNK -> cs.background
             NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
+            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC, NavChrome.SKEUOMORPH -> cs.surfaceContainer
             NavChrome.LIQUID_GLASS -> Color.Transparent
             NavChrome.FRUTIGER_AERO -> cs.surfaceContainerHigh.copy(alpha = 0.80f)
             NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.72f)
-            NavChrome.MAC_AQUA -> cs.surfaceContainerLow
+            NavChrome.MAC_AQUA, NavChrome.SWISS_GRID, NavChrome.BRUTALIST -> cs.surfaceContainerLow
             NavChrome.M3_EXPRESSIVE -> cs.surfaceContainer
             else -> cs.surfaceContainer
         }
         val sectionSurfaceColor = when (navChrome) {
-            NavChrome.PIP_BOY -> cs.background
+            NavChrome.PIP_BOY, NavChrome.CYBERPUNK -> cs.background
             NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
+            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC, NavChrome.SKEUOMORPH -> cs.surfaceContainer
             NavChrome.LIQUID_GLASS -> cs.surfaceContainerLow.copy(alpha = 0.76f)
             NavChrome.FRUTIGER_AERO -> cs.surfaceContainerLow.copy(alpha = 0.82f)
             NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.70f)
-            NavChrome.MAC_AQUA -> cs.surface
+            NavChrome.MAC_AQUA, NavChrome.SWISS_GRID, NavChrome.BRUTALIST -> cs.surface
             NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerLow
             else -> cs.surfaceContainerLow
         }
         val cardBorder = when (navChrome) {
             NavChrome.PIP_BOY -> BorderStroke(1.25.dp, cs.primary.copy(alpha = 0.70f))
+            NavChrome.CYBERPUNK -> BorderStroke(1.dp, cs.primary.copy(alpha = 0.65f))
+            NavChrome.BRUTALIST -> BorderStroke(2.dp, cs.outline)
+            NavChrome.SWISS_GRID -> BorderStroke(1.dp, cs.outlineVariant)
             NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, cs.primary.copy(alpha = 0.48f))
             NavChrome.LIQUID_GLASS, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> null
             NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, Color.White.copy(alpha = 0.40f))
             NavChrome.PSP_XMB -> BorderStroke(0.75.dp, cs.primary.copy(alpha = 0.34f))
-            NavChrome.MAC_AQUA -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f))
+            NavChrome.MAC_AQUA, NavChrome.SKEUOMORPH -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f))
             NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f))
             else -> if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant) else null
         }

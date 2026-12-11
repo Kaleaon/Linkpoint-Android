@@ -697,6 +697,74 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 ) {
                     activeContent(tab, false) { zenMode = !zenMode }
                 }
+
+                NavChrome.SWISS_GRID -> SwissGridShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.BRUTALIST -> BrutalistShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.SKEUOMORPH -> SkeuomorphShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.CYBERPUNK -> CyberpunkShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
             }
         }
     }

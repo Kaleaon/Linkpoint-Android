@@ -88,21 +88,25 @@ object SettingsThemeStyle {
 
     fun listSpacing(layout: LayoutPack): Dp = when (layout.navChrome) {
         NavChrome.COMPACT_DOCK, NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY,
-        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC,
+        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC, NavChrome.BRUTALIST, NavChrome.CYBERPUNK,
         -> 10.dp
-        NavChrome.LCARS_SPLIT_FRAME, NavChrome.STARGATE_COMMAND, NavChrome.PSP_XMB -> 12.dp
+        NavChrome.LCARS_SPLIT_FRAME, NavChrome.STARGATE_COMMAND, NavChrome.PSP_XMB, NavChrome.SKEUOMORPH -> 12.dp
         NavChrome.BOTTOM_DOCK, NavChrome.BOTTOM_EDITORIAL, NavChrome.TOP_PIVOT,
         NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
         -> 14.dp
         NavChrome.LEFT_RAIL, NavChrome.ORBITAL_HUD -> 12.dp
     }
 
     fun buttonShape(layout: LayoutPack): Shape = when (layout.navChrome) {
-        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
+        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC,
+        NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK,
+        -> RectangleShape
         NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
         NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
-        NavChrome.LEFT_RAIL, NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
+        NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
         NavChrome.COMPACT_DOCK, NavChrome.PSP_XMB -> RoundedCornerShape(8.dp)
+        NavChrome.SKEUOMORPH -> RoundedCornerShape(10.dp)
         NavChrome.LCARS_SPLIT_FRAME,
         NavChrome.ORBITAL_HUD,
         NavChrome.LIQUID_GLASS,
@@ -114,10 +118,13 @@ object SettingsThemeStyle {
     }
 
     fun badgeShape(layout: LayoutPack): Shape = when (layout.navChrome) {
-        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
+        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC,
+        NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK,
+        -> RectangleShape
         NavChrome.BOTTOM_TERMINAL, NavChrome.BOTTOM_EDITORIAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
-        NavChrome.LEFT_RAIL, NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
+        NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
         NavChrome.COMPACT_DOCK, NavChrome.PSP_XMB -> RoundedCornerShape(6.dp)
+        NavChrome.SKEUOMORPH -> RoundedCornerShape(8.dp)
         NavChrome.LCARS_SPLIT_FRAME,
         NavChrome.ORBITAL_HUD,
         NavChrome.BOTTOM_DOCK,
