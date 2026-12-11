@@ -177,7 +177,7 @@ sealed class UnpackProgressState {
     data class Working(val itemName: String, val stepLabel: String) : UnpackProgressState()
     data class Done(val itemName: String, val summary: String) : UnpackProgressState()
     /** Copy could not be confirmed; box stays in-world until the user deletes it. */
-    data class Unconfirmed(val reason: String, val boxLocalId: Long) : UnpackProgressState()
+    data class Unconfirmed(val itemName: String = "", val reason: String, val boxLocalId: Long) : UnpackProgressState()
     data class Error(val itemName: String, val reason: String) : UnpackProgressState()
 }
 
