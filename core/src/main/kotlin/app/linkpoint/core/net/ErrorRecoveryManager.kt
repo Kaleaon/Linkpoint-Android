@@ -1,5 +1,6 @@
 package app.linkpoint.core.net
 
+import app.linkpoint.core.diagnostics.BugReportSanitizer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,11 +58,15 @@ class ErrorRecoveryManager(
 
     companion object {
         private val SENSITIVE_KEYS = setOf(
-            "password", "pass", "token", "mfatoken", "mfahash", "auth",
-            "authorization", "cookie", "secret", "credential", "credentials", "email", "ssn",
-            "seedcapability", "seed_capability", "capability", "capurl", "cap_url",
-            "sessionid", "session_id", "circuitcode", "circuit_code",
+            "password", "passwd", "pwd", "pass", "passphrase", "token", "mfatoken", "mfahash", "auth",
+            "authorization", "bearer", "cookie", "setcookie", "secret", "credential", "credentials",
+            "channelcredentials", "email", "ssn", "seedcapability", "capability", "capurl",
+            "sessionid", "viewersession", "circuitcode", "apikey", "accesskey", "privatekey",
+            "signingkey", "id0",
         )
+
+        private fun normalizeKey(key: String): String =
+            key.lowercase().filterNot { it == '_' || it == '-' || it == '.' }
 
         fun isNonRetryable(throwable: Throwable): Boolean =
             generateSequence<Throwable>(throwable) { it.cause }.any { cause ->
@@ -72,20 +77,22 @@ class ErrorRecoveryManager(
             if (data == null) return emptyMap()
             val sanitized = mutableMapOf<String, String>()
             for ((key, value) in data) {
-                val lowerKey = key.lowercase()
-                if (SENSITIVE_KEYS.contains(lowerKey) ||
-                    lowerKey.contains("pass") ||
-                    lowerKey.contains("token") ||
-                    lowerKey.contains("secret") ||
-                    lowerKey.contains("session") ||
-                    lowerKey.contains("capability") ||
-                    lowerKey.contains("cap_url") ||
-                    lowerKey.contains("capurl") ||
-                    lowerKey.contains("seedcap")
+                val normalizedKey = normalizeKey(key)
+                if (SENSITIVE_KEYS.contains(normalizedKey) ||
+                    normalizedKey.contains("pass") ||
+                    normalizedKey.contains("token") ||
+                    normalizedKey.contains("secret") ||
+                    normalizedKey.contains("session") ||
+                    normalizedKey.contains("credential") ||
+                    normalizedKey.contains("capability") ||
+                    normalizedKey.contains("capurl") ||
+                    normalizedKey.contains("seedcap") ||
+                    normalizedKey.contains("mfahash") ||
+                    normalizedKey.contains("circuitcode")
                 ) {
                     sanitized[key] = "[REDACTED]"
                 } else {
-                    sanitized[key] = value?.toString() ?: "null"
+                    sanitized[key] = value?.toString()?.let { BugReportSanitizer.sanitize(it) } ?: "null"
                 }
             }
             return sanitized
@@ -120,7 +127,7 @@ class ErrorRecoveryManager(
         val entry = TelemetryEntry(
             category = category,
             code = code,
-            message = message,
+            message = BugReportSanitizer.sanitize(message),
             details = sanitizeMap(details),
         )
         val current = _telemetryLogs.value.toMutableList()
@@ -241,7 +248,7 @@ class ErrorRecoveryManager(
                 category = task.category,
                 message = "Operation failed after ${task.maxRetries} retries",
                 attempts = task.attempts,
-                details = mapOf("description" to task.description)
+                details = sanitizeMap(mapOf("description" to task.description)),
             )
             _activeError.value = error
         }
