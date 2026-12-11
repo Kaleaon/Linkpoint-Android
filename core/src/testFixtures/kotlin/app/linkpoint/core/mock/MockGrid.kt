@@ -510,6 +510,60 @@ class MockGrid(
                         }
                     }
                     Msg.MoneyBalanceRequest -> send(Msg.MoneyBalanceReply, WireWriter().uuid(agent).uuid(UUID(0, 0)).bool(true).s32(currentBalance).s32(0).s32(0).str1("").s32(0).uuid(UUID(0, 0)).bool(false).uuid(UUID(0, 0)).bool(false).s32(0).str1("").toByteArray())
+                    Msg.LinkInventoryItem -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid() // AgentID, SessionID
+                        val callbackId = r.u32()
+                        val folderId = r.uuid()
+                        val transactionId = r.uuid()
+                        val oldItemId = r.uuid()
+                        val assetType = r.s8()
+                        val invType = r.s8()
+                        val name = r.str1()
+                        val description = r.str1()
+                        val newItemId = UUID.randomUUID()
+                        extraFolderItems.compute(folderId) { _, existing ->
+                            existing.orEmpty() + MockInventoryItemSpec(
+                                id = newItemId,
+                                parentId = folderId,
+                                name = name,
+                                assetType = assetType,
+                                invType = invType,
+                                assetId = oldItemId,
+                            )
+                        }
+                        send(
+                            Msg.UpdateCreateInventoryItem,
+                            WireWriter()
+                                .uuid(agent)
+                                .bool(true) // SimApproved
+                                .uuid(transactionId)
+                                .u8(1) // 1 InventoryData block
+                                .uuid(newItemId)
+                                .uuid(folderId)
+                                .u32(callbackId)
+                                .uuid(agent) // CreatorID
+                                .uuid(agent) // OwnerID
+                                .uuid(UUID(0, 0)) // GroupID
+                                .u32(0x7FFFFFFFL) // BaseMask
+                                .u32(0x7FFFFFFFL) // OwnerMask
+                                .u32(0L) // GroupMask
+                                .u32(0L) // EveryoneMask
+                                .u32(0x7FFFFFFFL) // NextOwnerMask
+                                .bool(false) // GroupOwned
+                                .uuid(oldItemId) // AssetID (link target)
+                                .u8(assetType and 0xFF)
+                                .u8(invType and 0xFF)
+                                .u32(0L) // Flags
+                                .u8(0) // SaleType
+                                .s32(0) // SalePrice
+                                .str1(name)
+                                .str1(description)
+                                .s32(0) // CreationDate
+                                .u32(0L) // CRC
+                                .toByteArray(),
+                        )
+                    }
                     Msg.AgentRequestSit -> {
                         val r = WireReader(p.body)
                         r.uuid(); r.uuid()
