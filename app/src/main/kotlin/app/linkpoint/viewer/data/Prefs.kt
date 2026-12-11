@@ -10,6 +10,8 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
+import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import java.util.UUID
 
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
@@ -279,6 +281,28 @@ class Prefs(private val sp: SharedPreferences) {
     var rlvaEnabled: Boolean
         get() = sp.getBoolean("rlva_enabled", false)
         set(v) = sp.edit().putBoolean("rlva_enabled", v).apply()
+
+    /** Policy controlling which object owners may issue RLVa `@commands` (defaults to [RlvaOwnerVerificationMode.OWNER_ONLY]). */
+    var rlvaOwnerVerificationMode: RlvaOwnerVerificationMode
+        get() = RlvaOwnerVerificationMode.fromKey(sp.getString("rlva_owner_verification_mode", null))
+        set(v) = sp.edit { putString("rlva_owner_verification_mode", v.name) }
+
+    fun loadRlvaTrustedOwners(): Set<UUID> {
+        val raw = sp.getString("rlva_trusted_owners", null).orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',')
+            .mapNotNull { token -> runCatching { UUID.fromString(token.trim()) }.getOrNull() }
+            .filterTo(LinkedHashSet()) { it != RlvaEngine.NULL_UUID }
+    }
+
+    fun saveRlvaTrustedOwners(owners: Set<UUID>) {
+        val encoded = owners
+            .filter { it != RlvaEngine.NULL_UUID }
+            .map { it.toString() }
+            .sorted()
+            .joinToString(",")
+        sp.edit { putString("rlva_trusted_owners", encoded) }
+    }
 
     // ---- Lovense Standard API local bridge (strictly opt-in, OFF by default) ----
     var lovenseEnabled: Boolean
