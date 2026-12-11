@@ -73,7 +73,7 @@ class Circuit(
             old = socket
             socket = fresh
         }
-        runCatching { old.close() }
+        runCatching { old.close() }.getOrNull()
         val now = System.currentTimeMillis()
         for ((_, p) in pending) {
             p.sentAt = now
@@ -108,7 +108,7 @@ class Circuit(
                 s.send(DatagramPacket(bytes, bytes.size, remote))
             } catch (_: java.io.IOException) {
                 if (!closed && socket !== s) {
-                    runCatching { socket.send(DatagramPacket(bytes, bytes.size, remote)) }
+                    runCatching { socket.send(DatagramPacket(bytes, bytes.size, remote)) }.getOrNull()
                 }
                 /* socket closed or network down; resend logic covers reliable messages */
             }
@@ -183,7 +183,7 @@ class Circuit(
         sendQueue.close()
         jobs.forEach { it.cancel() }
         synchronized(socketLock) {
-            runCatching { socket.close() }
+            runCatching { socket.close() }.getOrNull()
         }
     }
 
