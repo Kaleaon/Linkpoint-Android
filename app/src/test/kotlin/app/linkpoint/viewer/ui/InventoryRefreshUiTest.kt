@@ -27,7 +27,10 @@ class InventoryRefreshUiTest {
 
         assertTrue("Refresh button must declare testTag(\"inventory_refresh\")", infoSrc.contains("testTag(\"inventory_refresh\")"))
         assertTrue("Refresh button must use Icons.Filled.Refresh", infoSrc.contains("Icons.Filled.Refresh"))
-        assertTrue("Refresh button must have accessible contentDescription", infoSrc.contains("contentDescription = \"Refresh folder\""))
+        assertTrue(
+            "Refresh button must have accessible contentDescription",
+            infoSrc.contains("contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh)"),
+        )
         assertTrue("Refresh button must enforce 48dp minimum touch target", infoSrc.contains("defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)"))
         assertTrue("Refresh button must increment forceRefreshNonce", infoSrc.contains("forceRefreshNonce++"))
         assertTrue(

@@ -319,7 +319,7 @@ fun InventoryScreen(host: ViewerHost) {
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("inventory_refresh"),
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh folder")
+                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
                 }
             }
             if (isTrash && !visible.isGlobalSearch) {
@@ -366,7 +366,7 @@ fun InventoryScreen(host: ViewerHost) {
             onValueChange = { filterQuery = it },
             placeholder = {
                 Text(
-                    text = "Search loaded folders & items…",
+                    text = stringResource(R.string.social_info_search_loaded_folders_items),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -419,7 +419,7 @@ fun InventoryScreen(host: ViewerHost) {
                     modifier = Modifier.testTag("inventory_wear_current_folder"),
                 )
                 Text(
-                    text = "Outfit items in folder",
+                    text = stringResource(R.string.social_info_outfit_items_in_folder),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -2339,14 +2339,6 @@ fun OffersBanner(host: ViewerHost) {
                     onClick = {
                         if (lureBlocked) return@Button
                         host.session.acceptOffer(first)
-                        if (first is PendingOffer.InventoryOffer) {
-                            host.recordInventoryDelivery(
-                                itemName = first.text.ifBlank { first.assetTypeLabel },
-                                source = first.fromName,
-                                itemCount = 1,
-                                confirmed = false,
-                            )
-                        }
                     },
                     enabled = !lureBlocked,
                     modifier = Modifier
