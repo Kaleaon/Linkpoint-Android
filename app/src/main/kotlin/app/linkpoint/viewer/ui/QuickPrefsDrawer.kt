@@ -15,11 +15,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,6 +46,9 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 
 /**
  * Compact, theme-adapted in-world **Quick-Prefs** drawer (inspired by Firestorm Quick Preferences),
@@ -103,7 +104,7 @@ fun QuickPrefsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (status in PresenceStatus.entries) {
-                    FilterChip(
+                    ThemedChip(
                         selected = presenceCfg.status == status,
                         onClick = { host.setPresenceStatus(status) },
                         label = { Text(status.shortLabel) },
@@ -124,7 +125,7 @@ fun QuickPrefsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (style in MovementControlStyle.entries) {
-                    FilterChip(
+                    ThemedChip(
                         selected = movementStyle == style,
                         onClick = { host.setMovementControlStyle(style) },
                         label = { Text(style.label) },
@@ -141,7 +142,7 @@ fun QuickPrefsDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (axis in JoystickHorizontalMode.entries) {
-                        FilterChip(
+                        ThemedChip(
                             selected = joystickAxisMode == axis,
                             onClick = { host.setJoystickHorizontalMode(axis) },
                             label = { Text(axis.label) },
@@ -176,12 +177,13 @@ fun QuickPrefsDrawer(
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurface,
                 )
-                TextButton(
+                ThemedButton(
                     onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
                     enabled = abs(hoverHeight) > 0.004f,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("quick_prefs_hover_reset"),
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.world_quick_prefs_reset_0_00m))
                 }
@@ -228,7 +230,7 @@ fun QuickPrefsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (preset in listOf("Behind", "Front", "Left", "Right", "Overhead", "Mouselook")) {
-                    FilterChip(
+                    ThemedChip(
                         selected = activeCamPreset == preset,
                         onClick = {
                             activeCamPreset = preset
@@ -250,7 +252,7 @@ fun QuickPrefsDrawer(
                 ) {
                     for (bookmark in savedBookmarks) {
                         val chipKey = "bookmark:${bookmark.id}"
-                        FilterChip(
+                        ThemedChip(
                             selected = activeCamPreset == chipKey,
                             onClick = {
                                 activeCamPreset = chipKey
@@ -276,7 +278,7 @@ fun QuickPrefsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (preset in listOf("Region", "Midday", "Portrait", "Sunset", "Midnight")) {
-                    FilterChip(
+                    ThemedChip(
                         selected = phototoolsSky.activePreset == preset,
                         onClick = {
                             applyQuickSkyPreset(host, preset)
