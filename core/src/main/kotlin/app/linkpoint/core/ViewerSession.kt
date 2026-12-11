@@ -53,6 +53,11 @@ import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
+import app.linkpoint.core.tools.LovenseConfig
+import app.linkpoint.core.tools.LovenseEffect
+import app.linkpoint.core.tools.LovenseEngine
+import app.linkpoint.core.tools.LovenseStandardApiClient
+import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 import app.linkpoint.core.tools.PresenceAutoReplyPolicy
 import app.linkpoint.core.tools.PresenceConfig
@@ -315,6 +320,27 @@ class ViewerSession(
     val rlvaVisionSphere: StateFlow<RlvaVisionSphereState> = _rlvaVisionSphere
     /** Tracks inventory item IDs attached during this session alongside COF & wearables for RLVa `@getinvworn`. */
     private val attachedItemIds = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+
+    /**
+     * Opt-in Lovense Standard API bridge — disabled by default; when disabled, OwnerSay
+     * payloads are ordinary object chat and no local network traffic occurs.
+     */
+    val lovense: LovenseEngine = LovenseEngine(
+        client = LovenseStandardApiClient(http),
+        scope = scope,
+        clock = clock,
+        onEffect = { effect ->
+            if (effect is LovenseEffect.ReplyOnChannel) {
+                circuit?.send(Messages.chatFromViewer(agentId, sessionId, effect.message, 1, effect.channel))
+            }
+        },
+    )
+    /** Reactive Lovense bridge status for Settings/HUD. */
+    val lovenseStatus: StateFlow<LovenseStatusSnapshot> = lovense.status
+
+    fun configureLovense(config: LovenseConfig) {
+        lovense.updateConfig(config)
+    }
 
     fun setRlvaEnabled(enabled: Boolean) {
         rlva.enabled = enabled
@@ -1047,6 +1073,7 @@ class ViewerSession(
         destination: String,
         presentationMode: TeleportPresentationMode = TeleportPresentationMode.BANNER_REMOTE,
     ): TeleportSessionState {
+        lovense.onSafetyStop("Teleport")
         teleportCancelled = false
         teleportDeadlineJob?.cancel()
         val state = TeleportSessionState(
@@ -1954,6 +1981,14 @@ class ViewerSession(
                     _rlvaRestrictions.value = rlva.activeRestrictions()
                     _rlvaVisionSphere.value = rlva.visionSphereState()
                     dispatchRlvaEffects(effects)
+                    return
+                }
+                // Lovense OwnerSay interception (opt-in, disabled by default): a recognized
+                // command from a trusted/approved object is handled by the bridge and kept
+                // out of chat; anything else falls through as ordinary object chat.
+                if (m.sourceType == 2 && m.chatType == 8 &&
+                    lovense.handleOwnerSay(m.sourceId, m.fromName, m.ownerId, "", m.message)
+                ) {
                     return
                 }
                 if (m.sourceType != 2 && m.sourceType != 0 && !rlva.canReceiveChat()) return
@@ -3166,6 +3201,11 @@ class ViewerSession(
         }
     }
 
+    /** Directory people search (resident picker). */
+    fun searchPeople(query: String) {
+        searchDirectory(GridSearchTab.PEOPLE, query)
+    }
+
     fun clearGridSearch() {
         activeSearchQueryId = null
         _gridSearch.value = GridSearchState()
@@ -4077,6 +4117,7 @@ class ViewerSession(
     }
 
     private fun standUpInternal() {
+        lovense.onSafetyStop("Stand up")
         cancelPendingSit(stopWalkToSitAutoPilot = true)
         _sitCamera.value = null
         pendingSitState = false
@@ -7762,6 +7803,50 @@ class ViewerSession(
     /** The simulator's name for an object or agent id, if one has been learned this session (object names arrive via properties). */
     fun knownName(id: UUID): String? = names[id]
 
+    /** Request display/legacy names for a batch of avatar UUIDs (nil UUIDs skipped). */
+    fun requestAvatarNames(ids: Collection<UUID>) {
+        ensureNamesRequested(ids.toList())
+    }
+
+    /**
+     * Paced Area Search name prefetch: send `RequestObjectPropertiesFamily` for unnamed
+     * root prims in batches of [batchSize], waiting [batchDelayMs] between batches.
+     * Each localId is queried at most once per session, so reopening Area Search does
+     * not resend duplicates. [onProgress] receives the remaining count (starting at the
+     * total, ending at 0). Returns how many requests were sent.
+     */
+    suspend fun prefetchMissingObjectNames(
+        batchSize: Int = 8,
+        batchDelayMs: Long = 50L,
+        onProgress: ((Int) -> Unit)? = null,
+    ): Int {
+        if (_state.value != ConnectionState.CONNECTED) return 0
+        val c = circuit ?: return 0
+        val nilId = UUID(0, 0)
+        val candidates = scene.snapshot().filter { obj ->
+            obj.parentId == 0L && !obj.isAvatar && obj.attachmentPoint == 0 &&
+                obj.fullId != null && obj.fullId != nilId &&
+                knownName(obj.fullId) == null &&
+                requestedObjectProps.add(obj.localId)
+        }
+        if (candidates.isEmpty()) {
+            onProgress?.invoke(0)
+            return 0
+        }
+        onProgress?.invoke(candidates.size)
+        var sent = 0
+        val batches = candidates.chunked(batchSize.coerceAtLeast(1))
+        for ((index, batch) in batches.withIndex()) {
+            for (obj in batch) {
+                c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, obj.fullId!!))
+                sent++
+            }
+            onProgress?.invoke(candidates.size - sent)
+            if (index < batches.lastIndex && batchDelayMs > 0) delay(batchDelayMs)
+        }
+        return sent
+    }
+
     /** Request an agent's display/legacy name via `UUIDNameRequest` if not yet cached. */
     fun requestAgentName(id: UUID) {
         if (_state.value != ConnectionState.CONNECTED) return
@@ -8322,6 +8407,7 @@ class ViewerSession(
     }
 
     suspend fun logout() {
+        lovense.onSafetyStop("Logout")
         if (_state.value == ConnectionState.DISCONNECTED) return
         _state.value = ConnectionState.LOGGING_OUT
         val done = CompletableDeferred<Unit>().also { logoutDone = it }
