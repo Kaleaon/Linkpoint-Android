@@ -1547,15 +1547,15 @@ private fun RadarShapeLegend(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             RadarMarkerIcon(kind = RadarMarkerKind.FRIEND, color = friendColor, outlineColor = blockedColor)
-            Text("Friend", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            Text(stringResource(R.string.social_people_radar_legend_friend), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             RadarMarkerIcon(kind = RadarMarkerKind.RESIDENT, color = residentColor, outlineColor = blockedColor)
-            Text("Resident", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            Text(stringResource(R.string.social_people_radar_legend_resident), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             RadarMarkerIcon(kind = RadarMarkerKind.BLOCKED, color = blockedColor, outlineColor = blockedColor)
-            Text("Blocked", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            Text(stringResource(R.string.social_people_radar_legend_blocked), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Canvas(modifier = Modifier.size(14.dp)) {
@@ -1563,7 +1563,7 @@ private fun RadarShapeLegend(
                 drawCircle(color = selfColor, radius = size.minDimension * 0.42f, center = c, style = Stroke(width = 1.75f))
                 drawCircle(color = selfColor, radius = size.minDimension * 0.18f, center = c)
             }
-            Text("You", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            Text(stringResource(R.string.social_people_radar_legend_you), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
         }
     }
 }
