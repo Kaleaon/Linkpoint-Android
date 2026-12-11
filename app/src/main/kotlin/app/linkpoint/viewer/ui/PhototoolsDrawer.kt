@@ -99,14 +99,14 @@ fun PhototoolsDrawer(
     val auroraSettings by host.auroraSettings.collectAsState()
     val weatherSettings by host.weatherSettings.collectAsState()
     val cinematicLook by host.cinematicLook.collectAsState()
-    val glowOn by host.glowOn.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val skyState by host.phototoolsSkyState.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val backendCap = remember(renderBackendStatus) {
         resolveRenderBackendCapabilities(renderBackendStatus)
     }
-    val skyState by host.phototoolsSkyState.collectAsState()
+    val glowOn by host.glowOn.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
     }
@@ -290,12 +290,12 @@ fun PhototoolsDrawer(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ThemedLabeledSlider(
                     label = "Sun Azimuth",
-                    value = skyState.azimuthDeg,
+                    value = skyState.sunAzimuthDeg,
                     enabled = !envLockedByRlva,
                     onValueChange = {
                         if (envLockedByRlva) return@ThemedLabeledSlider
-                        host.setPhototoolsSkyPreset("Custom", azimuthDeg = it, elevationDeg = skyState.elevationDeg)
-                        applyCustomSun(it, skyState.elevationDeg)
+                        host.setPhototoolsSkyPreset("Custom", azimuthDeg = it, elevationDeg = skyState.sunElevationDeg)
+                        applyCustomSun(it, skyState.sunElevationDeg)
                     },
                     valueRange = 0f..360f,
                     unit = SliderValueUnit.DEGREES,
@@ -303,12 +303,12 @@ fun PhototoolsDrawer(
                 )
                 ThemedLabeledSlider(
                     label = "Sun Elevation",
-                    value = skyState.elevationDeg,
+                    value = skyState.sunElevationDeg,
                     enabled = !envLockedByRlva,
                     onValueChange = {
                         if (envLockedByRlva) return@ThemedLabeledSlider
-                        host.setPhototoolsSkyPreset("Custom", azimuthDeg = skyState.azimuthDeg, elevationDeg = it)
-                        applyCustomSun(skyState.azimuthDeg, it)
+                        host.setPhototoolsSkyPreset("Custom", azimuthDeg = skyState.sunAzimuthDeg, elevationDeg = it)
+                        applyCustomSun(skyState.sunAzimuthDeg, it)
                     },
                     valueRange = -35f..88f,
                     unit = SliderValueUnit.DEGREES,
@@ -370,7 +370,7 @@ fun PhototoolsDrawer(
                 sliderModifier = Modifier.testTag("phototools_bloom_strength"),
             )
 
-            backendCap.phototoolsGlesNotice?.let { noticeText ->
+            if (backendCap.phototoolsGlesNotice != null) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = cs.surfaceContainerLow.copy(alpha = 0.85f),
@@ -392,7 +392,7 @@ fun PhototoolsDrawer(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = noticeText,
+                            text = stringResource(R.string.world_phototools_gles_notice),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                         )
@@ -654,7 +654,7 @@ fun PhototoolsDrawer(
                         cameraRig.fovDegrees = it
                         onCameraChanged()
                     },
-                    valueRange = 25f..110f,
+                    valueRange = CameraRig.MIN_FOV_DEGREES..CameraRig.MAX_FOV_DEGREES,
                     unit = SliderValueUnit.DEGREES,
                     sliderModifier = Modifier.testTag("phototools_fov_slider"),
                 )
@@ -689,6 +689,8 @@ fun PhototoolsDrawer(
                                     distance = cameraRig.distance,
                                     fovDegrees = cameraRig.fovDegrees,
                                     mode = cameraRig.mode,
+                                    focusTarget = cameraRig.focusTarget,
+                                    freeOffset = cameraRig.freeOffset,
                                     rollDegrees = cameraRig.rollDegrees,
                                 ),
                             )
