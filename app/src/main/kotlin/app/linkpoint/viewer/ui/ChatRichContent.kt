@@ -380,7 +380,7 @@ internal fun LureCard(
     val cs = MaterialTheme.colorScheme
     val embeddedDest = remember(lure.text) { extractSlurlDestinations(lure.text).firstOrNull() }
     val subtitle = embeddedDest?.toDisplayLabel()
-        ?: stringResource(R.string.social_info_from, lure.fromName.ifBlank { "Resident" })
+        ?: stringResource(R.string.social_chat_lure_from, lure.fromName.ifBlank { "Resident" })
 
     Surface(
         modifier = modifier

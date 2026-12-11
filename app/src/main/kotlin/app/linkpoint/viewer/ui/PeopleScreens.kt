@@ -64,6 +64,7 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
@@ -266,6 +267,94 @@ fun AutoPilotStatusBanner(
                 Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.social_people_stop))
+            }
+        }
+    }
+}
+
+/** Four unified social sections hosted inside [PeopleHubScreen]. */
+enum class PeopleHubTab(val label: String) {
+    FRIENDS("Friends"),
+    NEARBY("Nearby"),
+    GROUPS("Groups"),
+    CONTACTS("Contacts"),
+}
+
+/**
+ * Unified People hub uniting Friends, Nearby (Radar), Groups, and Contacts under one navigation
+ * destination (phone `Tab.PEOPLE` and wide-screen `SplitCockpitPane.PEOPLE`).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PeopleHubScreen(host: ViewerHost) {
+    val friends by host.session.friends.collectAsState()
+    val nearby by host.session.nearby.collectAsState()
+    val groups by host.session.groups.collectAsState()
+    val unreadNotices by host.session.unreadNoticeCount.collectAsState()
+    val autoPilot by host.session.autoPilot.collectAsState()
+    val requestedSubTab by host.peopleHubTab.collectAsState()
+    var selectedTab by rememberSaveable { mutableStateOf(PeopleHubTab.FRIENDS) }
+
+    LaunchedEffect(requestedSubTab) {
+        requestedSubTab?.let { target ->
+            selectedTab = target
+            host.peopleHubTab.value = null
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("people_hub_screen"),
+    ) {
+        if (selectedTab != PeopleHubTab.NEARBY) {
+            AutoPilotStatusBanner(
+                autoPilot = autoPilot,
+                onStop = { host.session.stopAutoPilot("Auto-Pilot stopped") },
+            )
+        }
+        SecondaryScrollableTabRow(
+            selectedTabIndex = selectedTab.ordinal,
+            edgePadding = 8.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            for (hubTab in PeopleHubTab.entries) {
+                val countSuffix = when (hubTab) {
+                    PeopleHubTab.FRIENDS -> if (friends.isNotEmpty()) " (${friends.size})" else ""
+                    PeopleHubTab.NEARBY -> if (nearby.isNotEmpty()) " (${nearby.size})" else ""
+                    PeopleHubTab.GROUPS -> if (groups.isNotEmpty()) " (${groups.size})" else ""
+                    PeopleHubTab.CONTACTS -> ""
+                }
+                Tab(
+                    selected = selectedTab == hubTab,
+                    onClick = { selectedTab = hubTab },
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "${hubTab.label}$countSuffix",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (hubTab == PeopleHubTab.GROUPS) {
+                                LinkpointBadge(count = unreadNotices, tag = "people_tab_groups_badge")
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("people_hub_tab_${hubTab.name.lowercase()}"),
+                )
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (selectedTab) {
+                PeopleHubTab.FRIENDS -> FriendsScreen(host)
+                PeopleHubTab.NEARBY -> RadarScreen(host)
+                PeopleHubTab.GROUPS -> GroupsScreen(host)
+                PeopleHubTab.CONTACTS -> ContactsScreen(host)
             }
         }
     }
@@ -536,6 +625,7 @@ fun FriendsScreen(host: ViewerHost) {
                                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                         contentDescription = null,
                                         tint = cs.onSurfaceVariant,
+                                        modifier = Modifier.testTag("friend_more_${f.id}"),
                                     )
                                 },
                                 containerColor = if (isSelected) cs.secondaryContainer.copy(alpha = 0.35f) else Color.Transparent,
@@ -604,6 +694,7 @@ fun RadarScreen(host: ViewerHost) {
         rlvaEnabled && !host.session.rlva.canShowLocation()
     }
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
     val navChrome = layout.navChrome
     val crtEnabled = LocalCrtEffectsEnabled.current
@@ -611,9 +702,9 @@ fun RadarScreen(host: ViewerHost) {
     val secondary = cs.secondary
     val tertiary = cs.tertiary
     val primaryContainer = cs.primaryContainer
-    val onSurface = cs.onSurface
     val outline = cs.outlineVariant
-    val okColor = LocalLinkpoint.current.ok
+    val reticleStroke = lp.trackOutline
+    val okColor = lp.ok
     val selfFill = cs.onBackground
     val selfHalo = cs.background
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
@@ -695,11 +786,11 @@ fun RadarScreen(host: ViewerHost) {
                 else -> cs.surfaceContainerLow
             }
             val radarBorder = when (navChrome) {
-                NavChrome.PIP_BOY, NavChrome.WINAMP_CLASSIC -> BorderStroke(1.5.dp, primary.copy(alpha = 0.78f))
-                NavChrome.STARGATE_COMMAND -> BorderStroke(1.5.dp, primary.copy(alpha = 0.58f))
-                NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, Color.White.copy(alpha = 0.34f))
-                NavChrome.PSP_XMB -> BorderStroke(1.dp, primary.copy(alpha = 0.42f))
-                NavChrome.M3_EXPRESSIVE, NavChrome.MAC_AQUA -> BorderStroke(1.25.dp, primary.copy(alpha = 0.45f))
+                NavChrome.PIP_BOY, NavChrome.WINAMP_CLASSIC -> BorderStroke(1.5.dp, primary)
+                NavChrome.STARGATE_COMMAND -> BorderStroke(1.5.dp, reticleStroke)
+                NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, outline)
+                NavChrome.PSP_XMB -> BorderStroke(1.dp, reticleStroke)
+                NavChrome.M3_EXPRESSIVE, NavChrome.MAC_AQUA -> BorderStroke(1.25.dp, reticleStroke)
                 else -> BorderStroke(1.dp, outline)
             }
             Surface(
@@ -794,20 +885,20 @@ fun RadarScreen(host: ViewerHost) {
                         val scopeCenter = Offset(size.width / 2f, size.height / 2f)
                         val scopeRadius = min(size.width, size.height) * 0.46f
                         val frameColor = when (navChrome) {
-                            NavChrome.PIP_BOY -> primary.copy(alpha = 0.72f)
-                            NavChrome.STARGATE_COMMAND -> primary.copy(alpha = 0.52f)
-                            NavChrome.LIQUID_GLASS -> onSurface.copy(alpha = 0.24f)
-                            NavChrome.M3_EXPRESSIVE -> primary.copy(alpha = 0.42f)
+                            NavChrome.PIP_BOY -> reticleStroke
+                            NavChrome.STARGATE_COMMAND -> reticleStroke
+                            NavChrome.LIQUID_GLASS -> outline
+                            NavChrome.M3_EXPRESSIVE -> reticleStroke
                             else -> outline
                         }
                         drawRect(frameColor, style = Stroke(if (navChrome == NavChrome.M3_EXPRESSIVE) 2.5f else 2f))
 
-                        // Subtle 128m quadrant crosshairs
+                        // 128m quadrant crosshairs with >= 3.0:1 clamped trackOutline
                         val crosshairColor = when (navChrome) {
-                            NavChrome.PIP_BOY -> primary.copy(alpha = if (crtEnabled) 0.42f else 0.30f)
-                            NavChrome.STARGATE_COMMAND -> primary.copy(alpha = 0.34f)
-                            NavChrome.LIQUID_GLASS -> onSurface.copy(alpha = 0.20f)
-                            else -> outline.copy(alpha = 0.35f)
+                            NavChrome.PIP_BOY -> reticleStroke
+                            NavChrome.STARGATE_COMMAND -> reticleStroke
+                            NavChrome.LIQUID_GLASS -> outline
+                            else -> reticleStroke
                         }
                         drawLine(
                             color = crosshairColor,
@@ -827,7 +918,7 @@ fun RadarScreen(host: ViewerHost) {
                             NavChrome.PIP_BOY -> {
                                 // CRT phosphor perimeter ring & tick marks along cardinal axes
                                 drawCircle(
-                                    color = primary.copy(alpha = if (crtEnabled) 0.32f else 0.22f),
+                                    color = reticleStroke,
                                     radius = scopeRadius,
                                     center = scopeCenter,
                                     style = Stroke(width = 1.4f),
@@ -839,7 +930,7 @@ fun RadarScreen(host: ViewerHost) {
                                     val cosA = cos(angleRad).toFloat()
                                     val sinA = sin(angleRad).toFloat()
                                     drawLine(
-                                        color = primary.copy(alpha = if (i % 4 == 0) 0.72f else 0.38f),
+                                        color = if (i % 4 == 0) primary else reticleStroke,
                                         start = Offset(scopeCenter.x + cosA * innerR, scopeCenter.y + sinA * innerR),
                                         end = Offset(scopeCenter.x + cosA * scopeRadius, scopeCenter.y + sinA * scopeRadius),
                                         strokeWidth = if (i % 4 == 0) 2f else 1.2f,
@@ -850,13 +941,13 @@ fun RadarScreen(host: ViewerHost) {
                                     val tx = size.width * (step / 8f)
                                     val ty = size.height * (step / 8f)
                                     drawLine(
-                                        color = primary.copy(alpha = 0.45f),
+                                        color = reticleStroke,
                                         start = Offset(tx, scopeCenter.y - 4f),
                                         end = Offset(tx, scopeCenter.y + 4f),
                                         strokeWidth = 1.2f,
                                     )
                                     drawLine(
-                                        color = primary.copy(alpha = 0.45f),
+                                        color = reticleStroke,
                                         start = Offset(scopeCenter.x - 4f, ty),
                                         end = Offset(scopeCenter.x + 4f, ty),
                                         strokeWidth = 1.2f,
@@ -866,7 +957,7 @@ fun RadarScreen(host: ViewerHost) {
                             NavChrome.STARGATE_COMMAND -> {
                                 // 7-chevron Stargate dial perimeter ring + angular corner brackets
                                 drawCircle(
-                                    color = primary.copy(alpha = 0.36f),
+                                    color = reticleStroke,
                                     radius = scopeRadius,
                                     center = scopeCenter,
                                     style = Stroke(width = 1.75f),
@@ -878,7 +969,7 @@ fun RadarScreen(host: ViewerHost) {
                                     val outer = scopeRadius + 4f
                                     val inner = scopeRadius - 8f
                                     drawLine(
-                                        color = if (i == 0) primary else secondary.copy(alpha = 0.85f),
+                                        color = if (i == 0) primary else secondary,
                                         start = Offset(scopeCenter.x + cosA * inner, scopeCenter.y + sinA * inner),
                                         end = Offset(scopeCenter.x + cosA * outer, scopeCenter.y + sinA * outer),
                                         strokeWidth = if (i == 0) 3.2f else 2.2f,
@@ -892,23 +983,23 @@ fun RadarScreen(host: ViewerHost) {
                                     Offset(size.width, size.height) to Pair(Offset(size.width - b, size.height), Offset(size.width, size.height - b)),
                                 )
                                 corners.forEach { (corner, legs) ->
-                                    drawLine(primary.copy(alpha = 0.85f), corner, legs.first, strokeWidth = 2.5f)
-                                    drawLine(primary.copy(alpha = 0.85f), corner, legs.second, strokeWidth = 2.5f)
+                                    drawLine(primary, corner, legs.first, strokeWidth = 2.5f)
+                                    drawLine(primary, corner, legs.second, strokeWidth = 2.5f)
                                 }
                             }
                             NavChrome.LIQUID_GLASS -> {
-                                // Luminous translucent outer halo ring
+                                // Clamped outer halo ring
                                 drawCircle(
-                                    color = primary.copy(alpha = 0.14f),
+                                    color = lp.reticleHalo,
                                     radius = scopeRadius,
                                     center = scopeCenter,
-                                    style = Stroke(width = 5f),
+                                    style = Stroke(width = 3.5f),
                                 )
                                 drawCircle(
-                                    color = onSurface.copy(alpha = 0.24f),
+                                    color = outline,
                                     radius = scopeRadius,
                                     center = scopeCenter,
-                                    style = Stroke(width = 1.2f),
+                                    style = Stroke(width = 1.5f),
                                 )
                             }
                             NavChrome.M3_EXPRESSIVE -> {
