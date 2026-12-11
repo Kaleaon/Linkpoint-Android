@@ -591,7 +591,7 @@ fun BuildStudioSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("contents_copy_to_inventory"),
                             ) {
-                                Text("Copy to Inventory")
+                                Text(stringResource(R.string.world_build_studio_copy_to_inventory))
                             }
                             Button(
                                 enabled = !copyingContents,
@@ -625,7 +625,7 @@ fun BuildStudioSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("contents_copy_and_wear"),
                             ) {
-                                Text("Copy & Wear")
+                                Text(stringResource(R.string.world_build_studio_copy_and_wear))
                             }
                         }
                     }
@@ -722,8 +722,8 @@ fun BuildStudioSheet(
     if (deleteTarget != null && selectedObject != null && objId != null) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { pendingDeleteItem = null },
-            title = { Text("Remove from object?") },
-            text = { Text("Permanently remove \"${deleteTarget.name}\" from this object's contents?") },
+            title = { Text(stringResource(R.string.world_build_studio_remove_from_object_title)) },
+            text = { Text(stringResource(R.string.world_build_studio_remove_from_object_body, deleteTarget.name)) },
             dismissButton = {
                 OutlinedButton(
                     onClick = { pendingDeleteItem = null },
