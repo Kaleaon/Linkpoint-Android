@@ -188,15 +188,32 @@ class ViewerSession(
     private val offlineMsgsFetched = java.util.concurrent.atomic.AtomicBoolean(false)
     /** Dedupe keys for offline IMs seen via HTTP and/or UDP RetrieveInstantMessages. */
     private val seenOfflineImKeys = java.util.Collections.synchronizedSet(HashSet<String>())
+    /** Protocol-level stage of the active teleport, for diagnosing exactly where a timeout stalled. */
+    private enum class TeleportProtocolStage {
+        IDLE,
+        AWAITING_TELEPORT_START,
+        AWAITING_TELEPORT_FINISH,
+        AWAITING_DESTINATION_HANDSHAKE,
+    }
+
     /** Last successful EventQueueGet poll (clock ms); TeleportFinish arrives only via the event queue. */
     @Volatile private var lastEventQueueOkAt: Long = 0L
     /** Consecutive MAX_FAILURES event-queue exits with no successful poll between them. */
     @Volatile private var eventQueueRecoveryAttempts: Int = 0
+    /** Last acknowledged EventQueueGet event id for the current [lastEventQueueUrl], preserved across handover restarts. */
+    @Volatile private var lastEventQueueAck: Int? = null
+    @Volatile private var lastEventQueueUrl: String = ""
+    @Volatile private var lastEventQueueStatus: Int = 0
+    @Volatile private var lastEventQueueError: String = ""
+    private val eventQueuePollCount = AtomicLong(0)
     @Volatile private var currentCircuitCode: Int = 0
     @Volatile private var lastRebindStartedAt: Long = 0L
     private val handoverInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     private var teleportDeadlineJob: Job? = null
+    private var teleportHandoffJob: Job? = null
     @Volatile private var teleportCancelled: Boolean = false
+    @Volatile private var teleportProtocolStage: TeleportProtocolStage = TeleportProtocolStage.IDLE
+    @Volatile private var lastTeleportProgressMessage: String = ""
     /** Monotonic teleport-attempt epoch (session 236): every TeleportSessionState is stamped with the id its attempt started under, so a stale attempt's async failure can be told apart from the current attempt's (see failTeleportSession). */
     private val teleportAttemptIds = AtomicLong(0)
     private fun nextTeleportAttemptId() = teleportAttemptIds.incrementAndGet()
@@ -997,6 +1014,19 @@ class ViewerSession(
         activeMuteXfers.clear(); activeTaskInvXfers.clear(); muteListSyncedFromServer = false
         offlineMsgsFetched.set(false); seenOfflineImKeys.clear()
         wearablesSyncedFromServer = false; _wornWearables.value = emptyMap(); wearableSerial.set(1L)
+        lastEventQueueOkAt = 0L
+        eventQueueRecoveryAttempts = 0
+        lastEventQueueAck = null
+        lastEventQueueUrl = ""
+        lastEventQueueStatus = 0
+        lastEventQueueError = ""
+        eventQueuePollCount.set(0L)
+        teleportAskedAt = 0L
+        teleportRetriesLeft = 0
+        awaitingRetryStart = false
+        arrivedAt = 0L
+        teleportProtocolStage = TeleportProtocolStage.IDLE
+        lastTeleportProgressMessage = ""
         try {
             login = result
             agentId = UUID.fromString(result.agentId)
@@ -1071,8 +1101,19 @@ class ViewerSession(
         teleportCancelled = false
         lastTeleportRequest = msg; teleportRetriesLeft = 1
         teleportAskedAt = clock()
+        teleportProtocolStage = TeleportProtocolStage.AWAITING_TELEPORT_START
+        lastTeleportProgressMessage = ""
+        // TeleportFinish is delivered via EventQueueGet: if the EventQueue supervisor is not
+        // running while we already hold the region's EventQueueGet capability, restart it now
+        // so the upcoming TeleportFinish cannot be missed.
+        if (capsJob?.isActive != true && _capabilities.value.containsKey("EventQueueGet")) {
+            startCaps(currentSeedCapability, preserveEnvironment = true, reuseExistingCaps = true)
+        }
         circuit?.send(msg)
-        val attempt = _teleportSession.value?.attemptId
+        armTeleportDeadline(_teleportSession.value?.attemptId)
+    }
+
+    private fun armTeleportDeadline(attempt: Long?) {
         teleportDeadlineJob?.cancel()
         if (teleportTimeoutMs > 0L && attempt != null) {
             teleportDeadlineJob = scope.launch {
@@ -1082,22 +1123,35 @@ class ViewerSession(
                     cur != null && cur.attemptId == attempt &&
                     cur.phase != TeleportPhase.COMPLETED && cur.phase != TeleportPhase.FAILED
                 if (stillWaiting) {
+                    val stalledStage = teleportProtocolStage
+                    val lastProgress = lastTeleportProgressMessage
                     teleportAskedAt = 0
                     lastTeleportRequest = null
                     awaitingRetryStart = false
-                    // Destination/phase/EQ-age telemetry (never cap URLs): TeleportFinish
-                    // arrives via EventQueueGet, so a dead queue looks exactly like a
+                    teleportProtocolStage = TeleportProtocolStage.IDLE
+                    lastTeleportProgressMessage = ""
+                    // Destination/phase/stage/EQ telemetry (never cap URLs): TeleportFinish
+                    // arrives via EventQueueGet, so a dead or stalled queue looks like a
                     // destination that never answered (Clove, 2026-12-11, issue #89).
                     errorRecoveryManager?.logTelemetry(
                         "teleport",
                         "TELEPORT_TIMEOUT",
-                        "dest=${cur.destination} phase=${cur.phase} origin=${_region.value?.name ?: "?"} " +
+                        "dest=${cur.destination} phase=${cur.phase} stage=$stalledStage " +
+                            "origin=${_region.value?.name ?: "?"} " +
+                            "elapsedMs=${clock() - cur.startedAt} " +
+                            "lastProgress=${lastProgress.ifBlank { "none" }} " +
+                            "eqActive=${capsJob?.isActive == true} " +
                             "eqCap=${_capabilities.value.containsKey("EventQueueGet")} " +
+                            "eqPolls=${eventQueuePollCount.get()} " +
+                            "eqLastStatus=$lastEventQueueStatus " +
+                            "eqLastError=${lastEventQueueError.ifBlank { "none" }} " +
                             "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else clock() - lastEventQueueOkAt} " +
-                            "eqRecoveryAttempts=$eventQueueRecoveryAttempts",
+                            "eqRecoveryAttempts=$eventQueueRecoveryAttempts " +
+                            "seedConsumed=$seedCapabilityConsumed",
                     )
                     failTeleportSession("The teleport timed out before the simulator responded", attemptId = attempt)
                     _notices.tryEmit(ViewerNotice.Error("Teleport timed out"))
+                    processPendingChildren()
                 }
             }
         }
@@ -1188,6 +1242,8 @@ class ViewerSession(
     fun completeTeleportSession(regionName: String? = null) {
         teleportDeadlineJob?.cancel()
         teleportCancelled = false
+        teleportProtocolStage = TeleportProtocolStage.IDLE
+        lastTeleportProgressMessage = ""
         val cur = _teleportSession.value ?: return
         val dismissDelayMs = if (cur.presentationMode == TeleportPresentationMode.SILENT_LOCAL) 0L else 180L
         _teleportSession.value = cur.copy(
@@ -1209,7 +1265,10 @@ class ViewerSession(
         teleportAskedAt = 0
         lastTeleportRequest = null
         awaitingRetryStart = false
+        teleportProtocolStage = TeleportProtocolStage.IDLE
+        lastTeleportProgressMessage = ""
         _teleportSession.value = null
+        processPendingChildren()
     }
 
     fun retryTeleport() {
@@ -1441,9 +1500,11 @@ class ViewerSession(
         when {
             existingCaps.isNotEmpty() -> {
                 // Keep already-resolved region capabilities on handover: Second Life's seed_capability
-                // URL is single-use and re-POSTing it returns HTTP 404. Only restart the EventQueue
-                // supervisor against the existing EventQueueGet URL if it is no longer running.
-                if (capsJob?.isActive != true && existingCaps.containsKey("EventQueueGet")) {
+                // URL is single-use and re-POSTing it returns HTTP 404. Always restart the EventQueue
+                // supervisor against the existing EventQueueGet URL (preserving lastEventQueueAck) so
+                // any in-flight long-poll stuck on a half-open socket from the old network interface is
+                // cancelled immediately instead of stalling TeleportFinish past teleportTimeoutMs.
+                if (existingCaps.containsKey("EventQueueGet")) {
                     startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
                 }
             }
@@ -1567,11 +1628,16 @@ class ViewerSession(
                         }
                     }
                     val eq = caps["EventQueueGet"] ?: return@launch
+                    if (lastEventQueueUrl != eq) {
+                        lastEventQueueUrl = eq
+                        lastEventQueueAck = null
+                    }
                     val exit = EventQueue(
                         http = http,
                         url = eq,
                         isOnline = networkMonitor?.isOnline,
                         baseBackoffMs = eventQueueBaseBackoffMs,
+                        initialAck = lastEventQueueAck,
                     ).run(
                         this,
                         ::onEvent,
@@ -1579,15 +1645,18 @@ class ViewerSession(
                             // MAX_FAILURES is recovered below (restart, then caps-expired
                             // escalation); surfacing it here filed a bug report per cycle
                             // even when recovery then worked (issue #32 repeat, 2026-12-11).
-                            if (!err.contains("HTTP 404") && !err.contains("keeps failing")) {
+                            if (!err.contains("HTTP 404") && !err.contains("HTTP 410") && !err.contains("keeps failing")) {
                                 _notices.tryEmit(ViewerNotice.Error(err))
                             }
                         },
                         onPollSuccess = {
                             lastEventQueueOkAt = clock()
                             eventQueueRecoveryAttempts = 0
+                            lastEventQueueError = ""
+                            eventQueuePollCount.incrementAndGet()
                         },
                         onTransientFailure = { failures, message ->
+                            lastEventQueueError = message.orEmpty()
                             if (failures == 1 || failures % 5 == 0) {
                                 errorRecoveryManager?.logTelemetry(
                                     "caps", "EVENT_QUEUE_FAILURE",
@@ -1595,6 +1664,19 @@ class ViewerSession(
                                         "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else clock() - lastEventQueueOkAt}",
                                 )
                             }
+                        },
+                        onAck = { ackId ->
+                            lastEventQueueAck = ackId
+                        },
+                        onStatus = { status ->
+                            lastEventQueueStatus = status
+                        },
+                        onEventError = { messageName, err ->
+                            errorRecoveryManager?.logTelemetry(
+                                "caps",
+                                "EVENT_QUEUE_DISPATCH_ERROR",
+                                "message=$messageName error=${err.message ?: err::class.simpleName}",
+                            )
                         },
                     )
                     when (exit) {
@@ -1632,12 +1714,7 @@ class ViewerSession(
                                 teardown()
                                 return@launch
                             }
-                            errorRecoveryManager?.enqueueRetryAsync(
-                                category = "caps",
-                                code = "EVENT_QUEUE_RECOVERY",
-                                description = "Restart region event queue",
-                                reportErrorOnFailure = false,
-                            ) {
+                            val restartQueue: suspend () -> Unit = {
                                 if (currentSeedCapability == seed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
                                     if (seedCapabilityConsumed && _capabilities.value.containsKey("EventQueueGet")) {
                                         startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
@@ -1651,6 +1728,20 @@ class ViewerSession(
                                             startCaps(seed, preserveEnvironment = true)
                                         }
                                     }
+                                }
+                            }
+                            if (errorRecoveryManager != null) {
+                                errorRecoveryManager.enqueueRetryAsync(
+                                    category = "caps",
+                                    code = "EVENT_QUEUE_RECOVERY",
+                                    description = "Restart region event queue",
+                                    reportErrorOnFailure = false,
+                                    action = restartQueue,
+                                )
+                            } else {
+                                scope.launch {
+                                    if (eventQueueBaseBackoffMs > 0L) delay(eventQueueBaseBackoffMs)
+                                    restartQueue()
                                 }
                             }
                             return@launch
@@ -1778,43 +1869,153 @@ class ViewerSession(
         }
     }
 
+    private fun parseSimIp(raw: Any?): String? = when (raw) {
+        is ByteArray -> raw.takeIf { it.size == 4 }?.joinToString(".") { (it.toInt() and 0xFF).toString() }
+        is String -> raw.trim().takeIf { it.isNotEmpty() }
+        is Number -> {
+            val v = raw.toInt()
+            if (v == 0) null
+            else "${v and 0xFF}.${(v ushr 8) and 0xFF}.${(v ushr 16) and 0xFF}.${(v ushr 24) and 0xFF}"
+        }
+        else -> null
+    }
+
+    private fun parsePort(raw: Any?): Int? = when (raw) {
+        is Number -> raw.toInt().takeIf { it in 1..65535 }
+        is String -> raw.trim().toIntOrNull()?.takeIf { it in 1..65535 }
+        else -> null
+    }
+
+    private fun parseCircuitCode(raw: Any?): Int? = when (raw) {
+        is Number -> raw.toInt()
+        is String -> raw.trim().toIntOrNull()
+        else -> null
+    }
+
+    private fun onTeleportFailed(reason: String) {
+        if (awaitingRetryStart && clock() - retriedAt < STALE_FAILURE_WINDOW_MS) {
+            // OpenSim reports the abandoned first attempt as failed before it starts the one we re-requested
+            // (it handles the new request only once the old transfer has timed out).
+            awaitingRetryStart = false
+            updateTeleportProgress(TeleportPhase.CONTACTING, 40, "Continuing with the new teleport request", requireActive = true)
+            _notices.tryEmit(ViewerNotice.Teleport("Continuing with the new teleport request"))
+        } else {
+            teleportDeadlineJob?.cancel()
+            teleportAskedAt = 0
+            lastTeleportRequest = null
+            teleportProtocolStage = TeleportProtocolStage.IDLE
+            lastTeleportProgressMessage = ""
+            val activeAttempt = _teleportSession.value?.attemptId
+            if (!teleportCancelled && activeAttempt != null) {
+                failTeleportSession(reason, attemptId = activeAttempt)
+            }
+            if (!teleportCancelled) {
+                _notices.tryEmit(ViewerNotice.Error("Teleport failed: $reason"))
+            }
+            processPendingChildren()
+        }
+    }
+
+    private fun handleTeleportFinish(ip: String, port: Int, seed: String, code: Int) {
+        val attempt = _teleportSession.value?.attemptId
+        teleportDeadlineJob?.cancel()
+        teleportProtocolStage = TeleportProtocolStage.AWAITING_DESTINATION_HANDSHAKE
+        _notices.tryEmit(ViewerNotice.Teleport("Arriving at the new region…"))
+        updateTeleportProgress(TeleportPhase.ARRIVING, 90, "Arriving at destination...", requireActive = true)
+        val retry = lastTeleportRequest?.takeIf { teleportRetriesLeft > 0 }
+        // Launch destination simulator handoff on session scope rather than capsJob so that
+        // cancelling the source region's EventQueue (or handover rebind) cannot abort enterSimulator().
+        teleportHandoffJob = scope.launch {
+            try {
+                // With a retry available, do not wait the full handshake budget on a connection that is not going to work.
+                enterSimulator(
+                    ip,
+                    port,
+                    seed,
+                    if (retry != null) minOf(handshakeTimeoutMs, TELEPORT_ARRIVAL_TIMEOUT_MS) else handshakeTimeoutMs,
+                    circuitCode = code,
+                )
+                lastTeleportRequest = null
+                teleportProtocolStage = TeleportProtocolStage.IDLE
+                lastTeleportProgressMessage = ""
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: Exception) {
+                errorRecoveryManager?.logTelemetry(
+                    "teleport",
+                    "TELEPORT_HANDSHAKE_TIMEOUT",
+                    "stage=${TeleportProtocolStage.AWAITING_DESTINATION_HANDSHAKE} " +
+                        "origin=${_region.value?.name ?: "?"} " +
+                        "retrying=${retry != null && teleportRetriesLeft > 0} " +
+                        "error=${ex.message ?: ex::class.simpleName}",
+                )
+                if (retry != null && teleportRetriesLeft > 0) {
+                    teleportRetriesLeft--
+                    _notices.tryEmit(ViewerNotice.Teleport("The teleport did not complete; trying again…"))
+                    updateTeleportProgress(TeleportPhase.CONTACTING, 40, "The teleport did not complete; trying again…", requireActive = true)
+                    delay(1_000)
+                    teleportAskedAt = clock()
+                    retriedAt = clock(); awaitingRetryStart = true
+                    teleportProtocolStage = TeleportProtocolStage.AWAITING_TELEPORT_START
+                    circuit?.send(retry)
+                    armTeleportDeadline(attempt)
+                } else {
+                    teleportAskedAt = 0
+                    lastTeleportRequest = null
+                    teleportProtocolStage = TeleportProtocolStage.IDLE
+                    lastTeleportProgressMessage = ""
+                    if (!teleportCancelled && attempt != null) {
+                        failTeleportSession(ex.message ?: "Teleport failed", attemptId = attempt)
+                    }
+                    _notices.tryEmit(ViewerNotice.Error("Teleport failed: ${ex.message}"))
+                    processPendingChildren()
+                }
+            }
+        }
+    }
+
     internal suspend fun onEvent(e: SimEvent) {
         when (e.message) {
             "TeleportFinish" -> {
-                val info = (e.body["Info"] as? List<*>)?.firstOrNull() as? Map<*, *> ?: (e.body["Info"] as? Map<*, *>) ?: return
-                val ip = when (val raw = info["SimIP"]) {
-                    is ByteArray -> raw.joinToString(".") { (it.toInt() and 0xFF).toString() }
-                    is String -> raw
-                    else -> return
+                val info = (e.body["Info"] as? List<*>)?.firstOrNull() as? Map<*, *> ?: (e.body["Info"] as? Map<*, *>)
+                if (info == null) {
+                    errorRecoveryManager?.logTelemetry(
+                        "teleport",
+                        "TELEPORT_FINISH_INVALID",
+                        "Missing Info block in TeleportFinish event (keys=${e.body.keys})",
+                    )
+                    return
                 }
-                val port = (info["SimPort"] as? Number)?.toInt() ?: return
+                val ip = parseSimIp(info["SimIP"])
+                if (ip == null) {
+                    errorRecoveryManager?.logTelemetry(
+                        "teleport",
+                        "TELEPORT_FINISH_INVALID",
+                        "Invalid SimIP in TeleportFinish (type=${info["SimIP"]?.let { it::class.simpleName } ?: "null"})",
+                    )
+                    return
+                }
+                val port = parsePort(info["SimPort"])
+                if (port == null) {
+                    errorRecoveryManager?.logTelemetry(
+                        "teleport",
+                        "TELEPORT_FINISH_INVALID",
+                        "Invalid SimPort in TeleportFinish (type=${info["SimPort"]?.let { it::class.simpleName } ?: "null"})",
+                    )
+                    return
+                }
                 val seed = info["SeedCapability"]?.toString() ?: ""
-                val code = (info["CircuitCode"] as? Number)?.toInt() ?: login!!.circuitCode
-                val attempt = _teleportSession.value?.attemptId
-                teleportDeadlineJob?.cancel()
-                _notices.tryEmit(ViewerNotice.Teleport("Arriving at the new region…"))
-                updateTeleportProgress(TeleportPhase.ARRIVING, 90, "Arriving at destination...", requireActive = true)
-                val retry = lastTeleportRequest?.takeIf { teleportRetriesLeft > 0 }
-                try {
-                    // With a retry available, do not wait the full handshake budget on a connection that is not going to work.
-                    enterSimulator(ip, port, seed, if (retry != null) minOf(handshakeTimeoutMs, TELEPORT_ARRIVAL_TIMEOUT_MS) else handshakeTimeoutMs, circuitCode = code)
-                    lastTeleportRequest = null
-                } catch (ex: Exception) {
-                    if (retry != null && teleportRetriesLeft > 0) {
-                        teleportRetriesLeft--
-                        _notices.tryEmit(ViewerNotice.Teleport("The teleport did not complete; trying again…"))
-                        updateTeleportProgress(TeleportPhase.CONTACTING, 40, "The teleport did not complete; trying again…", requireActive = true)
-                        delay(1_000)
-                        teleportAskedAt = clock()
-                        retriedAt = clock(); awaitingRetryStart = true
-                        circuit?.send(retry)
-                    } else {
-                        if (!teleportCancelled && attempt != null) {
-                            failTeleportSession(ex.message ?: "Teleport failed", attemptId = attempt)
-                        }
-                        _notices.tryEmit(ViewerNotice.Error("Teleport failed: ${ex.message}"))
-                    }
-                }
+                val code = parseCircuitCode(info["CircuitCode"]) ?: login?.circuitCode ?: currentCircuitCode
+                handleTeleportFinish(ip, port, seed, code)
+            }
+            "TeleportFailed" -> {
+                val info = (e.body["Info"] as? List<*>)?.firstOrNull() as? Map<*, *> ?: (e.body["Info"] as? Map<*, *>)
+                val alert = (e.body["AlertInfo"] as? List<*>)?.firstOrNull() as? Map<*, *> ?: (e.body["AlertInfo"] as? Map<*, *>)
+                val reason = (info?.get("Reason") ?: alert?.get("Message") ?: e.body["Reason"])
+                    ?.toString()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "Teleport failed"
+                onTeleportFailed(reason)
             }
             "AgentGroupDataUpdate" -> {
                 val list = e.body["GroupData"].asLlsdList().orEmpty().mapNotNull { g ->
@@ -2341,12 +2542,15 @@ class ViewerSession(
             }
             is Incoming.TeleportStart -> {
                 awaitingRetryStart = false
+                teleportProtocolStage = TeleportProtocolStage.AWAITING_TELEPORT_FINISH
                 if (!teleportCancelled || _teleportSession.value != null) {
                     updateTeleportProgress(TeleportPhase.CONTACTING, 40, "Contacting destination region...", requireActive = true)
                     _notices.tryEmit(ViewerNotice.Teleport("Teleport started"))
                 }
             }
             is Incoming.TeleportProgress -> {
+                teleportProtocolStage = TeleportProtocolStage.AWAITING_TELEPORT_FINISH
+                lastTeleportProgressMessage = m.message
                 if (!teleportCancelled || _teleportSession.value != null) {
                     val currentPct = _teleportSession.value?.stepPercent ?: 40
                     val nextPct = if (currentPct < 65) 65 else currentPct
@@ -2355,28 +2559,17 @@ class ViewerSession(
                     _notices.tryEmit(ViewerNotice.Teleport(m.message.ifBlank { "Teleporting…" }))
                 }
             }
-            is Incoming.TeleportFailed -> if (awaitingRetryStart && clock() - retriedAt < STALE_FAILURE_WINDOW_MS) {
-                // OpenSim reports the abandoned first attempt as failed before it starts the one we re-requested
-                // (it handles the new request only once the old transfer has timed out).
-                awaitingRetryStart = false
-                updateTeleportProgress(TeleportPhase.CONTACTING, 40, "Continuing with the new teleport request", requireActive = true)
-                _notices.tryEmit(ViewerNotice.Teleport("Continuing with the new teleport request"))
-            } else {
-                teleportDeadlineJob?.cancel()
-                teleportAskedAt = 0
-                val activeAttempt = _teleportSession.value?.attemptId
-                if (!teleportCancelled && activeAttempt != null) {
-                    failTeleportSession(m.reason, attemptId = activeAttempt)
-                }
-                if (!teleportCancelled) {
-                    _notices.tryEmit(ViewerNotice.Error("Teleport failed: ${m.reason}"))
-                }
+            is Incoming.TeleportFinish -> {
+                handleTeleportFinish(m.ip, m.port, m.seedCap, login?.circuitCode ?: currentCircuitCode)
             }
+            is Incoming.TeleportFailed -> onTeleportFailed(m.reason)
             is Incoming.TeleportLocal -> {
                 // Same region, new spot: our position (which is also the camera we report) must follow.
                 teleportDeadlineJob?.cancel()
                 teleportCancelled = false
                 teleportAskedAt = 0; lastTeleportRequest = null
+                teleportProtocolStage = TeleportProtocolStage.IDLE
+                lastTeleportProgressMessage = ""
                 if (m.position.size >= 3) {
                     _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
                 }
@@ -9118,9 +9311,23 @@ class ViewerSession(
     private suspend fun teardown() {
         voice.onDisconnected()
         teleportDeadlineJob?.cancel()
+        teleportHandoffJob?.cancel()
         teleportCancelled = false
+        teleportAskedAt = 0L
+        teleportRetriesLeft = 0
+        awaitingRetryStart = false
+        arrivedAt = 0L
+        teleportProtocolStage = TeleportProtocolStage.IDLE
+        lastTeleportProgressMessage = ""
         currentSeedCapability = ""
         seedCapabilityConsumed = false
+        lastEventQueueOkAt = 0L
+        eventQueueRecoveryAttempts = 0
+        lastEventQueueAck = null
+        lastEventQueueUrl = ""
+        lastEventQueueStatus = 0
+        lastEventQueueError = ""
+        eventQueuePollCount.set(0L)
         currentCircuitCode = 0
         lastRebindStartedAt = 0L
         // Capability URLs belong to the dead sim session; never let a later
