@@ -877,8 +877,11 @@ private fun TextureModeToggle(
                         .clip(shape)
                         .background(if (active) cs.primaryContainer.copy(alpha = 0.22f) else Color.Transparent)
                         .then(
-                            if (active) Modifier.border(1.dp, cs.primaryContainer.copy(alpha = 0.65f), shape)
-                            else Modifier,
+                            if (active) {
+                                Modifier.border(1.dp, cs.primaryContainer.copy(alpha = 0.65f), shape)
+                            } else {
+                                Modifier
+                            },
                         )
                         .semantics { selected = active }
                         .clickable(role = Role.Tab) { onModeChange(entry) }
@@ -994,6 +997,7 @@ private fun BuildStudioPbrSection(
                 }
                 return
             }
+
             is PbrCommitPlan.Ready -> {
                 val objectId = liveObject.fullId
                 if (objectId == null) {
@@ -1015,8 +1019,11 @@ private fun BuildStudioPbrSection(
                         }
                         onSceneVersionRefresh()
                         onStatus(
-                            if (allSucceeded) "Committed PBR override to $targetLabel"
-                            else "Failed to commit PBR override to $targetLabel",
+                            if (allSucceeded) {
+                                "Committed PBR override to $targetLabel"
+                            } else {
+                                "Failed to commit PBR override to $targetLabel"
+                            },
                         )
                     } finally {
                         pbrCommitInFlight = false
@@ -1186,8 +1193,11 @@ private fun BuildStudioPbrSection(
                                 val flushed = queuedAny && runCatching { session.flushMaterialUpdates() }.getOrDefault(false)
                                 onSceneVersionRefresh()
                                 onStatus(
-                                    if (flushed) "Cleared PBR override on $targetLabel"
-                                    else "Failed to clear PBR override on $targetLabel",
+                                    if (flushed) {
+                                        "Cleared PBR override on $targetLabel"
+                                    } else {
+                                        "Failed to clear PBR override on $targetLabel"
+                                    },
                                 )
                             } finally {
                                 pbrCommitInFlight = false

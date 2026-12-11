@@ -68,8 +68,11 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -82,9 +85,6 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedTextField
 
 private enum class StartupOverlay { NONE, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
@@ -115,14 +115,12 @@ internal object LoginCrashPromptLogic {
  * on [LoginScreen].
  */
 internal object LoginMfaUiLogic {
-    fun shouldShowMfaField(ui: LoginUi, gridKey: String, currentMfaInput: String): Boolean =
-        ui is LoginUi.NeedsMfa ||
-            gridKey == Grid.AGNI.key ||
-            gridKey == Grid.ADITI.key ||
-            currentMfaInput.isNotEmpty()
+    fun shouldShowMfaField(ui: LoginUi, gridKey: String, currentMfaInput: String): Boolean = ui is LoginUi.NeedsMfa ||
+        gridKey == Grid.AGNI.key ||
+        gridKey == Grid.ADITI.key ||
+        currentMfaInput.isNotEmpty()
 
-    fun filterMfaInput(raw: String): String =
-        raw.filter { it.isLetterOrDigit() || it == ' ' || it == '-' }.take(32)
+    fun filterMfaInput(raw: String): String = raw.filter { it.isLetterOrDigit() || it == ' ' || it == '-' }.take(32)
 
     fun canSubmitLogin(
         ui: LoginUi,
@@ -269,15 +267,20 @@ fun LoginScreen(host: ViewerHost) {
                         openedDiagnosticsDirectly = false
                         StartupOverlay.NONE
                     }
+
                     openedFromDeveloperSettings -> {
                         openedFromDeveloperSettings = false
                         StartupOverlay.DEVELOPER_SETTINGS
                     }
+
                     else -> StartupOverlay.SETTINGS
                 }
             }
+
             StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS -> StartupOverlay.SETTINGS
+
             StartupOverlay.SETTINGS, StartupOverlay.MCP_AGENT -> StartupOverlay.NONE
+
             StartupOverlay.NONE -> StartupOverlay.NONE
         }
     }
@@ -310,14 +313,18 @@ fun LoginScreen(host: ViewerHost) {
                                         openedDiagnosticsDirectly = false
                                         StartupOverlay.NONE
                                     }
+
                                     openedFromDeveloperSettings -> {
                                         openedFromDeveloperSettings = false
                                         StartupOverlay.DEVELOPER_SETTINGS
                                     }
+
                                     else -> StartupOverlay.SETTINGS
                                 }
                             }
+
                             StartupOverlay.SETTINGS, StartupOverlay.MCP_AGENT -> StartupOverlay.NONE
+
                             else -> StartupOverlay.SETTINGS
                         }
                     },
@@ -336,7 +343,9 @@ fun LoginScreen(host: ViewerHost) {
                     onOpenControls = { startupOverlay = StartupOverlay.CONTROLS },
                     onOpenDeveloperSettings = { startupOverlay = StartupOverlay.DEVELOPER_SETTINGS },
                 )
+
                 StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
+
                 StartupOverlay.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
                     host = host,
                     onOpenBugReports = {
@@ -345,8 +354,11 @@ fun LoginScreen(host: ViewerHost) {
                         startupOverlay = StartupOverlay.DIAGNOSTICS
                     },
                 )
+
                 StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
+
                 StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
+
                 StartupOverlay.NONE -> Unit
             }
         }
@@ -381,12 +393,14 @@ fun LoginScreen(host: ViewerHost) {
                     }
                     Spacer(Modifier.height(8.dp))
                 }
+
                 NavChrome.BOTTOM_EDITORIAL -> {
                     HorizontalDivider(thickness = 2.dp, color = cs.onBackground)
                     Spacer(Modifier.height(2.dp))
                     HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
                     Spacer(Modifier.height(8.dp))
                 }
+
                 NavChrome.BOTTOM_TERMINAL -> {
                     Text(
                         text = stringResource(R.string.shell_login_grid_authentication_terminal),
@@ -394,6 +408,7 @@ fun LoginScreen(host: ViewerHost) {
                         color = cs.primary,
                     )
                 }
+
                 NavChrome.ORBITAL_HUD -> {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -412,6 +427,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.PIP_BOY -> {
                     Column(
                         modifier = Modifier
@@ -438,6 +454,7 @@ fun LoginScreen(host: ViewerHost) {
                         HorizontalDivider(thickness = 1.5.dp, color = cs.primary.copy(alpha = 0.72f))
                     }
                 }
+
                 NavChrome.STARGATE_COMMAND -> {
                     Column(
                         modifier = Modifier
@@ -457,8 +474,11 @@ fun LoginScreen(host: ViewerHost) {
                                         .height(if (idx == 3) 6.dp else 4.dp)
                                         .clip(RoundedCornerShape(1.dp))
                                         .background(
-                                            if (idx == 0 || idx == 3 || idx == 6) cs.primary
-                                            else cs.secondary.copy(alpha = 0.55f),
+                                            if (idx == 0 || idx == 3 || idx == 6) {
+                                                cs.primary
+                                            } else {
+                                                cs.secondary.copy(alpha = 0.55f)
+                                            },
                                         ),
                                 )
                             }
@@ -470,6 +490,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.LIQUID_GLASS -> {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -485,6 +506,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.M3_EXPRESSIVE -> {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -499,6 +521,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.WINAMP_CLASSIC -> {
                     Column(
                         modifier = Modifier
@@ -534,6 +557,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.WIN95_CLASSIC -> {
                     Row(
                         modifier = Modifier
@@ -551,6 +575,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.FRUTIGER_AERO -> {
                     Box(
                         modifier = Modifier
@@ -566,6 +591,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.PSP_XMB -> {
                     Row(
                         modifier = Modifier
@@ -587,6 +613,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.MAC_AQUA -> {
                     Row(
                         modifier = Modifier
@@ -606,6 +633,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 else -> Unit
             }
 
@@ -1025,6 +1053,7 @@ fun LoginScreen(host: ViewerHost) {
                         when {
                             customStartInput.isNotBlank() && selectedDest == null ->
                                 Text(stringResource(R.string.shell_login_enter_a_valid_region_name))
+
                             selectedDest != null ->
                                 Text(stringResource(R.string.shell_login_destination, selectedDest!!.toDisplayLabel()))
                         }
@@ -1117,6 +1146,7 @@ fun LoginScreen(host: ViewerHost) {
                     color = cs.error,
                     modifier = Modifier.linkpointAssertiveAlert(),
                 )
+
                 else -> Unit
             }
             if (working) {
@@ -1195,6 +1225,7 @@ fun LoginScreen(host: ViewerHost) {
                     content = formContent,
                 )
             }
+
             look.look.card == CardStyle.RULE -> {
                 Row(modifier = containerMod.height(IntrinsicSize.Min)) {
                     Box(
@@ -1211,6 +1242,7 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
+
             layout.navChrome == NavChrome.LIQUID_GLASS -> {
                 Box(
                     modifier = containerMod.themedLiquidGlass(
@@ -1226,6 +1258,7 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
+
             else -> {
                 val decoratedMod = when (layout.navChrome) {
                     NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> containerMod.bevel3DFrame(raised = true, thickness = 2.dp)

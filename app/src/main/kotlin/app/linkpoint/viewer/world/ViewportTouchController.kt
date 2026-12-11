@@ -51,6 +51,7 @@ class ViewportTouchController(
                     worldSv?.onViewportTouchDown?.invoke()
                 }
             }
+
             MotionEvent.ACTION_POINTER_DOWN -> {
                 syncOwnedPointerCoords(e)
                 val idx = e.actionIndex
@@ -62,12 +63,14 @@ class ViewportTouchController(
                     LinkpointHaptics.perform(v, HapticEffect.GESTURE_START, isHapticsEnabled())
                 }
             }
+
             MotionEvent.ACTION_MOVE -> {
                 handlePointersMove(viewHeight = v.height.coerceAtLeast(1)) { pid ->
                     val idx = e.findPointerIndex(pid)
                     if (idx >= 0) e.getX(idx) to e.getY(idx) else null
                 }
             }
+
             MotionEvent.ACTION_POINTER_UP -> {
                 syncOwnedPointerCoords(e)
                 val idx = e.actionIndex
@@ -80,9 +83,11 @@ class ViewportTouchController(
                     dispatchTap(v, worldSv, x, y)
                 }
             }
+
             MotionEvent.ACTION_CANCEL -> {
                 handleCancel()
             }
+
             MotionEvent.ACTION_UP -> {
                 val idx = e.actionIndex
                 val pid = e.getPointerId(idx)

@@ -48,6 +48,7 @@ class MockGrid(
     val extraFolderItems = java.util.concurrent.ConcurrentHashMap<UUID, List<MockInventoryItemSpec>>()
 
     @Volatile var failInventoryFetch: Boolean = false
+
     /** Whether to reply to `Msg.LinkInventoryItem` with `Msg.UpdateCreateInventoryItem`. */
     @Volatile var replyToLinkInventoryItem: Boolean = true
     val packetsReceived = java.util.concurrent.CopyOnWriteArrayList<Int>()
@@ -468,6 +469,7 @@ class MockGrid(
                                 .str2("About ${if (who == FRIEND) "Friendly Pal" else "this resident"}: I build mock regions.").str1("").str1("2009-03-04").str1("https://profiles.example/$who").bin1(byteArrayOf(0)).u32(0).toByteArray(),
                         )
                     }
+
                     Msg.TeleportLureRequest -> {
                         val r = WireReader(p.body)
                         r.uuid()
@@ -692,6 +694,7 @@ class MockGrid(
                     }
 
                     Msg.MoneyBalanceRequest -> send(Msg.MoneyBalanceReply, WireWriter().uuid(agent).uuid(UUID(0, 0)).bool(true).s32(currentBalance).s32(0).s32(0).str1("").s32(0).uuid(UUID(0, 0)).bool(false).uuid(UUID(0, 0)).bool(false).s32(0).str1("").toByteArray())
+
                     Msg.RemoveInventoryItem -> {
                         val r = WireReader(p.body)
                         r.uuid()
@@ -807,6 +810,7 @@ class MockGrid(
                             )
                         }
                     }
+
                     Msg.LogoutRequest -> send(Msg.LogoutReply, WireWriter().uuid(agent).uuid(session).u8(1).uuid(UUID(0, 0)).toByteArray())
                 }
             } catch (_: java.net.SocketTimeoutException) {
