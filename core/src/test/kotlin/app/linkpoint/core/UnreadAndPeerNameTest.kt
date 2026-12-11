@@ -144,6 +144,7 @@ class UnreadAndPeerNameTest {
             val sc = scope()
             val s = ViewerSession(noHttp, sc)
             s.connect(login(sim))
+            eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
 
             val alice = UUID.randomUUID()
             val aliceSession = Messages.imSessionId(sim.agent, alice)
@@ -177,6 +178,7 @@ class UnreadAndPeerNameTest {
             val sc = scope()
             val s = ViewerSession(noHttp, sc)
             s.connect(login(sim))
+            eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
 
             val groupId = UUID.randomUUID()
             val sender = UUID.randomUUID()
@@ -230,6 +232,7 @@ class UnreadAndPeerNameTest {
             val sc = scope()
             val s = ViewerSession(noHttp, sc)
             s.connect(login(sim))
+            eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
 
             val recipient = UUID.randomUUID()
             s.sendInstantMessage(recipient, "hi with explicit name", peerName = "Elena Vance")

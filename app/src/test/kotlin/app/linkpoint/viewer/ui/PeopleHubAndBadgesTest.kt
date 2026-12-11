@@ -55,11 +55,10 @@ class PeopleHubAndBadgesTest {
             ),
         )
         val resolved = resolveImThreadTitle(
-            peerId = peerId,
-            messages = outgoingOnly,
-            friends = emptyList(),
+            threadEntries = outgoingOnly,
+            otherId = peerId,
             knownNames = emptyMap(),
-            selfId = selfId,
+            friends = emptyList(),
         )
         assertEquals("Elena Vance", resolved)
     }
@@ -84,21 +83,19 @@ class PeopleHubAndBadgesTest {
         assertEquals(
             "Marcus Sterling",
             resolveImThreadTitle(
-                peerId = peerId,
-                messages = outgoingNoPeerName,
-                friends = listOf(Friend(id = peerId, name = "Marcus Sterling", online = true, rightsGiven = 0, rightsHas = 0)),
+                threadEntries = outgoingNoPeerName,
+                otherId = peerId,
                 knownNames = emptyMap(),
-                selfId = selfId,
+                friends = listOf(Friend(id = peerId, name = "Marcus Sterling", online = true, rightsGiven = 0, rightsHas = 0)),
             ),
         )
         assertEquals(
             "Maya Lin",
             resolveImThreadTitle(
-                peerId = peerId,
-                messages = outgoingNoPeerName,
-                friends = emptyList(),
+                threadEntries = outgoingNoPeerName,
+                otherId = peerId,
                 knownNames = mapOf(peerId to "Maya Lin"),
-                selfId = selfId,
+                friends = emptyList(),
             ),
         )
     }
@@ -109,7 +106,9 @@ class PeopleHubAndBadgesTest {
         assertEquals(listOf("FRIENDS", "NEARBY", "GROUPS", "CONTACTS"), PeopleHubTab.entries.map { it.name })
         assertTrue(SplitCockpitPane.entries.any { it.name == "PEOPLE" })
         assertFalse(SplitCockpitPane.entries.any { it.name == "RADAR" })
-        assertFalse(MoreScreen.entries.any { it.name == "GROUPS" || it.name == "CONTACTS" })
+        val moreSrc = File(uiDir(), "ui/MoreScreens.kt").readText()
+        assertFalse(moreSrc.contains("MoreScreen.GROUPS"))
+        assertFalse(moreSrc.contains("MoreScreen.CONTACTS"))
     }
 
     @Test
