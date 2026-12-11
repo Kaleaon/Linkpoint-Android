@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -31,6 +32,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -42,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -65,10 +69,13 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.update.UpdateGate
 import app.linkpoint.viewer.ui.components.BadgedTabIcon
 import app.linkpoint.viewer.ui.components.LinkpointBadge
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -160,9 +167,13 @@ private fun ConnectingScreen(host: ViewerHost, state: ConnectionState) {
     ) {
         LinkpointLogo(Modifier.widthIn(max = 260.dp).fillMaxWidth(0.62f), variant = LinkpointLogoVariant.Full)
         Spacer(Modifier.height(16.dp))
-        Text(
-            if (state == ConnectionState.LOGGING_OUT) "Logging out…" else "Connecting…",
-            style = MaterialTheme.typography.titleMedium,
+        LinkpointLoadingState(
+            layout = LinkpointLoadingLayout.Inline,
+            label = if (state == ConnectionState.LOGGING_OUT) "Logging out…" else "Connecting…",
+            labelStyle = MaterialTheme.typography.titleMedium,
+            labelColor = MaterialTheme.colorScheme.onBackground,
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier.testTag("connecting_status_loader"),
         )
         val detail = region?.name ?: host.session.selfName
         if (!detail.isNullOrBlank()) {
@@ -2826,6 +2837,21 @@ fun ScriptDialogCard(host: ViewerHost) {
     val mutedIds by session.mutedIds.collectAsState()
     val muteList by session.muteList.collectAsState()
     var typed by remember(dialog) { mutableStateOf("") }
+    val headerFocusRequester = remember { FocusRequester() }
+    val objectLabel = dialog.objectName.ifBlank { "Object" }
+    val dialogAnnouncement = remember(dialog) {
+        buildString {
+            append("Script dialog from ")
+            append(objectLabel)
+            if (dialog.message.isNotBlank()) {
+                append(": ")
+                append(dialog.message)
+            }
+        }
+    }
+    LaunchedEffect(dialog) {
+        runCatching { headerFocusRequester.requestFocus() }
+    }
 
     val objectMuted = dialog.objectId in mutedIds ||
         muteList.any { it.type == MuteType.BY_NAME && it.name.equals(dialog.objectName, ignoreCase = true) }
@@ -2833,12 +2859,29 @@ fun ScriptDialogCard(host: ViewerHost) {
     val ownerMuted = ownerId != null && ownerId in mutedIds
 
     Card(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).testTag("script_dialog_card"),
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .semantics { paneTitle = "Script dialog from $objectLabel" }
+            .testTag("script_dialog_card"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointPoliteStatus(announcement = dialogAnnouncement)
+                    .testTag("script_dialog_live_status"),
+            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(dialog.objectName.ifBlank { "Object" }, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    objectLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier
+                        .focusRequester(headerFocusRequester)
+                        .focusable()
+                        .semantics { heading() },
+                )
                 if (dialogs.size > 1) {
                     Text(
                         stringResource(R.string.shell_root_1_of, dialogs.size),

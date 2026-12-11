@@ -5,6 +5,7 @@ import app.linkpoint.viewer.R
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,14 +29,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,6 +57,10 @@ import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
+import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
+import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
+import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.cos
@@ -75,10 +89,17 @@ fun WorldMinimapOverlay(
     onToggleRotate: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    restoreFocusRequester: FocusRequester? = null,
 ) {
     if (!state.visible || !rlvaCanShowMinimap) return
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val headerFocusRequester = remember { FocusRequester() }
+    NonModalPanelFocusEffect(
+        panelFocusRequester = headerFocusRequester,
+        restoreFocusRequester = restoreFocusRequester,
+        focusKey = state.visible,
+    )
     val pips = remember(nearbyAvatars, selfId, selfPos.z) {
         MiniMapNavigation.buildAvatarPips(nearbyAvatars, selfId, selfPos.z)
     }
@@ -89,6 +110,7 @@ fun WorldMinimapOverlay(
         border = BorderStroke(1.dp, cs.outlineVariant),
         modifier = modifier
             .width(176.dp)
+            .semantics { paneTitle = "Mini-Map" }
             .testTag("world_minimap_overlay"),
     ) {
         Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -106,6 +128,10 @@ fun WorldMinimapOverlay(
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
+                    modifier = Modifier
+                        .focusRequester(headerFocusRequester)
+                        .focusable()
+                        .semantics { heading() },
                 )
                 IconButton(
                     onClick = onClose,
@@ -299,6 +325,16 @@ fun WaypointAutopilotStrip(
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val tracker = remember { AutoPilotAnnouncementTracker() }
+    var liveAnnouncement by remember { mutableStateOf("") }
+    val snapshot = AutoPilotAnnouncementHelper.snapshotForWaypoint(waypoint, autoPilotState)
+    LaunchedEffect(snapshot.key) {
+        tracker.onTransition(snapshot)?.let { liveAnnouncement = it }
+    }
+    TransitionPoliteAnnouncer(
+        announcement = liveAnnouncement,
+        modifier = Modifier.testTag("waypoint_autopilot_live_status"),
+    )
     if (autoPilotState is AutoPilotState.Idle && waypoint == null) return
     val cs = MaterialTheme.colorScheme
     val step = waypoint?.let { MiniMapNavigation.solveAutopilotStep(selfPos, it) }

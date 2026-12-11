@@ -7,8 +7,11 @@ import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsModifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
@@ -240,6 +243,216 @@ class AccessibleControlsTest {
         val coalesced = coalescer.flush(nowMs = 3_500L)
         assertNotNull(coalesced)
         assertEquals("2 new messages. Latest from Bob: Second line", coalesced)
+    }
+
+    @Test
+    fun chatAnnouncementCoalescerHandlesGroupChatAndSuppressionWithoutReplay() {
+        val groupId = UUID.randomUUID()
+        val mutedSender = UUID.randomUUID()
+        val alice = UUID.randomUUID()
+        val bob = UUID.randomUUID()
+        val groupNames = mapOf(groupId to "Builders")
+
+        val initialScrollback = listOf(
+            GroupChatEntry(
+                id = 100L,
+                groupId = groupId,
+                fromName = "History",
+                fromId = alice,
+                text = "Earlier group chat",
+                outgoing = false,
+                timestampMs = 1_000L,
+            ),
+        )
+        val coalescer = ChatAnnouncementCoalescer(throttleMs = 1_500L)
+
+        // Initial scrollback must be suppressed on mount
+        assertFalse(coalescer.ingestGroupChat(initialScrollback, groupNames = groupNames))
+        assertNull(coalescer.flush(nowMs = 1_000L))
+
+        // Outgoing and muted group messages must be ignored
+        val withIgnored = initialScrollback + listOf(
+            GroupChatEntry(
+                id = 101L,
+                groupId = groupId,
+                fromName = "Me",
+                fromId = UUID.randomUUID(),
+                text = "My reply",
+                outgoing = true,
+                timestampMs = 1_100L,
+            ),
+            GroupChatEntry(
+                id = 102L,
+                groupId = groupId,
+                fromName = "Spammer",
+                fromId = mutedSender,
+                text = "Blocked group spam",
+                outgoing = false,
+                timestampMs = 1_150L,
+            ),
+        )
+        assertFalse(coalescer.ingestGroupChat(withIgnored, groupNames = groupNames, mutedIds = setOf(mutedSender)))
+        assertNull(coalescer.flush(nowMs = 1_200L))
+
+        // First real incoming group message emits immediately
+        val firstIncoming = withIgnored + GroupChatEntry(
+            id = 103L,
+            groupId = groupId,
+            fromName = "Alice",
+            fromId = alice,
+            text = "Welcome to the build!",
+            outgoing = false,
+            timestampMs = 2_000L,
+        )
+        assertTrue(coalescer.ingestGroupChat(firstIncoming, groupNames = groupNames, mutedIds = setOf(mutedSender)))
+        assertEquals(
+            "Incoming in Builders from Alice: Welcome to the build!",
+            coalescer.flush(nowMs = 2_000L),
+        )
+
+        // Rapid burst within 1.5s throttle window coalesces until 3_500ms
+        val burst = firstIncoming + listOf(
+            GroupChatEntry(
+                id = 104L,
+                groupId = groupId,
+                fromName = "Bob",
+                fromId = bob,
+                text = "Line 1",
+                outgoing = false,
+                timestampMs = 2_300L,
+            ),
+            GroupChatEntry(
+                id = 105L,
+                groupId = groupId,
+                fromName = "Bob",
+                fromId = bob,
+                text = "Line 2",
+                outgoing = false,
+                timestampMs = 2_500L,
+            ),
+        )
+        assertTrue(coalescer.ingestGroupChat(burst, groupNames = groupNames, mutedIds = setOf(mutedSender)))
+        assertNull(coalescer.flush(nowMs = 2_600L))
+        assertEquals(
+            "2 new group messages. Latest in Builders from Bob: Line 2",
+            coalescer.flush(nowMs = 3_500L),
+        )
+
+        // When suppressed (e.g. input focused or ChatScreen visible), incoming messages are dropped without later replay
+        val whileSuppressed = burst + GroupChatEntry(
+            id = 106L,
+            groupId = groupId,
+            fromName = "Alice",
+            fromId = alice,
+            text = "Should not replay",
+            outgoing = false,
+            timestampMs = 4_000L,
+        )
+        assertFalse(
+            coalescer.ingestGroupChat(
+                whileSuppressed,
+                groupNames = groupNames,
+                mutedIds = setOf(mutedSender),
+                suppress = true,
+            ),
+        )
+        assertNull(coalescer.flush(nowMs = 6_000L))
+        // Unsuppressing later with no new messages must not replay the suppressed entry
+        assertFalse(
+            coalescer.ingestGroupChat(
+                whileSuppressed,
+                groupNames = groupNames,
+                mutedIds = setOf(mutedSender),
+                suppress = false,
+            ),
+        )
+        assertNull(coalescer.flush(nowMs = 7_000L))
+    }
+
+    @Test
+    fun autoPilotAnnouncementTrackerEmitsOnlyOnDiscreteTransitionsAndIgnoresDistanceTicks() {
+        val tracker = AutoPilotAnnouncementTracker()
+        val targetId = UUID.randomUUID()
+
+        // Initial idle produces no speech
+        assertNull(tracker.onTransition(AutoPilotAnnouncementHelper.snapshotForAutoPilot(AutoPilotState.Idle)))
+
+        // Start following emits once
+        assertEquals(
+            "Following Alice",
+            tracker.onTransition(
+                AutoPilotAnnouncementHelper.snapshotForAutoPilot(
+                    AutoPilotState.Following(targetId = targetId, targetName = "Alice", distanceMeters = 18.0f),
+                ),
+            ),
+        )
+
+        // 10 Hz distance ticks must never re-trigger speech
+        for (d in listOf(17.4f, 16.8f, 15.9f, 14.2f, 12.0f, 8.5f)) {
+            assertNull(
+                "Distance tick $d m must not emit announcement",
+                tracker.onTransition(
+                    AutoPilotAnnouncementHelper.snapshotForAutoPilot(
+                        AutoPilotState.Following(targetId = targetId, targetName = "Alice", distanceMeters = d),
+                    ),
+                ),
+            )
+        }
+
+        // Switching target emits a single new transition
+        assertEquals(
+            "Walking to Harbor Dock",
+            tracker.onTransition(
+                AutoPilotAnnouncementHelper.snapshotForAutoPilot(
+                    AutoPilotState.WalkingTo(
+                        label = "Harbor Dock",
+                        targetX = 128f,
+                        targetY = 64f,
+                        targetZ = 25f,
+                        distanceMeters = 42.0f,
+                    ),
+                ),
+            ),
+        )
+
+        // Distance ticks while walking produce zero announcements
+        assertNull(
+            tracker.onTransition(
+                AutoPilotAnnouncementHelper.snapshotForAutoPilot(
+                    AutoPilotState.WalkingTo(
+                        label = "Harbor Dock",
+                        targetX = 128f,
+                        targetY = 64f,
+                        targetZ = 25f,
+                        distanceMeters = 12.0f,
+                    ),
+                ),
+            ),
+        )
+
+        // Transitioning back to Idle emits arrival/stop once
+        assertEquals(
+            "Arrived at Harbor Dock",
+            tracker.onTransition(AutoPilotAnnouncementHelper.snapshotForAutoPilot(AutoPilotState.Idle)),
+        )
+        assertNull(tracker.onTransition(AutoPilotAnnouncementHelper.snapshotForAutoPilot(AutoPilotState.Idle)))
+
+        // Waypoint strip transitions
+        val waypointTracker = AutoPilotAnnouncementTracker()
+        val wp = WaypointTarget(x = 90f, y = 110f, z = 25f, label = "Plaza")
+        assertEquals(
+            "Walking to waypoint Plaza",
+            waypointTracker.onTransition(AutoPilotAnnouncementHelper.snapshotForWaypoint(wp, AutoPilotState.Idle)),
+        )
+        // Same waypoint on next tick emits nothing
+        assertNull(
+            waypointTracker.onTransition(AutoPilotAnnouncementHelper.snapshotForWaypoint(wp, AutoPilotState.Idle)),
+        )
+        // Clearing waypoint emits ended once
+        assertEquals(
+            "Waypoint navigation ended",
+            waypointTracker.onTransition(AutoPilotAnnouncementHelper.snapshotForWaypoint(null, AutoPilotState.Idle)),
+        )
     }
 
     @Test

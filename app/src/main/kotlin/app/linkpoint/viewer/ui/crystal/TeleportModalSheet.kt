@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -55,6 +56,7 @@ import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
@@ -81,6 +83,20 @@ object TeleportBannerTransitionDefaults {
             state.presentationMode != TeleportPresentationMode.SILENT_LOCAL ||
                 state.phase == TeleportPhase.FAILED
             )
+
+    fun silentLocalAnnouncement(state: TeleportSessionState?): String? {
+        if (state == null) return null
+        if (state.presentationMode != TeleportPresentationMode.SILENT_LOCAL) return null
+        if (state.phase == TeleportPhase.FAILED || state.phase == TeleportPhase.CANCELLED) return null
+        val target = state.regionName?.takeIf { it.isNotBlank() }
+            ?: state.destination.takeIf { it.isNotBlank() }
+            ?: "current region"
+        return when (state.phase) {
+            TeleportPhase.COMPLETED -> "Arrived at $target"
+            TeleportPhase.ARRIVING -> "Arriving at $target"
+            else -> state.statusText.ifBlank { "Teleporting within $target" }
+        }
+    }
 
     fun enterTransition(reducedMotion: Boolean): EnterTransition =
         if (reducedMotion) {
@@ -145,6 +161,12 @@ fun TeleportModalSheet(
         }.getOrDefault(1f)
     }
     val reducedMotion = CrystalLoaderDefaults.isReducedMotion(animatorScale)
+    val silentLocalAnnouncement = TeleportBannerTransitionDefaults.silentLocalAnnouncement(teleportState).orEmpty()
+
+    TransitionPoliteAnnouncer(
+        announcement = silentLocalAnnouncement,
+        modifier = Modifier.testTag("teleport_silent_local_announcement"),
+    )
 
     AnimatedVisibility(
         visible = shouldShow,
@@ -205,6 +227,7 @@ fun TeleportModalSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .semantics { paneTitle = if (isFailed) "Teleport failed" else "Teleport progress" }
                 .testTag("teleport_status_banner"),
             shape = MaterialTheme.shapes.medium,
             color = if (isFailed) cs.errorContainer.copy(alpha = 0.96f) else cs.surfaceContainerHigh.copy(alpha = 0.94f),

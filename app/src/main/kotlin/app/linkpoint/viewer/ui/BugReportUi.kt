@@ -73,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -431,6 +432,11 @@ fun PostCrashLoginBanner(
             color = cs.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .linkpointAssertiveAlert(
+                    announcement = "Crash detected from previous session: ${crashReport.title}",
+                )
+                .testTag("login_post_crash_alert"),
         )
         Text(
             text = stringResource(R.string.shell_bug_report_a_sanitized_crash_report_is),

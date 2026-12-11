@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,10 +36,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -49,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -714,6 +720,13 @@ private fun PanelDividerRule(style: PanelChromeStyle) {
 }
 
 /**
+ * Optional ambient [FocusRequester] provided by a non-modal drawer host (such as `WorldScreen`)
+ * so the outer [ThemedToolPanel] heading automatically receives initial focus on open, while
+ * nested panels inside `content` reset it to `null` to avoid focus collisions.
+ */
+val LocalPanelHeaderFocusRequester = staticCompositionLocalOf<FocusRequester?> { null }
+
+/**
  * Shared theme-aware tool chrome so every floating panel, drawer, sheet, pill, and HUD widget
  * adapts natively to all 17 Linkpoint Layout Packs and all Ktheme palettes without a single hardcoded color.
  */
@@ -725,6 +738,7 @@ fun ThemedToolPanel(
     accentColor: Color = MaterialTheme.colorScheme.primary,
     onClose: (() -> Unit)? = null,
     headerActions: (@Composable () -> Unit)? = null,
+    headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -739,16 +753,17 @@ fun ThemedToolPanel(
     )
     val closeContentDescription = "Close $title"
 
+    val baseSurfaceModifier = modifier.semantics { paneTitle = title }
     val surfaceModifier = when (pack.navChrome) {
-        NavChrome.LIQUID_GLASS -> modifier.themedLiquidGlass(
+        NavChrome.LIQUID_GLASS -> baseSurfaceModifier.themedLiquidGlass(
             cornerRadius = pack.cornerLarge,
             alpha = 0.82f,
             refractionStrength = 0.95f,
         )
-        NavChrome.PIP_BOY -> modifier.pipBoyCornerBrackets(color = accentColor)
-        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
-        NavChrome.FRUTIGER_AERO -> modifier.frutigerAeroGloss(cornerRadius = 14.dp, tint = cs.surfaceContainerHigh)
-        else -> modifier
+        NavChrome.PIP_BOY -> baseSurfaceModifier.pipBoyCornerBrackets(color = accentColor)
+        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> baseSurfaceModifier.bevel3DFrame(raised = true, thickness = 2.dp)
+        NavChrome.FRUTIGER_AERO -> baseSurfaceModifier.frutigerAeroGloss(cornerRadius = 14.dp, tint = cs.surfaceContainerHigh)
+        else -> baseSurfaceModifier
     }
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
@@ -789,7 +804,15 @@ fun ThemedToolPanel(
                         color = style.titleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.semantics { heading() },
+                        modifier = Modifier
+                            .then(
+                                if (headerFocusRequester != null) {
+                                    Modifier.focusRequester(headerFocusRequester).focusable()
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .semantics { heading() },
                     )
                     if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER) {
                         Text(
@@ -824,8 +847,11 @@ fun ThemedToolPanel(
             Column(
                 modifier = Modifier.fillMaxWidth().padding(style.bodyPadding),
                 verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
-                content = content,
-            )
+            ) {
+                CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                    content()
+                }
+            }
         }
     }
 

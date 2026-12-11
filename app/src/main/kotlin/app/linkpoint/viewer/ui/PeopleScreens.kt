@@ -65,7 +65,10 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
+import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.LinkpointBadge
+import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
@@ -218,6 +221,16 @@ fun AutoPilotStatusBanner(
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val tracker = remember { AutoPilotAnnouncementTracker() }
+    var liveAnnouncement by remember { mutableStateOf("") }
+    val snapshot = AutoPilotAnnouncementHelper.snapshotForAutoPilot(autoPilot)
+    LaunchedEffect(snapshot.key) {
+        tracker.onTransition(snapshot)?.let { liveAnnouncement = it }
+    }
+    TransitionPoliteAnnouncer(
+        announcement = liveAnnouncement,
+        modifier = Modifier.testTag("autopilot_live_status"),
+    )
     if (autoPilot is AutoPilotState.Idle) return
     val cs = MaterialTheme.colorScheme
     Surface(

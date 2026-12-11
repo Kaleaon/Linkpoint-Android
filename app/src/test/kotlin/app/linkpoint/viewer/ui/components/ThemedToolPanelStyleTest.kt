@@ -177,4 +177,34 @@ class ThemedToolPanelStyleTest {
             src.contains("testTag(\"tool_panel_close\")"),
         )
     }
+
+    @Test
+    fun themedToolPanelAppliesPaneTitleAndOptionalHeaderFocusAcrossAll17Packs() {
+        assertEquals(17, LayoutPacks.ALL.size)
+        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
+        val panelBody = src
+            .substringAfter("fun ThemedToolPanel(")
+            .substringBefore("private fun PanelSpineDecoration(")
+
+        assertTrue(
+            "ThemedToolChrome must expose LocalPanelHeaderFocusRequester",
+            src.contains("val LocalPanelHeaderFocusRequester = staticCompositionLocalOf<FocusRequester?>"),
+        )
+        assertTrue(
+            "ThemedToolPanel must accept optional headerFocusRequester defaulting to LocalPanelHeaderFocusRequester",
+            panelBody.contains("headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current"),
+        )
+        assertTrue(
+            "ThemedToolPanel shared Surface must set paneTitle = title for all 17 NavChrome packs",
+            panelBody.contains("semantics { paneTitle = title }"),
+        )
+        assertTrue(
+            "ThemedToolPanel must attach focusRequester and focusable to the header title when provided",
+            panelBody.contains(".focusRequester(headerFocusRequester)") && panelBody.contains(".focusable()"),
+        )
+        assertTrue(
+            "ThemedToolPanel must reset LocalPanelHeaderFocusRequester to null for nested content",
+            panelBody.contains("LocalPanelHeaderFocusRequester provides null"),
+        )
+    }
 }

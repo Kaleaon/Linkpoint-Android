@@ -39,11 +39,12 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import kotlinx.coroutines.launch
 
 enum class GridSplashTab(val label: String) {
@@ -239,10 +240,12 @@ private fun GridInfoDetails(
     val cs = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (loading) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                Text(stringResource(R.string.shell_grid_splash_querying_live_grid_status), style = MaterialTheme.typography.labelMedium)
-            }
+            LinkpointLoadingState(
+                layout = LinkpointLoadingLayout.Inline,
+                label = stringResource(R.string.shell_grid_splash_querying_live_grid_status),
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.testTag("grid_info_loading_state"),
+            )
         }
         ThemedSectionTitle("Live Grid Status")
         Surface(
@@ -366,6 +369,9 @@ private fun SlurlWebView(
                     text = crashOrErrorMessage ?: "Web preview unavailable",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .linkpointAssertiveAlert()
+                        .testTag("slurl_webview_error_alert"),
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

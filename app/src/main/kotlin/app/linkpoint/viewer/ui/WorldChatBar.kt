@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,14 +80,18 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Second Life local chat transmission range modes (`ChatFromViewer` type byte). */
@@ -324,15 +329,41 @@ private fun parseTeleportCommandArg(argText: String): SlashCommandAction? {
 }
 
 /**
- * Executes a parsed [SlashCommandAction] against [host]. Returns `true` if a command or chat message
- * was dispatched so the caller can clear the input box.
+ * Structured outcome returned by [dispatchChatOrSlashCommand] so callers can announce valid
+ * slash-command confirmations politely (`LiveRegionMode.Polite`), announce unmatched resident
+ * queries or errors assertively (`LiveRegionMode.Assertive`), and preserve input text on error.
+ */
+sealed class SlashCommandDispatchResult {
+    abstract val clearInput: Boolean
+
+    data object Ignored : SlashCommandDispatchResult() {
+        override val clearInput: Boolean = false
+    }
+
+    data object ChatSent : SlashCommandDispatchResult() {
+        override val clearInput: Boolean = true
+    }
+
+    data class Status(val message: String) : SlashCommandDispatchResult() {
+        override val clearInput: Boolean = true
+    }
+
+    data class Error(
+        val message: String,
+        override val clearInput: Boolean = false,
+    ) : SlashCommandDispatchResult()
+}
+
+/**
+ * Executes a parsed [SlashCommandAction] against [host] and returns a structured
+ * [SlashCommandDispatchResult] for polite/assertive TalkBack announcements and input clearing.
  */
 fun dispatchChatOrSlashCommand(
     host: ViewerHost,
     raw: String,
     range: LocalChatRange = LocalChatRange.SAY,
     scope: CoroutineScope? = null,
-): Boolean = dispatchChatOrSlashCommand(
+): SlashCommandDispatchResult = dispatchChatOrSlashCommandResult(
     session = host.session,
     raw = raw,
     range = range,
@@ -352,9 +383,27 @@ internal fun dispatchChatOrSlashCommand(
         session.sendChat(text = text, chatType = chatType, channel = channel)
     },
     onFocusCameraTarget: (Vec3) -> Unit = {},
-): Boolean {
-    val action = parseViewerSlashCommand(raw, range) ?: return false
-    if (session.state.value != ConnectionState.CONNECTED) return false
+): Boolean = dispatchChatOrSlashCommandResult(
+    session = session,
+    raw = raw,
+    range = range,
+    scope = scope,
+    onSendChat = onSendChat,
+    onFocusCameraTarget = onFocusCameraTarget,
+).clearInput
+
+internal fun dispatchChatOrSlashCommandResult(
+    session: ViewerSession,
+    raw: String,
+    range: LocalChatRange = LocalChatRange.SAY,
+    scope: CoroutineScope? = null,
+    onSendChat: (text: String, chatType: Int, channel: Int) -> Unit = { text, chatType, channel ->
+        session.sendChat(text = text, chatType = chatType, channel = channel)
+    },
+    onFocusCameraTarget: (Vec3) -> Unit = {},
+): SlashCommandDispatchResult {
+    val action = parseViewerSlashCommand(raw, range) ?: return SlashCommandDispatchResult.Ignored
+    if (session.state.value != ConnectionState.CONNECTED) return SlashCommandDispatchResult.Ignored
     return runCatching {
         when (action) {
             is SlashCommandAction.SendChat -> {
@@ -363,10 +412,14 @@ internal fun dispatchChatOrSlashCommand(
                     action.chatType,
                     action.channel,
                 )
+                SlashCommandDispatchResult.ChatSent
             }
             is SlashCommandAction.TeleportLocalCoords -> {
                 val targetZ = action.z ?: session.agentPosition.value?.z ?: 30f
                 session.teleportLocal(action.x, action.y, targetZ)
+                SlashCommandDispatchResult.Status(
+                    "Teleporting to ${action.x.toInt()}, ${action.y.toInt()}, ${targetZ.toInt()}",
+                )
             }
             is SlashCommandAction.TeleportDestination -> {
                 if (scope != null) {
@@ -384,25 +437,50 @@ internal fun dispatchChatOrSlashCommand(
                             session.appendSystemMessage("Teleport to \"${action.regionName}\" failed: $reason")
                         }
                     }
+                    SlashCommandDispatchResult.Status("Teleporting to ${action.regionName}")
                 } else {
                     val curRegion = session.region.value?.name
                     if (curRegion != null && curRegion.equals(action.regionName, ignoreCase = true)) {
                         session.teleportLocal(action.x, action.y, action.z)
+                        SlashCommandDispatchResult.Status("Teleporting to ${action.regionName}")
                     } else {
-                        session.appendSystemMessage("Teleport to \"${action.regionName}\" could not be started")
+                        val msg = "Teleport to \"${action.regionName}\" could not be started"
+                        session.appendSystemMessage(msg)
+                        SlashCommandDispatchResult.Error(msg, clearInput = true)
                     }
                 }
             }
-            SlashCommandAction.TeleportHome -> session.teleportHome()
-            SlashCommandAction.SetHomeHere -> session.setHomeHere()
-            is SlashCommandAction.CreateLandmarkHere -> session.createLandmarkHere(action.name)
-            SlashCommandAction.StopAutoPilot -> session.stopAutoPilot("Auto-Pilot stopped")
+            SlashCommandAction.TeleportHome -> {
+                session.teleportHome()
+                SlashCommandDispatchResult.Status("Teleporting home")
+            }
+            SlashCommandAction.SetHomeHere -> {
+                session.setHomeHere()
+                SlashCommandDispatchResult.Status("Home location set")
+            }
+            is SlashCommandAction.CreateLandmarkHere -> {
+                session.createLandmarkHere(action.name)
+                val label = action.name?.takeIf { it.isNotBlank() }
+                SlashCommandDispatchResult.Status(
+                    if (label != null) "Landmark \"$label\" created" else "Landmark created",
+                )
+            }
+            SlashCommandAction.StopAutoPilot -> {
+                session.stopAutoPilot("Auto-Pilot stopped")
+                SlashCommandDispatchResult.Status("Auto-Pilot stopped")
+            }
             is SlashCommandAction.FollowResident -> {
                 val match = session.nearby.value.firstOrNull {
                     it.name?.contains(action.query, ignoreCase = true) == true
                 }
                 if (match != null) {
                     session.startFollowAvatar(match.id, match.name)
+                    SlashCommandDispatchResult.Status("Following ${match.name ?: action.query}")
+                } else {
+                    SlashCommandDispatchResult.Error(
+                        message = "No nearby resident matching \"${action.query}\"",
+                        clearInput = false,
+                    )
                 }
             }
             is SlashCommandAction.LookAtResident -> {
@@ -418,10 +496,21 @@ internal fun dispatchChatOrSlashCommand(
                             match.z.toFloat(),
                         ),
                     )
+                    SlashCommandDispatchResult.Status("Looking at ${match.name ?: action.query}")
+                } else {
+                    SlashCommandDispatchResult.Error(
+                        message = "No nearby resident matching \"${action.query}\"",
+                        clearInput = false,
+                    )
                 }
             }
         }
-    }.isSuccess
+    }.getOrElse { err ->
+        SlashCommandDispatchResult.Error(
+            message = err.message?.takeIf { it.isNotBlank() } ?: "Command failed",
+            clearInput = false,
+        )
+    }
 }
 
 /**
@@ -446,20 +535,54 @@ fun WorldChatBar(
     val allChat by host.session.chat.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
     val connState by host.session.state.collectAsState()
+    val chatScreenVisible by host.chatScreenVisible.collectAsState()
 
-    val recentLocalLines = remember(allChat, mutedIds) {
+    val localLines = remember(allChat, mutedIds) {
         allChat
             .asSequence()
             .filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM }
             .filter { entry -> entry.fromId == null || entry.fromId !in mutedIds }
             .toList()
-            .takeLast(12)
     }
+    val recentLocalLines = remember(localLines) { localLines.takeLast(12) }
 
     var text by rememberSaveable { mutableStateOf("") }
     var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
     var showFeed by rememberSaveable { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
+
+    val coalescer = remember { ChatAnnouncementCoalescer() }
+    var liveChatAnnouncement by remember { mutableStateOf("") }
+    var pendingVersion by remember { mutableIntStateOf(0) }
+    var slashStatusAnnouncement by remember { mutableStateOf("") }
+    var slashErrorAnnouncement by remember { mutableStateOf("") }
+    val suppressChatSpeech = inputFocused || chatScreenVisible
+
+    LaunchedEffect(localLines, mutedIds, suppressChatSpeech) {
+        if (coalescer.ingest(localLines, mutedIds, suppress = suppressChatSpeech)) {
+            val now = System.currentTimeMillis()
+            val immediate = coalescer.flush(now)
+            if (immediate != null) {
+                liveChatAnnouncement = immediate
+            } else {
+                pendingVersion++
+            }
+        }
+    }
+
+    LaunchedEffect(pendingVersion, suppressChatSpeech) {
+        if (suppressChatSpeech) {
+            coalescer.discardPending()
+        } else if (coalescer.hasPending) {
+            val waitMs = coalescer.remainingDelayMs(System.currentTimeMillis())
+            if (waitMs > 0L) delay(waitMs)
+            if (!inputFocused && !chatScreenVisible) {
+                coalescer.flush(System.currentTimeMillis(), force = true)?.let {
+                    liveChatAnnouncement = it
+                }
+            }
+        }
+    }
 
     val shape: Shape = when (pack.navChrome) {
         NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
@@ -521,11 +644,31 @@ fun WorldChatBar(
 
     fun sendCurrentMessage() {
         if (connState != ConnectionState.CONNECTED) return
-        if (dispatchChatOrSlashCommand(host, text, range, scope)) {
-            performHaptic(HapticEffect.CONFIRM)
-            text = ""
-            focusManager.clearFocus()
-            onMessageSent()
+        when (val result = dispatchChatOrSlashCommand(host, text, range, scope)) {
+            SlashCommandDispatchResult.Ignored -> Unit
+            SlashCommandDispatchResult.ChatSent -> {
+                slashErrorAnnouncement = ""
+                performHaptic(HapticEffect.CONFIRM)
+                text = ""
+                focusManager.clearFocus()
+                onMessageSent()
+            }
+            is SlashCommandDispatchResult.Status -> {
+                slashErrorAnnouncement = ""
+                slashStatusAnnouncement = result.message
+                performHaptic(HapticEffect.CONFIRM)
+                text = ""
+                focusManager.clearFocus()
+                onMessageSent()
+            }
+            is SlashCommandDispatchResult.Error -> {
+                slashErrorAnnouncement = result.message
+                if (result.clearInput) {
+                    text = ""
+                    focusManager.clearFocus()
+                    onMessageSent()
+                }
+            }
         }
     }
 
@@ -535,6 +678,30 @@ fun WorldChatBar(
             .testTag("world_chat_bar"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        if (liveChatAnnouncement.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointPoliteStatus(liveChatAnnouncement)
+                    .testTag("world_chat_live_region"),
+            )
+        }
+        if (slashStatusAnnouncement.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointPoliteStatus(slashStatusAnnouncement)
+                    .testTag("world_chat_slash_status"),
+            )
+        }
+        if (slashErrorAnnouncement.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointAssertiveAlert(slashErrorAnnouncement)
+                    .testTag("world_chat_slash_error"),
+            )
+        }
         // Collapsible compact recent local chat overlay directly above the 3D chat bar.
         AnimatedVisibility(
             visible = showFeed,
@@ -776,7 +943,9 @@ private fun WorldChatMiniFeed(
                         val sender = AccessibleControlsDefaults.formatChatSenderHeader(entry)
                         val body = AccessibleControlsDefaults.formatChatBodyText(entry)
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics(mergeDescendants = true) {},
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(

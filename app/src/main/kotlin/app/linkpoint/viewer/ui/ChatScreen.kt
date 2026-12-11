@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.delay
 import java.text.DateFormat
@@ -71,6 +72,11 @@ fun ChatScreen(host: ViewerHost) {
     val coalescer = remember { ChatAnnouncementCoalescer() }
     var liveAnnouncement by remember { mutableStateOf("") }
     var pendingVersion by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(host) {
+        host.setChatScreenVisible(true)
+        onDispose { host.setChatScreenVisible(false) }
+    }
 
     LaunchedEffect(target) { if (target != null) mode = 1 }
     LaunchedEffect(groupTarget) { if (groupTarget != null) mode = 2 }
@@ -214,7 +220,25 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var shout by remember { mutableStateOf(false) }
+    var slashStatusAnnouncement by remember { mutableStateOf("") }
+    var slashErrorAnnouncement by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
+        if (slashStatusAnnouncement.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointPoliteStatus(slashStatusAnnouncement)
+                    .testTag("local_chat_slash_status"),
+            )
+        }
+        if (slashErrorAnnouncement.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointAssertiveAlert(slashErrorAnnouncement)
+                    .testTag("local_chat_slash_error"),
+            )
+        }
         Transcript(
             lines = lines,
             modifier = Modifier.weight(1f),
@@ -282,8 +306,21 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
             },
         ) {
             val defaultRange = if (shout) LocalChatRange.SHOUT else LocalChatRange.SAY
-            if (dispatchChatOrSlashCommand(host, text, defaultRange, scope)) {
-                text = ""
+            when (val result = dispatchChatOrSlashCommand(host, text, defaultRange, scope)) {
+                SlashCommandDispatchResult.Ignored -> Unit
+                SlashCommandDispatchResult.ChatSent -> {
+                    slashErrorAnnouncement = ""
+                    text = ""
+                }
+                is SlashCommandDispatchResult.Status -> {
+                    slashErrorAnnouncement = ""
+                    slashStatusAnnouncement = result.message
+                    text = ""
+                }
+                is SlashCommandDispatchResult.Error -> {
+                    slashErrorAnnouncement = result.message
+                    if (result.clearInput) text = ""
+                }
             }
         }
     }
@@ -443,10 +480,41 @@ internal fun resolveImThreadTitle(
 private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
     val groups by host.session.groups.collectAsState()
     val groupChat by host.session.groupChat.collectAsState()
+    val mutedIds by host.session.mutedIds.collectAsState()
     val activeSessions by host.session.activeGroupSessions.collectAsState()
     val groupNotices by host.session.groupNotices.collectAsState()
     val unreadGroups by host.session.unreadGroupCounts.collectAsState()
     val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsState()
+
+    val groupCoalescer = remember { ChatAnnouncementCoalescer() }
+    var groupLiveAnnouncement by remember { mutableStateOf("") }
+    var groupPendingVersion by remember { mutableIntStateOf(0) }
+    val groupNames = remember(groups) { groups.associate { it.id to it.name } }
+    val allGroupEntries = remember(groupChat) {
+        groupChat.values.flatten().sortedBy { it.id }
+    }
+
+    LaunchedEffect(allGroupEntries, groupNames, mutedIds) {
+        if (groupCoalescer.ingestGroupChat(allGroupEntries, groupNames, mutedIds)) {
+            val now = System.currentTimeMillis()
+            val immediate = groupCoalescer.flush(now)
+            if (immediate != null) {
+                groupLiveAnnouncement = immediate
+            } else {
+                groupPendingVersion++
+            }
+        }
+    }
+
+    LaunchedEffect(groupPendingVersion) {
+        if (groupCoalescer.hasPending) {
+            val waitMs = groupCoalescer.remainingDelayMs(System.currentTimeMillis())
+            if (waitMs > 0L) delay(waitMs)
+            groupCoalescer.flush(System.currentTimeMillis(), force = true)?.let {
+                groupLiveAnnouncement = it
+            }
+        }
+    }
 
     var openGroupId by remember { mutableStateOf<UUID?>(null) }
     var openGroupName by remember { mutableStateOf("") }
@@ -461,6 +529,15 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
 
     val gid = openGroupId
     BackHandler(enabled = gid != null) { openGroupId = null }
+
+    if (groupLiveAnnouncement.isNotBlank()) {
+        Box(
+            modifier = Modifier
+                .size(1.dp)
+                .linkpointPoliteStatus(groupLiveAnnouncement)
+                .testTag("group_chat_live_region"),
+        )
+    }
 
     if (gid == null) {
         val allGroups = remember(groups, groupChat, activeSessions, groupNotices) {

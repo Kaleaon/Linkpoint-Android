@@ -547,6 +547,16 @@ class ViewerHost(
 
     /** Live UI navigation & overlay telemetry + remote automation triggers for MCP App Control. */
     val activeAppTab = MutableStateFlow("CHAT")
+    private val chatScreenVisibleCount = java.util.concurrent.atomic.AtomicInteger(0)
+    val chatScreenVisible = MutableStateFlow(false)
+    fun setChatScreenVisible(visible: Boolean) {
+        val next = if (visible) {
+            chatScreenVisibleCount.incrementAndGet()
+        } else {
+            chatScreenVisibleCount.updateAndGet { current -> (current - 1).coerceAtLeast(0) }
+        }
+        chatScreenVisible.value = next > 0
+    }
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
