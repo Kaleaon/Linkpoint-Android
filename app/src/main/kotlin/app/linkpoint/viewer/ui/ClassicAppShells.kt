@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.BadgedTabIcon
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
@@ -295,12 +296,17 @@ private fun WinampTransportTabButton(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Icon(
-                imageVector = tab.icon,
-                contentDescription = null,
-                tint = if (active) cs.primary else cs.onSurfaceVariant,
-                modifier = Modifier.size(16.dp),
-            )
+            BadgedTabIcon(
+                badgeCount = LocalTabBadges.current[tab] ?: 0,
+                tag = "nav_badge_${tab.name.lowercase()}",
+            ) {
+                Icon(
+                    imageVector = tab.icon,
+                    contentDescription = null,
+                    tint = if (active) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
             Text(
                 text = tab.label.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
@@ -384,12 +390,17 @@ internal fun Win95ClassicShell(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(
-                            imageVector = t.icon,
-                            contentDescription = null,
-                            tint = if (active) cs.primary else cs.onSurface,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        BadgedTabIcon(
+                            badgeCount = LocalTabBadges.current[t] ?: 0,
+                            tag = "nav_badge_${t.name.lowercase()}",
+                        ) {
+                            Icon(
+                                imageVector = t.icon,
+                                contentDescription = null,
+                                tint = if (active) cs.primary else cs.onSurface,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                         Text(
                             text = t.label,
                             style = MaterialTheme.typography.labelSmall,
@@ -543,12 +554,17 @@ internal fun Win95ClassicShell(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
-                                    Icon(
-                                        imageVector = t.icon,
-                                        contentDescription = null,
-                                        tint = if (active) cs.primary else cs.onSurface,
-                                        modifier = Modifier.size(16.dp),
-                                    )
+                                    BadgedTabIcon(
+                                        badgeCount = LocalTabBadges.current[t] ?: 0,
+                                        tag = "nav_badge_${t.name.lowercase()}",
+                                    ) {
+                                        Icon(
+                                            imageVector = t.icon,
+                                            contentDescription = null,
+                                            tint = if (active) cs.primary else cs.onSurface,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                     Text(
                                         text = t.label,
                                         style = MaterialTheme.typography.labelSmall,
@@ -663,12 +679,17 @@ internal fun FrutigerAeroShell(
                                 .testTag("nav_tab_${t.name.lowercase()}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Icon(
-                                imageVector = t.icon,
-                                contentDescription = null,
-                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            BadgedTabIcon(
+                                badgeCount = LocalTabBadges.current[t] ?: 0,
+                                tag = "nav_badge_${t.name.lowercase()}",
+                            ) {
+                                Icon(
+                                    imageVector = t.icon,
+                                    contentDescription = null,
+                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                             Text(
                                 text = t.label,
                                 style = MaterialTheme.typography.labelSmall,
@@ -800,12 +821,17 @@ internal fun FrutigerAeroShell(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
-                                    Icon(
-                                        imageVector = t.icon,
-                                        contentDescription = null,
-                                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    BadgedTabIcon(
+                                        badgeCount = LocalTabBadges.current[t] ?: 0,
+                                        tag = "nav_badge_${t.name.lowercase()}",
+                                    ) {
+                                        Icon(
+                                            imageVector = t.icon,
+                                            contentDescription = null,
+                                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                     Text(
                                         text = t.label,
                                         style = MaterialTheme.typography.labelSmall,
@@ -905,19 +931,24 @@ internal fun PspXmbShell(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(if (active) 36.dp else 28.dp)
-                                    .clip(CircleShape)
-                                    .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
-                                contentAlignment = Alignment.Center,
+                            BadgedTabIcon(
+                                badgeCount = LocalTabBadges.current[t] ?: 0,
+                                tag = "nav_badge_${t.name.lowercase()}",
                             ) {
-                                Icon(
-                                    imageVector = t.icon,
-                                    contentDescription = null,
-                                    tint = if (active) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.72f),
-                                    modifier = Modifier.size(if (active) 24.dp else 19.dp),
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (active) 36.dp else 28.dp)
+                                        .clip(CircleShape)
+                                        .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = t.icon,
+                                        contentDescription = null,
+                                        tint = if (active) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(if (active) 24.dp else 19.dp),
+                                    )
+                                }
                             }
                             if (active) {
                                 Text(
@@ -1006,19 +1037,24 @@ internal fun PspXmbShell(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center,
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(if (active) 32.dp else 24.dp)
-                                                .clip(CircleShape)
-                                                .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
-                                            contentAlignment = Alignment.Center,
+                                        BadgedTabIcon(
+                                            badgeCount = LocalTabBadges.current[t] ?: 0,
+                                            tag = "nav_badge_${t.name.lowercase()}",
                                         ) {
-                                            Icon(
-                                                imageVector = t.icon,
-                                                contentDescription = null,
-                                                tint = if (active) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.72f),
-                                                modifier = Modifier.size(if (active) 22.dp else 18.dp),
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(if (active) 32.dp else 24.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = t.icon,
+                                                    contentDescription = null,
+                                                    tint = if (active) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.72f),
+                                                    modifier = Modifier.size(if (active) 22.dp else 18.dp),
+                                                )
+                                            }
                                         }
                                         Text(
                                             text = t.label,
@@ -1123,12 +1159,17 @@ internal fun MacAquaShell(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Icon(
-                                imageVector = t.icon,
-                                contentDescription = null,
-                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            BadgedTabIcon(
+                                badgeCount = LocalTabBadges.current[t] ?: 0,
+                                tag = "nav_badge_${t.name.lowercase()}",
+                            ) {
+                                Icon(
+                                    imageVector = t.icon,
+                                    contentDescription = null,
+                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                             Text(
                                 text = t.label,
                                 style = MaterialTheme.typography.labelSmall,
@@ -1235,12 +1276,17 @@ internal fun MacAquaShell(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
-                                    Icon(
-                                        imageVector = t.icon,
-                                        contentDescription = null,
-                                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                        modifier = Modifier.size(19.dp),
-                                    )
+                                    BadgedTabIcon(
+                                        badgeCount = LocalTabBadges.current[t] ?: 0,
+                                        tag = "nav_badge_${t.name.lowercase()}",
+                                    ) {
+                                        Icon(
+                                            imageVector = t.icon,
+                                            contentDescription = null,
+                                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                            modifier = Modifier.size(19.dp),
+                                        )
+                                    }
                                     Text(
                                         text = t.label,
                                         style = MaterialTheme.typography.labelSmall,
