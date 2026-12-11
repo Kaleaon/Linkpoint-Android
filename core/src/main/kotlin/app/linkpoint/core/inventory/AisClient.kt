@@ -29,6 +29,7 @@ class AisCapabilityUnavailableException(
 data class AisEmbeddedItem(
     val item_id: String? = null,
     val category_id: String? = null,
+    val folder_id: String? = null,
     val id: String? = null,
     val asset_id: String? = null,
     val name: String? = null,
@@ -54,6 +55,7 @@ data class AisEmbeddedResponse(
     val _embedded: AisEmbeddedPayload? = null,
     val item_id: String? = null,
     val category_id: String? = null,
+    val folder_id: String? = null,
     val id: String? = null,
     val version: Int? = null,
     val _updated_category_versions: Map<String, Int>? = null,
@@ -203,7 +205,8 @@ class HttpAisTransport(
 
 class AisClient(
     private val transport: AisTransport,
-    capabilityUrl: String
+    capabilityUrl: String,
+    private val onFolderVersionsUpdated: ((Map<String, Int>) -> Unit)? = null,
 ) : AisOperations {
 
     private val baseUrl: String = capabilityUrl.trimEnd('/')
@@ -219,6 +222,7 @@ class AisClient(
             url = "$baseUrl/category/$folderId",
             headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
         )
+        notifyFolderVersions(response.body, targetFolderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
@@ -228,6 +232,7 @@ class AisClient(
             url = "$baseUrl/category/$folderId",
             headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
         )
+        notifyFolderVersions(response.body, targetFolderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
@@ -244,6 +249,7 @@ class AisClient(
             body = bodyPayload,
             headers = mapOf("Content-Type" to "application/json")
         )
+        notifyFolderVersions(response.body, parentId)
         val createdId = extractIdFromResponse(response.body, "")
         if (createdId.isBlank() || createdId.equals(parentId, ignoreCase = true)) {
             throw AisHttpException(response.statusCode, "AIS folder creation response did not include a new folder ID")
@@ -261,6 +267,7 @@ class AisClient(
             body = bodyPayload,
             headers = mapOf("Content-Type" to "application/json")
         )
+        notifyFolderVersions(response.body, folderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
@@ -274,6 +281,7 @@ class AisClient(
             body = bodyPayload,
             headers = mapOf("Content-Type" to "application/json")
         )
+        notifyFolderVersions(response.body)
         return extractIdFromResponse(response.body, itemId)
     }
 
@@ -283,6 +291,7 @@ class AisClient(
             url = "$baseUrl/item/$itemId",
             headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
         )
+        notifyFolderVersions(response.body, targetFolderId)
         val resolvedId = extractIdFromResponse(response.body, itemId)
         if (newName.isNotBlank()) {
             renameItem(resolvedId, newName)
@@ -296,6 +305,7 @@ class AisClient(
             url = "$baseUrl/item/$itemId",
             headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
         )
+        notifyFolderVersions(response.body, targetFolderId)
         val copiedId = extractIdFromResponse(response.body, "")
         val resolvedId = copiedId.ifBlank { itemId }
         if (newName.isNotBlank() && copiedId.isNotBlank() && !copiedId.equals(itemId, ignoreCase = true)) {
@@ -309,6 +319,7 @@ class AisClient(
             method = "DELETE",
             url = "$baseUrl/category/$folderId"
         )
+        notifyFolderVersions(response.body, folderId)
         return response.statusCode in 200..299
     }
 
@@ -317,6 +328,7 @@ class AisClient(
             method = "DELETE",
             url = "$baseUrl/category/$folderId/children"
         )
+        notifyFolderVersions(response.body, folderId)
         return response.statusCode in 200..299
     }
 
@@ -329,6 +341,9 @@ class AisClient(
             url = "$baseUrl/item/$itemId"
         )
         val versions = extractUpdatedCategoryVersions(response.body)
+        if (versions.isNotEmpty()) {
+            onFolderVersionsUpdated?.invoke(versions)
+        }
         return AisMutationResult(response.statusCode in 200..299, versions)
     }
 
@@ -339,6 +354,7 @@ class AisClient(
             body = jsonPayload,
             headers = mapOf("Content-Type" to "application/json")
         )
+        notifyFolderVersions(response.body, folderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
@@ -376,6 +392,9 @@ class AisClient(
             headers = mapOf("Content-Type" to "application/json")
         )
         val versions = extractUpdatedCategoryVersions(response.body, defaultFolderId = folderId)
+        if (versions.isNotEmpty()) {
+            onFolderVersionsUpdated?.invoke(versions)
+        }
         val linkId = extractLinkIdFromResponse(response.body, folderId, "")
         if (linkId.isBlank() ||
             linkId.equals(targetId, ignoreCase = true) ||
@@ -384,6 +403,21 @@ class AisClient(
             throw AisHttpException(response.statusCode, "AIS link creation response did not include a new link ID")
         }
         return AisMutationResult(linkId, versions)
+    }
+
+    /**
+     * Extract folder UUID -> version mappings from an AISv3 JSON or LLSD XML response body.
+     * Delegates to [extractUpdatedCategoryVersions].
+     */
+    fun extractFolderVersions(responseBody: String, fallbackFolderId: String? = null): Map<String, Int> =
+        extractUpdatedCategoryVersions(responseBody, defaultFolderId = fallbackFolderId)
+
+    private fun notifyFolderVersions(responseBody: String, fallbackFolderId: String? = null) {
+        val cb = onFolderVersionsUpdated ?: return
+        val versions = extractUpdatedCategoryVersions(responseBody, defaultFolderId = fallbackFolderId)
+        if (versions.isNotEmpty()) {
+            cb(versions)
+        }
     }
 
     fun parseEmbeddedPayload(responseBody: String): AisEmbeddedResponse {
