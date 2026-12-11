@@ -3829,7 +3829,7 @@ class ViewerSession(
         var created: InventoryItem? = null
         repeat(4) { attempt ->
             delay(if (attempt == 0) 450L else 600L)
-            runCatching { fetchInventoryFolder(folderId) }
+            runCatching { fetchInventoryFolder(folderId) }.getOrNull()
             val candidates = _inventory.value.items[folderId].orEmpty()
                 .filter { it.assetType == 7 && it.id !in beforeIds }
             created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
@@ -4414,7 +4414,7 @@ class ViewerSession(
         if (saleType == 3) {
             val baseFolder = receivedItemsOrObjectsFolderId()
             scope.launch {
-                runCatching { buyObjectAsync(localId, saleType, salePrice, objectName, objectId) }
+                runCatching { buyObjectAsync(localId, saleType, salePrice, objectName, objectId) }.getOrNull()
             }
             return BuyObjectResult.Sent(destinationFolderId = baseFolder, notice = null)
         }
@@ -4615,7 +4615,7 @@ class ViewerSession(
         if (linkItemIds.isEmpty()) return
         val repo = buildInventoryRepository()
         for (linkId in linkItemIds) {
-            runCatching { repo.deleteItem(linkId.toString()) }
+            runCatching { repo.deleteItem(linkId.toString()) }.getOrNull()
         }
         val removeSet = linkItemIds.toSet()
         _inventory.update { st ->
@@ -4728,7 +4728,7 @@ class ViewerSession(
         transmitWornWearables(updated)
         val replacedIds = existingInSlot?.itemId?.takeIf { it != resolved.id }?.let { setOf(it) } ?: emptySet()
         scope.launch {
-            runCatching { syncCofAddItems(itemsToLink = listOf(resolved), replacedItemIds = replacedIds) }
+            runCatching { syncCofAddItems(itemsToLink = listOf(resolved), replacedItemIds = replacedIds) }.getOrNull()
         }
         syncAppearanceToGrid()
         system("Wearing ${resolved.name} (${slot.label})")
@@ -4769,7 +4769,7 @@ class ViewerSession(
                             .map { it.id }
                         removeCofLinkItemsLocked(cofId, staleLinks)
                     }
-                }
+                }.getOrNull()
             }
         }
         syncAppearanceToGrid()
@@ -4808,7 +4808,7 @@ class ViewerSession(
                     _notices.tryEmit(ViewerNotice.Error("Removing ${slot.label} is restricted by RLVa"))
                     return false
                 }
-                scope.launch { runCatching { removeCofLinkItems(cofId, listOf(cofItem.id)) } }
+                scope.launch { runCatching { removeCofLinkItems(cofId, listOf(cofItem.id)) }.getOrNull() }
                 syncAppearanceToGrid()
                 return true
             }
@@ -4853,7 +4853,7 @@ class ViewerSession(
         }
         val cofId = currentOutfitFolderId()
         if (cofId != null && cofId !in _inventory.value.loaded) {
-            runCatching { fetchInventoryFolder(cofId) }
+            runCatching { fetchInventoryFolder(cofId) }.getOrNull()
         }
 
         val inv = _inventory.value
@@ -5143,7 +5143,7 @@ class ViewerSession(
                 .filter { it.id == itemId || it.id == targetId || (it.assetType == AT_LINK && it.assetId == targetId) }
                 .map { it.id }
             if (staleLinks.isNotEmpty()) {
-                scope.launch { runCatching { removeCofLinkItems(cofId, staleLinks) } }
+                scope.launch { runCatching { removeCofLinkItems(cofId, staleLinks) }.getOrNull() }
             }
         }
         return true
@@ -5249,7 +5249,7 @@ class ViewerSession(
         val count = appliedWearables.size + attachments.size
         if (count > 0) {
             scope.launch {
-                runCatching { syncCofAddItems(itemsToLink = appliedWearables + attachments, replacedItemIds = replacedIds) }
+                runCatching { syncCofAddItems(itemsToLink = appliedWearables + attachments, replacedItemIds = replacedIds) }.getOrNull()
             }
             if (appliedWearables.isNotEmpty()) {
                 syncAppearanceToGrid()
@@ -6488,7 +6488,7 @@ class ViewerSession(
         val parentId = myOutfitsFolderId() ?: _inventory.value.rootId ?: return null
         val cofId = currentOutfitFolderId()
         if (cofId != null && cofId !in _inventory.value.loaded) {
-            runCatching { fetchInventoryFolder(cofId) }
+            runCatching { fetchInventoryFolder(cofId) }.getOrNull()
         }
         val newFolderId = createInventoryFolderAsync(parentId, cleanName)
         val inv = _inventory.value
@@ -8012,7 +8012,7 @@ class ViewerSession(
         }
         if (entry.regionName.isBlank()) return false
         scope.launch {
-            runCatching { teleport(entry.regionName, entry.x, entry.y, entry.z) }
+            runCatching { teleport(entry.regionName, entry.x, entry.y, entry.z) }.getOrNull()
         }
         return true
     }
