@@ -1420,6 +1420,7 @@ class ViewerSession(
                     child.handshake = rx
                     c.send(Messages.regionHandshakeReply(agentId, sessionId))
                     c.send(Messages.agentThrottle(agentId, sessionId, circuitCode))
+                    c.send(buildAgentUpdate(currentAgentCameraSnapshot(), flags = 0L))
                 }
             }
         }
@@ -1469,6 +1470,7 @@ class ViewerSession(
         seedCapability: String,
         timeoutMs: Long = handshakeTimeoutMs,
         initialPosition: FloatArray? = null,
+        initialLookAt: FloatArray? = null,
         circuitCode: Int = login!!.circuitCode,
         clearFlight: Boolean = true,
     ) = switchLock.withLock {
@@ -1508,6 +1510,8 @@ class ViewerSession(
         if (initialPosition != null && initialPosition.size >= 3) {
             _agentPosition.value = Vec3(initialPosition[0], initialPosition[1], initialPosition[2])
         }
+        AgentUpdateCoordinator.lookAtToYaw(initialLookAt)?.let { bodyYaw = it }
+        agentUpdateCoordinator.clearCameraPose()
 
         // A neighbour we already hold a circuit to is promoted: it has seen UseCircuitCode, so only the movement completes.
         val promoted = children.remove("$ip:$port")
@@ -1585,20 +1589,20 @@ class ViewerSession(
         if (!root.rebind()) return@withLock false
         lastRebindStartedAt = clock()
         val code = currentCircuitCode.takeIf { it != 0 } ?: login?.circuitCode ?: 0
-        val p = _agentPosition.value
-        val x = p?.x ?: 128f
-        val y = p?.y ?: 128f
-        val z = p?.z ?: 30f
+        val snapshot = currentAgentCameraSnapshot()
+        val effectiveFlags = effectiveControlFlags()
         root.send(Messages.useCircuitCode(code, sessionId, agentId))
-        sendAgentUpdate()
+        root.send(buildAgentUpdate(snapshot, effectiveFlags))
         root.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
+        val childUpdate = buildAgentUpdate(snapshot, flags = 0L)
         for (child in children.values) {
             if (child.circuit.rebind()) {
                 child.circuit.send(Messages.useCircuitCode(child.circuitCode, sessionId, agentId))
-                child.circuit.send(Messages.agentUpdate(agentId, sessionId, x, y, z, controlFlags = controlFlags, bodyYaw = bodyYaw))
+                child.circuit.send(childUpdate)
                 child.circuit.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
             }
         }
+        agentUpdateCoordinator.recordSent(snapshot)
         val seed = currentSeedCapability
         val existingCaps = _capabilities.value
         when {
@@ -2240,21 +2244,24 @@ class ViewerSession(
             }
             "CrossedRegion" -> {
                 val rd = (e.body["RegionData"] as? List<*>)?.firstOrNull() as? Map<*, *> ?: (e.body["RegionData"] as? Map<*, *>) ?: return
+                val info = (e.body["Info"] as? List<*>)?.firstOrNull() as? Map<*, *> ?: (e.body["Info"] as? Map<*, *>)
                 val ip = when (val raw = rd["SimIP"]) {
                     is ByteArray -> raw.joinToString(".") { (it.toInt() and 0xFF).toString() }
                     is String -> raw
                     else -> return
                 }
                 val port = (rd["SimPort"] as? Number)?.toInt() ?: return
-                val posList = rd["Position"] as? List<*>
-                val pos = if (posList != null && posList.size >= 3) {
-                    floatArrayOf(
-                        (posList[0] as? Number)?.toFloat() ?: 128f,
-                        (posList[1] as? Number)?.toFloat() ?: 128f,
-                        (posList[2] as? Number)?.toFloat() ?: 30f
+                val pos = parseLlsdVec3(info?.get("Position")) ?: parseLlsdVec3(rd["Position"])
+                val lookAt = parseLlsdVec3(info?.get("LookAt")) ?: parseLlsdVec3(rd["LookAt"])
+                try {
+                    enterSimulator(
+                        ip = ip,
+                        port = port,
+                        seedCapability = rd["SeedCapability"]?.toString() ?: "",
+                        initialPosition = pos,
+                        initialLookAt = lookAt,
                     )
-                } else null
-                try { enterSimulator(ip, port, rd["SeedCapability"]?.toString() ?: "", initialPosition = pos) } catch (ex: Exception) {
+                } catch (ex: Exception) {
                     _notices.tryEmit(ViewerNotice.Error("Crossing into the next region failed: ${ex.message}"))
                 }
             }
@@ -2338,6 +2345,7 @@ class ViewerSession(
         if (rx.id in ObjectDecoder.MESSAGE_IDS) {
             // Objects announced by id only (we keep no cache) must be requested in full.
             for (chunk in scene.process(rx).chunked(255)) circuit?.send(Messages.requestMultipleObjects(agentId, sessionId, chunk))
+            followOwnAvatar()
             val killed = scene.drainKilledFullIds()
             if (killed.isNotEmpty()) {
                 for (fullId in killed) rlva.releaseObject(fullId)
@@ -2468,6 +2476,8 @@ class ViewerSession(
                 if (m.position.size >= 3) {
                     _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
                 }
+                AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
+                agentUpdateCoordinator.clearCameraPose()
                 seedCurrentRegionMapBlock()
                 movementDone?.complete(Unit)
                 sendAgentUpdate()
@@ -2684,6 +2694,8 @@ class ViewerSession(
                 if (m.position.size >= 3) {
                     _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
                 }
+                AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
+                agentUpdateCoordinator.clearCameraPose()
                 clearFlightState(clearPending = true)
                 sendAgentUpdate()
                 if (_teleportSession.value != null) {
@@ -2694,7 +2706,16 @@ class ViewerSession(
             }
             is Incoming.CrossedRegion -> {
                 scope.launch {
-                    try { enterSimulator(m.ip, m.port, m.seedCap, initialPosition = m.position, clearFlight = false) } catch (ex: Exception) {
+                    try {
+                        enterSimulator(
+                            ip = m.ip,
+                            port = m.port,
+                            seedCapability = m.seedCap,
+                            initialPosition = m.position,
+                            initialLookAt = m.lookAt,
+                            clearFlight = false,
+                        )
+                    } catch (ex: Exception) {
                         _notices.tryEmit(ViewerNotice.Error("Crossing into the next region failed: ${ex.message}"))
                     }
                 }
@@ -10527,9 +10548,11 @@ class ViewerSession(
         transientRunActive = false
         lastSentAlwaysRun = false
         lastTeleportRequest = null
+        agentUpdateCoordinator.clearCameraPose()
         _state.value = ConnectionState.DISCONNECTED
     }
 
+    private val agentUpdateCoordinator = AgentUpdateCoordinator(clock = clock)
     @Volatile private var controlFlags = 0L
     @Volatile private var bodyYaw = 0f
     @Volatile private var pendingSitState: Boolean? = null
@@ -10541,6 +10564,23 @@ class ViewerSession(
     @Volatile private var pendingFlyUntilMs = 0L
     /** The way the avatar faces, in radians (0 faces east); the audio listener faces the same way. */
     val bodyYawRadians: Float get() = bodyYaw
+
+    /**
+     * Push the latest renderer camera pose (lock-free, safe to invoke from the 60 FPS render
+     * thread). Rate-limited and deduplicated by [AgentUpdateCoordinator] before transmitting.
+     */
+    fun updateCameraPose(eye: Vec3, center: Vec3, up: Vec3 = Vec3(0f, 0f, 1f)) {
+        if (agentUpdateCoordinator.updateCameraPose(eye, center, up) && _state.value == ConnectionState.CONNECTED) {
+            sendAgentUpdate()
+        }
+    }
+
+    /** Update the active draw distance / far clip plane reported in outgoing `AgentUpdate` packets. */
+    fun updateDrawDistance(meters: Float) {
+        if (agentUpdateCoordinator.updateDrawDistance(meters) && _state.value == ConnectionState.CONNECTED) {
+            sendAgentUpdate()
+        }
+    }
 
     /**
      * Explicitly enable or disable avatar flight, arming a short transition grace window so
@@ -10697,18 +10737,58 @@ class ViewerSession(
         }
     }
 
-    /** Keep the camera at our avatar so the simulator streams the objects around us. */
-    private fun sendAgentUpdate() {
-        val p = _agentPosition.value
-        val x = p?.x ?: 128f; val y = p?.y ?: 128f; val z = p?.z ?: 30f
+    private fun effectiveControlFlags(): Long {
         var effectiveFlags = if (clock() < standUpLatchUntilMs) controlFlags or AgentControl.STAND_UP else controlFlags
         if (_presenceConfig.value.status == PresenceStatus.AWAY) {
             effectiveFlags = effectiveFlags or AgentControl.AWAY
         }
-        circuit?.send(Messages.agentUpdate(agentId, sessionId, x, y, z, controlFlags = effectiveFlags, bodyYaw = bodyYaw))
+        return effectiveFlags
     }
 
-    /** The simulator tells us where our avatar is through ordinary object updates; follow it (not while seated on something). */
+    private fun currentAgentCameraSnapshot(): AgentCameraSnapshot {
+        val fallbackPos = _agentPosition.value ?: Vec3(128f, 128f, 30f)
+        return agentUpdateCoordinator.resolveSnapshot(fallbackPos, bodyYaw)
+    }
+
+    private fun buildAgentUpdate(snapshot: AgentCameraSnapshot, flags: Long): Outgoing = Messages.agentUpdate(
+        agentId = agentId,
+        sessionId = sessionId,
+        cameraX = snapshot.center.x,
+        cameraY = snapshot.center.y,
+        cameraZ = snapshot.center.z,
+        farMeters = snapshot.farMeters,
+        controlFlags = flags,
+        bodyYaw = bodyYaw,
+        headRotation = snapshot.headRotation,
+        atAxis = snapshot.atAxis,
+        leftAxis = snapshot.leftAxis,
+        upAxis = snapshot.upAxis,
+    )
+
+    private fun parseLlsdVec3(raw: Any?): FloatArray? {
+        val list = raw as? List<*> ?: return null
+        if (list.size < 3) return null
+        val x = (list[0] as? Number)?.toFloat() ?: return null
+        val y = (list[1] as? Number)?.toFloat() ?: return null
+        val z = (list[2] as? Number)?.toFloat() ?: return null
+        if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return null
+        return floatArrayOf(x, y, z)
+    }
+
+    /** Transmit the active camera pose, draw distance, and movement flags to root and active child circuits. */
+    private fun sendAgentUpdate() {
+        val snapshot = currentAgentCameraSnapshot()
+        circuit?.send(buildAgentUpdate(snapshot, effectiveControlFlags()))
+        if (children.isNotEmpty()) {
+            val childUpdate = buildAgentUpdate(snapshot, flags = 0L)
+            for (child in children.values) {
+                child.circuit.send(childUpdate)
+            }
+        }
+        agentUpdateCoordinator.recordSent(snapshot)
+    }
+
+    /** The simulator tells us where our avatar is through ordinary object updates; compose parent transforms when seated. */
     private fun followOwnAvatar() {
         val now = clock()
         val req = pendingSitRequest
@@ -10749,9 +10829,9 @@ class ViewerSession(
         if (_locomotion.value.isSeated != _isSeated.value) {
             _locomotion.update { it.copy(isSeated = _isSeated.value) }
         }
-        if (_isSeated.value || parented) return
+        val worldPos = scene.worldTransform(me)?.first ?: return
         val p = _agentPosition.value
-        val x = me.position.x; val y = me.position.y; val z = me.position.z
+        val x = worldPos.x; val y = worldPos.y; val z = worldPos.z
         if (p != null && kotlin.math.abs(p.x - x) < 0.01f && kotlin.math.abs(p.y - y) < 0.01f && kotlin.math.abs(p.z - z) < 0.01f) return
         _agentPosition.value = Vec3(x, y, z)
     }

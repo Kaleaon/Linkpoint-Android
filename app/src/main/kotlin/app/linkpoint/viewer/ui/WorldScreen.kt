@@ -233,6 +233,7 @@ fun WorldScreen(
         ).also { (engine, _) ->
             engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
                 host.soundController.updateCameraPose(eye, center, avatarPos)
+                host.session.updateCameraPose(eye, center)
             }
             if (previous != null) {
                 engine.cameraRig.copyFrom(previous.cameraRig)
@@ -308,7 +309,10 @@ fun WorldScreen(
     val shadowScale by host.shadowResolutionScale.collectAsState()
     LaunchedEffect(renderer, shadowScale) { renderer.shadowResolutionScale = shadowScale }
     val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
-    LaunchedEffect(renderer, drawDistanceMeters) { renderer.drawDistanceMeters = drawDistanceMeters }
+    LaunchedEffect(renderer, drawDistanceMeters) {
+        renderer.drawDistanceMeters = drawDistanceMeters
+        host.session.updateDrawDistance(drawDistanceMeters)
+    }
     val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
     LaunchedEffect(renderer, maxDrawnObjects) { renderer.maxDrawnObjects = maxDrawnObjects }
     val lodFactor by host.lodFactor.collectAsState()
