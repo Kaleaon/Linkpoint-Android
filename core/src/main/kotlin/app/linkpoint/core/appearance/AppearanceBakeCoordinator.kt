@@ -60,12 +60,26 @@ class AppearanceBakeCoordinator(
     private val maxRetries: Int = DEFAULT_MAX_RETRIES,
     private val requestTimeoutMs: Int = DEFAULT_REQUEST_TIMEOUT_MS,
     private val onBakeEvent: (String) -> Unit = {},
+    private val fallbackSsaCapUrl: () -> String? = { null },
+    private val onLegacyAppearanceWithIndices: ((isRebake: Boolean, forcedRebakeIndices: Set<Int>) -> Unit)? = null,
 ) {
     private val _regionConfig = MutableStateFlow(RegionSsaConfig())
     val regionConfig: StateFlow<RegionSsaConfig> = _regionConfig
 
+    private val regionConfigured = AtomicBoolean(false)
+
+    private fun effectiveSsaUrl(): String? {
+        val cfg = _regionConfig.value
+        if (cfg.centralBakeVersion == 0) return null
+        cfg.updateAvatarAppearanceUrl?.takeIf { it.isNotBlank() }?.let { return it }
+        if (!regionConfigured.get()) {
+            return fallbackSsaCapUrl()?.takeIf { it.isNotBlank() }
+        }
+        return null
+    }
+
     val isSsaEnabled: Boolean
-        get() = _regionConfig.value.isSsaEnabled
+        get() = effectiveSsaUrl() != null
 
     private val regionGeneration = AtomicLong(0L)
     private val mutationMutex = Mutex()
@@ -76,6 +90,7 @@ class AppearanceBakeCoordinator(
     private var bakeJob: Job? = null
     private var pendingRebake = false
     private var pendingSyncNeeded = false
+    private val pendingForcedRebakeIndices = LinkedHashSet<Int>()
 
     /**
      * Notify that the session is leaving the current region (teleport or region crossing).
@@ -83,12 +98,14 @@ class AppearanceBakeCoordinator(
      */
     fun onRegionChanging(): Long {
         val gen = regionGeneration.incrementAndGet()
+        regionConfigured.set(false)
         _regionConfig.value = RegionSsaConfig()
         synchronized(scheduleLock) {
             bakeJob?.cancel()
             bakeJob = null
             pendingRebake = false
             pendingSyncNeeded = false
+            pendingForcedRebakeIndices.clear()
         }
         return gen
     }
@@ -111,6 +128,7 @@ class AppearanceBakeCoordinator(
         val prev = _regionConfig.value
         val urlChanged = prev.updateAvatarAppearanceUrl != next.updateAvatarAppearanceUrl
         val gen = if (urlChanged) regionGeneration.incrementAndGet() else regionGeneration.get()
+        regionConfigured.set(true)
         _regionConfig.value = next
         if (urlChanged || !next.isSsaEnabled) {
             synchronized(scheduleLock) {
@@ -149,6 +167,7 @@ class AppearanceBakeCoordinator(
     /** Reset all coordinator state and cancel in-flight retries on disconnect/teardown. */
     fun onDisconnected() {
         regionGeneration.incrementAndGet()
+        regionConfigured.set(false)
         _regionConfig.value = RegionSsaConfig()
         cofVersionStale.set(false)
         synchronized(scheduleLock) {
@@ -156,6 +175,7 @@ class AppearanceBakeCoordinator(
             bakeJob = null
             pendingRebake = false
             pendingSyncNeeded = false
+            pendingForcedRebakeIndices.clear()
         }
     }
 
@@ -177,6 +197,17 @@ class AppearanceBakeCoordinator(
         triggerSync: Boolean = true,
         mutation: suspend () -> Unit,
     ) {
+        if (!isSsaEnabled) {
+            scope.launch {
+                mutationMutex.withLock {
+                    runCatching { mutation() }
+                }
+            }
+            if (triggerSync) {
+                scheduleBakeLockedOrUnlocked(isRebake = false, immediate = false)
+            }
+            return
+        }
         pendingMutations.incrementAndGet()
         if (triggerSync) {
             synchronized(scheduleLock) {
@@ -247,33 +278,56 @@ class AppearanceBakeCoordinator(
     fun requestSync(
         isRebake: Boolean = false,
         immediate: Boolean = false,
+        forcedRebakeIndices: Set<Int> = emptySet(),
     ) {
         if (!isConnected()) return
-        if (pendingMutations.get() > 0) {
+        if (isSsaEnabled && pendingMutations.get() > 0) {
             synchronized(scheduleLock) {
                 pendingSyncNeeded = true
                 if (isRebake) pendingRebake = true
+                pendingForcedRebakeIndices.addAll(forcedRebakeIndices)
                 bakeJob?.cancel()
                 bakeJob = null
             }
             return
         }
-        if (immediate && !_regionConfig.value.isSsaEnabled) {
-            sendLegacyAppearance(isRebake)
+        if (immediate && !isSsaEnabled) {
+            val combinedIndices = synchronized(scheduleLock) {
+                val all = LinkedHashSet(pendingForcedRebakeIndices)
+                all.addAll(forcedRebakeIndices)
+                pendingForcedRebakeIndices.clear()
+                all
+            }
+            dispatchLegacyAppearance(isRebake, combinedIndices)
             return
         }
-        scheduleBakeLockedOrUnlocked(isRebake = isRebake, immediate = immediate)
+        scheduleBakeLockedOrUnlocked(
+            isRebake = isRebake,
+            immediate = immediate,
+            forcedRebakeIndices = forcedRebakeIndices,
+        )
+    }
+
+    private fun dispatchLegacyAppearance(isRebake: Boolean, forcedRebakeIndices: Set<Int>) {
+        val custom = onLegacyAppearanceWithIndices
+        if (custom != null) {
+            custom(isRebake, forcedRebakeIndices)
+        } else {
+            sendLegacyAppearance(isRebake)
+        }
     }
 
     private fun scheduleBakeLockedOrUnlocked(
         isRebake: Boolean,
         immediate: Boolean,
+        forcedRebakeIndices: Set<Int> = emptySet(),
     ) {
         if (!isConnected()) return
         val generation = regionGeneration.get()
         synchronized(scheduleLock) {
             val effectiveRebake = pendingRebake || isRebake
             pendingRebake = effectiveRebake
+            pendingForcedRebakeIndices.addAll(forcedRebakeIndices)
             bakeJob?.cancel()
             bakeJob =
                 scope.launch {
@@ -281,17 +335,19 @@ class AppearanceBakeCoordinator(
                         delay(debounceMs)
                     }
                     if (!isActive || !isConnected() || regionGeneration.get() != generation) return@launch
-                    if (pendingMutations.get() > 0) {
+                    if (isSsaEnabled && pendingMutations.get() > 0) {
                         synchronized(scheduleLock) { pendingSyncNeeded = true }
                         return@launch
                     }
-                    val rebake =
+                    val (rebake, indices) =
                         synchronized(scheduleLock) {
                             val r = pendingRebake
+                            val idx = pendingForcedRebakeIndices.toSet()
                             pendingRebake = false
-                            r
+                            pendingForcedRebakeIndices.clear()
+                            r to idx
                         }
-                    executeBake(generation = generation, isRebake = rebake)
+                    executeBake(generation = generation, isRebake = rebake, forcedRebakeIndices = indices)
                 }
         }
     }
@@ -299,18 +355,14 @@ class AppearanceBakeCoordinator(
     private suspend fun executeBake(
         generation: Long,
         isRebake: Boolean,
+        forcedRebakeIndices: Set<Int> = emptySet(),
     ) {
         if (!isConnected() || regionGeneration.get() != generation) return
-        val config = _regionConfig.value
-        if (!config.isSsaEnabled) {
-            sendLegacyAppearance(isRebake)
+        val capUrl = effectiveSsaUrl()
+        if (capUrl == null) {
+            dispatchLegacyAppearance(isRebake, forcedRebakeIndices)
             return
         }
-        val capUrl =
-            config.updateAvatarAppearanceUrl ?: run {
-                sendLegacyAppearance(isRebake)
-                return
-            }
 
         var cofVersion = resolveInitialCofVersion(generation)
         if (!isConnected() || regionGeneration.get() != generation) return
