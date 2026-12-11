@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
+import android.content.ClipData
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -32,9 +33,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,7 +100,8 @@ fun InventoryTexturePreviewDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
 
     var reloadNonce by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
@@ -305,8 +307,12 @@ fun InventoryTexturePreviewDialog(
                         )
                         TextButton(
                             onClick = {
-                                clipboard.setText(AnnotatedString(assetId.toString()))
-                                copiedNotice = true
+                                scope.launch {
+                                    clipboard.setClipEntry(
+                                        ClipData.newPlainText("Texture UUID", assetId.toString()).toClipEntry(),
+                                    )
+                                    copiedNotice = true
+                                }
                             },
                             modifier = Modifier.testTag("texture_preview_copy_uuid"),
                         ) {
@@ -618,7 +624,7 @@ fun InventoryUnpackStatusBanner(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_unpack_banner_delete_box"),
                     ) {
-                        Text("Delete Box", color = content)
+                        Text(stringResource(R.string.social_info_delete_box), color = content)
                     }
                 }
             }
