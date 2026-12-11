@@ -100,6 +100,56 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getString("custom_music_url", "") ?: ""
         set(v) = sp.edit().putString("custom_music_url", v.trim()).apply()
 
+    // WebRTC voice audio processing settings (AEC, AGC, 5-level noise suppression).
+    var voiceEchoCancellation: Boolean
+        get() = sp.getBoolean(
+            "voice_echo_cancellation",
+            app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.echoCancellation,
+        )
+        set(v) = sp.edit { putBoolean("voice_echo_cancellation", v) }
+    var voiceAutomaticGainControl: Boolean
+        get() = sp.getBoolean(
+            "voice_automatic_gain_control",
+            app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.automaticGainControl,
+        )
+        set(v) = sp.edit { putBoolean("voice_automatic_gain_control", v) }
+    var voiceNoiseSuppressionLevel: Int
+        get() = sp.getInt(
+            "voice_noise_suppression_level",
+            app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.noiseSuppressionLevel,
+        ).coerceIn(
+            app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
+            app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
+        )
+        set(v) = sp.edit {
+            putInt(
+                "voice_noise_suppression_level",
+                v.coerceIn(
+                    app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
+                    app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
+                ),
+            )
+        }
+
+    fun loadVoiceProcessingSettings(): app.linkpoint.core.voice.VoiceProcessingSettings =
+        app.linkpoint.core.voice.VoiceProcessingSettings(
+            echoCancellation = voiceEchoCancellation,
+            automaticGainControl = voiceAutomaticGainControl,
+            noiseSuppressionLevel = voiceNoiseSuppressionLevel,
+        )
+
+    fun saveVoiceProcessingSettings(settings: app.linkpoint.core.voice.VoiceProcessingSettings) {
+        val clampedNs = settings.noiseSuppressionLevel.coerceIn(
+            app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
+            app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
+        )
+        sp.edit {
+            putBoolean("voice_echo_cancellation", settings.echoCancellation)
+            putBoolean("voice_automatic_gain_control", settings.automaticGainControl)
+            putInt("voice_noise_suppression_level", clampedNs)
+        }
+    }
+
     // Dynamic-sky IBL (Lumiya P3 s31 splice, design §6): the scene's IndirectLight +
     // reflections cubemap + skybox follow the resolved region sky. Default on; off
     // restores the flat-colour skybox and the legacy ambient/directional lighting.
@@ -191,6 +241,7 @@ class Prefs(private val sp: SharedPreferences) {
     private companion object {
         const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
         const val MCP_BEARER_TOKEN = "mcp_bearer_token"
+        const val MCP_RELAY_TOKEN = "mcp_relay_token"
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -402,6 +453,19 @@ class Prefs(private val sp: SharedPreferences) {
         }
     }
 
+    /** Saved Phototools camera bookmarks (versioned JSON, bounded to 50 entries). */
+    fun loadCameraBookmarks(): List<app.linkpoint.core.scene.CameraBookmark> {
+        val rawV1 = sp.getString("camera_bookmarks_v1", null)
+        if (!rawV1.isNullOrBlank()) return CameraBookmarkCodec.decode(rawV1)
+        return CameraBookmarkCodec.decode(sp.getString("phototools_camera_bookmarks_json", null))
+    }
+
+    fun saveCameraBookmarks(bookmarks: List<app.linkpoint.core.scene.CameraBookmark>) {
+        sp.edit {
+            putString("camera_bookmarks_v1", CameraBookmarkCodec.encode(bookmarks))
+        }
+    }
+
     /** Per-resident JellyDoll / Always-Render overrides (versioned LRU JSON, bounded to 500 entries). */
     fun loadAvatarOverrides(): Map<UUID, app.linkpoint.core.scene.AvatarRenderOverride> =
         AvatarOverrideCodec.decode(sp.getString("avatar_overrides_v1", null))
@@ -469,12 +533,12 @@ class Prefs(private val sp: SharedPreferences) {
     /** When the last GitHub update check ran; automatic checks throttle to one per 6 h. */
     var updateLastCheckMs: Long
         get() = sp.getLong("update_last_check_ms", 0L)
-        set(v) = sp.edit().putLong("update_last_check_ms", v).apply()
+        set(v) = sp.edit { putLong("update_last_check_ms", v) }
 
     /** Timestamp of the most recent Android ApplicationExitInfo already recorded. */
     var bugLastExitTimestampMs: Long
         get() = sp.getLong("bug_last_exit_ts", 0L)
-        set(v) = sp.edit().putLong("bug_last_exit_ts", v).apply()
+        set(v) = sp.edit { putLong("bug_last_exit_ts", v) }
 
     /** Quick-touch mode: tapping an in-world object immediately sends face Touch without opening the context sheet first. */
     var quickTouchEnabled: Boolean
@@ -731,6 +795,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("presence_busy_auto_decline_tp", true)
         set(v) = sp.edit { putBoolean("presence_busy_auto_decline_tp", v) }
 
+    /** Automatically decline live inventory offers while in Busy mode. */
+    var busyAutoDeclineInventory: Boolean
+        get() = sp.getBoolean("presence_busy_auto_decline_inventory", true)
+        set(v) = sp.edit { putBoolean("presence_busy_auto_decline_inventory", v) }
+
     /** Per-account client-side Animation Overrider (AO) sets & toggle. */
     fun loadAoProfile(accountKey: String): app.linkpoint.core.tools.AoProfile {
         val safe = ChatLogStore.sanitizeKey(accountKey)
@@ -815,6 +884,30 @@ class Prefs(private val sp: SharedPreferences) {
         return secrets.get(MCP_BEARER_TOKEN).takeIf { it.length >= 16 } ?: generated
     }
 
+    /**
+     * Dedicated registration/session token sent in the outbound `wss://` relay WebSocket handshake.
+     * Kept strictly separate from [mcpBearerToken] so the relay server never receives the local MCP
+     * client authorization secret.
+     */
+    val mcpRelayToken: String
+        get() {
+            val existingBearer = secrets.get(MCP_BEARER_TOKEN)
+            secrets.get(MCP_RELAY_TOKEN)
+                .takeIf { it.length >= 16 && it != existingBearer }
+                ?.let { return it }
+            return rotateMcpRelayToken()
+        }
+
+    fun rotateMcpRelayToken(): String {
+        val existingBearer = secrets.get(MCP_BEARER_TOKEN)
+        var generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
+        while (generated == existingBearer) {
+            generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
+        }
+        secrets.put(MCP_RELAY_TOKEN, generated)
+        return secrets.get(MCP_RELAY_TOKEN).takeIf { it.length >= 16 && it != existingBearer } ?: generated
+    }
+
     fun loadMcpToolPermissions(): Map<String, String> {
         val raw = sp.getString("mcp_tool_permissions", null).orEmpty()
         if (raw.isBlank()) return emptyMap()
@@ -853,13 +946,6 @@ class Prefs(private val sp: SharedPreferences) {
     var savedLookPresetsJson: String
         get() = sp.getString("phototools_saved_look_presets_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("phototools_saved_look_presets_json", v) }
-
-    fun loadCameraBookmarks(): List<app.linkpoint.core.scene.CameraBookmark> =
-        app.linkpoint.core.scene.CameraBookmarkCodec.decode(cameraBookmarksJson)
-
-    fun saveCameraBookmarks(bookmarks: List<app.linkpoint.core.scene.CameraBookmark>) {
-        cameraBookmarksJson = app.linkpoint.core.scene.CameraBookmarkCodec.encode(bookmarks)
-    }
 
     fun loadCinematicLook(): app.linkpoint.core.scene.CinematicLookSettings =
         app.linkpoint.core.scene.CinematicLookCodec.decodeSettings(cinematicLookJson)

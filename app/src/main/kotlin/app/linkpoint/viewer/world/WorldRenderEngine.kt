@@ -68,6 +68,7 @@ interface WorldRenderEngine {
     var glowOn: Boolean
     var gpuSkinningEnabled: Boolean
     var stereoPreviewEnabled: Boolean
+    var stereoHeadTrackingPaused: Boolean
     var drawDistanceMeters: Float
     var maxDrawnObjects: Int
     var lodFactor: Float
@@ -118,6 +119,8 @@ interface WorldRenderEngine {
     fun hudLayoutSnapshots(): Map<Long, HudLayoutTransform>
     fun adjustHudScale(delta: Float)
     fun nudgeHudOffset(deltaX: Float, deltaY: Float)
+    fun nudgeCameraPitch(deltaRadians: Float)
+    fun activateFocusedHudPrim(): Boolean
     fun resetHudLayout()
     fun restoreHudLayout(
         displayedHudId: Long?,
@@ -131,6 +134,7 @@ interface WorldRenderEngine {
 
     fun currentEyePosition(): Vec3
     fun pickCenter(): PickHit?
+    fun pickDiagnosticCenter(): Boolean
     fun captureSceneDiagnostics(
         includeMeshIntegrityCheck: Boolean = true,
         includeAllRegionObjects: Boolean = false,

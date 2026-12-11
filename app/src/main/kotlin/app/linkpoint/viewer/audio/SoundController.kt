@@ -11,6 +11,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.voice.SlData
+import app.linkpoint.core.voice.VoiceSessionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -108,6 +109,9 @@ class SoundController(
     }
 
     private fun pushVoiceSpatial(region: RegionInfo, speakerPos: Vec3) {
+        if (session.voice.state.value != VoiceSessionState.CONNECTED || !session.voice.isSpatialChannel.value) {
+            return
+        }
         val sp = SlData.GlobalPos.fromRegionHandle(region.handle, speakerPos.x, speakerPos.y, speakerPos.z)
         val sh = SlData.Heading.fromYaw(session.bodyYawRadians)
         val useCam = settings.value.earsAtCamera

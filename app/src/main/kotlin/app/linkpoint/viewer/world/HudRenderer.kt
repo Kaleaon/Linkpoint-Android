@@ -176,6 +176,7 @@ class HudRenderer(
 
         if (snapshotsDirty) {
             publishSnapshots(visibleIds)
+            host.notifyHudVirtualNodesChanged()
         }
     }
 
@@ -530,9 +531,11 @@ class HudRenderer(
     }
 
     private fun clearAllSlots() {
+        val hadSlots = slots.isNotEmpty()
         for (slot in slots.values) destroySlot(slot)
         slots.clear()
         a11ySnapshots = emptyMap()
+        if (hadSlots) host.notifyHudVirtualNodesChanged()
     }
 
     /** Per-face appearances indexed by face index (for the pick's ST transform). */
