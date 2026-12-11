@@ -54,6 +54,7 @@ object Caps {
         "SimulatorFeatures",
         "AgentPreferences",
         "UpdateAvatarAppearance",
+        "UploadBakedTexture",
     )
 
     data class SeedResult(
