@@ -3892,6 +3892,8 @@ class ViewerSession(
                 deferred = deferred,
             )
             pendingLinkRequests[callbackId] = request
+            // The UpdateCreateInventoryItem reply is solicited, not an incoming offer delivery.
+            recordLocalInventoryTransaction(transactionId)
             return try {
                 activeCircuit.send(
                     Messages.linkInventoryItem(
