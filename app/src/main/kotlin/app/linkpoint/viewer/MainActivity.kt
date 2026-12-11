@@ -73,7 +73,13 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private fun installKeyInterceptingWindowCallback() {
         val baseCallback = window.callback ?: return
         window.callback = wrapKeyInterceptingWindowCallback(baseCallback) { event ->
-            ::host.isInitialized && host.worldInput.onKeyEvent(event)
+            if (!::host.isInitialized) return@wrapKeyInterceptingWindowCallback false
+            if (host.worldInput.onKeyEvent(event)) return@wrapKeyInterceptingWindowCallback true
+            host.worldInput.tryConsumeGlobalAction(
+                event = event,
+                targetAction = app.linkpoint.viewer.input.WorldAction.TOGGLE_MASTER_MUTE,
+                onTriggered = host::toggleMasterMute,
+            )
         }
     }
 

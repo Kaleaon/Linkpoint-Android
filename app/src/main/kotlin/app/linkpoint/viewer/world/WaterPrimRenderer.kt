@@ -264,7 +264,7 @@ class WaterPrimRenderer(
                 pw.eyeInsideVolume = entry.underwater
             }
             updateUniforms(pw, entry, displacers, sample, camera, timeSeconds, pixelAngle)
-            syncWall(pw, entry, camera, light)
+            syncWall(pw, entry, light)
         }
         val stale = prims.keys.filter { it !in keep }
         for (id in stale) destroyPrim(prims.remove(id)!!)
@@ -290,7 +290,7 @@ class WaterPrimRenderer(
      * box (or the geometry empties). A wall entity is never created for a
      * plan without walls.
      */
-    private fun syncWall(pw: PrimWater, entry: Entry, camera: FloatArray, light: Lighting) {
+    private fun syncWall(pw: PrimWater, entry: Entry, light: Lighting) {
         val walls = entry.walls
         if (walls.indexCount == 0 || walls.indexCount > 65535) {
             pw.wall?.let { destroyWall(it); pw.wall = null }
@@ -298,7 +298,7 @@ class WaterPrimRenderer(
         }
         var wall = pw.wall
         if (wall == null) {
-            wall = createWall(entry, camera, light)
+            wall = createWall(entry, light)
             pw.wall = wall
         } else if (!walls.positions.contentEquals(wall.positions)) {
             wall.gpuFace.destroy(engine)
@@ -312,10 +312,10 @@ class WaterPrimRenderer(
             }
             wall.positions = walls.positions
         }
-        updateWallUniforms(wall, entry, camera, light)
+        updateWallUniforms(wall, entry, light)
     }
 
-    private fun createWall(entry: Entry, camera: FloatArray, light: Lighting): WallWater {
+    private fun createWall(entry: Entry, light: Lighting): WallWater {
         val p = entry.plan.params
         val mi = materials.primBlend.createInstance()
         val c = p.colour
@@ -338,7 +338,7 @@ class WaterPrimRenderer(
             .build(engine, entity)
         scene.addEntity(entity)
         val wall = WallWater(entity, gpuFace, mi, entry.walls.positions)
-        updateWallUniforms(wall, entry, camera, light)
+        updateWallUniforms(wall, entry, light)
         return wall
     }
 
@@ -349,7 +349,7 @@ class WaterPrimRenderer(
     }
 
     /** Per-sync wall uniforms: the live lighting plus the prim's own water-fog parameters (face-0 colour, clarity density, water level). The density is modified by the `u` fog modifier while the eye is inside this prim's water (WaterFog.getModifiedWaterFogDensity) — above water the raw density is returned unchanged, so the above-water look is identical. */
-    private fun updateWallUniforms(wall: WallWater, entry: Entry, camera: FloatArray, light: Lighting) {
+    private fun updateWallUniforms(wall: WallWater, entry: Entry, light: Lighting) {
         val p = entry.plan.params
         materials.applyLight(wall.mi, light)
         materials.applyPrimWaterFog(
@@ -358,7 +358,6 @@ class WaterPrimRenderer(
             WaterFog.modifiedWaterFogDensity(p.fogDensity.toDouble(), p.fogModifier.toDouble(), isUnderwaterEffect(entry)).toFloat(),
             1f / maxOf(light.lightDir[2], 0.3f),
             entry.plan.waterLevel,
-            camera,
         )
     }
 
