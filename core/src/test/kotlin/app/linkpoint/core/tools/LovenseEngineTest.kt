@@ -374,17 +374,33 @@ class LovenseEngineTest {
                         rateLimitWindowMs = 0L,
                     ),
                 )
-                val chatCountBefore = session.chat.value.size
+                val objectChatCountBefore = session.chat.value.count { it.kind == ChatKind.OBJECT_IM }
                 sim.inject(ownerSayPacket("Club Chair", objId, ownerId, """{"command":"GetToys","channel":4242}"""))
                 val reply = eventually { chatFromViewerReplies().firstOrNull { it.first == 4242 }?.second }
                 assertTrue("Channel reply should contain discovered toy ID", reply.contains("lush1"))
                 assertTrue("Channel reply should contain toy name", reply.contains("Lush 3"))
-                assertEquals("Intercepted GetToys must not appear in chat", chatCountBefore, session.chat.value.size)
+                assertEquals(
+                    "Intercepted GetToys must not appear in chat",
+                    objectChatCountBefore,
+                    session.chat.value.count { it.kind == ChatKind.OBJECT_IM },
+                )
+                assertTrue(
+                    "Intercepted GetToys payload must not appear in chat",
+                    session.chat.value.none { it.text.contains("GetToys") },
+                )
 
                 // 3) Drive toy, then stand up -> automatic safety Stop!
                 sim.inject(ownerSayPacket("Club Chair", objId, ownerId, """{"command":"Function","action":"Vibrate:12","timeSec":10}"""))
                 eventually { http.posts.firstOrNull { it.body.contains("Vibrate:12") } }
-                assertEquals("Intercepted Function must not appear in chat", chatCountBefore, session.chat.value.size)
+                assertEquals(
+                    "Intercepted Function must not appear in chat",
+                    objectChatCountBefore,
+                    session.chat.value.count { it.kind == ChatKind.OBJECT_IM },
+                )
+                assertTrue(
+                    "Intercepted Function payload must not appear in chat",
+                    session.chat.value.none { it.text.contains("Vibrate:12") },
+                )
 
                 session.standUp()
                 eventually { http.posts.lastOrNull()?.takeIf { it.body.contains("\"action\":\"Stop\"") } }

@@ -3199,7 +3199,7 @@ class ViewerSession(
             receivedAt = tsMs,
         )
         _receivedGroupNotices.update { (listOf(entry) + it).take(50) }
-        incrementUnreadNotice(groupId)
+        incrementUnreadNotice(parsed.groupId)
         system("[Group Notice] ${m.fromName}: $subject")
     }
 
