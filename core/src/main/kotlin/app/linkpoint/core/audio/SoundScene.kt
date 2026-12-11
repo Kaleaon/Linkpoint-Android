@@ -73,6 +73,12 @@ class SoundScene(
         val params: SpatialParams,
     )
 
+    private class AttachedEntry(
+        val event: SoundEvent.Attached,
+        val recordedAt: Long,
+        var resolvedOnce: Boolean = false,
+    )
+
     private sealed class BackendOp {
         data class Stop(val channel: Int) : BackendOp()
         data class Volume(val channel: Int, val left: Float, val right: Float) : BackendOp()
@@ -88,7 +94,7 @@ class SoundScene(
     private var nextShot = 1L
     /** Play-once object sounds that have already played: object -> sound. Cleared when the object stops carrying that sound. */
     private val playedOnce = HashMap<UUID, UUID>()
-    private val attached = HashMap<UUID, SoundEvent.Attached>()
+    private val attached = HashMap<UUID, AttachedEntry>()
     private val gainChanges = HashMap<UUID, Float>()
     @Volatile private var _activeSources: List<ActiveSoundInfo> = emptyList()
 
@@ -107,7 +113,7 @@ class SoundScene(
                     attached.remove(e.objectId)
                     playedOnce.remove(e.objectId)
                 } else {
-                    attached[e.objectId] = e
+                    attached[e.objectId] = AttachedEntry(e, clock())
                     assets.request(e.soundId)
                 }
             }
@@ -174,10 +180,22 @@ class SoundScene(
                     }
                     val it = attached.entries.iterator()
                     while (it.hasNext()) {
-                        val (objId, a) = it.next()
-                        if (objId in seen) continue
+                        val (objId, entry) = it.next()
+                        if (objId in seen) {
+                            entry.resolvedOnce = true
+                            continue
+                        }
                         val o = scene.findByFullId(objId)
-                        if (o == null) { continue } // not (or no longer) in view: keep the message in case the object arrives
+                        if (o == null) {
+                            if (entry.resolvedOnce || now - entry.recordedAt > ATTACHED_WAIT_TIMEOUT_MS) {
+                                it.remove()
+                                gainChanges.remove(objId)
+                                playedOnce.remove(objId)
+                            }
+                            continue
+                        }
+                        entry.resolvedOnce = true
+                        val a = entry.event
                         consider(o, a.soundId, a.flags and SoundFlags.LOOP != 0, gainChanges[objId] ?: a.gain, o.sound?.radius ?: 0f)
                     }
                     // a play-once sound that went away may play again if it comes back
@@ -256,5 +274,6 @@ class SoundScene(
 
     companion object {
         const val ONE_SHOT_PATIENCE_MS = 8_000L
+        const val ATTACHED_WAIT_TIMEOUT_MS = 60_000L
     }
 }
