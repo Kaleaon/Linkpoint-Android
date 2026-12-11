@@ -119,17 +119,24 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
 
-      - name: Run tests, lint, and build release APK
-        env:
-          VERSION_CODE: ${{ steps.version.outputs.code }}
-          VERSION_NAME: ${{ steps.version.outputs.name }}
-          BUG_REPORT_KEY: ${{ secrets.BUG_REPORT_KEY }}
+      - name: Run unit tests, mockgrid compilation, and lint
         run: >-
           ./gradlew
           :core:test
           :app:testDebugUnitTest
           :mockgrid:classes
           :app:lintDebug
+          --build-cache
+          --no-daemon
+          --stacktrace
+
+      - name: Build release APK
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          BUG_REPORT_KEY: ${{ secrets.BUG_REPORT_KEY }}
+        run: >-
+          ./gradlew
           :app:assembleRelease
           --build-cache
           --no-daemon
