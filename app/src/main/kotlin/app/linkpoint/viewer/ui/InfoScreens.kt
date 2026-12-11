@@ -410,7 +410,7 @@ fun InventoryScreen(host: ViewerHost) {
             onValueChange = { filterQuery = it },
             placeholder = {
                 Text(
-                    text = "Search loaded folders & items…",
+                    text = stringResource(R.string.social_info_search_loaded_folders_items),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -463,7 +463,7 @@ fun InventoryScreen(host: ViewerHost) {
                     modifier = Modifier.testTag("inventory_wear_current_folder"),
                 )
                 Text(
-                    text = "Outfit items in folder",
+                    text = stringResource(R.string.social_info_outfit_items_in_folder),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -685,7 +685,7 @@ fun InventoryScreen(host: ViewerHost) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Inside: $parentName",
+                        text = stringResource(R.string.social_info_inside_folder, parentName),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -775,7 +775,7 @@ fun InventoryScreen(host: ViewerHost) {
         }
         AlertDialog(
             onDismissRequest = { movingTarget = null },
-            title = { Text("Move \"${target.name}\"") },
+            title = { Text(stringResource(R.string.social_info_move_named, target.name)) },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
@@ -793,7 +793,7 @@ fun InventoryScreen(host: ViewerHost) {
                     )
                     if (destinations.isEmpty()) {
                         Text(
-                            text = "No matching destination folders.",
+                            text = stringResource(R.string.social_info_no_matching_destination_folders),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -860,7 +860,7 @@ fun InventoryScreen(host: ViewerHost) {
         }
         AlertDialog(
             onDismissRequest = { copyingTarget = null },
-            title = { Text("Copy \"${item.name}\"") },
+            title = { Text(stringResource(R.string.social_info_copy_named, item.name)) },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
@@ -879,7 +879,7 @@ fun InventoryScreen(host: ViewerHost) {
                     )
                     if (destinations.isEmpty()) {
                         Text(
-                            text = "No matching destination folders.",
+                            text = stringResource(R.string.social_info_no_matching_destination_folders),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -935,7 +935,7 @@ fun InventoryScreen(host: ViewerHost) {
             onDismissRequest = { confirmPermanentDelete = null },
             title = { Text(stringResource(R.string.social_info_delete_permanently)) },
             text = {
-                Text("Permanently delete \"${target.name}\"? This cannot be undone.")
+                Text(stringResource(R.string.social_info_permanently_delete_named, target.name))
             },
             confirmButton = {
                 ThemedButton(
@@ -1009,13 +1009,13 @@ fun InventoryScreen(host: ViewerHost) {
                     }
                     if (assetId == null) {
                         Text(
-                            text = "This landmark has no destination asset ID.",
+                            text = stringResource(R.string.social_info_landmark_no_destination_asset),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
                     } else {
                         Text(
-                            text = "Confirm to start teleporting to this landmark.",
+                            text = stringResource(R.string.social_info_landmark_confirm_teleport),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -1468,7 +1468,7 @@ private fun InventoryActionBottomSheet(
                                         .background(MaterialTheme.colorScheme.primary, CircleShape),
                                 )
                                 Text(
-                                    text = "Currently worn on ${wornHeaderEntry.wearableType.label} layer",
+                                    text = stringResource(R.string.social_info_currently_worn_on_layer, wornHeaderEntry.wearableType.label),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -1629,7 +1629,7 @@ private fun InventoryActionBottomSheet(
                             SafeListItem(
                                 headlineContent = {
                                     Text(
-                                        text = "Rez in World",
+                                        text = stringResource(R.string.social_info_rez_in_world),
                                         modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
                                     )
                                 },
@@ -1661,7 +1661,7 @@ private fun InventoryActionBottomSheet(
                                     Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
                                 },
                                 supportingContent = wt?.let { slot ->
-                                    { Text("Updates ${slot.label} wearable layer & Current Outfit") }
+                                    { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, slot.label)) }
                                 },
                                 leadingContent = {
                                     Icon(
@@ -1680,7 +1680,7 @@ private fun InventoryActionBottomSheet(
                             if (wt != null && !wt.isBodyPart) {
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
-                                    supportingContent = { Text("Wear on top of existing ${wt.label} layers") },
+                                    supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
                                     leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                                     modifier = Modifier
                                         .clickable(role = Role.Button) {
@@ -1697,7 +1697,7 @@ private fun InventoryActionBottomSheet(
                                     supportingContent = if (isMandatory) {
                                         { Text(stringResource(R.string.social_info_required_body_part_cannot_be)) }
                                     } else {
-                                        { Text("Remove from ${wornEntry.wearableType.label}") }
+                                        { Text(stringResource(R.string.social_info_remove_from_layer, wornEntry.wearableType.label)) }
                                     },
                                     leadingContent = {
                                         Icon(
@@ -1908,7 +1908,7 @@ private fun InventoryActionBottomSheet(
 
                 if (caps.isProtectedSystemFolder && !caps.isTrashRootFolder) {
                     Text(
-                        text = "Protected system folders cannot be renamed, moved, or deleted.",
+                        text = stringResource(R.string.social_info_protected_system_folders),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -2298,7 +2298,7 @@ fun GroupsScreen(host: ViewerHost) {
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(msg.subject, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Text("From ${msg.fromName}", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                Text(stringResource(R.string.social_info_from_sender, msg.fromName), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                                 Text(msg.message, style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -2335,7 +2335,8 @@ fun GroupsScreen(host: ViewerHost) {
                                 Column(Modifier.weight(1f)) {
                                     Text(n.subject.ifBlank { "(No Subject)" }, style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        "By ${n.fromName}" + if (n.hasAttachment) " · Has attachment" else "",
+                                        stringResource(R.string.social_info_by_sender, n.fromName) +
+                                            if (n.hasAttachment) stringResource(R.string.social_info_has_attachment_suffix) else "",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cs.onSurfaceVariant,
                                     )
@@ -2428,7 +2429,7 @@ fun GroupsScreen(host: ViewerHost) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Group Notices (${liveNotices.size})",
+                        stringResource(R.string.social_info_group_notices_count, liveNotices.size),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.primary,
@@ -2481,7 +2482,7 @@ fun GroupsScreen(host: ViewerHost) {
     confirmLeave?.let { grp ->
         AlertDialog(
             onDismissRequest = { confirmLeave = null },
-            title = { Text("Leave ${grp.name}?") },
+            title = { Text(stringResource(R.string.social_info_leave_group, grp.name)) },
             text = { Text(stringResource(R.string.social_info_you_will_forfeit_your_group)) },
             confirmButton = {
                 ThemedButton(
@@ -2775,7 +2776,7 @@ fun OffersBanner(host: ViewerHost) {
                 }
                 if (offers.size > 1) {
                     Text(
-                        text = "1 of ${offers.size}",
+                        text = stringResource(R.string.social_info_offer_position, offers.size),
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
@@ -2785,7 +2786,7 @@ fun OffersBanner(host: ViewerHost) {
                 is PendingOffer.InventoryOffer -> {
                     val senderLabel = senderDisplayName(first.fromName) + if (first.isTaskOffer) " (scripted object)" else ""
                     Text(
-                        text = "From: $senderLabel",
+                        text = stringResource(R.string.social_info_from_sender_label, senderLabel),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
@@ -2810,7 +2811,7 @@ fun OffersBanner(host: ViewerHost) {
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Invited by ${senderDisplayName(first.fromName)}",
+                        text = stringResource(R.string.social_info_invited_by, senderDisplayName(first.fromName)),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     val paid = first.membershipFee > 0
