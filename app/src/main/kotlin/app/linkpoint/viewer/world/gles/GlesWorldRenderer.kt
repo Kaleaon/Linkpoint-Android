@@ -791,7 +791,9 @@ class GlesWorldRenderer(
             }
         }
         avatarTracker.updateJointOverrides(avatarSkins, animeshSkins)
-        avatarTracker.refreshHiddenClassicSlots(session.scene, drawn.keys)
+        if (avatarTracker.refreshHiddenClassicSlots(session.scene, drawn.keys).isNotEmpty()) {
+            retainedDrawCache.invalidate()
+        }
 
         if (budget.predictivePreloadsAllowed) {
             textures?.let { runPredictiveTexturePreload(it, nowNanos) }

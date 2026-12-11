@@ -8,6 +8,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.*
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
@@ -854,5 +855,96 @@ class AvatarSystemTest {
                 assertSame("flattenCompactedPalette must reuse provided scratch array", scratchPerAvatar[a], out)
             }
         }
+    }
+
+    @Test
+    fun hiddenClassicSlotsExcludesHudAttachmentsAndIncludesLinkedChildPrims() {
+        val store = SceneStore()
+        val avatarId = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
+        val avatar = SimObject(localId = 100L, fullId = avatarId, pcode = PCode.AVATAR)
+        fun faceOf(texId: UUID) = FaceAppearance(
+            textureId = texId,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val hudPreview = SimObject(
+            localId = 101L,
+            parentId = 100L,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            textures = TextureEntry(
+                default = faceOf(AvatarTextureSlots.BOM_HEAD),
+                faces = emptyMap(),
+            ),
+        )
+        val bodyRoot = SimObject(
+            localId = 102L,
+            parentId = 100L,
+            attachmentPoint = 1, // Chest
+            textures = TextureEntry(
+                default = faceOf(FaceAppearance.BLANK_ID),
+                faces = emptyMap(),
+            ),
+        )
+        val bodyChildPrim = SimObject(
+            localId = 103L,
+            parentId = 102L,
+            attachmentPoint = 0,
+            textures = TextureEntry(
+                default = faceOf(AvatarTextureSlots.BOM_UPPER),
+                faces = emptyMap(),
+            ),
+        )
+        store.putForTest(avatar)
+        store.putForTest(hudPreview)
+        store.putForTest(bodyRoot)
+        store.putForTest(bodyChildPrim)
+
+        // Direct call to hiddenClassicSlots must ignore HUD attachments even if passed directly.
+        val directHidden = AvatarAppearanceResolver.hiddenClassicSlots(listOf(hudPreview, bodyRoot, bodyChildPrim))
+        assertEquals(setOf(AvatarTextureSlots.UPPER_BAKED), directHidden)
+
+        // SceneStore.bodyAttachmentsOf excludes HUDs and traverses linked child prims.
+        val bodyAttachments = store.bodyAttachmentsOf(100L)
+        assertEquals(setOf(102L, 103L), bodyAttachments.map { it.localId }.toSet())
+        assertEquals(setOf(AvatarTextureSlots.UPPER_BAKED), AvatarAppearanceResolver.hiddenClassicSlots(bodyAttachments))
+    }
+
+    @Test
+    fun sceneStoreAppearanceRevisionAndObserveFlowEmitOnMutations() = kotlinx.coroutines.test.runTest {
+        val store = SceneStore()
+        val avatarId = UUID.fromString("bbbbbbbb-1111-2222-3333-444444444444")
+        val initialRev = store.appearanceRevision.value
+        assertNull(store.avatarAppearance(avatarId))
+
+        val params = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 200.toByte() }
+        store.applyAvatarAppearance(
+            avatarId = avatarId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = params,
+            appearanceVersion = 3,
+            cofVersion = 7,
+            hoverHeight = Vec3(0f, 0f, 0.1f),
+        )
+        val revAfterAppearance = store.appearanceRevision.value
+        assertTrue("appearanceRevision must advance on applyAvatarAppearance", revAfterAppearance > initialRev)
+
+        val observed = store.observeAvatarAppearance(avatarId).first()
+        assertNotNull(observed)
+        assertEquals(200.toByte(), observed!!.visualParams[VisualParams.IDX_HEIGHT])
+        assertEquals(0.1f, observed.hoverHeight.z, 1e-4f)
+
+        store.setAvatarHoverHeight(avatarId, 0.25f)
+        val revAfterHover = store.appearanceRevision.value
+        assertTrue("appearanceRevision must advance on hover height change", revAfterHover > revAfterAppearance)
+
+        store.applyAvatarAnimation(avatarId, listOf(UUID.fromString("6ed24bd8-91aa-4b12-ccc7-c97c857ab4e0")))
+        val revAfterAnim = store.appearanceRevision.value
+        assertTrue("appearanceRevision must advance on animation change", revAfterAnim > revAfterHover)
+
+        store.clear()
+        assertTrue("appearanceRevision must advance on clear", store.appearanceRevision.value > revAfterAnim)
+        assertNull(store.avatarAppearance(avatarId))
     }
 }

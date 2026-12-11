@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -42,7 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import app.linkpoint.viewer.ui.components.SafeListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
@@ -68,12 +66,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.core.scene.Vec3
-import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -644,91 +638,16 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
 
 @Composable
 private fun BodyShapeSlidersTab(host: ViewerHost) {
-    val selfId = host.session.selfId
-    var params by remember(selfId) {
-        val current = host.session.scene.avatarAppearance(selfId)?.visualParams
-        mutableStateOf(if (current != null && current.isNotEmpty()) current.copyOf() else VisualParams.defaultParams())
-    }
-    var syncStatus by remember { mutableStateOf<String?>(null) }
-    val cs = MaterialTheme.colorScheme
-
-    fun applyParams(next: ByteArray) {
-        params = next
-        if (selfId != null) {
-            val prev = host.session.scene.avatarAppearance(selfId)
-            host.session.scene.applyAvatarAppearance(
-                avatarId = selfId,
-                textureEntryBytes = ByteArray(0),
-                visualParams = next,
-                appearanceVersion = prev?.appearanceVersion ?: 1,
-                cofVersion = prev?.cofVersion ?: 1,
-                hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+    BodyShapeStudioContent(
+        host = host,
+        onOpenLivePreview = {
+            host.requestAppNavigation(
+                tab = "WORLD",
+                worldTool = "BODY_SHAPE",
+                zenMode = false,
             )
-        }
-    }
-
-    val grouped = remember { VisualParams.EDITABLE_SLIDERS.groupBy { it.category } }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item(key = "shape_header") {
-            ThemedToolPanel(
-                title = "Live Shape Morphs",
-                subtitle = "Updates fitted-mesh collision volumes locally & syncs VisualParams to the grid",
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            applyParams(VisualParams.defaultParams())
-                            syncStatus = "Reset local shape sliders"
-                        },
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
-                    ) { Text(stringResource(R.string.settings_outfits_appearance_reset_neutral)) }
-                    Button(
-                        onClick = {
-                            host.session.syncAvatarAppearance(params)
-                            syncStatus = "Synced body shape to grid"
-                        },
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("shape_sync_grid"),
-                    ) {
-                        Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text(stringResource(R.string.settings_outfits_appearance_sync_to_grid))
-                    }
-                }
-                syncStatus?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
-                        modifier = Modifier.linkpointPoliteStatus(),
-                    )
-                }
-            }
-        }
-        for ((category, sliders) in grouped) {
-            item(key = "shape_cat_$category") {
-                ThemedSectionTitle(category)
-            }
-            items(sliders, key = { it.id }) { spec ->
-                val value = VisualParams.readSlider(params, spec)
-                ThemedLabeledSlider(
-                    label = spec.label,
-                    value = value,
-                    onValueChange = { applyParams(VisualParams.writeSlider(params, spec, it)) },
-                    valueRange = 0f..1f,
-                    unit = SliderValueUnit.PERCENT,
-                    sliderModifier = Modifier.testTag("shape_slider_${spec.id}"),
-                )
-            }
-        }
-    }
+        },
+    )
 }
 
 @Composable
