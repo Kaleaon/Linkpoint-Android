@@ -12,12 +12,12 @@ import java.util.UUID
 object AvatarTextureSlots {
     // Classic layer slots (fallbacks when a simulator sends unbaked textures).
     const val HEAD_BODYPAINT = 0
-    const val UPPER_BODYPAINT = 1
-    const val LOWER_BODYPAINT = 2
+    const val UPPER_SHIRT = 1
+    const val LOWER_PANTS = 2
     const val EYES_IRIS = 3
     const val HAIR = 4
-    const val UPPER_SHIRT = 5
-    const val LOWER_PANTS = 6
+    const val UPPER_BODYPAINT = 5
+    const val LOWER_BODYPAINT = 6
     const val SKIRT = 18
 
     // Server-side baked / Bakes on Mesh slots.
@@ -25,13 +25,13 @@ object AvatarTextureSlots {
     const val UPPER_BAKED = 9
     const val LOWER_BAKED = 10
     const val EYES_BAKED = 11
-    const val SKIRT_BAKED = 12
-    const val HAIR_BAKED = 19
-    const val LEFTARM_BAKED = 20
-    const val LEFTLEG_BAKED = 21
-    const val AUX1_BAKED = 22
-    const val AUX2_BAKED = 23
-    const val AUX3_BAKED = 24
+    const val SKIRT_BAKED = 19
+    const val HAIR_BAKED = 20
+    const val LEFTARM_BAKED = 40
+    const val LEFTLEG_BAKED = 41
+    const val AUX1_BAKED = 42
+    const val AUX2_BAKED = 43
+    const val AUX3_BAKED = 44
 
     /** Official `IMG_INVISIBLE`: fully hides the avatar/attachment face. */
     val IMG_INVISIBLE: UUID = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
