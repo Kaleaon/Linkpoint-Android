@@ -168,12 +168,11 @@ import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.OpenXrSessionManager
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -415,6 +414,18 @@ fun WorldScreen(
     var selectedSnapshotFormat by remember { mutableStateOf(SnapshotFormat.JPEG) }
     var selectedSnapshotResolution by remember { mutableStateOf(SnapshotResolution.NATIVE) }
     var showEepEditor by remember { mutableStateOf(false) }
+    var showSnapshotPreview by remember { mutableStateOf(false) }
+    var snapshotPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var hideHudBeforeSnapshotCapture by remember { mutableStateOf(false) }
+    var retakingSnapshotPreview by remember { mutableStateOf(false) }
+    DisposableEffect(snapshotPreviewBitmap) {
+        val current = snapshotPreviewBitmap
+        onDispose {
+            if (current != null && !current.isRecycled) {
+                current.recycle()
+            }
+        }
+    }
     val connectionState by host.session.state.collectAsState()
     var hudMenuOpen by remember { mutableStateOf(false) }
     var hudEditLayoutMode by remember { mutableStateOf(false) }
@@ -440,11 +451,15 @@ fun WorldScreen(
             diagnosticPickMode = false
             quickTouchBanner = null
             showEepEditor = false
+            showSnapshotPreview = false
+            snapshotPreviewBitmap = null
         }
     }
     LaunchedEffect(connectionState) {
         if (connectionState == ConnectionState.DISCONNECTED || connectionState == ConnectionState.LOGGING_OUT) {
             showEepEditor = false
+            showSnapshotPreview = false
+            snapshotPreviewBitmap = null
         }
     }
     LaunchedEffect(rlvaEnabled, rlvaRestrictions) {
@@ -485,6 +500,7 @@ fun WorldScreen(
         hudEditLayoutMode ||
         showHoverPopover ||
         showEepEditor ||
+        showSnapshotPreview ||
         capturing360 ||
         pendingTeleportPrompt != null ||
         activeTeleport != null ||
@@ -645,13 +661,17 @@ fun WorldScreen(
         }
     }
 
-    // Back button closes diagnostic pick mode, HUD Adjust mode, hover popover, EEP dialog, HUD menu, pick sheet, or floating tool drawer first.
-    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showHoverPopover || showEepEditor || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
+    // Back button closes diagnostic pick mode, HUD Adjust mode, hover popover, EEP dialog, snapshot preview, HUD menu, pick sheet, or floating tool drawer first.
+    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showHoverPopover || showEepEditor || showSnapshotPreview || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
         when {
             diagnosticPickMode -> diagnosticPickMode = false
             hudEditLayoutMode -> hudEditLayoutMode = false
             showHoverPopover -> showHoverPopover = false
             showEepEditor -> showEepEditor = false
+            showSnapshotPreview -> {
+                showSnapshotPreview = false
+                snapshotPreviewBitmap = null
+            }
             hudMenuOpen -> hudMenuOpen = false
             selectedPick != null -> selectedPick = null
             else -> activeTool = ActiveWorldTool.NONE
@@ -1126,33 +1146,75 @@ fun WorldScreen(
     }
 
     fun triggerUploadSnapshotToSl() {
-        if (capturingPhoto) return
+        if (capturingPhoto || retakingSnapshotPreview) return
         val sv = surfaceViewRef ?: return
-        val format = selectedSnapshotFormat
-        val resolution = selectedSnapshotResolution
         scope.launch {
-            runPhototoolsUploadSnapshot(
-                format = format,
-                resolution = resolution,
-                captureBytes = { fmt, res -> SnapshotCapture.capture2dBytes(sv, fmt, res) },
-                uploadTexture = { name, bytes -> host.session.uploadTexture(name = name, imageBytes = bytes) },
-                assetNameFactory = {
-                    val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                    "Linkpoint Snapshot $ts"
-                },
-                onCapturingChanged = { capturingPhoto = it },
-                onHaptic = performHaptic,
-                onStatus = { captureStatus = it },
-                statusUploading = ctx.getString(R.string.phototools_status_uploading_sl),
-                statusCaptureFailed = ctx.getString(R.string.phototools_status_snapshot_failed),
-                statusUploaded = { id ->
-                    ctx.getString(R.string.phototools_status_uploaded_sl, id.toString().take(8))
-                },
-                statusUploadFailed = { reason ->
-                    ctx.getString(R.string.phototools_status_upload_failed, reason)
-                },
-                unknownError = ctx.getString(R.string.phototools_error_unknown),
-            )
+            capturingPhoto = true
+            val previousHudId = if (hideHudBeforeSnapshotCapture) renderer.displayedHudId else null
+            try {
+                if (hideHudBeforeSnapshotCapture) {
+                    if (previousHudId != null) {
+                        renderer.selectHud(null)
+                        displayedHud = null
+                    }
+                    delay(80)
+                }
+                val bmp = SnapshotCapture.captureSurfaceBitmap(sv)
+                if (bmp != null) {
+                    snapshotPreviewBitmap = bmp
+                    showSnapshotPreview = true
+                } else {
+                    performHaptic(HapticEffect.REJECT)
+                    captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                performHaptic(HapticEffect.REJECT)
+                captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
+            } finally {
+                if (previousHudId != null) {
+                    renderer.selectHud(previousHudId)
+                    displayedHud = renderer.displayedHudId
+                }
+                capturingPhoto = false
+            }
+        }
+    }
+
+    fun retakeSnapshotPreview() {
+        if (capturingPhoto || retakingSnapshotPreview) return
+        val sv = surfaceViewRef ?: return
+        scope.launch {
+            retakingSnapshotPreview = true
+            val previousHudId = if (hideHudBeforeSnapshotCapture) renderer.displayedHudId else null
+            try {
+                if (hideHudBeforeSnapshotCapture) {
+                    if (previousHudId != null) {
+                        renderer.selectHud(null)
+                        displayedHud = null
+                    }
+                    delay(80)
+                }
+                val bmp = SnapshotCapture.captureSurfaceBitmap(sv)
+                if (bmp != null) {
+                    snapshotPreviewBitmap = bmp
+                } else {
+                    performHaptic(HapticEffect.REJECT)
+                    captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                performHaptic(HapticEffect.REJECT)
+                captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
+            } finally {
+                if (previousHudId != null) {
+                    renderer.selectHud(previousHudId)
+                    displayedHud = renderer.displayedHudId
+                }
+                retakingSnapshotPreview = false
+            }
         }
     }
 
@@ -3210,6 +3272,25 @@ fun WorldScreen(
             EepEditorDialog(
                 host = host,
                 onDismiss = { showEepEditor = false },
+            )
+        }
+        if (showSnapshotPreview) {
+            SnapshotPreviewSheet(
+                host = host,
+                rawBitmap = snapshotPreviewBitmap,
+                selectedFormat = selectedSnapshotFormat,
+                selectedResolution = selectedSnapshotResolution,
+                hideHudBeforeCapture = hideHudBeforeSnapshotCapture,
+                retaking = retakingSnapshotPreview,
+                onSelectFormat = { selectedSnapshotFormat = it },
+                onSelectResolution = { selectedSnapshotResolution = it },
+                onHideHudBeforeCaptureChange = { hideHudBeforeSnapshotCapture = it },
+                onRetake = { retakeSnapshotPreview() },
+                onDismiss = {
+                    showSnapshotPreview = false
+                    snapshotPreviewBitmap = null
+                },
+                onStatusMessage = { captureStatus = it },
             )
         }
         }

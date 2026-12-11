@@ -218,7 +218,7 @@ fun PhototoolsDrawer(
             ) {
                 ThemedHudChip(
                     label = stringResource(
-                        if (capturing) R.string.phototools_action_uploading else R.string.phototools_action_upload_sl,
+                        if (capturing) R.string.snapshot_preview_capturing else R.string.phototools_action_upload_sl,
                     ),
                     icon = Icons.Filled.CloudUpload,
                     onClick = { if (!capturing) onUploadSnapshotToSl() },
