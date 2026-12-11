@@ -64,6 +64,12 @@ class InventoryRepository(
             udpCall = { udpDataSource.deleteItem(itemId) },
         )
 
+    suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> =
+        withFallback(
+            aisCall = { it.deleteItemWithVersions(itemId) },
+            udpCall = { AisMutationResult(udpDataSource.deleteItem(itemId)) },
+        )
+
     suspend fun createLink(
         folderId: String,
         targetId: String,
@@ -75,6 +81,22 @@ class InventoryRepository(
         withFallback(
             aisCall = { it.createLink(folderId, targetId, assetType, invType, name, description) },
             udpCall = { udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description) },
+        )
+
+    suspend fun createLinkWithVersions(
+        folderId: String,
+        targetId: String,
+        assetType: Int = 24,
+        invType: Int = 18,
+        name: String,
+        description: String = "",
+    ): AisMutationResult<String?> =
+        withFallback(
+            aisCall = {
+                val res = it.createLinkWithVersions(folderId, targetId, assetType, invType, name, description)
+                AisMutationResult(res.value, res.updatedCategoryVersions)
+            },
+            udpCall = { AisMutationResult(udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description)) },
         )
 
     private suspend inline fun <T> withFallback(
