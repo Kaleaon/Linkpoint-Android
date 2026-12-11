@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.inventory.NotecardParser
+import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
@@ -568,11 +569,51 @@ fun AssetUploadScreen(
                     }
                     quoteState = UploadQuoteState.Quoted(quote)
                     statusNotice = "Server quoted ${AssetUploadLogic.formatLindenOrPlaceholder(quote.uploadPrice)} for \"$cleanName\"."
-                } catch (e: CancellationException) {
-                    throw e
+                } catch (ce: CancellationException) {
+                    throw ce
                 } catch (err: Exception) {
                     quoteState = UploadQuoteState.Failed(err.message ?: "Could not obtain upload fee quote from grid.")
                 }
+            }
+        }
+    }
+
+    fun executeConfirmedUpload(
+        quote: AssetUploadQuote,
+        payloadBytes: ByteArray,
+        currentInspection: AssetInspection?,
+    ) {
+        if (uploading) return
+        uploadError = null
+        uploading = true
+        quoteState = UploadQuoteState.Uploading(quote)
+        scope.launch {
+            try {
+                val result = host.session.confirmAssetUpload(quote = quote, payload = payloadBytes)
+                val wasCollada = (currentInspection as? AssetInspection.Mesh)?.isColladaSource == true
+                receipts = listOf(
+                    UploadedAssetReceipt(
+                        kind = kind,
+                        name = quote.name,
+                        assetId = result.assetId,
+                        convertedFromCollada = wasCollada,
+                    ),
+                ) + receipts.take(9)
+                quoteState = UploadQuoteState.Idle
+                val resolvedFolderLabel = inventory.folders[result.folderId]?.name ?: targetFolderName
+                statusNotice = "Uploaded \"${quote.name}\" to $resolvedFolderLabel (inventory & L$ balance refreshed)."
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                val nextState = AssetUploadLogic.transitionAfterUploadFailure(e)
+                quoteState = nextState
+                uploadError = when (nextState) {
+                    is UploadQuoteState.Expired -> nextState.message
+                    is UploadQuoteState.Failed -> nextState.message
+                    else -> e.message ?: "Asset upload failed"
+                }
+            } finally {
+                uploading = false
             }
         }
     }
@@ -602,31 +643,26 @@ fun AssetUploadScreen(
             if (payloadBytes == null || payloadBytes.isEmpty()) {
                 uploadError = "Encoded payload is empty; re-select the asset file."
             } else {
-                uploadError = null
-                uploading = true
-                scope.launch {
-                    try {
-                        val result = host.session.confirmAssetUpload(currentQuote, payloadBytes)
-                        val wasCollada = (currentInspection as? AssetInspection.Mesh)?.isColladaSource == true
-                        receipts = listOf(
-                            UploadedAssetReceipt(
-                                kind = kind,
-                                name = currentQuote.name,
-                                assetId = result.assetId,
-                                convertedFromCollada = wasCollada,
-                            ),
-                        ) + receipts.take(9)
-                        quoteState = UploadQuoteState.Idle
-                        val resolvedFolderLabel = inventory.folders[result.folderId]?.name ?: targetFolderName
-                        statusNotice = "Uploaded \"${currentQuote.name}\" to $resolvedFolderLabel (inventory & L$ balance refreshed)."
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        uploadError = e.message ?: "Asset upload failed"
-                    } finally {
-                        uploading = false
-                    }
-                }
+                quoteState = UploadQuoteState.Confirming(currentQuote)
+                host.openPaymentModal(
+                    PaymentTarget.AssetUploadFee(
+                        assetName = currentQuote.name,
+                        assetTypeLabel = kind.shortLabel,
+                        quotedFeeLinden = currentQuote.uploadPrice,
+                        targetFolderName = targetFolderName,
+                        onConfirmUpload = {
+                            executeConfirmedUpload(
+                                quote = currentQuote,
+                                payloadBytes = payloadBytes,
+                                currentInspection = currentInspection,
+                            )
+                        },
+                        onCancelUpload = {
+                            quoteState = AssetUploadLogic.transitionAfterCancel(quoteState)
+                            statusNotice = "Upload cancelled — no L$ was charged."
+                        },
+                    ),
+                )
             }
         }
     }
@@ -656,7 +692,7 @@ fun AssetUploadScreen(
                                 uploadError = null
                                 statusNotice = null
                                 meshStage = MeshConversionStage.NO_FILE
-                                quoteState = UploadQuoteState.Idle
+                                invalidateQuote()
                             }
                         },
                         modifier = Modifier.testTag("upload_kind_${assetKind.name.lowercase()}"),
@@ -930,6 +966,14 @@ fun AssetUploadScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.primary,
                     modifier = Modifier.linkpointPoliteStatus().testTag("upload_status_notice"),
+                )
+            }
+
+            if (quoteState is UploadQuoteState.Quoting) {
+                LinkpointLoadingState(
+                    modifier = Modifier.fillMaxWidth().testTag("upload_quoting_state"),
+                    layout = LinkpointLoadingLayout.Block,
+                    label = stringResource(R.string.upload_quoting_label, kind.shortLabel),
                 )
             }
 
