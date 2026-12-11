@@ -384,19 +384,25 @@ data class InventoryState(
         return result
     }
 
-    /** Human-readable `/` path for [folderId] (e.g. `My Inventory / Notecards`). */
-    fun folderBreadcrumb(folderId: UUID): String {
-        val segments = ArrayList<String>()
+    /** Ordered ancestor folders from [rootId] down to [folderId] for clickable breadcrumb navigation. */
+    fun folderBreadcrumbFolders(folderId: UUID): List<InventoryFolder> {
+        val chain = ArrayList<InventoryFolder>()
         var cur: UUID? = folderId
         val visited = HashSet<UUID>()
         while (cur != null && visited.add(cur)) {
             val f = folders[cur] ?: break
-            segments.add(f.name.ifBlank { "Folder" })
+            chain.add(f)
             if (cur == rootId) break
             cur = f.parentId
         }
+        return chain.asReversed()
+    }
+
+    /** Human-readable `/` path for [folderId] (e.g. `My Inventory / Notecards`). */
+    fun folderBreadcrumb(folderId: UUID): String {
+        val segments = folderBreadcrumbFolders(folderId)
         if (segments.isEmpty()) return "—"
-        return segments.asReversed().joinToString(" / ")
+        return segments.joinToString(" / ") { it.name.ifBlank { "Folder" } }
     }
 
     /** Navigation path from immediately below [rootId] down to [folderId], suitable for UI `path` state. */
@@ -413,23 +419,42 @@ data class InventoryState(
         return chain.asReversed()
     }
 
-    /** Searches across all known folders (excluding [rootId] itself) matching [query] case-insensitively. */
-    fun searchFolders(query: String): List<InventoryFolder> {
+    /**
+     * Searches across all known folders (excluding [rootId] itself) matching [query] case-insensitively.
+     * Excludes Trash and its descendants unless [includeTrash] is true.
+     */
+    fun searchFolders(query: String, includeTrash: Boolean = false): List<InventoryFolder> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
+        val trashId = if (includeTrash) null else trashFolderId()
         return folders.values
-            .filter { it.id != rootId && it.name.contains(q, ignoreCase = true) }
+            .filter { folder ->
+                folder.id != rootId &&
+                    (trashId == null || !isInSubtree(folder.id, trashId)) &&
+                    folder.name.contains(q, ignoreCase = true)
+            }
             .sortedBy { it.name.lowercase() }
     }
 
-    /** Searches across all loaded items in all loaded folders matching [query] by name or description. */
-    fun searchItems(query: String): List<InventoryItem> {
+    /**
+     * Searches across all loaded items in all loaded folders matching [query] by name or description.
+     * Excludes items inside Trash unless [includeTrash] is true, and optionally filters by [assetTypes]
+     * using [effectiveAssetType] so `AT_LINK` items match their target type.
+     */
+    fun searchItems(
+        query: String,
+        assetTypes: Set<Int>? = null,
+        includeTrash: Boolean = false,
+    ): List<InventoryItem> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
+        val trashId = if (includeTrash) null else trashFolderId()
         val seen = HashSet<UUID>()
         val matches = ArrayList<InventoryItem>()
         for (folderItems in items.values) {
             for (item in folderItems) {
+                if (trashId != null && isInSubtree(item.parentId, trashId)) continue
+                if (!assetTypes.isNullOrEmpty() && effectiveAssetType(item) !in assetTypes) continue
                 if ((item.name.contains(q, ignoreCase = true) || item.description.contains(q, ignoreCase = true)) && seen.add(item.id)) {
                     matches.add(item)
                 }
