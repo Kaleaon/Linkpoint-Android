@@ -43,6 +43,9 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Theme-matched Second Life / OpenSim Grid Directory Search (Places, Events, Groups, People, Classifieds).
@@ -104,14 +107,14 @@ fun GridSearchScreen(host: ViewerHost) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
+                ThemedTextField(
                     value = query,
                     onValueChange = { query = it; statusMessage = null },
                     label = { Text(stringResource(R.string.commerce_grid_search_search, tab.label.lowercase())) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).testTag("grid_search_input"),
                 )
-                Button(
+                ThemedButton(
                     onClick = {
                         statusMessage = null
                         statusIsError = true
@@ -357,7 +360,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
                     if (info.ownerId != Messages.NULL_UUID) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 val ownerId = info.ownerId
                                 val ownerName = host.session.knownName(ownerId) ?: "Resident"
@@ -367,11 +370,12 @@ fun GridSearchScreen(host: ViewerHost) {
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_place_owner_profile"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.commerce_grid_search_owner_profile))
                         }
                     }
-                    Button(
+                    ThemedButton(
                         onClick = {
                             val label = "${info.name.ifBlank { info.simName }} (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})"
                             val handle = info.regionHandle
@@ -458,7 +462,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
                     if (ownerId != Messages.NULL_UUID) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 val hostName = info.creator.ifBlank { host.session.knownName(ownerId) ?: "Host" }
                                 selectedEvent = null
@@ -467,11 +471,12 @@ fun GridSearchScreen(host: ViewerHost) {
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_event_host_profile"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.commerce_grid_search_host_profile))
                         }
                     }
-                    Button(
+                    ThemedButton(
                         onClick = {
                             val label = "${info.name.ifBlank { info.simName }} (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})"
                             val handle = info.regionHandle
@@ -561,7 +566,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
                     if (profile.founderId != Messages.NULL_UUID) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 val founderId = profile.founderId
                                 val founderName = host.session.knownName(founderId) ?: "Founder"
@@ -572,12 +577,13 @@ fun GridSearchScreen(host: ViewerHost) {
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_group_founder_profile"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.commerce_grid_search_owner_profile))
                         }
                     }
                     if (isMember) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 host.session.activateGroup(profile.groupId)
                                 statusIsError = false
@@ -586,10 +592,11 @@ fun GridSearchScreen(host: ViewerHost) {
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_group_activate"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.commerce_grid_search_activate_tag))
                         }
-                        Button(
+                        ThemedButton(
                             onClick = {
                                 host.session.startGroupSession(profile.groupId)
                                 host.groupTarget.value = profile.groupId to profile.name
@@ -605,13 +612,14 @@ fun GridSearchScreen(host: ViewerHost) {
                         }
                     } else if (profile.openEnrollment) {
                         if (needsFeeConfirmation) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = { confirmJoinFeeGroupId = null },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.commerce_grid_search_cancel))
                             }
-                            Button(
+                            ThemedButton(
                                 enabled = !joiningGroup,
                                 onClick = {
                                     scope.launch {
@@ -631,7 +639,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 Text(stringResource(R.string.commerce_grid_search_confirm_join_l, profile.membershipFee))
                             }
                         } else {
-                            Button(
+                            ThemedButton(
                                 enabled = !joiningGroup,
                                 onClick = {
                                     if (profile.membershipFee > 0) {
@@ -655,12 +663,13 @@ fun GridSearchScreen(host: ViewerHost) {
                             }
                         }
                     } else {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {},
                             enabled = false,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_group_invite_only"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.commerce_grid_search_invite_only))
                         }
@@ -709,7 +718,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
                     if (detail.creatorId != Messages.NULL_UUID) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 val creatorId = detail.creatorId
                                 val creatorName = host.session.knownName(creatorId) ?: "Resident"
@@ -719,12 +728,13 @@ fun GridSearchScreen(host: ViewerHost) {
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_classified_creator_profile"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.commerce_grid_search_creator_profile))
                         }
                     }
                     if (detail.simName.isNotBlank()) {
-                        Button(
+                        ThemedButton(
                             onClick = {
                                 val sim = detail.simName
                                 val tz = detail.posGlobalZ.toFloat()

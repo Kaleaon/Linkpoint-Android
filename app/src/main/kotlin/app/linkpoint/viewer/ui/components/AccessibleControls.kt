@@ -16,19 +16,14 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -909,44 +904,25 @@ fun ThemedEntityActionButton(
             modifier = Modifier.clearAndSetSemantics {},
         )
     }
-    when (style) {
-        EntityActionButtonStyle.FILLED -> Button(
-            onClick = onClick,
-            enabled = enabled,
-            colors = colors ?: ButtonDefaults.buttonColors(),
-            contentPadding = contentPadding,
-            modifier = buttonModifier,
-            content = buttonContent,
-        )
-        EntityActionButtonStyle.TONAL -> FilledTonalButton(
-            onClick = onClick,
-            enabled = enabled,
-            colors = colors ?: ButtonDefaults.filledTonalButtonColors(),
-            contentPadding = contentPadding,
-            modifier = buttonModifier,
-            content = buttonContent,
-        )
-        EntityActionButtonStyle.OUTLINED -> OutlinedButton(
-            onClick = onClick,
-            enabled = enabled,
-            colors = colors ?: ButtonDefaults.outlinedButtonColors(),
-            contentPadding = contentPadding,
-            modifier = buttonModifier,
-            content = buttonContent,
-        )
-        EntityActionButtonStyle.TEXT -> TextButton(
-            onClick = onClick,
-            enabled = enabled,
-            colors = colors ?: ButtonDefaults.textButtonColors(),
-            contentPadding = contentPadding,
-            modifier = buttonModifier,
-            content = buttonContent,
-        )
+    val variant = when (style) {
+        EntityActionButtonStyle.FILLED -> ThemedButtonVariant.PRIMARY
+        EntityActionButtonStyle.TONAL -> ThemedButtonVariant.TONAL
+        EntityActionButtonStyle.OUTLINED -> ThemedButtonVariant.OUTLINED
+        EntityActionButtonStyle.TEXT -> ThemedButtonVariant.TEXT
     }
+    ThemedButton(
+        onClick = onClick,
+        modifier = buttonModifier,
+        variant = variant,
+        enabled = enabled,
+        colors = colors,
+        contentPadding = contentPadding,
+        content = buttonContent,
+    )
 }
 
 /**
- * Accessible >= 48.dp entity-qualified [FilterChip] with a non-color check indicator when selected
+ * Accessible >= 48.dp entity-qualified [ThemedChip] with a non-color check indicator when selected
  * and an accessible name starting with [label] followed by [entityName] (WCAG 2.2 SC 1.4.1, 2.4.6, 2.5.3).
  */
 @Composable
@@ -965,21 +941,8 @@ fun ThemedEntityFilterChip(
         entity = entityName,
         fallbackEntity = fallbackEntity,
     )
-    FilterChip(
-        selected = selected,
-        enabled = enabled,
+    ThemedChip(
         onClick = onClick,
-        leadingIcon = if (selected && showSelectedCheck) {
-            {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        } else {
-            null
-        },
         label = {
             Text(
                 text = label,
@@ -993,6 +956,19 @@ fun ThemedEntityFilterChip(
             .semantics(mergeDescendants = true) {
                 contentDescription = spokenLabel
             },
+        selected = selected,
+        enabled = enabled,
+        leadingIcon = if (selected && showSelectedCheck) {
+            {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        } else {
+            null
+        },
     )
 }
 

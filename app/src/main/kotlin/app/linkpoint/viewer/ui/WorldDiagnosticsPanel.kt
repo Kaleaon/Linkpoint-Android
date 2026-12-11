@@ -43,14 +43,10 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -100,6 +96,10 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 enum class DiagnosticsTab(val label: String) {
     OBJECTS("Objects"),
@@ -433,7 +433,7 @@ fun WorldDiagnosticsPanel(
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
                     )
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = bugSummaryDraft,
                         onValueChange = { bugSummaryDraft = it.take(300) },
                         label = { Text(stringResource(R.string.world_world_diagnostics_issue_summary_notes_optional)) },
@@ -447,13 +447,13 @@ fun WorldDiagnosticsPanel(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        FilterChip(
+                        ThemedChip(
                             selected = includeFullScene,
                             onClick = { includeFullScene = !includeFullScene },
                             label = { Text(stringResource(R.string.world_world_diagnostics_full_3d_scene)) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_bug_include_scene_chip"),
                         )
-                        FilterChip(
+                        ThemedChip(
                             selected = includeLiveSnapshot,
                             onClick = { includeLiveSnapshot = !includeLiveSnapshot },
                             label = { Text(stringResource(R.string.world_world_diagnostics_live_snapshot)) },
@@ -464,7 +464,7 @@ fun WorldDiagnosticsPanel(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Button(
+                        ThemedButton(
                             enabled = !sendingBugReport && (includeFullScene || includeLiveSnapshot || bugSummaryDraft.isNotBlank()),
                             onClick = { sendWorldSceneBugReport("endpoint") },
                             modifier = Modifier
@@ -476,25 +476,27 @@ fun WorldDiagnosticsPanel(
                             Spacer(Modifier.width(6.dp))
                             Text(if (sendingBugReport) "Sending..." else "Send Report")
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             enabled = !sendingBugReport && (includeFullScene || includeLiveSnapshot || bugSummaryDraft.isNotBlank()),
                             onClick = { sendWorldSceneBugReport("github") },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .semantics { contentDescription = "Open GitHub bug issue with full 3D scene" }
                                 .testTag("diag_bug_send_github_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.world_world_diagnostics_github))
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             enabled = !sendingBugReport && (includeFullScene || includeLiveSnapshot || bugSummaryDraft.isNotBlank()),
                             onClick = { sendWorldSceneBugReport("downloads") },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .semantics { contentDescription = "Save 3D scene report and snapshot to Downloads" }
                                 .testTag("diag_bug_save_downloads_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -592,7 +594,7 @@ private fun ObjectsTabContent(
     onInspectObject: (SceneObjectDiagnostics) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    OutlinedTextField(
+    ThemedTextField(
         value = searchQuery,
         onValueChange = onSearchChange,
         label = { Text(stringResource(R.string.world_world_diagnostics_search_objects_shaders_labels)) },
@@ -619,7 +621,7 @@ private fun ObjectsTabContent(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         for (mode in ObjectSortMode.entries) {
-            FilterChip(
+            ThemedChip(
                 selected = sortMode == mode,
                 onClick = { onSortChange(mode) },
                 label = { Text(stringResource(R.string.world_world_diagnostics_sort, mode.label)) },
@@ -633,7 +635,7 @@ private fun ObjectsTabContent(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         for (cf in ObjectCategoryFilter.entries) {
-            FilterChip(
+            ThemedChip(
                 selected = categoryFilter == cf,
                 onClick = { onCategoryFilterChange(cf) },
                 label = { Text(cf.label) },
@@ -1000,7 +1002,7 @@ private fun InspectTabContent(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 pickHits.forEachIndexed { idx, hit ->
-                    FilterChip(
+                    ThemedChip(
                         selected = idx == selectedHitIndex,
                         onClick = { onSelectPickHit(idx) },
                         label = { Text("#${idx + 1} · ${String.format(Locale.US, "%.2fm", hit.hitDistanceMeters)} (${hit.hitSource})") },

@@ -25,11 +25,9 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,6 +58,8 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Firestorm-style **Area Search** panel with live in-world 3D beacon toggling, focus camera,
@@ -141,7 +141,7 @@ fun AreaSearchPanel(
         onClose = onClose,
         modifier = modifier.testTag("area_search_panel"),
     ) {
-        OutlinedTextField(
+        ThemedTextField(
             value = queryText,
             onValueChange = { queryText = it },
             label = { Text(stringResource(R.string.world_area_search_search_nearby_objects_avatars)) },
@@ -167,31 +167,31 @@ fun AreaSearchPanel(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            FilterChip(
+            ThemedChip(
                 selected = includeObjects,
                 onClick = { includeObjects = !includeObjects },
                 label = { Text(stringResource(R.string.world_area_search_objects)) },
                 modifier = Modifier.testTag("area_filter_objects"),
             )
-            FilterChip(
+            ThemedChip(
                 selected = includeAvatars,
                 onClick = { includeAvatars = !includeAvatars },
                 label = { Text(stringResource(R.string.world_area_search_avatars)) },
                 modifier = Modifier.testTag("area_filter_avatars"),
             )
-            FilterChip(
+            ThemedChip(
                 selected = onlyScripted,
                 onClick = { onlyScripted = !onlyScripted },
                 label = { Text(stringResource(R.string.world_area_search_scripted)) },
                 modifier = Modifier.testTag("area_filter_scripted"),
             )
-            FilterChip(
+            ThemedChip(
                 selected = onlyHoverText,
                 onClick = { onlyHoverText = !onlyHoverText },
                 label = { Text(stringResource(R.string.world_area_search_hover_text)) },
                 modifier = Modifier.testTag("area_filter_hover"),
             )
-            FilterChip(
+            ThemedChip(
                 selected = onlyLights,
                 onClick = { onlyLights = !onlyLights },
                 label = { Text(stringResource(R.string.world_area_search_lights)) },

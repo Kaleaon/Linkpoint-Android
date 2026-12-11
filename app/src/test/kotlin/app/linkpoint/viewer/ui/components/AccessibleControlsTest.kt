@@ -473,7 +473,7 @@ class AccessibleControlsTest {
         val gridSearchSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt").readText()
         assertTrue(
             "GridSearchScreen result action button should enforce 48dp minHeight",
-            gridSearchSource.contains("OutlinedButton(onClick = onAction, modifier = Modifier.defaultMinSize(minHeight = 48.dp))") ||
+            gridSearchSource.contains("ThemedButton(onClick = onAction, modifier = Modifier.defaultMinSize(minHeight = 48.dp)") ||
                 gridSearchSource.contains("ThemedEntityActionButton("),
         )
         assertFalse(
