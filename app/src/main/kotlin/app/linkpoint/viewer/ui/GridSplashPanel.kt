@@ -50,7 +50,10 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 enum class GridSplashTab(val label: String) {
     SPLASH("Splash"),
@@ -178,7 +181,7 @@ fun GridSplashPanel(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    TextButton(onClick = onClearDestination) { Text(stringResource(R.string.shell_bug_report_clear)) }
+                    ThemedButton(onClick = onClearDestination, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.shell_bug_report_clear)) }
                 }
             }
         }
@@ -328,12 +331,13 @@ private fun GridInfoDetails(
                             color = cs.onErrorContainer,
                         )
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = onRefresh,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_info_retry"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
@@ -368,9 +372,10 @@ private fun GridInfoDetails(
         if (!info?.helpUrl.isNullOrBlank()) InfoKeyValue("Help", info.helpUrl)
         if (!info?.registerUrl.isNullOrBlank()) InfoKeyValue("Sign Up", info.registerUrl)
 
-        OutlinedButton(
+        ThemedButton(
             onClick = onRefresh,
             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+            variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
@@ -439,16 +444,17 @@ private fun SlurlWebView(
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = {
                             lastLoaded = ""
                             retryCount++
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Text(stringResource(R.string.shell_grid_splash_reload))
                     }
-                    Button(
+                    ThemedButton(
                         onClick = {
                             browserLaunchError = null
                             linkCopied = false
@@ -490,7 +496,7 @@ private fun SlurlWebView(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                             )
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                     cm?.setPrimaryClip(ClipData.newPlainText("Grid Link", url))
@@ -499,6 +505,7 @@ private fun SlurlWebView(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("slurl_webview_copy_link"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
