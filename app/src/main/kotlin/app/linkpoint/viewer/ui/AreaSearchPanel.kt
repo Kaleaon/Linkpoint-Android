@@ -50,6 +50,7 @@ import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -71,6 +72,18 @@ fun AreaSearchPanel(
 ) {
     val session = host.session
     val activeBeacon by host.activeBeacon.collectAsState()
+    val knownNames by session.knownNames.collectAsState()
+    val isSeated by session.isSeated.collectAsState()
+    var resolvingCount by remember { mutableIntStateOf(0) }
+    var detailsHit by remember { mutableStateOf<PickHit?>(null) }
+
+    // Prefetch missing object names so rows resolve from placeholders to real names.
+    LaunchedEffect(Unit) {
+        runCatching {
+            session.prefetchMissingObjectNames { remaining -> resolvingCount = remaining }
+        }
+        resolvingCount = 0
+    }
     val cs = MaterialTheme.colorScheme
 
     var queryText by remember { mutableStateOf("") }
@@ -101,6 +114,7 @@ fun AreaSearchPanel(
         onlyHoverText,
         onlyLights,
         tick,
+        knownNames,
     ) {
         AreaSearchEngine.search(
             scene = session.scene,
@@ -193,6 +207,15 @@ fun AreaSearchPanel(
             )
         }
 
+        if (resolvingCount > 0) {
+            Text(
+                text = "Resolving $resolvingCount object names…",
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
+
         if (results.isEmpty()) {
             Text(
                 text = stringResource(R.string.world_area_search_no_matching_objects_or_residents),
@@ -233,6 +256,25 @@ fun AreaSearchPanel(
                         onTouch = {
                             session.touchObject(item.localId, 0, item.worldPos, Vec3.ZERO, Vec3.ZERO)
                         },
+                        isSeated = isSeated,
+                        onSit = {
+                            item.fullId?.let { session.sitOn(it) }
+                        },
+                        onStand = { session.standUp() },
+                        onInspect = {
+                            session.scene.get(item.localId)?.let { obj ->
+                                detailsHit = PickHit(
+                                    obj = obj,
+                                    distance = item.distanceMeters,
+                                    worldPoint = item.worldPos,
+                                    localPoint = Vec3.ZERO,
+                                    faceIndex = 0,
+                                    uv = Vec3.ZERO,
+                                    isAvatar = item.isAvatar,
+                                    fullId = item.fullId,
+                                )
+                            }
+                        },
                         onOpenProfile = profileTarget?.let { (pid, pname) ->
                             { host.openProfile(pid, pname) }
                         },
@@ -257,6 +299,9 @@ fun AreaSearchPanel(
             }
         }
     }
+    detailsHit?.let { hit ->
+        ObjectDetailsDialog(host = host, hit = hit, onDismiss = { detailsHit = null })
+    }
 }
 
 @Composable
@@ -268,10 +313,14 @@ private fun AreaSearchResultRow(
     onTouch: () -> Unit,
     onOpenProfile: (() -> Unit)? = null,
     onPay: (() -> Unit)? = null,
+    isSeated: Boolean = false,
+    onSit: (() -> Unit)? = null,
+    onStand: (() -> Unit)? = null,
+    onInspect: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag("area_search_row_${item.localId}"),
         shape = MaterialTheme.shapes.small,
         color = if (isBeaconActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
         border = BorderStroke(1.dp, if (isBeaconActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
@@ -363,10 +412,53 @@ private fun AreaSearchResultRow(
                     )
                 }
             }
+            if (!item.isAvatar && onInspect != null) {
+                IconButton(
+                    onClick = onInspect,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("area_search_inspect_${item.localId}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = "Inspect object",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            if (!item.isAvatar && isSeated && onStand != null) {
+                IconButton(
+                    onClick = onStand,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("area_search_stand_${item.localId}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Person,
+                        contentDescription = "Stand up",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            } else if (!item.isAvatar && onSit != null) {
+                IconButton(
+                    onClick = onSit,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("area_search_sit_${item.localId}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Person,
+                        contentDescription = "Sit here",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
             if (!item.isAvatar) {
                 IconButton(
                     onClick = onTouch,
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("area_search_touch_${item.localId}"),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.TouchApp,
