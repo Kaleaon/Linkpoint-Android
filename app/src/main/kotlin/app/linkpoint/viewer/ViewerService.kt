@@ -32,6 +32,14 @@ import app.linkpoint.core.model.ConnectionState
  */
 class ViewerService : Service() {
     private var fallbackLockManager: PowerAndWifiLockManager? = null
+    private var lastConnectionState: ConnectionState = ConnectionState.CONNECTED
+    private var lastGridName: String? = null
+    private var lastRegionName: String? = null
+    private var lastVoiceActive: Boolean = false
+    private var lastMediaActive: Boolean = false
+    private var lastNowPlaying: String? = null
+    private var lastStatusText: String? = null
+    private var lastMasterMuted: Boolean = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -95,17 +103,58 @@ class ViewerService : Service() {
         }
 
         val host = resolveHost()
-        val stateName = intent?.getStringExtra(EXTRA_STATE)
-        val connectionState = stateName?.let { raw ->
-            ConnectionState.entries.firstOrNull { it.name == raw }
-        } ?: host?.session?.state?.value ?: ConnectionState.CONNECTED
-        val gridName = intent?.getStringExtra(EXTRA_GRID_NAME)?.takeIf { it.isNotBlank() }
-        val regionName = intent?.getStringExtra(EXTRA_REGION_NAME)?.takeIf { it.isNotBlank() }
-            ?: host?.session?.region?.value?.name?.takeIf { it.isNotBlank() }
-        val voiceActive = intent?.getBooleanExtra(EXTRA_VOICE_ACTIVE, false) == true
-        val mediaActive = intent?.getBooleanExtra(EXTRA_MEDIA_ACTIVE, false) == true
-        val nowPlaying = intent?.getStringExtra(EXTRA_NOW_PLAYING)?.takeIf { it.isNotBlank() }
-        val statusText = intent?.getStringExtra(EXTRA_STATUS)?.takeIf { it.isNotBlank() }
+        if (intent?.action == ACTION_TOGGLE_MASTER_MUTE) {
+            host?.toggleMasterMute()
+            lastMasterMuted = host?.audioSettings?.value?.masterMuted ?: !lastMasterMuted
+            host?.session?.state?.value?.let { lastConnectionState = it }
+            host?.session?.region?.value?.name?.takeIf { it.isNotBlank() }?.let { lastRegionName = it }
+        } else if (intent != null) {
+            val stateName = intent.getStringExtra(EXTRA_STATE)
+            lastConnectionState = stateName?.let { raw ->
+                ConnectionState.entries.firstOrNull { it.name == raw }
+            } ?: host?.session?.state?.value ?: lastConnectionState
+            if (intent.hasExtra(EXTRA_GRID_NAME)) {
+                lastGridName = intent.getStringExtra(EXTRA_GRID_NAME)?.takeIf { it.isNotBlank() }
+            }
+            if (intent.hasExtra(EXTRA_REGION_NAME)) {
+                lastRegionName = intent.getStringExtra(EXTRA_REGION_NAME)?.takeIf { it.isNotBlank() }
+                    ?: host?.session?.region?.value?.name?.takeIf { it.isNotBlank() }
+            } else if (lastRegionName.isNullOrBlank()) {
+                lastRegionName = host?.session?.region?.value?.name?.takeIf { it.isNotBlank() }
+            }
+            if (intent.hasExtra(EXTRA_VOICE_ACTIVE)) {
+                lastVoiceActive = intent.getBooleanExtra(EXTRA_VOICE_ACTIVE, false)
+            }
+            if (intent.hasExtra(EXTRA_MEDIA_ACTIVE)) {
+                lastMediaActive = intent.getBooleanExtra(EXTRA_MEDIA_ACTIVE, false)
+            }
+            if (intent.hasExtra(EXTRA_NOW_PLAYING)) {
+                lastNowPlaying = intent.getStringExtra(EXTRA_NOW_PLAYING)?.takeIf { it.isNotBlank() }
+            }
+            lastStatusText = if (intent.hasExtra(EXTRA_STATUS)) {
+                intent.getStringExtra(EXTRA_STATUS)?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            lastMasterMuted = if (intent.hasExtra(EXTRA_MASTER_MUTED)) {
+                intent.getBooleanExtra(EXTRA_MASTER_MUTED, false)
+            } else {
+                host?.audioSettings?.value?.masterMuted ?: lastMasterMuted
+            }
+        } else {
+            host?.session?.state?.value?.let { lastConnectionState = it }
+            host?.session?.region?.value?.name?.takeIf { it.isNotBlank() }?.let { lastRegionName = it }
+            lastMasterMuted = host?.audioSettings?.value?.masterMuted ?: lastMasterMuted
+        }
+
+        val connectionState = lastConnectionState
+        val gridName = lastGridName
+        val regionName = lastRegionName
+        val voiceActive = lastVoiceActive
+        val mediaActive = lastMediaActive
+        val nowPlaying = lastNowPlaying
+        val statusText = lastStatusText
+        val masterMuted = lastMasterMuted
         val hasMicPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
         val nm = getSystemService(NotificationManager::class.java)
@@ -115,6 +164,19 @@ class ViewerService : Service() {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
+        val toggleMuteIntent = Intent(this, ViewerService::class.java).setAction(ACTION_TOGGLE_MASTER_MUTE)
+        val toggleMutePi = PendingIntent.getService(
+            this,
+            REQUEST_CODE_TOGGLE_MUTE,
+            toggleMuteIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val muteActionIcon = if (masterMuted) {
+            android.R.drawable.ic_lock_silent_mode_off
+        } else {
+            android.R.drawable.ic_lock_silent_mode
+        }
+        val muteActionLabel = if (masterMuted) "Unmute audio" else "Mute audio"
         val openPending = PendingIntent.getActivity(
             this,
             REQ_RETURN,
@@ -139,6 +201,7 @@ class ViewerService : Service() {
             mediaActive = mediaActive,
             nowPlaying = nowPlaying,
             statusOverride = statusText,
+            masterMuted = masterMuted,
         )
         val n: Notification = NotificationCompat.Builder(this, CHANNEL)
             .setContentTitle(
@@ -153,6 +216,7 @@ class ViewerService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(muteActionIcon, muteActionLabel, toggleMutePi)
             .addAction(
                 android.R.drawable.ic_menu_view,
                 getString(R.string.service_action_return),
@@ -191,6 +255,7 @@ class ViewerService : Service() {
     }
 
     companion object {
+        const val ACTION_TOGGLE_MASTER_MUTE = "app.linkpoint.viewer.action.TOGGLE_MASTER_MUTE"
         const val ACTION_DISCONNECT = "app.linkpoint.viewer.action.DISCONNECT"
         const val EXTRA_STATE = "connection_state"
         const val EXTRA_GRID_NAME = "grid_name"
@@ -199,6 +264,8 @@ class ViewerService : Service() {
         const val EXTRA_MEDIA_ACTIVE = "media_active"
         const val EXTRA_NOW_PLAYING = "now_playing"
         const val EXTRA_STATUS = "status"
+        const val EXTRA_MASTER_MUTED = "master_muted"
+        private const val REQUEST_CODE_TOGGLE_MUTE = 1001
         private const val CHANNEL = "connection"
         private const val NOTIFICATION_ID = 1
         private const val REQ_RETURN = 10
