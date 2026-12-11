@@ -606,6 +606,7 @@ internal fun FrutigerAeroShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val state = ShellChromeState(
         title = title,
@@ -640,7 +641,7 @@ internal fun FrutigerAeroShell(
                     .frutigerAeroGloss(
                         base = cs.surfaceContainerHigh.copy(alpha = 0.86f),
                         accent = cs.primary,
-                        highlight = Color.White,
+                        highlight = lp.specularHighlight,
                         cornerRadius = 18.dp,
                         glassEnabled = glassEnabled,
                     )
@@ -666,7 +667,7 @@ internal fun FrutigerAeroShell(
                                         Modifier.frutigerAeroGloss(
                                             base = cs.primaryContainer.copy(alpha = 0.88f),
                                             accent = cs.primary,
-                                            highlight = Color.White,
+                                            highlight = lp.specularHighlight,
                                             cornerRadius = 12.dp,
                                             glassEnabled = glassEnabled,
                                         )
@@ -723,7 +724,7 @@ internal fun FrutigerAeroShell(
                             .frutigerAeroGloss(
                                 base = cs.surfaceContainerHigh.copy(alpha = 0.88f),
                                 accent = cs.primary,
-                                highlight = Color.White,
+                                highlight = lp.specularHighlight,
                                 cornerRadius = 16.dp,
                                 glassEnabled = glassEnabled,
                             )
@@ -736,8 +737,8 @@ internal fun FrutigerAeroShell(
                             modifier = Modifier
                                 .size(26.dp)
                                 .clip(CircleShape)
-                                .macAquaGel(base = cs.primary, highlight = Color.White, cornerRadius = 13.dp)
-                                .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+                                .macAquaGel(base = cs.primary, highlight = lp.specularHighlight, cornerRadius = 13.dp)
+                                .border(1.dp, lp.specularHighlight.copy(alpha = 0.55f), CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -782,7 +783,7 @@ internal fun FrutigerAeroShell(
                             .frutigerAeroGloss(
                                 base = cs.surfaceContainerHigh.copy(alpha = 0.88f),
                                 accent = cs.primary,
-                                highlight = Color.White,
+                                highlight = lp.specularHighlight,
                                 cornerRadius = 18.dp,
                                 glassEnabled = glassEnabled,
                             )
@@ -807,7 +808,7 @@ internal fun FrutigerAeroShell(
                                                 Modifier.frutigerAeroGloss(
                                                     base = cs.primaryContainer.copy(alpha = 0.86f),
                                                     accent = cs.primary,
-                                                    highlight = Color.White,
+                                                    highlight = lp.specularHighlight,
                                                     cornerRadius = 12.dp,
                                                     glassEnabled = glassEnabled,
                                                 )
@@ -1098,6 +1099,7 @@ internal fun MacAquaShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val state = ShellChromeState(
         title = title,
         subtitle = subtitle,
@@ -1148,7 +1150,7 @@ internal fun MacAquaShell(
                                 .clip(RoundedCornerShape(14.dp))
                                 .then(
                                     if (active) {
-                                        Modifier.macAquaGel(base = cs.primaryContainer, highlight = Color.White, cornerRadius = 14.dp)
+                                        Modifier.macAquaGel(base = cs.primaryContainer, highlight = lp.specularHighlight, cornerRadius = 14.dp)
                                     } else {
                                         Modifier
                                     },
@@ -1263,7 +1265,7 @@ internal fun MacAquaShell(
                                             if (active) {
                                                 Modifier.macAquaGel(
                                                     base = cs.primaryContainer.copy(alpha = 0.92f),
-                                                    highlight = Color.White,
+                                                    highlight = lp.specularHighlight,
                                                     cornerRadius = 14.dp,
                                                 )
                                             } else {

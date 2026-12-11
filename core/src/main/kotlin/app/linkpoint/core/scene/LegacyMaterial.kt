@@ -219,10 +219,12 @@ class LegacyMaterialFetcher(
     private data class CacheSlot(val material: LegacyMaterial?)
 
     private val lock = Any()
+    private val generation = java.util.concurrent.atomic.AtomicLong(0L)
     private val lru = LinkedHashMap<UUID, CacheSlot>(128, 0.75f, true)
     private val inFlight = HashSet<UUID>()
     private val pendingQueue = LinkedHashSet<UUID>()
     private var flushScheduled = false
+    private var drainJob: kotlinx.coroutines.Job? = null
     private val gate = Semaphore(maxConcurrent)
 
     /** Return the cached [LegacyMaterial] if available, or null if pending, absent, or unknown. */
@@ -249,8 +251,10 @@ class LegacyMaterialFetcher(
         if (id == FaceAppearance.NULL_ID) return
         if (capability() == null) return
         val shouldSchedule: Boolean
+        val batchGen: Long
         synchronized(lock) {
             if (lru.containsKey(id) || id in inFlight) return
+            batchGen = generation.get()
             inFlight.add(id)
             pendingQueue.add(id)
             if (!flushScheduled) {
@@ -261,18 +265,25 @@ class LegacyMaterialFetcher(
             }
         }
         if (shouldSchedule) {
-            scope.launch(dispatcher) {
+            val job = scope.launch(dispatcher) {
                 if (batchDelayMs > 0L) delay(batchDelayMs)
-                drainBatches()
+                drainBatches(batchGen)
+            }
+            synchronized(lock) {
+                if (generation.get() == batchGen) {
+                    drainJob = job
+                } else {
+                    job.cancel()
+                }
             }
         }
     }
 
-    private suspend fun drainBatches() {
-        while (true) {
+    private suspend fun drainBatches(batchGen: Long) {
+        while (generation.get() == batchGen) {
             val batch: List<UUID> = synchronized(lock) {
-                if (pendingQueue.isEmpty()) {
-                    flushScheduled = false
+                if (generation.get() != batchGen || pendingQueue.isEmpty()) {
+                    if (generation.get() == batchGen) flushScheduled = false
                     return
                 }
                 val chunk = ArrayList<UUID>(minOf(pendingQueue.size, maxBatchSize))
@@ -286,11 +297,14 @@ class LegacyMaterialFetcher(
             val capUrl = capability()
             if (capUrl == null) {
                 synchronized(lock) {
-                    inFlight.removeAll(batch.toSet())
+                    if (generation.get() == batchGen) {
+                        inFlight.removeAll(batch.toSet())
+                    }
                 }
                 continue
             }
             val decoded = gate.withPermit {
+                if (generation.get() != batchGen) return
                 runCatching {
                     val body = LegacyMaterialCodec.encodeRequest(batch)
                     val resp = http.post(
@@ -306,6 +320,7 @@ class LegacyMaterialFetcher(
                 }.getOrNull()
             }
             synchronized(lock) {
+                if (generation.get() != batchGen) return
                 for (id in batch) {
                     inFlight.remove(id)
                     if (decoded != null) {
@@ -335,12 +350,17 @@ class LegacyMaterialFetcher(
     }
 
     fun clear() {
+        generation.incrementAndGet()
+        val jobToCancel: kotlinx.coroutines.Job?
         synchronized(lock) {
+            jobToCancel = drainJob
+            drainJob = null
             lru.clear()
             inFlight.clear()
             pendingQueue.clear()
             flushScheduled = false
         }
+        jobToCancel?.cancel()
     }
 
     companion object {
