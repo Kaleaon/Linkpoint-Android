@@ -11,6 +11,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -121,6 +123,7 @@ fun OutfitsAppearanceScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OutfitsAndWornTab(host: ViewerHost) {
     val inv by host.session.inventory.collectAsState()
@@ -248,52 +251,64 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 color = cs.surfaceContainerLow,
                 border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary)
-                    Text(
-                        text = folder.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ThemedHudChip(
-                        label = "Wear",
-                        icon = Icons.Filled.Checkroom,
-                        active = true,
-                        onClick = {
-                            scope.launch {
-                                val ok = host.session.wearOutfitFolder(folder.id, replace = true)
-                                status = if (ok) "Wearing ${folder.name}" else "Blocked by RLVa"
-                            }
-                        },
-                        modifier = Modifier.testTag("outfit_wear_${folder.id}"),
-                    )
-                    ThemedHudChip(
-                        label = "Add",
-                        onClick = {
-                            scope.launch {
-                                val ok = host.session.wearOutfitFolder(folder.id, replace = false)
-                                status = if (ok) "Added ${folder.name}" else "Blocked by RLVa"
-                            }
-                        },
-                        modifier = Modifier.testTag("outfit_add_${folder.id}"),
-                    )
-                    IconButton(
-                        onClick = { renameTarget = folder },
-                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_rename_${folder.id}"),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Rename outfit", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary)
+                        Text(
+                            text = folder.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
-                    IconButton(
-                        onClick = { deleteTarget = folder },
-                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_delete_${folder.id}"),
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete outfit", tint = cs.error, modifier = Modifier.size(18.dp))
+                        ThemedHudChip(
+                            label = "Wear",
+                            icon = Icons.Filled.Checkroom,
+                            active = true,
+                            onClick = {
+                                scope.launch {
+                                    val ok = host.session.wearOutfitFolder(folder.id, replace = true)
+                                    status = if (ok) "Wearing ${folder.name}" else "Blocked by RLVa"
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_wear_${folder.id}"),
+                        )
+                        ThemedHudChip(
+                            label = "Add",
+                            onClick = {
+                                scope.launch {
+                                    val ok = host.session.wearOutfitFolder(folder.id, replace = false)
+                                    status = if (ok) "Added ${folder.name}" else "Blocked by RLVa"
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_add_${folder.id}"),
+                        )
+                        IconButton(
+                            onClick = { renameTarget = folder },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfit_rename_${folder.id}"),
+                        ) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Rename outfit", modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(
+                            onClick = { deleteTarget = folder },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfit_delete_${folder.id}"),
+                        ) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete outfit", tint = cs.error, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
