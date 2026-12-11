@@ -54,11 +54,15 @@ if updates.is_a?(Array)
       errors << "dependabot.yml: gradle must define risk-tiered groups"
     end
 
+    lockstep_groups = %w[kotlin-plugins filament-runtime]
+
     groups.each do |name, cfg|
       patterns = cfg["patterns"] || []
       if patterns.include?("*")
         errors << "dependabot.yml: gradle group #{name.inspect} must not use wildcard pattern \"*\""
       end
+      next if lockstep_groups.include?(name)
+
       ut = (cfg["update-types"] || []).sort
       unless ut == %w[minor patch]
         errors << "dependabot.yml: gradle group #{name.inspect} update-types must be [minor, patch], got #{ut.inspect}"
@@ -73,19 +77,13 @@ if updates.is_a?(Array)
       end.keys
     end
 
-    # High-risk toolchain & engine dependencies MUST NOT match any group.
+    # Standalone high-risk toolchain & networking dependencies MUST NOT match any group.
     isolated_deps = [
       "com.android.application",
       "com.android.tools.build:gradle",
-      "org.jetbrains.kotlin.android",
-      "org.jetbrains.kotlin.jvm",
-      "org.jetbrains.kotlin.plugin.compose",
-      "org.jetbrains.kotlin.plugin.serialization",
       "com.google.devtools.ksp",
       "gradle",
       "org.gradle:gradle-wrapper",
-      "com.google.android.filament:filament-android",
-      "com.google.android.filament:filamat-android",
       "com.squareup.okhttp3:okhttp",
       "com.diffplug.spotless"
     ]
@@ -93,6 +91,22 @@ if updates.is_a?(Array)
       matched = matching_groups.call(dep)
       unless matched.empty?
         errors << "dependabot.yml: high-risk dependency #{dep.inspect} must not match any group, matched #{matched.inspect}"
+      end
+    end
+
+    # Tightly coupled multi-artifact ecosystems MUST match ONLY their dedicated lockstep group.
+    expected_lockstep = {
+      "org.jetbrains.kotlin.android" => "kotlin-plugins",
+      "org.jetbrains.kotlin.jvm" => "kotlin-plugins",
+      "org.jetbrains.kotlin.plugin.compose" => "kotlin-plugins",
+      "org.jetbrains.kotlin.plugin.serialization" => "kotlin-plugins",
+      "com.google.android.filament:filament-android" => "filament-runtime",
+      "com.google.android.filament:filamat-android" => "filament-runtime"
+    }
+    expected_lockstep.each do |dep, expected_group|
+      matched = matching_groups.call(dep)
+      unless matched == [expected_group]
+        errors << "dependabot.yml: lockstep dependency #{dep.inspect} expected group #{expected_group.inspect}, matched #{matched.inspect}"
       end
     end
 

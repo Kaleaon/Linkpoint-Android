@@ -21,26 +21,42 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 10
     groups:
-      # Risk-tiered grouping: only routine minor and patch library updates are
-      # grouped. There is intentionally NO wildcard "*" catch-all group so that:
-      #   - High-risk toolchain & engine dependencies always open in isolated
-      #     standalone PRs: com.android.* (AGP), org.jetbrains.kotlin.* (Kotlin),
-      #     Gradle wrapper, com.google.android.filament:* (also requires manual
-      #     matc version sync in .github/workflows/ci.yml and publish.yml),
-      #     com.squareup.okhttp3:*, com.diffplug.spotless, and KSP.
-      #   - Any major version bump (even for grouped libraries) opens separately.
+      # Risk-tiered grouping with NO wildcard "*" catch-all group so new
+      # high-risk dependencies cannot silently bundle into routine updates.
+      #
+      # Dedicated lockstep groups keep tightly coupled multi-artifact ecosystems
+      # version-aligned in their own isolated PRs, separate from AGP, Gradle
+      # wrapper, Spotless, KSP, OkHttp, and routine application libraries:
+      kotlin-plugins:
+        patterns:
+          - "org.jetbrains.kotlin.*"
+          - "org.jetbrains.kotlin:*"
+
+      # Isolate Filament AAR updates so maintainers can review them together
+      # alongside the pinned matc binary in .github/workflows/ci.yml and publish.yml.
+      filament-runtime:
+        patterns:
+          - "com.google.android.filament:*"
+
+      # Routine minor/patch library groups; any major version bump opens in an
+      # isolated PR. Core build toolchain & networking packages (com.android.*
+      # AGP, gradle-wrapper, com.diffplug.spotless, com.google.devtools.ksp,
+      # com.squareup.okhttp3:*) are intentionally ungrouped so they always open
+      # in standalone PRs.
       androidx:
         patterns:
           - "androidx.*"
         update-types:
           - "minor"
           - "patch"
+
       kotlinx:
         patterns:
           - "org.jetbrains.kotlinx:*"
         update-types:
           - "minor"
           - "patch"
+
       app-libraries:
         patterns:
           - "io.coil-kt.coil3:*"

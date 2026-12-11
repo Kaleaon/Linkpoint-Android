@@ -41,14 +41,17 @@ Repository administrators can apply or verify the ruleset idempotently with GitH
 
 Dependabot runs weekly without a wildcard Gradle catch-all group so breaking toolchain upgrades cannot bundle with routine library updates:
 
-- **Grouped (`minor` and `patch` only):**
+- **Dedicated lockstep groups (isolated from all other dependencies):**
+  - `kotlin-plugins` (`org.jetbrains.kotlin.*`, `org.jetbrains.kotlin:*` — keeps Kotlin compiler and Gradle plugins aligned in one dedicated PR)
+  - `filament-runtime` (`com.google.android.filament:*` — keeps Filament AAR artifacts aligned in one dedicated PR for manual `matc` sync)
+- **Routine library groups (`minor` and `patch` only):**
   - `androidx` (`androidx.*` — Compose, Activity, Lifecycle, Media3)
   - `kotlinx` (`org.jetbrains.kotlinx:*` — Coroutines, Serialization)
   - `app-libraries` (`io.coil-kt.coil3:*`, `io.getstream:*`, `junit:*`, `org.json:*`)
   - `github-actions` (`*`, limited to `minor` and `patch` so major action bumps get isolated review alongside `./tools/ci/check_pinned_actions.sh`)
 - **Isolated standalone PRs:**
-  - Any `major` version bump across all ecosystems.
-  - High-risk toolchain and rendering/networking dependencies: `com.android.*` (AGP), `org.jetbrains.kotlin.*` (Kotlin), Gradle wrapper, `com.google.android.filament:*`, `com.squareup.okhttp3:*`, and `com.diffplug.spotless`.
+  - Any `major` version bump for routine libraries or GitHub Actions.
+  - Standalone high-risk toolchain and networking dependencies: `com.android.*` (AGP), Gradle wrapper, `com.squareup.okhttp3:*`, `com.diffplug.spotless`, and KSP.
   - Note: updating `filament` in `gradle/libs.versions.toml` still requires a manual sync of the pinned `matc` version and SHA-256 in `.github/workflows/ci.yml` and `.github/workflows/publish.yml`.
 
 ## OpenSim live protocol verification (`.github/workflows/opensim-live.yml`)
