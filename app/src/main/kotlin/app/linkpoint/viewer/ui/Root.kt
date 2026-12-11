@@ -298,9 +298,15 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
+    val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsState()
     var worldVisited by rememberSaveable { mutableStateOf(tab == Tab.WORLD) }
     LaunchedEffect(tab) {
         if (tab == Tab.WORLD) worldVisited = true
+    }
+    LaunchedEffect(pendingMapRegionQuery) {
+        if (!pendingMapRegionQuery.isNullOrBlank()) {
+            tab = Tab.MAP
+        }
     }
 
     // movableContentOf moves the live WorldScreen (and its active 3D WorldRenderEngine) seamlessly
@@ -330,8 +336,22 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         movableContentOf { currentTab: Tab, isZen: Boolean, toggleZen: () -> Unit ->
             val autoPilot by session.autoPilot.collectAsState()
             val doNotDisturb by session.doNotDisturb.collectAsState()
+            val showFavoritesBarPref by host.showFavoritesBar.collectAsState()
+            val rlvaEnabled by host.rlvaEnabled.collectAsState()
+            val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+            val showFavoritesBar = remember(isZen, showFavoritesBarPref, rlvaEnabled, rlvaRestrictions) {
+                PlacesUiLogic.shouldShowFavoritesBar(
+                    isZen = isZen,
+                    showFavoritesBarPref = showFavoritesBarPref,
+                    rlvaEnabled = rlvaEnabled,
+                    canTeleportLandmark = session.rlva.canTeleportLandmark(),
+                )
+            }
             Box(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize()) {
+                    if (showFavoritesBar) {
+                        FavoritesBar(host = host)
+                    }
                     if (!isZen) {
                         if (!doNotDisturb) {
                             OffersBanner(host)
@@ -770,6 +790,13 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         NotificationCenterDrawer(
             host = host,
             onDismiss = host::closeNotificationDrawer,
+        )
+    }
+    val showPlacesDrawer by host.placesDrawerOpen.collectAsState()
+    if (showPlacesDrawer) {
+        PlacesDrawer(
+            host = host,
+            onDismiss = host::closePlacesDrawer,
         )
     }
     LoadUrlCautionModal(host)

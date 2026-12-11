@@ -10,10 +10,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -35,6 +38,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,10 +80,13 @@ import coil3.compose.AsyncImage
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 
 internal object MapScreenAccessibility {
@@ -112,6 +119,31 @@ internal object MapScreenAccessibility {
     /** Build a 64-bit Second Life / OpenSim region handle from grid coordinates ([gridX], [gridY]). */
     fun regionHandleForGrid(gridX: Int, gridY: Int): Long =
         MapTiles.regionHandle(gridX, gridY)
+
+    /** Convert a live region search result [MapBlockInfo] to a selectable [MapTapResult.OnlineRegion]. */
+    fun searchResultToTarget(block: MapBlockInfo): MapTapResult.OnlineRegion =
+        MapTapResult.OnlineRegion(
+            gridX = block.x,
+            gridY = block.y,
+            localX = 128f,
+            localY = 128f,
+            regionName = block.name,
+            access = block.access,
+            regionHandle = MapTiles.regionHandle(block.x, block.y),
+        )
+
+    /** Center [viewport] on [block] while preserving the resident's current zoom level. */
+    fun centerViewportOnBlock(viewport: WorldMapViewport, block: MapBlockInfo): WorldMapViewport =
+        viewport.copy(
+            centerGridX = (block.x + 0.5f).coerceIn(0f, 65535f),
+            centerGridY = (block.y + 0.5f).coerceIn(0f, 65535f),
+        )
+
+    /** Format resident count label for search results (e.g. "1 resident", "18 residents"). */
+    fun formatResidentCount(agents: Int): String {
+        val safe = agents.coerceAtLeast(0)
+        return if (safe == 1) "1 resident" else "$safe residents"
+    }
 }
 
 internal fun Modifier.mapGridSummarySemantics(description: String): Modifier =
@@ -335,6 +367,61 @@ fun MapScreen(host: ViewerHost) {
     }
     var canvasSize by remember { mutableStateOf(IntSize(400, 400)) }
     var selectedTarget by remember(r.handle) { mutableStateOf<MapTapResult.OnlineRegion?>(null) }
+    var searchResults by remember { mutableStateOf<List<MapBlockInfo>>(emptyList()) }
+    var isSearching by remember { mutableStateOf(false) }
+    var lastSearchQuery by remember { mutableStateOf<String?>(null) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+    var activeSearchJob by remember { mutableStateOf<Job?>(null) }
+    var showBookmarkDialog by remember { mutableStateOf(false) }
+    var bookmarkNameInput by rememberSaveable { mutableStateOf("") }
+    var bookmarkPinToFavorites by rememberSaveable { mutableStateOf(true) }
+
+    val selectSearchResult: (MapBlockInfo) -> Unit = { block ->
+        val target = MapScreenAccessibility.searchResultToTarget(block)
+        viewport = MapScreenAccessibility.centerViewportOnBlock(viewport, block)
+        selectedTarget = target
+        val curZ = (host.session.agentPosition.value?.z ?: 30f).toInt()
+        destination = "${block.name}/128/128/$curZ"
+    }
+
+    val triggerRegionSearch: (String, Boolean) -> Unit = { rawQuery, autoSelectFirst ->
+        val query = rawQuery.trim()
+        if (query.isEmpty()) {
+            searchResults = emptyList()
+            lastSearchQuery = null
+            searchError = null
+        } else {
+            activeSearchJob?.cancel()
+            activeSearchJob = scope.launch {
+                isSearching = true
+                searchError = null
+                lastSearchQuery = query
+                try {
+                    val found = host.session.searchRegionsByName(query, timeoutMs = 8_000L)
+                    searchResults = found
+                    if (autoSelectFirst && found.isNotEmpty()) {
+                        selectSearchResult(found.first())
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    searchError = e.message ?: "Region search failed"
+                    searchResults = emptyList()
+                } finally {
+                    isSearching = false
+                }
+            }
+        }
+    }
+
+    val pendingMapQuery by host.pendingMapRegionQuery.collectAsState()
+    LaunchedEffect(pendingMapQuery) {
+        val pending = host.consumePendingMapRegionQuery()
+        if (!pending.isNullOrBlank()) {
+            destination = pending
+            triggerRegionSearch(pending, true)
+        }
+    }
 
     val visibleBounds = remember(viewport, canvasSize) {
         viewport.visibleGridBounds(
@@ -790,23 +877,45 @@ fun MapScreen(host: ViewerHost) {
                     "${r.name ?: "—"}$posText · ${MapTiles.ratingName(r.access)} · region ${r.gridX}, ${r.gridY}"
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = headerTitle,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = headerSubtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = headerTitle,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = headerSubtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    ThemedButton(
+                        onClick = host::openPlacesDrawer,
+                        shape = RoundedCornerShape(999.dp),
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("map_open_places_button"),
+                    ) {
+                        Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.world_map_places))
+                    }
                 }
 
-                // Compact SLurl Destination Bar + Go + Copy SLurl
+                // Compact SLurl Destination Bar + Find + Go + Copy SLurl
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -819,7 +928,9 @@ fun MapScreen(host: ViewerHost) {
                         placeholder = { Text(stringResource(R.string.world_map_region_128_128_30_or)) },
                         isError = destination.isNotBlank() && parsedDestination == null,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = { if (destination.isNotBlank()) triggerTeleport() }),
+                        keyboardActions = KeyboardActions(
+                            onGo = { if (destination.isNotBlank()) triggerTeleport() },
+                        ),
                         singleLine = true,
                         trailingIcon = {
                             IconButton(
@@ -845,6 +956,13 @@ fun MapScreen(host: ViewerHost) {
                         },
                     )
                     ThemedButton(
+                        enabled = destination.isNotBlank() && !isSearching,
+                        shape = MaterialTheme.shapes.small,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_find_button"),
+                        onClick = { triggerRegionSearch(destination, false) },
+                    ) { Text(stringResource(R.string.world_map_find)) }
+                    ThemedButton(
                         enabled = destination.isNotBlank(),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_teleport_button"),
@@ -857,6 +975,99 @@ fun MapScreen(host: ViewerHost) {
                             ?: "Enter a valid region name, Region/x/y/z, or SLurl",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (parsedDestination != null) cs.onSurfaceVariant else cs.error,
+                    )
+                }
+
+                // Live Region Search Results (Find)
+                if (isSearching) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("map_search_loading"),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(
+                            text = stringResource(R.string.world_map_searching_regions),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                } else if (searchError != null) {
+                    Text(
+                        text = searchError!!,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.error,
+                        modifier = Modifier.testTag("map_search_error"),
+                    )
+                } else if (searchResults.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = cs.surfaceContainer,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("map_search_results_list"),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 196.dp)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            searchResults.forEachIndexed { idx, block ->
+                                val isSelected = sel != null && sel.gridX == block.x && sel.gridY == block.y
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 52.dp)
+                                        .background(
+                                            if (isSelected) cs.primaryContainer.copy(alpha = 0.16f) else Color.Transparent,
+                                        )
+                                        .clickable { selectSearchResult(block) }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                        .testTag("map_search_result_${block.x}_${block.y}"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = block.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isSelected) cs.primary else cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "${MapTiles.ratingName(block.access)} · ${MapScreenAccessibility.formatResidentCount(block.agents)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CheckCircle,
+                                            contentDescription = "Selected region",
+                                            tint = cs.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                                if (idx < searchResults.lastIndex) {
+                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+                                }
+                            }
+                        }
+                    }
+                } else if (lastSearchQuery != null) {
+                    Text(
+                        text = stringResource(R.string.world_map_no_regions_found, lastSearchQuery!!),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("map_search_no_results"),
                     )
                 }
 
@@ -960,10 +1171,19 @@ fun MapScreen(host: ViewerHost) {
                     }
                     ThemedButton(
                         onClick = {
-                            val id = host.session.createLandmarkHere()
-                            scope.launch {
-                                snack.showSnackbar(if (id != null) "Landmark created in Inventory" else "Could not create landmark")
+                            val pos = host.session.agentPosition.value
+                            val px = (pos?.x ?: 128f).toInt()
+                            val py = (pos?.y ?: 128f).toInt()
+                            val pz = (pos?.z ?: 30f).toInt()
+                            val simName = r.name?.takeIf { it.isNotBlank() } ?: "Region"
+                            val parcelName = host.session.parcel.value?.name?.takeIf { it.isNotBlank() }
+                            bookmarkNameInput = if (parcelName != null) {
+                                "$parcelName, $simName ($px, $py, $pz)"
+                            } else {
+                                "$simName ($px, $py, $pz)"
                             }
+                            bookmarkPinToFavorites = true
+                            showBookmarkDialog = true
                         },
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
@@ -1001,5 +1221,85 @@ fun MapScreen(host: ViewerHost) {
                 activeInspectorSheet(Modifier.fillMaxWidth())
             }
         }
+    }
+
+    if (showBookmarkDialog) {
+        AlertDialog(
+            onDismissRequest = { showBookmarkDialog = false },
+            modifier = Modifier.testTag("map_bookmark_dialog"),
+            icon = { Icon(Icons.Filled.BookmarkAdd, contentDescription = null) },
+            title = { Text(stringResource(R.string.world_map_bookmark_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ThemedTextField(
+                        value = bookmarkNameInput,
+                        onValueChange = { bookmarkNameInput = it },
+                        label = { Text(stringResource(R.string.world_map_bookmark_name_label)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("map_bookmark_name_input"),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .toggleable(
+                                value = bookmarkPinToFavorites,
+                                role = Role.Switch,
+                                onValueChange = { bookmarkPinToFavorites = it },
+                            )
+                            .testTag("map_bookmark_pin_switch"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.world_map_bookmark_pin_to_favorites),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        ThemedSwitch(
+                            checked = bookmarkPinToFavorites,
+                            onCheckedChange = null,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        val pinned = bookmarkPinToFavorites
+                        val id = host.session.createLandmarkHere(
+                            customName = bookmarkNameInput,
+                            addToFavorites = pinned,
+                        )
+                        showBookmarkDialog = false
+                        scope.launch {
+                            snack.showSnackbar(
+                                when {
+                                    id == null -> "Could not create landmark"
+                                    pinned -> "Landmark saved and pinned to Favorites"
+                                    else -> "Landmark created in Inventory"
+                                },
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("map_bookmark_save_button"),
+                ) {
+                    Text(stringResource(R.string.world_map_bookmark_save))
+                }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { showBookmarkDialog = false },
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }

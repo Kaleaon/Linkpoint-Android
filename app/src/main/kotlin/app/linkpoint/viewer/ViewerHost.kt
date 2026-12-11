@@ -282,6 +282,12 @@ class ViewerHost(
     )
     /** Controls the top-level slide-over Notification Center drawer across all shells and Zen mode. */
     val notificationDrawerOpen = MutableStateFlow(false)
+    /** Controls the unified Places modal drawer (Favorites, Landmarks, History). */
+    val placesDrawerOpen = MutableStateFlow(false)
+    /** Pending region name to search and preview on the World Map (e.g. triggered from Places History). */
+    val pendingMapRegionQuery = MutableStateFlow<String?>(null)
+    /** Persistent toggle controlling whether the global Favorites bar is shown below the top header. */
+    val showFavoritesBar = MutableStateFlow(prefs.showFavoritesBar)
     /** Pending `LoadURL` / `IM_GOTO_URL` notification awaiting user host confirmation in `LoadUrlCautionModal`. */
     val pendingWebLinkModal = MutableStateFlow<app.linkpoint.core.model.NotificationRecord?>(null)
 
@@ -291,6 +297,38 @@ class ViewerHost(
 
     fun closeNotificationDrawer() {
         notificationDrawerOpen.value = false
+    }
+
+    fun openPlacesDrawer() {
+        placesDrawerOpen.value = true
+        session.loadPlacesFolders()
+    }
+
+    fun closePlacesDrawer() {
+        placesDrawerOpen.value = false
+    }
+
+    fun setShowFavoritesBar(enabled: Boolean) {
+        prefs.showFavoritesBar = enabled
+        showFavoritesBar.value = enabled
+        if (enabled) {
+            session.loadPlacesFolders()
+        }
+    }
+
+    fun previewRegionOnMap(regionName: String) {
+        val clean = regionName.trim()
+        if (clean.isEmpty()) return
+        placesDrawerOpen.value = false
+        pendingMapRegionQuery.value = clean
+    }
+
+    fun consumePendingMapRegionQuery(): String? {
+        val current = pendingMapRegionQuery.value
+        if (current != null) {
+            pendingMapRegionQuery.value = null
+        }
+        return current
     }
 
     fun openWebLinkCaution(record: app.linkpoint.core.model.NotificationRecord) {
@@ -748,6 +786,8 @@ class ViewerHost(
                     groupTarget.value = null
                     peopleHubTab.value = null
                     notificationDrawerOpen.value = false
+                    placesDrawerOpen.value = false
+                    pendingMapRegionQuery.value = null
                     pendingWebLinkModal.value = null
                     unpackProgress.value = UnpackProgressState.Idle
                     aoController.reset()
@@ -1485,6 +1525,8 @@ class ViewerHost(
             peopleHubTab.value = null
             pendingTeleportPrompt.value = null
             notificationDrawerOpen.value = false
+            placesDrawerOpen.value = false
+            pendingMapRegionQuery.value = null
             pendingWebLinkModal.value = null
             session.logout()
             stopSessionForegroundService()
@@ -2880,6 +2922,8 @@ class ViewerHost(
         autoReconnectJob?.cancel()
         scope.launch {
             notificationDrawerOpen.value = false
+            placesDrawerOpen.value = false
+            pendingMapRegionQuery.value = null
             pendingWebLinkModal.value = null
             peopleHubTab.value = null
             if (session.state.value != ConnectionState.DISCONNECTED) {
