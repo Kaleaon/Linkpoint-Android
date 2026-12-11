@@ -99,6 +99,10 @@ import java.util.Date
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -373,12 +377,12 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             }
         }
-        OutlinedTextField(
+        ThemedTextField(
             value = filterQuery,
             onValueChange = { filterQuery = it },
             placeholder = {
                 Text(
-                    text = stringResource(R.string.shell_inventory_search_placeholder),
+                    text = stringResource(R.string.social_info_search_loaded_folders_items),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -431,7 +435,7 @@ fun InventoryScreen(host: ViewerHost) {
                     modifier = Modifier.testTag("inventory_wear_current_folder"),
                 )
                 Text(
-                    text = stringResource(R.string.shell_inventory_outfit_items_in_folder),
+                    text = stringResource(R.string.social_info_outfit_items_in_folder),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -456,7 +460,7 @@ fun InventoryScreen(host: ViewerHost) {
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f).linkpointPoliteStatus(),
                 )
-                TextButton(onClick = { outfitNotice = null }) { Text(stringResource(R.string.social_info_dismiss)) }
+                ThemedButton(onClick = { outfitNotice = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.social_info_dismiss)) }
             }
         }
         error?.let { errText ->
@@ -468,9 +472,10 @@ fun InventoryScreen(host: ViewerHost) {
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 if (canRetryInventoryLoad) {
-                    TextButton(
+                    ThemedButton(
                         onClick = { inventoryLoadAttempt++ },
                         modifier = Modifier.align(Alignment.End).testTag("inventory_retry_load"),
+                        variant = ThemedButtonVariant.TEXT,
                     ) { Text(stringResource(R.string.action_retry)) }
                 }
             }
@@ -607,11 +612,11 @@ fun InventoryScreen(host: ViewerHost) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = stringResource(R.string.shell_inventory_inside_folder, parentName),
+                        text = stringResource(R.string.social_info_inside_folder, parentName),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = newFolderName,
                         onValueChange = { newFolderName = it },
                         label = { Text(stringResource(R.string.social_info_folder_name)) },
@@ -624,7 +629,7 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         val nameToCreate = newFolderName
                         createFolderParentId = null
@@ -636,7 +641,7 @@ fun InventoryScreen(host: ViewerHost) {
                 ) { Text(stringResource(R.string.social_info_create)) }
             },
             dismissButton = {
-                TextButton(onClick = { createFolderParentId = null }) { Text(stringResource(R.string.action_cancel)) }
+                ThemedButton(onClick = { createFolderParentId = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -648,7 +653,7 @@ fun InventoryScreen(host: ViewerHost) {
             onDismissRequest = { renamingTarget = null },
             title = { Text(if (isFolder) "Rename Folder" else "Rename Item") },
             text = {
-                OutlinedTextField(
+                ThemedTextField(
                     value = renameText,
                     onValueChange = { renameText = it },
                     label = { Text(stringResource(R.string.social_info_new_name)) },
@@ -660,7 +665,7 @@ fun InventoryScreen(host: ViewerHost) {
                 )
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         val updatedName = renameText
                         renamingTarget = null
@@ -675,7 +680,7 @@ fun InventoryScreen(host: ViewerHost) {
                 ) { Text(stringResource(R.string.social_info_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { renamingTarget = null }) { Text(stringResource(R.string.action_cancel)) }
+                ThemedButton(onClick = { renamingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -697,13 +702,13 @@ fun InventoryScreen(host: ViewerHost) {
         }
         AlertDialog(
             onDismissRequest = { movingTarget = null },
-            title = { Text("Move \"${target.name}\"") },
+            title = { Text(stringResource(R.string.social_info_move_named, target.name)) },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = moveSearchQuery,
                         onValueChange = { moveSearchQuery = it },
                         label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
@@ -715,7 +720,7 @@ fun InventoryScreen(host: ViewerHost) {
                     )
                     if (destinations.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.shell_inventory_no_matching_destinations),
+                            text = stringResource(R.string.social_info_no_matching_destination_folders),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -765,7 +770,7 @@ fun InventoryScreen(host: ViewerHost) {
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { movingTarget = null }) { Text(stringResource(R.string.action_cancel)) }
+                ThemedButton(onClick = { movingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -782,13 +787,13 @@ fun InventoryScreen(host: ViewerHost) {
         }
         AlertDialog(
             onDismissRequest = { copyingTarget = null },
-            title = { Text("Copy \"${item.name}\"") },
+            title = { Text(stringResource(R.string.social_info_copy_named, item.name)) },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = copySearchQuery,
                         onValueChange = { copySearchQuery = it },
                         label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
@@ -801,7 +806,7 @@ fun InventoryScreen(host: ViewerHost) {
                     )
                     if (destinations.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.shell_inventory_no_matching_destinations),
+                            text = stringResource(R.string.social_info_no_matching_destination_folders),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -846,7 +851,7 @@ fun InventoryScreen(host: ViewerHost) {
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { copyingTarget = null }) { Text(stringResource(R.string.action_cancel)) }
+                ThemedButton(onClick = { copyingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -857,10 +862,10 @@ fun InventoryScreen(host: ViewerHost) {
             onDismissRequest = { confirmPermanentDelete = null },
             title = { Text(stringResource(R.string.social_info_delete_permanently)) },
             text = {
-                Text("Permanently delete \"${target.name}\"? This cannot be undone.")
+                Text(stringResource(R.string.social_info_permanently_delete_named, target.name))
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
@@ -877,7 +882,7 @@ fun InventoryScreen(host: ViewerHost) {
                 ) { Text(stringResource(R.string.social_info_delete_permanently_2)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmPermanentDelete = null }) { Text(stringResource(R.string.action_cancel)) }
+                ThemedButton(onClick = { confirmPermanentDelete = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -889,7 +894,7 @@ fun InventoryScreen(host: ViewerHost) {
             title = { Text(stringResource(R.string.social_info_empty_trash)) },
             text = { Text(stringResource(R.string.social_info_permanently_delete_all_folders_and)) },
             confirmButton = {
-                Button(
+                ThemedButton(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
@@ -903,7 +908,7 @@ fun InventoryScreen(host: ViewerHost) {
                 ) { Text(stringResource(R.string.social_info_empty_trash_2)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmEmptyTrash = false }) { Text(stringResource(R.string.action_cancel)) }
+                ThemedButton(onClick = { confirmEmptyTrash = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -931,20 +936,20 @@ fun InventoryScreen(host: ViewerHost) {
                     }
                     if (assetId == null) {
                         Text(
-                            text = "This landmark has no destination asset ID.",
+                            text = stringResource(R.string.social_info_landmark_no_destination_asset),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
                     } else {
                         Text(
-                            text = "Confirm to start teleporting to this landmark.",
+                            text = stringResource(R.string.social_info_landmark_confirm_teleport),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         confirmLandmarkTeleport = null
                         if (assetId != null) {
@@ -955,7 +960,7 @@ fun InventoryScreen(host: ViewerHost) {
                 ) { Text(stringResource(R.string.commerce_grid_search_teleport)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLandmarkTeleport = null }) { Text(stringResource(R.string.action_cancel)) }
+                ThemedButton(onClick = { confirmLandmarkTeleport = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -1043,11 +1048,11 @@ fun InventoryScreen(host: ViewerHost) {
             },
             confirmButton = {
                 if (notecardError != null && !notecardLoading) {
-                    Button(onClick = { notecardReloadNonce++ }) {
+                    ThemedButton(onClick = { notecardReloadNonce++ }) {
                         Text(stringResource(R.string.action_retry))
                     }
                 } else if (!notecardLoading) {
-                    Button(
+                    ThemedButton(
                         onClick = {
                             val currentBody = notecardBody.orEmpty()
                             readingNotecard = null
@@ -1062,7 +1067,7 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { readingNotecard = null }) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
+                ThemedButton(onClick = { readingNotecard = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
             },
         )
     }
@@ -1314,7 +1319,7 @@ private fun InventoryActionBottomSheet(
                                     .background(MaterialTheme.colorScheme.primary, CircleShape),
                             )
                             Text(
-                                text = "Currently worn on ${wornHeaderEntry.wearableType.label} layer",
+                                text = stringResource(R.string.social_info_currently_worn_on_layer, wornHeaderEntry.wearableType.label),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -1388,7 +1393,7 @@ private fun InventoryActionBottomSheet(
                             },
                         )
                         Text(
-                            text = stringResource(R.string.shell_inventory_attach_to_slot),
+                            text = stringResource(R.string.social_info_attach_to_slot),
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         )
@@ -1400,7 +1405,7 @@ private fun InventoryActionBottomSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             for ((slotId, slotName) in AttachmentPoints.ALL) {
-                                FilterChip(
+                                ThemedChip(
                                     selected = false,
                                     onClick = {
                                         onDismiss()
@@ -1426,7 +1431,7 @@ private fun InventoryActionBottomSheet(
                         SafeListItem(
                             headlineContent = {
                                 Text(
-                                    text = stringResource(R.string.shell_inventory_rez_in_world),
+                                    text = stringResource(R.string.social_info_rez_in_world),
                                     modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
                                 )
                             },
@@ -1456,7 +1461,7 @@ private fun InventoryActionBottomSheet(
                                 Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
                             },
                             supportingContent = wt?.let { slot ->
-                                { Text("Updates ${slot.label} wearable layer & Current Outfit") }
+                                { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, slot.label)) }
                             },
                             leadingContent = {
                                 Icon(
@@ -1475,7 +1480,7 @@ private fun InventoryActionBottomSheet(
                         if (wt != null && !wt.isBodyPart) {
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
-                                supportingContent = { Text("Wear on top of existing ${wt.label} layers") },
+                                supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
                                 leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                                 modifier = Modifier
                                     .clickable(role = Role.Button) {
@@ -1492,7 +1497,7 @@ private fun InventoryActionBottomSheet(
                                 supportingContent = if (isMandatory) {
                                     { Text(stringResource(R.string.social_info_required_body_part_cannot_be)) }
                                 } else {
-                                    { Text("Remove from ${wornEntry.wearableType.label}") }
+                                    { Text(stringResource(R.string.social_info_remove_from_layer, wornEntry.wearableType.label)) }
                                 },
                                 leadingContent = {
                                     Icon(
@@ -1629,7 +1634,7 @@ private fun InventoryActionBottomSheet(
 
             if (caps.isProtectedSystemFolder && !caps.isTrashRootFolder) {
                 Text(
-                    text = "Protected system folders cannot be renamed, moved, or deleted.",
+                    text = stringResource(R.string.social_info_protected_system_folders),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -1775,7 +1780,7 @@ fun GroupsScreen(host: ViewerHost) {
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(msg.subject, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Text("From ${msg.fromName}", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                Text(stringResource(R.string.social_info_from_sender, msg.fromName), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                                 Text(msg.message, style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -1812,7 +1817,8 @@ fun GroupsScreen(host: ViewerHost) {
                                 Column(Modifier.weight(1f)) {
                                     Text(n.subject.ifBlank { "(No Subject)" }, style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        "By ${n.fromName}" + if (n.hasAttachment) " · Has attachment" else "",
+                                        stringResource(R.string.social_info_by_sender, n.fromName) +
+                                            if (n.hasAttachment) stringResource(R.string.social_info_has_attachment_suffix) else "",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cs.onSurfaceVariant,
                                     )
@@ -1887,9 +1893,10 @@ fun GroupsScreen(host: ViewerHost) {
                                 active = isTagActive,
                                 onClick = { host.session.activateGroup(if (isTagActive) null else g.id) },
                             )
-                            FilledTonalButton(
+                            ThemedButton(
                                 onClick = { host.groupTarget.value = g.id to g.name },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("group_open_chat_${g.id}"),
+                                variant = ThemedButtonVariant.TONAL,
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -1904,7 +1911,7 @@ fun GroupsScreen(host: ViewerHost) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Group Notices (${liveNotices.size})",
+                        stringResource(R.string.social_info_group_notices_count, liveNotices.size),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.primary,
@@ -1917,7 +1924,7 @@ fun GroupsScreen(host: ViewerHost) {
                                 .selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            FilterChip(
+                            ThemedChip(
                                 selected = selectedGroupFilter == null,
                                 onClick = { selectedGroupFilter = null },
                                 label = { Text(stringResource(R.string.social_info_all)) },
@@ -1925,7 +1932,7 @@ fun GroupsScreen(host: ViewerHost) {
                             groups.forEach { g ->
                                 val count = liveNotices.count { it.groupId == g.id }
                                 if (count > 0 || selectedGroupFilter == g.id) {
-                                    FilterChip(
+                                    ThemedChip(
                                         selected = selectedGroupFilter == g.id,
                                         onClick = { selectedGroupFilter = if (selectedGroupFilter == g.id) null else g.id },
                                         label = { Text("${g.name} ($count)") },
@@ -1957,10 +1964,10 @@ fun GroupsScreen(host: ViewerHost) {
     confirmLeave?.let { grp ->
         AlertDialog(
             onDismissRequest = { confirmLeave = null },
-            title = { Text("Leave ${grp.name}?") },
+            title = { Text(stringResource(R.string.social_info_leave_group, grp.name)) },
             text = { Text(stringResource(R.string.social_info_you_will_forfeit_your_group)) },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         host.session.leaveGroup(grp.id)
                         confirmLeave = null
@@ -1969,7 +1976,7 @@ fun GroupsScreen(host: ViewerHost) {
                 ) { Text(stringResource(R.string.social_chat_leave)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLeave = null }) { Text(stringResource(R.string.action_cancel)) }
+                ThemedButton(onClick = { confirmLeave = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -2083,7 +2090,7 @@ internal fun GroupNoticeCard(
                         }
                         if (notice.attachmentState == NoticeAttachmentState.AVAILABLE) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
+                                ThemedButton(
                                     onClick = { host.session.acceptGroupNoticeAttachment(notice) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
@@ -2091,11 +2098,12 @@ internal fun GroupNoticeCard(
                                 ) {
                                     Text(stringResource(R.string.social_info_save_attachment))
                                 }
-                                OutlinedButton(
+                                ThemedButton(
                                     onClick = { host.session.declineGroupNoticeAttachment(notice) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("notice_decline_attachment_${notice.id}"),
+                                    variant = ThemedButtonVariant.OUTLINED,
                                 ) {
                                     Text(stringResource(R.string.social_info_decline))
                                 }
@@ -2115,22 +2123,24 @@ internal fun GroupNoticeCard(
                     shareCalendarIcs(ctx, Ics.fileName(event.summary), icsContent)
                 }
                 if (isEventLike) {
-                    FilledTonalButton(
+                    ThemedButton(
                         onClick = onExportIcs,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
+                        variant = ThemedButtonVariant.TONAL,
                     ) {
                         Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.social_info_add_event_ics))
                     }
                 } else {
-                    TextButton(
+                    ThemedButton(
                         onClick = onExportIcs,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -2248,7 +2258,7 @@ fun OffersBanner(host: ViewerHost) {
                 }
                 if (offers.size > 1) {
                     Text(
-                        text = "1 of ${offers.size}",
+                        text = stringResource(R.string.social_info_offer_position, offers.size),
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
@@ -2258,7 +2268,7 @@ fun OffersBanner(host: ViewerHost) {
                 is PendingOffer.InventoryOffer -> {
                     val senderLabel = senderDisplayName(first.fromName) + if (first.isTaskOffer) " (scripted object)" else ""
                     Text(
-                        text = "From: $senderLabel",
+                        text = stringResource(R.string.social_info_from_sender_label, senderLabel),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
@@ -2283,7 +2293,7 @@ fun OffersBanner(host: ViewerHost) {
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Invited by ${senderDisplayName(first.fromName)}",
+                        text = stringResource(R.string.social_info_invited_by, senderDisplayName(first.fromName)),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     val paid = first.membershipFee > 0
@@ -2348,18 +2358,10 @@ fun OffersBanner(host: ViewerHost) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Button(
+                ThemedButton(
                     onClick = {
-                        if (lureBlocked) return@Button
+                        if (lureBlocked) return@ThemedButton
                         host.session.acceptOffer(first)
-                        if (first is PendingOffer.InventoryOffer) {
-                            host.recordInventoryDelivery(
-                                itemName = first.text.ifBlank { first.assetTypeLabel },
-                                source = first.fromName,
-                                itemCount = 1,
-                                confirmed = false,
-                            )
-                        }
                     },
                     enabled = !lureBlocked,
                     modifier = Modifier
@@ -2368,16 +2370,17 @@ fun OffersBanner(host: ViewerHost) {
                 ) {
                     Text(acceptLabel)
                 }
-                OutlinedButton(
+                ThemedButton(
                     onClick = { host.session.declineOffer(first) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("offer_decline_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text(stringResource(R.string.social_info_decline))
                 }
                 if (blockableSenderId != null) {
-                    TextButton(
+                    ThemedButton(
                         onClick = {
                             val blockType = offerBlockMuteType(first)
                             host.session.declineOffer(first)
@@ -2390,6 +2393,7 @@ fun OffersBanner(host: ViewerHost) {
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("offer_block_button"),
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Text(stringResource(R.string.chat_action_block), color = MaterialTheme.colorScheme.error)
                     }
