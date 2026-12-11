@@ -5042,10 +5042,14 @@ class ViewerSession(
         val params = if (existingParams != null && existingParams.size >= VisualParams.STANDARD_PARAM_COUNT) {
             existingParams.copyOf()
         } else {
-            VisualParams.defaultParams()
+            VisualParams.defaultParams().also { out ->
+                if (existingParams != null && existingParams.isNotEmpty()) {
+                    existingParams.copyInto(out, endIndex = minOf(existingParams.size, out.size))
+                }
+            }
         }
-        // Map [-0.50m, +0.50m] linearly onto [0, 255] with 0.00m -> 128.
-        val normalized = ((clamped + 0.5f)).coerceIn(0f, 1f)
+        // Map [-2.00m, +2.00m] (avatar_lad.xml param 11001) linearly onto [0, 255] with 0.00m -> 128.
+        val normalized = ((clamped + 2.0f) / 4.0f).coerceIn(0f, 1f)
         params[VisualParams.IDX_HOVER] = kotlin.math.round(normalized * 255f).toInt().coerceIn(0, 255).toByte()
         val serial = appearanceSerial.getAndIncrement()
         circuit?.send(
