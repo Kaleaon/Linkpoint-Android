@@ -154,8 +154,6 @@ android {
         warningsAsErrors = true
         checkReleaseBuilds = true
         informational += "LintBaseline"
-        // Third-party lifecycle-runtime lint.jar references an obsolete Kotlin UAST API under AGP 9.5.3 / Kotlin 2.5.
-        informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
         baseline = file("lint-baseline.xml")
     }
