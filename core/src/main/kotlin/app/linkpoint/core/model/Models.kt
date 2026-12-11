@@ -61,6 +61,7 @@ data class InventoryFolder(
     val name: String,
     val typeDefault: Int,
     val version: Int,
+    val descendents: Int = -1,
 ) {
     /** System root and default-typed folders (`typeDefault != -1`) cannot be renamed, moved, or deleted. */
     val isProtectedDefault: Boolean get() = typeDefault != -1

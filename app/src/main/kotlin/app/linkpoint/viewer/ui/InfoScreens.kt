@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TravelExplore
@@ -108,6 +109,8 @@ fun InventoryScreen(host: ViewerHost) {
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var inventoryLoadAttempt by remember { mutableIntStateOf(0) }
+    var forceRefreshNonce by remember { mutableIntStateOf(0) }
+    var lastHandledRefreshNonce by remember { mutableIntStateOf(0) }
     var canRetryInventoryLoad by remember { mutableStateOf(false) }
     var mutationBusy by remember { mutableStateOf(false) }
 
@@ -179,9 +182,13 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    // Fetch a folder's contents the first time it is opened.
-    LaunchedEffect(current, inventoryLoadAttempt) {
-        if (current in inv.loaded) {
+    // Fetch a folder's contents the first time it is opened, or whenever the user taps Refresh.
+    LaunchedEffect(current, inventoryLoadAttempt, forceRefreshNonce) {
+        val isForcedRefresh = forceRefreshNonce != lastHandledRefreshNonce
+        if (isForcedRefresh) {
+            lastHandledRefreshNonce = forceRefreshNonce
+        }
+        if (!isForcedRefresh && current in inv.loaded) {
             canRetryInventoryLoad = false
             return@LaunchedEffect
         }
@@ -189,7 +196,7 @@ fun InventoryScreen(host: ViewerHost) {
         error = null
         canRetryInventoryLoad = false
         try {
-            host.session.fetchInventoryFolder(current)
+            host.session.fetchInventoryFolder(current, force = isForcedRefresh)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -286,6 +293,17 @@ fun InventoryScreen(host: ViewerHost) {
                             contentDescription = countAnnouncement
                         },
                     )
+                }
+            }
+            if (!visible.isGlobalSearch) {
+                IconButton(
+                    onClick = { forceRefreshNonce++ },
+                    enabled = !loading && !mutationBusy,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("inventory_refresh"),
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh folder")
                 }
             }
             if (isTrash && !visible.isGlobalSearch) {

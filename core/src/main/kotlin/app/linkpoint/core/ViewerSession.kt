@@ -931,6 +931,10 @@ class ViewerSession(
         mediaImpls.clear(); mediaFrameQueue.clear()
         activeMuteXfers.clear(); activeTaskInvXfers.clear(); muteListSyncedFromServer = false
         wearablesSyncedFromServer = false; _wornWearables.value = emptyMap(); wearableSerial.set(1L)
+        inventoryCallbackSeq.set(1L)
+        pendingCreations.forEach { it.deferred?.cancel() }; pendingCreations.clear()
+        pendingDeRezFolders.clear()
+        inFlightFolderFetches.clear()
         try {
             login = result
             agentId = UUID.fromString(result.agentId)
@@ -982,6 +986,38 @@ class ViewerSession(
     }
     private val children = java.util.concurrent.ConcurrentHashMap<String, Child>()
     private val pendingChildren = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    private data class PendingInventoryCreation(
+        val callbackId: Long,
+        val transactionId: UUID,
+        val syntheticItemId: UUID,
+        val folderId: UUID,
+        val deferred: CompletableDeferred<InventoryItem>? = null,
+    )
+    private val inventoryCallbackSeq = AtomicLong(1L)
+    private val pendingCreations = java.util.concurrent.CopyOnWriteArrayList<PendingInventoryCreation>()
+    private val pendingDeRezFolders = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
+    private val inFlightFolderFetches = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Unit>>()
+
+    private fun nextInventoryCallbackId(): Long {
+        val next = inventoryCallbackSeq.getAndIncrement() and 0xFFFFFFFFL
+        return if (next == 0L) (inventoryCallbackSeq.getAndIncrement() and 0xFFFFFFFFL).coerceAtLeast(1L) else next
+    }
+
+    private fun registerPendingCreation(entry: PendingInventoryCreation) {
+        pendingCreations += entry
+        while (pendingCreations.size > 64) {
+            pendingCreations.removeAt(0)
+        }
+    }
+
+    private fun markInventoryFolderStale(vararg folderIds: UUID?) {
+        val toInvalidate = folderIds.filterNotNull().filter { it != Messages.NULL_UUID }.toSet()
+        if (toInvalidate.isEmpty()) return
+        _inventory.update { st ->
+            if (toInvalidate.none { it in st.loaded }) st else st.copy(loaded = st.loaded - toInvalidate)
+        }
+    }
 
     @Volatile private var arrivedAt = 0L
 
@@ -2471,12 +2507,38 @@ class ViewerSession(
             }
             is Incoming.UpdateCreateInventoryItem -> {
                 if (m.items.isNotEmpty()) {
-                    mergeLiveInventoryUpdate(folders = emptyList(), items = m.items)
+                    val replaceIds = LinkedHashSet<UUID>()
+                    for ((index, item) in m.items.withIndex()) {
+                        val cbId = m.callbackIds.getOrNull(index) ?: 0L
+                        val matched = pendingCreations.firstOrNull { pending ->
+                            (cbId != 0L && pending.callbackId == cbId) ||
+                                (m.transactionId != Messages.NULL_UUID && pending.transactionId == m.transactionId)
+                        }
+                        if (matched != null) {
+                            pendingCreations.remove(matched)
+                            if (matched.syntheticItemId != item.id) {
+                                replaceIds += matched.syntheticItemId
+                            }
+                            matched.deferred?.complete(item)
+                        }
+                    }
+                    mergeLiveInventoryUpdate(
+                        folders = emptyList(),
+                        items = m.items,
+                        replaceItemIds = replaceIds,
+                    )
                 }
             }
             is Incoming.BulkUpdateInventory -> {
                 if (m.folders.isNotEmpty() || m.items.isNotEmpty()) {
                     mergeLiveInventoryUpdate(folders = m.folders, items = m.items)
+                }
+            }
+            is Incoming.DeRezAck -> {
+                val destFolder = pendingDeRezFolders.remove(m.transactionId)
+                if (m.success) {
+                    val target = destFolder ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id
+                    markInventoryFolderStale(target)
                 }
             }
             is Incoming.Unhandled -> Unit
@@ -2855,20 +2917,8 @@ class ViewerSession(
         val lmName = customName?.trim()?.takeIf { it.isNotEmpty() } ?: defaultName
         val lmDesc = customDescription?.trim()?.takeIf { it.isNotEmpty() } ?: "$simName ($px, $py, $pz)"
         val folderId = defaultFolderForAssetType(3)
+        val callbackId = nextInventoryCallbackId()
         val txId = UUID.randomUUID()
-        circuit!!.send(
-            Messages.createInventoryItem(
-                agentId = agentId,
-                sessionId = sessionId,
-                folderId = folderId,
-                transactionId = txId,
-                assetType = 3,
-                invType = 3,
-                wearableType = 0,
-                name = lmName,
-                description = lmDesc,
-            ),
-        )
         val syntheticItem = InventoryItem(
             id = txId,
             parentId = folderId,
@@ -2878,10 +2928,32 @@ class ViewerSession(
             description = lmDesc,
             assetId = txId,
         )
+        registerPendingCreation(
+            PendingInventoryCreation(
+                callbackId = callbackId,
+                transactionId = txId,
+                syntheticItemId = txId,
+                folderId = folderId,
+            ),
+        )
         _inventory.update { st ->
             val existing = st.items[folderId].orEmpty()
             st.copy(items = st.items + (folderId to (existing + syntheticItem)))
         }
+        circuit!!.send(
+            Messages.createInventoryItem(
+                agentId = agentId,
+                sessionId = sessionId,
+                folderId = folderId,
+                transactionId = txId,
+                callbackId = callbackId,
+                assetType = 3,
+                invType = 3,
+                wearableType = 0,
+                name = lmName,
+                description = lmDesc,
+            ),
+        )
         system("Created landmark \"$lmName\"")
         return txId
     }
@@ -3771,13 +3843,24 @@ class ViewerSession(
         val cleanName = name.trim().ifBlank { "New Note" }.take(63)
         val cleanDesc = description.trim().take(127)
         val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
+        val callbackId = nextInventoryCallbackId()
         val txId = UUID.randomUUID()
+        val replyDeferred = CompletableDeferred<InventoryItem>()
+        val pending = PendingInventoryCreation(
+            callbackId = callbackId,
+            transactionId = txId,
+            syntheticItemId = txId,
+            folderId = folderId,
+            deferred = replyDeferred,
+        )
+        registerPendingCreation(pending)
         circuit!!.send(
             Messages.createInventoryItem(
                 agentId = agentId,
                 sessionId = sessionId,
                 folderId = folderId,
                 transactionId = txId,
+                callbackId = callbackId,
                 assetType = 7,
                 invType = 7,
                 wearableType = 0,
@@ -3785,16 +3868,36 @@ class ViewerSession(
                 description = cleanDesc,
             ),
         )
-        // Wait briefly for the simulator to materialize the new notecard, then refresh the folder.
-        var created: InventoryItem? = null
-        repeat(4) { attempt ->
-            delay(if (attempt == 0) 450L else 600L)
-            runCatching { fetchInventoryFolder(folderId) }
-            val candidates = _inventory.value.items[folderId].orEmpty()
-                .filter { it.assetType == 7 && it.id !in beforeIds }
-            created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
-                ?: candidates.firstOrNull()
-            if (created != null) return@repeat
+        // Prefer the direct UpdateCreateInventoryItem server push matched by callbackId/txId.
+        var created: InventoryItem? = withTimeoutOrNull(1_500L) { replyDeferred.await() }
+        // Fallback for simulators that do not push UpdateCreateInventoryItem promptly: refresh the folder.
+        if (created == null) {
+            repeat(4) { attempt ->
+                if (replyDeferred.isCompleted) {
+                    created = try { replyDeferred.await() } catch (_: Throwable) { null }
+                    if (created != null) return@repeat
+                }
+                delay(if (attempt == 0) 450L else 600L)
+                if (replyDeferred.isCompleted) {
+                    created = try { replyDeferred.await() } catch (_: Throwable) { null }
+                    if (created != null) return@repeat
+                }
+                try {
+                    fetchInventoryFolder(folderId, force = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Retry on next attempt.
+                }
+                val candidates = _inventory.value.items[folderId].orEmpty()
+                    .filter { it.assetType == 7 && it.id !in beforeIds }
+                created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
+                    ?: candidates.firstOrNull()
+                if (created != null) return@repeat
+            }
+        }
+        if (created != null) {
+            pendingCreations.remove(pending)
         }
         val finalItem = created ?: InventoryItem(
             id = txId,
@@ -4269,7 +4372,21 @@ class ViewerSession(
     fun takeObject(localId: Long) {
         requireConnected()
         val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
-        circuit!!.send(Messages.deRezObject(agentId, sessionId, listOf(localId), destination = 4, destFolderId = objFolder))
+        val txId = UUID.randomUUID()
+        if (objFolder != Messages.NULL_UUID) {
+            pendingDeRezFolders[txId] = objFolder
+            markInventoryFolderStale(objFolder)
+        }
+        circuit!!.send(
+            Messages.deRezObject(
+                agentId = agentId,
+                sessionId = sessionId,
+                localIds = listOf(localId),
+                destination = 4,
+                destFolderId = objFolder,
+                transactionId = txId,
+            ),
+        )
     }
 
     /** Edit an object's world position and/or scale (MultipleObjectUpdate Medium 2). */
@@ -4351,6 +4468,7 @@ class ViewerSession(
             null
         }
         circuit!!.send(Messages.objectBuy(agentId, sessionId, localId, saleType, salePrice, categoryId = destFolderId))
+        markInventoryFolderStale(destFolderId)
         circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
         system("Purchase request sent for $resolvedName (L$$salePrice)")
         return BuyObjectResult.Sent(destinationFolderId = destFolderId, notice = notice)
@@ -4372,6 +4490,7 @@ class ViewerSession(
         }
         if (saleType == 3) {
             val baseFolder = receivedItemsOrObjectsFolderId()
+            markInventoryFolderStale(baseFolder)
             scope.launch {
                 runCatching { buyObjectAsync(localId, saleType, salePrice, objectName, objectId) }
             }
@@ -4401,6 +4520,7 @@ class ViewerSession(
             null
         }
         circuit!!.send(Messages.objectBuy(agentId, sessionId, localId, saleType, salePrice, categoryId = objFolder))
+        markInventoryFolderStale(objFolder)
         circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
         system("Purchase request sent for $resolvedName (L$$salePrice)")
         return BuyObjectResult.Sent(destinationFolderId = objFolder, notice = notice)
@@ -5223,6 +5343,7 @@ class ViewerSession(
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
         requireConnected()
         circuit!!.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
+        markInventoryFolderStale(folderId)
     }
 
     /** Start or stop one or more avatar animations via `AgentAnimation` (used by client-side AO & presence). */
@@ -7132,11 +7253,17 @@ class ViewerSession(
         else -> -1
     }
 
+    private fun parseLlsdUuid(value: Any?): UUID? = when (value) {
+        is UUID -> value
+        is String -> value.trim().takeIf { it.isNotEmpty() }?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        else -> null
+    }
+
     private fun inventoryAssetId(item: Map<String, Any?>): UUID? {
         val assetId = when {
-            "linked_id" in item -> item["linked_id"] as? UUID
-            "asset_id" in item -> item["asset_id"] as? UUID
-            else -> (item["shadow_id"] as? UUID)
+            "linked_id" in item -> parseLlsdUuid(item["linked_id"])
+            "asset_id" in item -> parseLlsdUuid(item["asset_id"])
+            else -> parseLlsdUuid(item["shadow_id"])
                 ?.takeUnless { it == UUID(0L, 0L) }
                 ?.let {
                     val key = UUID.fromString("3c115e51-04f4-523c-9fa6-98aff1034730")
@@ -7146,19 +7273,78 @@ class ViewerSession(
         return assetId?.takeUnless { it == UUID(0L, 0L) }
     }
 
+    private data class FetchedFolderMeta(
+        val version: Int?,
+        val descendents: Int?,
+        val returnedCount: Int,
+    )
+
     /** Fetch the contents of one inventory folder through the region's inventory capability. */
-    suspend fun fetchInventoryFolder(folderId: UUID) {
+    suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean = false) {
         requireConnected()
+        while (true) {
+            val deferred = CompletableDeferred<Unit>()
+            val existing = inFlightFolderFetches.putIfAbsent(folderId, deferred)
+            if (existing != null) {
+                if (!force) {
+                    existing.await()
+                    return
+                }
+                // A forced refresh waits for any in-flight fetch to settle before starting a fresh one.
+                try {
+                    existing.await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Ignore failure from the prior fetch; we are starting a fresh one.
+                }
+                continue
+            }
+            try {
+                fetchInventoryFolderInternal(folderId)
+                deferred.complete(Unit)
+            } catch (t: Throwable) {
+                deferred.completeExceptionally(t)
+                throw t
+            } finally {
+                inFlightFolderFetches.remove(folderId, deferred)
+            }
+            return
+        }
+    }
+
+    private suspend fun fetchInventoryFolderInternal(folderId: UUID) {
         val cap = _capabilities.value["FetchInventoryDescendents2"] ?: throw java.io.IOException("This region does not offer inventory fetching")
         val request = Llsd.toXml(mapOf("folders" to listOf(mapOf("folder_id" to folderId, "owner_id" to agentId, "fetch_folders" to true, "fetch_items" to true, "sort_order" to 1))))
         val r = http.post(cap, request.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 60_000)
         if (!r.ok) throw java.io.IOException("Inventory service answered HTTP ${r.status}")
         val response = Llsd.parseXml(r.body).asLlsdMap()
             ?: throw java.io.IOException("Inventory service returned an invalid response.")
+        val badFolderErrors = LinkedHashMap<UUID, String>()
+        val badFoldersRaw = response["bad_folders"].asLlsdList().orEmpty()
+        for (entry in badFoldersRaw) {
+            val bm = entry.asLlsdMap()
+            val badId = if (bm != null) parseLlsdUuid(bm["folder_id"]) else parseLlsdUuid(entry)
+            if (badId != null) {
+                badFolderErrors[badId] = bm?.get("error")?.toString()?.takeIf { it.isNotBlank() } ?: "bad folder"
+            }
+        }
+        if (badFoldersRaw.isNotEmpty()) {
+            errorRecoveryManager?.logTelemetry(
+                "inventory",
+                "INVENTORY_BAD_FOLDERS",
+                "FetchInventoryDescendents2 reported ${badFoldersRaw.size} bad folder(s): ${badFolderErrors.entries.joinToString { "${it.key}=${it.value}" }}",
+            )
+        }
         val folderRecords = response["folders"].asLlsdList()
-            ?: throw java.io.IOException("Inventory service returned no folder list.")
+            ?: if (folderId in badFolderErrors) {
+                throw java.io.IOException("Inventory service reported bad folder: ${badFolderErrors[folderId]}")
+            } else {
+                throw java.io.IOException("Inventory service returned no folder list.")
+            }
         val folderUpdates = ArrayList<InventoryFolder>()
         val newItems = HashMap<UUID, List<InventoryItem>>()
+        val fetchedFolderMeta = HashMap<UUID, FetchedFolderMeta>()
         // One malformed record must not kill the whole fetch (2.0.36 fatal, fingerprint
         // 5f65089e…: a single item without an ID threw out of the folder load). Skip and
         // telemetry-log bad records; the rest of the inventory still lands. Only a response
@@ -7166,42 +7352,46 @@ class ViewerSession(
         var skippedRecords = 0
         for (record in folderRecords) {
             val fm = record.asLlsdMap()
-            val fid = fm?.get("folder_id") as? UUID
+            val fid = parseLlsdUuid(fm?.get("folder_id"))
             if (fm == null || fid == null) {
                 skippedRecords++
                 continue
             }
+            if (fid in badFolderErrors) continue
             val categories = fm["categories"].asLlsdList().orEmpty()
             val items = fm["items"].asLlsdList().orEmpty()
+            var validCategoriesForFid = 0
             for (category in categories) {
                 val cm = category.asLlsdMap()
-                val categoryId = cm?.get("category_id") as? UUID
+                val categoryId = parseLlsdUuid(cm?.get("category_id"))
                 if (cm == null || categoryId == null) {
                     skippedRecords++
                     continue
                 }
-                val categoryParentId = (cm["parent_id"] as? UUID) ?: fid
+                val categoryParentId = parseLlsdUuid(cm["parent_id"]) ?: fid
                 if (categoryParentId != fid) {
                     skippedRecords++
                     continue
                 }
                 val typeValue = if ("type_default" in cm) cm["type_default"] else cm["preferred_type"]
                 folderUpdates += InventoryFolder(
-                    categoryId,
-                    categoryParentId,
-                    cm["name"]?.toString() ?: "",
-                    parseInventoryType(typeValue, ::inventoryAssetType),
-                    (cm["version"] as? Number)?.toInt() ?: 0,
+                    id = categoryId,
+                    parentId = categoryParentId,
+                    name = cm["name"]?.toString() ?: "",
+                    typeDefault = parseInventoryType(typeValue, ::inventoryAssetType),
+                    version = (cm["version"] as? Number)?.toInt() ?: 0,
+                    descendents = (cm["descendents"] as? Number)?.toInt() ?: -1,
                 )
+                validCategoriesForFid++
             }
-            newItems[fid] = items.mapNotNull { item ->
+            val parsedItems = items.mapNotNull { item ->
                 val im = item.asLlsdMap()
-                val itemId = im?.get("item_id") as? UUID
+                val itemId = parseLlsdUuid(im?.get("item_id"))
                 if (im == null || itemId == null) {
                     skippedRecords++
                     return@mapNotNull null
                 }
-                val itemParentId = (im["parent_id"] as? UUID) ?: fid
+                val itemParentId = parseLlsdUuid(im["parent_id"]) ?: fid
                 if (itemParentId != fid) {
                     skippedRecords++
                     return@mapNotNull null
@@ -7211,10 +7401,10 @@ class ViewerSession(
                     .takeIf { it >= 0 } ?: defaultInventoryType(assetType)
                 val perms = im["permissions"].asLlsdMap()
                 val sale = im["sale_info"].asLlsdMap()
-                val creatorId = (perms?.get("creator_id") as? UUID) ?: Messages.NULL_UUID
-                val ownerId = (perms?.get("owner_id") as? UUID) ?: agentId
-                val lastOwnerId = (perms?.get("last_owner_id") as? UUID) ?: Messages.NULL_UUID
-                val groupId = (perms?.get("group_id") as? UUID) ?: Messages.NULL_UUID
+                val creatorId = parseLlsdUuid(perms?.get("creator_id")) ?: Messages.NULL_UUID
+                val ownerId = parseLlsdUuid(perms?.get("owner_id")) ?: agentId
+                val lastOwnerId = parseLlsdUuid(perms?.get("last_owner_id")) ?: Messages.NULL_UUID
+                val groupId = parseLlsdUuid(perms?.get("group_id")) ?: Messages.NULL_UUID
                 val groupOwned = (perms?.get("is_owner_group") as? Boolean) ?: false
                 val baseMask = ((perms?.get("base_mask") as? Number)?.toLong() ?: 0x7FFFFFFFL) and 0xFFFFFFFFL
                 val ownerMask = ((perms?.get("owner_mask") as? Number)?.toLong() ?: 0x7FFFFFFFL) and 0xFFFFFFFFL
@@ -7276,6 +7466,12 @@ class ViewerSession(
                     crc32 = computedCrc,
                 )
             }.sortedBy { it.name.lowercase() }
+            newItems[fid] = parsedItems
+            fetchedFolderMeta[fid] = FetchedFolderMeta(
+                version = (fm["version"] as? Number)?.toInt(),
+                descendents = (fm["descendents"] as? Number)?.toInt(),
+                returnedCount = validCategoriesForFid + parsedItems.size,
+            )
         }
         if (skippedRecords > 0) {
             errorRecoveryManager?.logTelemetry(
@@ -7285,25 +7481,51 @@ class ViewerSession(
             )
         }
         if (folderId !in newItems) {
+            val badReason = badFolderErrors[folderId]
+            if (badReason != null) {
+                throw java.io.IOException("Inventory service reported bad folder: $badReason")
+            }
             throw java.io.IOException("Inventory service did not return the requested folder.")
         }
         _inventory.update { st ->
             // Preserve system folder `typeDefault` from the login skeleton when `FetchInventoryDescendents2`
             // omits `type_default` or reports `-1` for an already-known system folder.
-            val mergedFolders = folderUpdates.associate { fetched ->
+            val mergedFolders = LinkedHashMap<UUID, InventoryFolder>()
+            for (fetched in folderUpdates) {
                 val prior = st.folders[fetched.id]
                 val effectiveType = if (fetched.typeDefault != -1) fetched.typeDefault else (prior?.typeDefault ?: -1)
-                fetched.id to fetched.copy(typeDefault = effectiveType)
+                val effectiveDescendents = if (fetched.descendents >= 0) fetched.descendents else (prior?.descendents ?: -1)
+                mergedFolders[fetched.id] = fetched.copy(
+                    typeDefault = effectiveType,
+                    descendents = effectiveDescendents,
+                )
+            }
+            // Persist version and descendents metadata reported on the fetched parent folder record(s).
+            for ((fid, meta) in fetchedFolderMeta) {
+                val base = mergedFolders[fid] ?: st.folders[fid] ?: continue
+                mergedFolders[fid] = base.copy(
+                    version = meta.version ?: base.version,
+                    descendents = meta.descendents ?: base.descendents,
+                )
             }
             val refreshedParents = newItems.keys
             val returnedChildren = folderUpdates.groupBy { it.parentId }.mapValues { (_, children) -> children.map { it.id }.toSet() }
-            val removedFolders = refreshedParents
-                .flatMap { parentId ->
-                    st.folders.values
-                        .filter { it.parentId == parentId && it.id !in returnedChildren[parentId].orEmpty() }
-                        .flatMap { st.subtreeFolderIds(it.id) }
-                }
-                .toSet()
+            val removedFolders = if (skippedRecords > 0) {
+                emptySet()
+            } else {
+                refreshedParents
+                    .filter { parentId ->
+                        val meta = fetchedFolderMeta[parentId]
+                        val expected = meta?.descendents
+                        expected == null || expected < 0 || meta.returnedCount >= expected
+                    }
+                    .flatMap { parentId ->
+                        st.folders.values
+                            .filter { it.parentId == parentId && it.id !in returnedChildren[parentId].orEmpty() }
+                            .flatMap { st.subtreeFolderIds(it.id) }
+                    }
+                    .toSet()
+            }
             st.copy(
                 folders = (st.folders - removedFolders) + mergedFolders,
                 items = (st.items - removedFolders) + newItems,
@@ -7319,6 +7541,7 @@ class ViewerSession(
     private fun mergeLiveInventoryUpdate(
         folders: List<InventoryFolder>,
         items: List<InventoryItem>,
+        replaceItemIds: Set<UUID> = emptySet(),
     ) {
         if (folders.isEmpty() && items.isEmpty()) return
         val touchedFolders = LinkedHashSet<UUID>()
@@ -7334,11 +7557,20 @@ class ViewerSession(
                     name = folder.name.ifBlank { prior?.name ?: "" },
                     typeDefault = effectiveType,
                     version = if (folder.version != 0) folder.version else (prior?.version ?: 0),
+                    descendents = if (folder.descendents >= 0) folder.descendents else (prior?.descendents ?: -1),
                 )
                 touchedFolders += folder.id
                 effectiveParent?.let { touchedFolders += it }
             }
             val nextItems = LinkedHashMap<UUID, List<InventoryItem>>(st.items)
+            if (replaceItemIds.isNotEmpty()) {
+                for ((fid, list) in nextItems.entries.toList()) {
+                    if (list.any { it.id in replaceItemIds }) {
+                        nextItems[fid] = list.filterNot { it.id in replaceItemIds }
+                        touchedFolders += fid
+                    }
+                }
+            }
             for (raw in items) {
                 if (raw.id == Messages.NULL_UUID || raw.parentId == Messages.NULL_UUID) continue
                 val item = if (raw.crc32 != 0L) raw else raw.copy(crc32 = raw.computeCrc32())
@@ -7443,6 +7675,7 @@ class ViewerSession(
                             binaryBucket = Messages.uuidBytes(destFolder),
                         ),
                     )
+                    markInventoryFolderStale(destFolder)
                 } else {
                     circuit!!.send(
                         Messages.instantMessage(
@@ -7454,6 +7687,10 @@ class ViewerSession(
                             dialog = ImDialog.INVENTORY_ACCEPTED,
                             sessionIdForIm = offer.id,
                         ),
+                    )
+                    markInventoryFolderStale(
+                        defaultFolderForAssetType(offer.assetType),
+                        receivedItemsOrObjectsFolderId(),
                     )
                 }
             }
@@ -7636,7 +7873,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y

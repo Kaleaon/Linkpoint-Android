@@ -190,6 +190,7 @@ object Msg {
     val RequestTaskInventory = low(289)
     val ReplyTaskInventory = low(290)
     val DeRezObject = low(291)
+    val DeRezAck = low(292)
     val RezObject = low(293)
     val UpdateScriptTask = low(337)
     val AcceptFriendship = low(297)
