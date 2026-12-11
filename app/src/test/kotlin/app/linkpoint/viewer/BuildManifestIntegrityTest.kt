@@ -87,12 +87,16 @@ class BuildManifestIntegrityTest {
             val alias = when (section) {
                 "libraries" -> key.replace("-", ".")
                 "plugins" -> "plugins." + key.replace("-", ".")
+                "versions" -> "versions." + key.replace("-", ".")
                 else -> continue
             }
             assertTrue("duplicate catalog key $section.$key", defined.add(alias))
         }
         val referenced = gradleScripts(root)
-            .flatMap { Regex("""libs\.([a-zA-Z0-9_.]+)""").findAll(it.readText()).map { m -> m.groupValues[1] } }
+            .flatMap {
+                Regex("""libs\.([a-zA-Z0-9_.]+)""").findAll(it.readText())
+                    .map { m -> m.groupValues[1].removeSuffix(".get") }
+            }
             .toSet()
         assertEquals(
             "libs.* references with no catalog definition",
@@ -100,7 +104,8 @@ class BuildManifestIntegrityTest {
         )
         assertEquals(
             "defined-but-unused catalog aliases",
-            emptySet<String>(), defined - referenced,
+            emptySet<String>(),
+            defined.filterNot { it.startsWith("versions.") }.toSet() - referenced,
         )
     }
 
@@ -209,7 +214,7 @@ class BuildManifestIntegrityTest {
         )
         assertTrue(
             "publish.yml release tag formula changed",
-            publish.contains("tag_name: v2.0.0.\${{ github.run_number }}"),
+            publish.contains("RELEASE_TAG: v2.0.0.\${{ github.run_number }}"),
         )
         assertTrue(
             "publish.yml must not push README commits directly to main",
@@ -260,8 +265,10 @@ class BuildManifestIntegrityTest {
             !Regex("""const val \w+ = "2\.0\.0\.\d""").containsMatchIn(identity),
         )
         val loopJson = File(root, ".stitch/loop.json").readText()
+        assertTrue("loop.json must reference Stitch Loop URL", loopJson.contains("https://stitch.google.com/loop/"))
         assertTrue("loop.json versionName must be the local default", loopJson.contains("\"versionName\": \"2.0.0\""))
         assertTrue("loop.json versionCode must be the local default", loopJson.contains("\"versionCode\": 1"))
+        assertTrue("loop.json must reference Kaleaon/Linkpoint-Android", loopJson.contains("Kaleaon/Linkpoint-Android"))
         // Release metadata lives on GitHub Releases (the updater reads
         // releases/latest); there is no update.json to keep in sync.
         assertTrue("unexpected update.json at repo root", !File(root, "update.json").exists())

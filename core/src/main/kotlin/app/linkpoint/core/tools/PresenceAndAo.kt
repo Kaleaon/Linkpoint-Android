@@ -31,6 +31,7 @@ data class PresenceConfig(
     val awayMessage: String = DEFAULT_AWAY_MESSAGE,
     val busyMessage: String = DEFAULT_BUSY_MESSAGE,
     val busyAutoDeclineTp: Boolean = true,
+    val busyAutoDeclineInventory: Boolean = true,
 ) {
     fun activeAutoReplyText(): String? = when (status) {
         PresenceStatus.ONLINE -> null
@@ -426,29 +427,5 @@ object AoCodec {
         }
         val resolvedActive = if (sets.any { it.id == activeId }) activeId else sets.first().id
         return AoProfile(enabled = enabled, activeSetId = resolvedActive, sets = sets)
-    }
-}
-
-/**
- * Wraps plain UTF-8 text into Second Life's standard `Linden text version 2` notecard asset
- * envelope for uploading via `UpdateNotecardAgentInventory`.
- */
-object NotecardEncoder {
-    fun encodeLindenTextV2(plainText: String): ByteArray {
-        val normalized = plainText.replace("\r\n", "\n").replace("\r", "\n")
-        val bodyBytes = normalized.toByteArray(Charsets.UTF_8)
-        val header = buildString {
-            append("Linden text version 2\n")
-            append("{\n")
-            append("LLEmbeddedItems version 1\n")
-            append("{\n")
-            append("count 0\n")
-            append("}\n")
-            append("Text length ")
-            append(bodyBytes.size)
-            append("\n")
-        }
-        val footer = "\n}\n"
-        return header.toByteArray(Charsets.UTF_8) + bodyBytes + footer.toByteArray(Charsets.UTF_8)
     }
 }

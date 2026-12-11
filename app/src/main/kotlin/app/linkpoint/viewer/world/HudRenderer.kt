@@ -390,9 +390,11 @@ class HudRenderer(
         }
         builtForId = rootObj.localId
         builtFingerprint = fp
+        host.notifyHudVirtualNodesChanged()
     }
 
     private fun clearMembers() {
+        val hadMembers = builtForId != null || members.isNotEmpty()
         for (d in members.values) host.destroyDrawn(d)
         members.clear()
         placements = emptyList()
@@ -400,6 +402,7 @@ class HudRenderer(
         a11ySnapshot = null
         builtForId = null
         incomplete = false
+        if (hadMembers) host.notifyHudVirtualNodesChanged()
     }
 
     /** Per-face appearances indexed by face index (for the pick's ST transform). */
