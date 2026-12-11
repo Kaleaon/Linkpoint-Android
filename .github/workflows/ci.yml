@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out repository
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Verify executable permissions on gradlew, pre-commit hook, and material compiler
         run: |
@@ -34,7 +34,7 @@ jobs:
       # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
       # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
@@ -51,7 +51,7 @@ jobs:
 
       - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
         id: cache-android-sdk
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.0
@@ -74,14 +74,14 @@ jobs:
           fi
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       - name: Run core unit tests and compile mockgrid
         run: ./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon --stacktrace
 
       - name: Upload core JUnit XML test reports
         if: failure()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: core-junit-reports
           path: |
@@ -95,7 +95,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Check out repository
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Verify executable permissions on gradlew, pre-commit hook, and material compiler
         run: |
@@ -109,7 +109,7 @@ jobs:
       # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
       # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
@@ -126,7 +126,7 @@ jobs:
 
       - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
         id: cache-android-sdk
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.0
@@ -150,7 +150,7 @@ jobs:
 
       - name: Cache Filament 1.81.0 matc toolchain
         id: cache-filament-matc
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/filament-1.81.0
           key: filament-matc-linux-1.81.0-ce4ee046
@@ -179,7 +179,7 @@ jobs:
           fi
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       - name: Run app unit tests, AAR metadata checks, Android Lint, and assemble debug & release APKs
         run: >-
@@ -197,7 +197,7 @@ jobs:
 
       - name: Upload app JUnit XML, Android Lint, and R8 configuration reports
         if: failure()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-test-and-lint-reports
           path: |
