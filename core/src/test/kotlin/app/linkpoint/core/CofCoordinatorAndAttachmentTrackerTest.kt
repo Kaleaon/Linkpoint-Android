@@ -726,6 +726,8 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
                 // Wear new outfit with replace = true (with COF unloaded initially!).
                 assertTrue(session.wearOutfitFolder(newOutfitId, replace = true))
+                // Wait for the simulator UDP receive thread to process the detach packet.
+                waitUntil { unlockedHandAttachId in sim.detachedAttachments }
 
                 // 1) Locked jacket is preserved (not stripped and not overwritten by incomingJacket).
                 assertEquals(lockedJacketId, session.wornWearables.value[WearableType.JACKET]?.itemId)
