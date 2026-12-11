@@ -168,6 +168,9 @@ private class Codestream(private val data: ByteArray) {
     private var numYTiles = 0
     private var totalPrecincts = 0L
     private var totalCodeBlocks = 0L
+    private val blockDecoder = BlockDecoder()
+    private var segBuf = ByteArray(0)
+    private var dwtBuf = FloatArray(0)
 
     private fun u8(p: Int) = data[p].toInt() and 0xFF
     private fun u16(p: Int) = (u8(p) shl 8) or u8(p + 1)
@@ -708,21 +711,41 @@ private class Codestream(private val data: ByteArray) {
 
     // ---- block decoding and inverse transforms -------------------------------------------------------
 
-    private fun decodeBlock(cb: CodeBlock, band: Band, cod: Cod, body: ByteArray, precision: Int, out: FloatArray, outStride: Int, ox: Int, oy: Int, scatter: (Int, Int, Int) -> Int) {
+    private fun decodeBlock(
+        cb: CodeBlock,
+        band: Band,
+        cod: Cod,
+        body: ByteArray,
+        precision: Int,
+        out: FloatArray,
+        baseOffset: Int,
+        rowStep: Int,
+        colStep: Int,
+    ) {
         if (cb.segments.isEmpty()) return
         val bw = cb.x1 - cb.x0; val bh = cb.y1 - cb.y0
-        val dec = BlockDecoder(bw, bh, band.orient, cod.vsc, cod.reset, cod.segSym)
-        val zbp = cb.zeroBitPlanes
-        if (zbp > 0) dec.bitsDecoded.fill(min(zbp, 127).toByte())
+        val dec = blockDecoder
+        dec.reset(bw, bh, band.orient, cod.vsc, cod.reset, cod.segSym, cb.zeroBitPlanes)
         var passIndex = 0 // 0 is the first (cleanup) pass
         for (seg in cb.segments) {
             if (seg.passes == 0) continue
-            // Concatenate this segment's bytes.
-            val buf = ByteArray(seg.length)
-            var o = 0
-            for (ch in seg.chunks) { System.arraycopy(body, ch[0], buf, o, ch[1] - ch[0]); o += ch[1] - ch[0] }
             val isRaw = cod.bypass && passIndex >= 10 && ((passIndex + 2) % 3) != 2
-            if (isRaw) dec.initRaw(buf, 0, buf.size) else dec.initMq(buf, 0, buf.size)
+            val chunks = seg.chunks
+            if (chunks.size == 1) {
+                val ch = chunks[0]
+                if (isRaw) dec.initRaw(body, ch[0], ch[1]) else dec.initMq(body, ch[0], ch[1])
+            } else {
+                val len = seg.length
+                if (segBuf.size < len) segBuf = ByteArray(len)
+                var o = 0
+                for (i in 0 until chunks.size) {
+                    val ch = chunks[i]
+                    val clen = ch[1] - ch[0]
+                    System.arraycopy(body, ch[0], segBuf, o, clen)
+                    o += clen
+                }
+                if (isRaw) dec.initRaw(segBuf, 0, len) else dec.initMq(segBuf, 0, len)
+            }
             for (k in 0 until seg.passes) {
                 val type = (passIndex + 2) % 3 // pass 0 -> 2 (cleanup), then 0, 1, 2, ...
                 dec.runPass(type)
@@ -732,16 +755,23 @@ private class Codestream(private val data: ByteArray) {
         val mb = band.numbps
         val reversible = cod.reversible
         val delta = if (reversible) 1.0 else 2.0.pow(precision + (when (band.orient) { 0 -> 0; 3 -> 2; else -> 1 }) - band.epsilon) * (1.0 + band.mu / 2048.0)
-        for (y in 0 until bh) for (x in 0 until bw) {
-            val m = dec.mag[y * bw + x]
-            if (m == 0) continue
-            val nb = dec.bitsDecoded[y * bw + x].toInt()
-            val corr = if (reversible && nb >= mb) 0.0 else 0.5
-            var v = (m + corr) * delta
-            if (nb < mb) v *= (1 shl (mb - nb)).toDouble()
-            if (dec.isNegative(x, y)) v = -v
-            val dst = scatter(cb.x0 - band.x0 + x, cb.y0 - band.y0 + y, 0)
-            out[dst] = v.toFloat()
+        val mag = dec.mag
+        val bitsDecoded = dec.bitsDecoded
+        for (y in 0 until bh) {
+            val rowIdx = y * bw
+            var dst = baseOffset + y * rowStep
+            for (x in 0 until bw) {
+                val m = mag[rowIdx + x]
+                if (m != 0) {
+                    val nb = bitsDecoded[rowIdx + x].toInt()
+                    val corr = if (reversible && nb >= mb) 0.0 else 0.5
+                    var v = (m + corr) * delta
+                    if (nb < mb) v *= (1 shl (mb - nb)).toDouble()
+                    if (dec.isNegative(x, y)) v = -v
+                    out[dst] = v.toFloat()
+                }
+                dst += colStep
+            }
         }
     }
 
@@ -817,18 +847,20 @@ private class Codestream(private val data: ByteArray) {
     }
 
     private fun decodeBand(tc: TileComponent, band: Band, res: Resolution, body: ByteArray, precision: Int, out: FloatArray, stride: Int, xo: Int, yo: Int, interleaveX0: Int = 0, interleaveY0: Int = 0) {
+        val level0 = res.level == 0
+        val rowStep = if (level0) stride else stride shl 1
+        val colStep = if (level0) 1 else 2
         for (pb in band.precincts) {
             if (pb == null) continue
             for (cb in pb.blocks) {
                 if (!cb.included) continue
-                decodeBlock(cb, band, tc.cod, body, precision, out, stride, 0, 0) { bx, by, _ ->
-                    if (res.level == 0) by * stride + bx
-                    else {
-                        // Position inside the resolution: subband sample (u, v) lands at 2u + xo, 2v + yo in global coordinates.
-                        val gx = 2 * (band.x0 + bx) + xo; val gy = 2 * (band.y0 + by) + yo
-                        (gy - interleaveY0) * stride + (gx - interleaveX0)
-                    }
+                val baseOffset = if (level0) {
+                    (cb.y0 - band.y0) * stride + (cb.x0 - band.x0)
+                } else {
+                    // Position inside the resolution: subband sample (u, v) lands at 2u + xo, 2v + yo in global coordinates.
+                    (2 * cb.y0 + yo - interleaveY0) * stride + (2 * cb.x0 + xo - interleaveX0)
                 }
+                decodeBlock(cb, band, tc.cod, body, precision, out, baseOffset, rowStep, colStep)
             }
         }
     }
@@ -843,19 +875,44 @@ private class Codestream(private val data: ByteArray) {
         return m
     }
 
+    private fun ensureDwtBuf(size: Int): FloatArray {
+        if (dwtBuf.size < size) dwtBuf = FloatArray(size)
+        return dwtBuf
+    }
+
     private fun synthesise(a: FloatArray, w: Int, h: Int, u0: Int, v0: Int, reversible: Boolean) {
         if (w <= 0 || h <= 0) return
-        val rowBuf = FloatArray(w + 16)
+        val rowBuf = ensureDwtBuf(w + 16)
         for (y in 0 until h) {
-            System.arraycopy(a, y * w, rowBuf, 8, w)
+            val rowOff = y * w
+            System.arraycopy(a, rowOff, rowBuf, 8, w)
             filter1d(rowBuf, 8, w, u0, reversible)
-            System.arraycopy(rowBuf, 8, a, y * w, w)
+            System.arraycopy(rowBuf, 8, a, rowOff, w)
         }
-        val colBuf = FloatArray(h + 16)
-        for (x in 0 until w) {
-            for (y in 0 until h) colBuf[8 + y] = a[y * w + x]
-            filter1d(colBuf, 8, h, v0, reversible)
-            for (y in 0 until h) a[y * w + x] = colBuf[8 + y]
+        val strip = 16
+        val colStride = h + 16
+        val colBuf = ensureDwtBuf(min(strip, w) * colStride)
+        var x0 = 0
+        while (x0 < w) {
+            val cols = min(strip, w - x0)
+            for (y in 0 until h) {
+                val srcRow = y * w + x0
+                val dstBase = 8 + y
+                for (k in 0 until cols) {
+                    colBuf[k * colStride + dstBase] = a[srcRow + k]
+                }
+            }
+            for (k in 0 until cols) {
+                filter1d(colBuf, k * colStride + 8, h, v0, reversible)
+            }
+            for (y in 0 until h) {
+                val dstRow = y * w + x0
+                val srcBase = 8 + y
+                for (k in 0 until cols) {
+                    a[dstRow + k] = colBuf[k * colStride + srcBase]
+                }
+            }
+            x0 += strip
         }
     }
 
@@ -864,21 +921,39 @@ private class Codestream(private val data: ByteArray) {
         // Symmetric extension by 4 on each side.
         for (k in 1..4) { x[off - k] = x[off + mirror(-k, n)]; x[off + n - 1 + k] = x[off + mirror(n - 1 + k, n)] }
         val even = i0 and 1 // local index of the first even-global sample
-        fun lo(i: Int) = ((i - even) and 1) == 0 // true for even-global positions
+        val odd = 1 - even
         if (reversible) {
-            var i = -1
-            while (i <= n) { if (lo(i)) x[off + i] -= ((x[off + i - 1] + x[off + i + 1] + 2f).toInt() shr 2).toFloat(); i++ }
-            i = 0
-            while (i < n) { if (!lo(i)) x[off + i] += ((x[off + i - 1] + x[off + i + 1]).toInt() shr 1).toFloat(); i++ }
+            var i = off - even
+            val endEven = off + n
+            while (i <= endEven) {
+                x[i] -= ((x[i - 1] + x[i + 1] + 2f).toInt() shr 2).toFloat()
+                i += 2
+            }
+            i = off + odd
+            val endOdd = off + n
+            while (i < endOdd) {
+                x[i] += ((x[i - 1] + x[i + 1]).toInt() shr 1).toFloat()
+                i += 2
+            }
         } else {
             val alpha = -1.586134342059924f; val beta = -0.052980118572961f; val gamma = 0.882911075530934f; val delta = 0.443506852043971f
             val kk = 1.230174104914001f; val ik = 1f / kk
-            for (i in -3 until n + 3) if (lo(i)) x[off + i] *= kk
-            for (i in -2 until n + 2) if (!lo(i)) x[off + i] *= ik
-            for (i in -3 until n + 3) if (lo(i)) x[off + i] -= delta * (x[off + i - 1] + x[off + i + 1])
-            for (i in -2 until n + 2) if (!lo(i)) x[off + i] -= gamma * (x[off + i - 1] + x[off + i + 1])
-            for (i in -1 until n + 1) if (lo(i)) x[off + i] -= beta * (x[off + i - 1] + x[off + i + 1])
-            for (i in 0 until n) if (!lo(i)) x[off + i] -= alpha * (x[off + i - 1] + x[off + i + 1])
+            val startLo3 = off - 2 - even; val endLo3 = off + n + 3
+            val startHi2 = off - 2 + odd; val endHi2 = off + n + 2
+            var i = startLo3
+            while (i < endLo3) { x[i] *= kk; i += 2 }
+            i = startHi2
+            while (i < endHi2) { x[i] *= ik; i += 2 }
+            i = startLo3
+            while (i < endLo3) { x[i] -= delta * (x[i - 1] + x[i + 1]); i += 2 }
+            i = startHi2
+            while (i < endHi2) { x[i] -= gamma * (x[i - 1] + x[i + 1]); i += 2 }
+            i = off - even
+            val endLo1 = off + n + 1
+            while (i < endLo1) { x[i] -= beta * (x[i - 1] + x[i + 1]); i += 2 }
+            i = off + odd
+            val endHi0 = off + n
+            while (i < endHi0) { x[i] -= alpha * (x[i - 1] + x[i + 1]); i += 2 }
         }
     }
 
