@@ -3982,13 +3982,14 @@ class ViewerSession(
 
     /** Request to sit on an in-world object. Respects RLVa `@sit=n`. */
     fun sitOn(targetId: UUID, offset: Vec3 = Vec3.ZERO): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) return false
+        val c = circuit ?: return false
         if (!rlva.canSit()) {
             _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
             return false
         }
-        circuit!!.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
-        circuit!!.send(Messages.agentSit(agentId, sessionId))
+        c.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
+        c.send(Messages.agentSit(agentId, sessionId))
         pendingSitState = true
         pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
         standUpLatchUntilMs = 0L
@@ -3998,7 +3999,7 @@ class ViewerSession(
 
     /** Stand up from any sat-on object. Respects RLVa `@unsit=n`. */
     fun standUp(): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) return false
         if (!rlva.canUnsit()) {
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
             return false
@@ -7636,7 +7637,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y

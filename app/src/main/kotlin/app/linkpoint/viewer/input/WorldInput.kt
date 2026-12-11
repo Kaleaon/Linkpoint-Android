@@ -177,13 +177,13 @@ enum class GamepadPreset(
 ) {
     SL_STANDARD(
         label = "SL Standard",
-        summary = "Twin-stick movement & camera rotation, A Jump, B Crouch, X Interact, Y Fly, LT/RT Zoom, D-Pad Move",
+        summary = "Twin-stick movement & camera rotation, A Jump, B Crouch, X Interact, Y Fly, LB Sit/Stand, LT/RT Zoom, D-Pad Move",
         bindings = mapOf(
             WorldAction.JUMP_FLY_UP to KeyEvent.KEYCODE_BUTTON_A,
             WorldAction.CROUCH_FLY_DOWN to KeyEvent.KEYCODE_BUTTON_B,
             WorldAction.INTERACT_RETICLE to KeyEvent.KEYCODE_BUTTON_X,
             WorldAction.TOGGLE_FLY to KeyEvent.KEYCODE_BUTTON_Y,
-            WorldAction.TOGGLE_VOICE_MUTE to KeyEvent.KEYCODE_BUTTON_L1,
+            WorldAction.SIT_OR_STAND to KeyEvent.KEYCODE_BUTTON_L1,
             WorldAction.TOGGLE_MOUSELOOK to KeyEvent.KEYCODE_BUTTON_R1,
             WorldAction.ZOOM_OUT to KeyEvent.KEYCODE_BUTTON_L2,
             WorldAction.ZOOM_IN to KeyEvent.KEYCODE_BUTTON_R2,
@@ -227,7 +227,7 @@ enum class GamepadPreset(
 object GamepadButtonCatalog {
     val ALL_BUTTONS: List<GamepadButtonSpec> = listOf(
         GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_L2, "LT", "Left Trigger (L2 / LT)", GamepadZone.SHOULDERS, "SL Zoom Out"),
-        GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_L1, "LB", "Left Bumper (L1 / LB)", GamepadZone.SHOULDERS, "SL Voice Mic"),
+        GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_L1, "LB", "Left Bumper (L1 / LB)", GamepadZone.SHOULDERS, "SL Sit / Stand"),
         GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_R1, "RB", "Right Bumper (R1 / RB)", GamepadZone.SHOULDERS, "SL Mouselook"),
         GamepadButtonSpec(KeyEvent.KEYCODE_BUTTON_R2, "RT", "Right Trigger (R2 / RT)", GamepadZone.SHOULDERS, "SL Zoom In"),
         GamepadButtonSpec(KeyEvent.KEYCODE_DPAD_UP, "▲", "D-Pad Up", GamepadZone.DPAD, "SL Move Forward"),
@@ -583,7 +583,10 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
     @Volatile var captureDialogButtonFocused: Boolean = false
 
     private val heldActions = HashSet<WorldAction>()
+    private val heldKeyboardChords = HashMap<WorldAction, KeyChord>()
     private val digitalHeldPadButtons = HashSet<Int>()
+    private val digitalPadButtonsSeen = HashSet<Int>()
+    private val virtualHeldPadButtons = HashSet<Int>()
     private var hatUpHeld = false
     private var hatDownHeld = false
     private var hatLeftHeld = false
@@ -598,10 +601,12 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
     private var rightTrigger = 0f
     @Volatile private var lastHardwareMs = 0L
 
+    internal val lastHardwareEventMs: Long
+        get() = lastHardwareMs
+
     fun updateConfig(newConfig: InputConfig) {
         _config.value = newConfig
-        heldActions.clear()
-        recomputeAxes()
+        clearHeld()
     }
 
     fun refreshConnectedGamepads() {
@@ -640,28 +645,41 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
         if (!isJoystick || event.action != MotionEvent.ACTION_MOVE) return false
 
+        return dispatchMotionDirect(
+            rawLeftX = event.getAxisValue(MotionEvent.AXIS_X),
+            rawLeftY = event.getAxisValue(MotionEvent.AXIS_Y),
+            rawRightX = event.getAxisValue(MotionEvent.AXIS_Z).takeIf { it != 0f } ?: event.getAxisValue(MotionEvent.AXIS_RX),
+            rawRightY = event.getAxisValue(MotionEvent.AXIS_RZ).takeIf { it != 0f } ?: event.getAxisValue(MotionEvent.AXIS_RY),
+            rawLeftTrigger = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE)),
+            rawRightTrigger = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS)),
+            hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X),
+            hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y),
+        )
+    }
+
+    /** Pure-Kotlin helper used by unit tests & [onGenericMotionEvent] for analog sticks, triggers, & D-pad HAT axes. */
+    fun dispatchMotionDirect(
+        rawLeftX: Float = 0f,
+        rawLeftY: Float = 0f,
+        rawRightX: Float = 0f,
+        rawRightY: Float = 0f,
+        rawLeftTrigger: Float = 0f,
+        rawRightTrigger: Float = 0f,
+        hatX: Float = 0f,
+        hatY: Float = 0f,
+    ): Boolean {
         val canCapture = captureListener != null
         val canPreview = visualMapperActive
-        val canControlWorld = _worldActive && !_overlayOpen && _config.value.gamepadEnabled
+        val canControlWorld = _worldActive && !_textInputFocused && !_overlayOpen && _config.value.gamepadEnabled
         if (!canCapture && !canPreview && !canControlWorld) return false
 
         val dz = _config.value.stickDeadzone
-        val lx = InputConfig.shapeAxis(event.getAxisValue(MotionEvent.AXIS_X), dz)
-        val ly = InputConfig.shapeAxis(event.getAxisValue(MotionEvent.AXIS_Y), dz)
-        val rx = InputConfig.shapeAxis(
-            event.getAxisValue(MotionEvent.AXIS_Z).takeIf { it != 0f } ?: event.getAxisValue(MotionEvent.AXIS_RX),
-            dz,
-        )
-        val ry = InputConfig.shapeAxis(
-            event.getAxisValue(MotionEvent.AXIS_RZ).takeIf { it != 0f } ?: event.getAxisValue(MotionEvent.AXIS_RY),
-            dz,
-        )
-        val rawLt = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
-        val rawRt = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS))
-        val lt = InputConfig.shapeAxis(rawLt, dz)
-        val rt = InputConfig.shapeAxis(rawRt, dz)
-        val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
-        val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+        val lx = InputConfig.shapeAxis(rawLeftX, dz)
+        val ly = InputConfig.shapeAxis(rawLeftY, dz)
+        val rx = InputConfig.shapeAxis(rawRightX, dz)
+        val ry = InputConfig.shapeAxis(rawRightY, dz)
+        val lt = InputConfig.shapeAxis(rawLeftTrigger, dz)
+        val rt = InputConfig.shapeAxis(rawRightTrigger, dz)
 
         if (canPreview || canCapture) {
             _gamepadLive.value = _gamepadLive.value.copy(
@@ -674,26 +692,53 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             )
         }
 
+        val prevHatLeft = hatLeftHeld
+        val prevHatRight = hatRightHeld
+        val prevHatUp = hatUpHeld
+        val prevHatDown = hatDownHeld
+        val prevL2 = l2AxisHeld
+        val prevR2 = r2AxisHeld
+
         // Convert D-Pad HAT axes & analog L2/R2 triggers cleanly into virtual gamepad button events.
-        hatLeftHeld = updateVirtualPadButton(hatLeftHeld, hatX < -0.5f, KeyEvent.KEYCODE_DPAD_LEFT, canControlWorld || canCapture || canPreview)
-        hatRightHeld = updateVirtualPadButton(hatRightHeld, hatX > 0.5f, KeyEvent.KEYCODE_DPAD_RIGHT, canControlWorld || canCapture || canPreview)
-        hatUpHeld = updateVirtualPadButton(hatUpHeld, hatY < -0.5f, KeyEvent.KEYCODE_DPAD_UP, canControlWorld || canCapture || canPreview)
-        hatDownHeld = updateVirtualPadButton(hatDownHeld, hatY > 0.5f, KeyEvent.KEYCODE_DPAD_DOWN, canControlWorld || canCapture || canPreview)
+        val canDispatchVirtual = canControlWorld || canCapture || canPreview
+        hatLeftHeld = updateVirtualPadButton(hatLeftHeld, hatX < -0.5f, KeyEvent.KEYCODE_DPAD_LEFT, canDispatchVirtual)
+        hatRightHeld = updateVirtualPadButton(hatRightHeld, hatX > 0.5f, KeyEvent.KEYCODE_DPAD_RIGHT, canDispatchVirtual)
+        hatUpHeld = updateVirtualPadButton(hatUpHeld, hatY < -0.5f, KeyEvent.KEYCODE_DPAD_UP, canDispatchVirtual)
+        hatDownHeld = updateVirtualPadButton(hatDownHeld, hatY > 0.5f, KeyEvent.KEYCODE_DPAD_DOWN, canDispatchVirtual)
         l2AxisHeld = updateVirtualPadButton(
             wasHeld = l2AxisHeld,
-            nowHeld = if (l2AxisHeld) rawLt >= 0.40f else rawLt >= 0.55f,
+            nowHeld = if (l2AxisHeld) rawLeftTrigger >= 0.40f else rawLeftTrigger >= 0.55f,
             buttonCode = KeyEvent.KEYCODE_BUTTON_L2,
-            dispatch = canControlWorld || canCapture || canPreview,
+            dispatch = canDispatchVirtual,
         )
         r2AxisHeld = updateVirtualPadButton(
             wasHeld = r2AxisHeld,
-            nowHeld = if (r2AxisHeld) rawRt >= 0.40f else rawRt >= 0.55f,
+            nowHeld = if (r2AxisHeld) rawRightTrigger >= 0.40f else rawRightTrigger >= 0.55f,
             buttonCode = KeyEvent.KEYCODE_BUTTON_R2,
-            dispatch = canControlWorld || canCapture || canPreview,
+            dispatch = canDispatchVirtual,
         )
 
         if (!canControlWorld) {
             return canCapture
+        }
+
+        val virtualChanged = hatLeftHeld != prevHatLeft ||
+            hatRightHeld != prevHatRight ||
+            hatUpHeld != prevHatUp ||
+            hatDownHeld != prevHatDown ||
+            l2AxisHeld != prevL2 ||
+            r2AxisHeld != prevR2
+        val virtualActive = hatLeftHeld || hatRightHeld || hatUpHeld || hatDownHeld || l2AxisHeld || r2AxisHeld
+
+        val hadAnalog = leftStickX != 0f || leftStickY != 0f ||
+            rightStickX != 0f || rightStickY != 0f ||
+            leftTrigger != 0f || rightTrigger != 0f
+        val hasAnalog = lx != 0f || ly != 0f ||
+            rx != 0f || ry != 0f ||
+            lt != 0f || rt != 0f
+
+        if (!hasAnalog && !hadAnalog && !virtualActive && !virtualChanged) {
+            return false
         }
 
         leftStickX = lx
@@ -713,9 +758,18 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         buttonCode: Int,
         dispatch: Boolean,
     ): Boolean {
+        // Once hardware emits digital KeyEvents for this button code, suppress virtual dispatch
+        // and synchronize release state so lingering analog values never trigger phantom repeats.
+        if (buttonCode in digitalHeldPadButtons || buttonCode in digitalPadButtonsSeen) {
+            virtualHeldPadButtons.remove(buttonCode)
+            return false
+        }
         if (!dispatch || wasHeld == nowHeld) return wasHeld
-        // Skip if hardware also emitted a matching digital KeyEvent for this button.
-        if (buttonCode in digitalHeldPadButtons) return wasHeld
+        if (nowHeld) {
+            virtualHeldPadButtons.add(buttonCode)
+        } else {
+            virtualHeldPadButtons.remove(buttonCode)
+        }
         handleKeyEvent(
             keyCode = buttonCode,
             action = if (nowHeld) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
@@ -727,6 +781,17 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             fromVirtualHatOrTrigger = true,
         )
         return nowHeld
+    }
+
+    private fun syncVirtualAxisReleased(keyCode: Int) {
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> hatLeftHeld = false
+            KeyEvent.KEYCODE_DPAD_RIGHT -> hatRightHeld = false
+            KeyEvent.KEYCODE_DPAD_UP -> hatUpHeld = false
+            KeyEvent.KEYCODE_DPAD_DOWN -> hatDownHeld = false
+            KeyEvent.KEYCODE_BUTTON_L2 -> l2AxisHeld = false
+            KeyEvent.KEYCODE_BUTTON_R2 -> r2AxisHeld = false
+        }
     }
 
     /** Pure-Kotlin helper used by unit tests & programmatic input; shares exact logic with [onKeyEvent]. */
@@ -749,8 +814,14 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
 
     private fun updateLiveButtonState(keyCode: Int, action: Int, fromVirtualHatOrTrigger: Boolean) {
         if (!fromVirtualHatOrTrigger) {
-            if (action == KeyEvent.ACTION_DOWN) digitalHeldPadButtons.add(keyCode)
-            else if (action == KeyEvent.ACTION_UP) digitalHeldPadButtons.remove(keyCode)
+            digitalPadButtonsSeen.add(keyCode)
+            if (action == KeyEvent.ACTION_DOWN) {
+                digitalHeldPadButtons.add(keyCode)
+            } else if (action == KeyEvent.ACTION_UP) {
+                digitalHeldPadButtons.remove(keyCode)
+                virtualHeldPadButtons.remove(keyCode)
+                syncVirtualAxisReleased(keyCode)
+            }
         }
         if (visualMapperActive || captureListener != null) {
             val cur = _gamepadLive.value
@@ -778,6 +849,12 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
     ): Boolean {
         if (isGamepad) {
             updateLiveButtonState(keyCode, action, fromVirtualHatOrTrigger)
+            // If an analog/HAT virtual press already fired for this button, adopt it into digital
+            // ownership on the matching hardware ACTION_DOWN without double-firing actions or capture.
+            if (!fromVirtualHatOrTrigger && action == KeyEvent.ACTION_DOWN && virtualHeldPadButtons.remove(keyCode)) {
+                syncVirtualAxisReleased(keyCode)
+                return captureListener != null || (_worldActive && !_textInputFocused && !_overlayOpen && _config.value.gamepadEnabled)
+            }
         }
 
         // Live rebind capture mode in Settings takes priority, while exempting Esc/Back and Tab.
@@ -834,15 +911,16 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         // Always allow Shift+Tab to leave the 3D viewport even if bare Tab was explicitly bound.
         if (!isGamepad && keyCode == KeyEvent.KEYCODE_TAB && shift && !ctrl && !alt) return false
 
+        val matchedKeyboard = if (isGamepad) null else resolveKeyboardBinding(cfg, keyCode, shift, ctrl, alt)
         val matchedAction = if (isGamepad) {
             resolveGamepadAction(cfg, keyCode)
         } else {
-            resolveKeyboardAction(cfg, keyCode, shift, ctrl, alt)
+            matchedKeyboard?.first
         }
         if (matchedAction == null) {
-            // If modifiers changed while a holdable key was down (e.g. Shift released before Arrow/A/D),
-            // still release any held action bound to this physical key so movement never gets stuck.
-            if (action == KeyEvent.ACTION_UP && !isGamepad && releaseAllHoldingKey(cfg, keyCode)) {
+            // If a modifier or holdable key lifted while a chord was held (e.g. Shift released before A/Arrow),
+            // release any held keyboard action bound to this physical key or requiring the released modifier.
+            if (action == KeyEvent.ACTION_UP && !isGamepad && releaseAllHoldingKey(cfg, keyCode, shift, ctrl, alt)) {
                 return true
             }
             return false
@@ -853,6 +931,9 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             KeyEvent.ACTION_DOWN -> {
                 if (matchedAction.isHold) {
                     val newlyPressed = heldActions.add(matchedAction)
+                    if (!isGamepad && matchedKeyboard != null) {
+                        heldKeyboardChords[matchedAction] = matchedKeyboard.second
+                    }
                     if (newlyPressed && repeatCount == 0) {
                         _movementPulses.tryEmit(matchedAction)
                     }
@@ -864,13 +945,14 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             KeyEvent.ACTION_UP -> {
                 if (matchedAction.isHold) {
                     val removed = heldActions.remove(matchedAction)
-                    val releasedOthers = if (!isGamepad) releaseAllHoldingKey(cfg, keyCode) else false
+                    if (!isGamepad) heldKeyboardChords.remove(matchedAction)
+                    val releasedOthers = if (!isGamepad) releaseAllHoldingKey(cfg, keyCode, shift, ctrl, alt) else false
                     if (removed && !releasedOthers) {
                         recomputeAxes()
                     }
                 } else if (!isGamepad) {
                     // Release any other hold action sharing this physical key when modifiers changed
-                    releaseAllHoldingKey(cfg, keyCode)
+                    releaseAllHoldingKey(cfg, keyCode, shift, ctrl, alt)
                 }
             }
         }
@@ -879,7 +961,10 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
 
     fun clearHeld() {
         heldActions.clear()
+        heldKeyboardChords.clear()
         digitalHeldPadButtons.clear()
+        digitalPadButtonsSeen.clear()
+        virtualHeldPadButtons.clear()
         hatUpHeld = false; hatDownHeld = false; hatLeftHeld = false; hatRightHeld = false
         l2AxisHeld = false; r2AxisHeld = false
         leftStickX = 0f; leftStickY = 0f; rightStickX = 0f; rightStickY = 0f
@@ -887,11 +972,28 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         recomputeAxes()
     }
 
-    private fun releaseAllHoldingKey(cfg: InputConfig, keyCode: Int): Boolean {
+    private fun releaseAllHoldingKey(
+        cfg: InputConfig,
+        keyCode: Int,
+        shift: Boolean = false,
+        ctrl: Boolean = false,
+        alt: Boolean = false,
+    ): Boolean {
+        val releasedShift = (keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT) && !shift
+        val releasedCtrl = (keyCode == KeyEvent.KEYCODE_CTRL_LEFT || keyCode == KeyEvent.KEYCODE_CTRL_RIGHT) && !ctrl
+        val releasedAlt = (keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_ALT_RIGHT) && !alt
         var changed = false
         for (act in heldActions.toList()) {
-            if (cfg.keyBindings[act]?.any { it.keyCode == keyCode } == true) {
+            val activeChord = heldKeyboardChords[act]
+            val matchesKey = cfg.keyBindings[act]?.any { it.keyCode == keyCode } == true
+            val matchesReleasedModifier = activeChord != null && (
+                (releasedShift && activeChord.shift) ||
+                    (releasedCtrl && activeChord.ctrl) ||
+                    (releasedAlt && activeChord.alt)
+                )
+            if (matchesKey || matchesReleasedModifier) {
                 heldActions.remove(act)
+                heldKeyboardChords.remove(act)
                 changed = true
             }
         }
@@ -899,16 +1001,17 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         return changed
     }
 
-    private fun resolveKeyboardAction(
+    private fun resolveKeyboardBinding(
         cfg: InputConfig,
         keyCode: Int,
         shift: Boolean,
         ctrl: Boolean,
         alt: Boolean,
-    ): WorldAction? {
+    ): Pair<WorldAction, KeyChord>? {
         // Prefer exact chord match with modifiers first (so Shift+A matches STRAFE_LEFT before A matches TURN_LEFT).
         for ((action, chords) in cfg.keyBindings) {
-            if (chords.any { it.matches(keyCode, shift, ctrl, alt) }) return action
+            val matched = chords.firstOrNull { it.matches(keyCode, shift, ctrl, alt) }
+            if (matched != null) return action to matched
         }
         return null
     }
@@ -930,8 +1033,8 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         val l2Action = cfg.actionForGamepadButton(KeyEvent.KEYCODE_BUTTON_L2)
         val r2Action = cfg.actionForGamepadButton(KeyEvent.KEYCODE_BUTTON_R2)
         var zoom = 0f
-        if (r2Action == null || r2Action == WorldAction.ZOOM_IN) zoom += rightTrigger
-        if (l2Action == null || l2Action == WorldAction.ZOOM_OUT) zoom -= leftTrigger
+        if (r2Action == WorldAction.ZOOM_IN) zoom += rightTrigger
+        if (l2Action == WorldAction.ZOOM_OUT) zoom -= leftTrigger
 
         if (WorldAction.STRAFE_LEFT in heldActions) strafe += 1f
         if (WorldAction.STRAFE_RIGHT in heldActions) strafe -= 1f
@@ -943,8 +1046,8 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         if (WorldAction.ORBIT_RIGHT in heldActions) lookYaw += 1f * cfg.lookSensitivity
         if (WorldAction.ORBIT_UP in heldActions) lookPitch += 1f * cfg.lookSensitivity
         if (WorldAction.ORBIT_DOWN in heldActions) lookPitch -= 1f * cfg.lookSensitivity
-        if (WorldAction.ZOOM_IN in heldActions && rightTrigger <= 0.1f) zoom += 1f
-        if (WorldAction.ZOOM_OUT in heldActions && leftTrigger <= 0.1f) zoom -= 1f
+        if (WorldAction.ZOOM_IN in heldActions && (r2Action != WorldAction.ZOOM_IN || rightTrigger <= 0.1f)) zoom += 1f
+        if (WorldAction.ZOOM_OUT in heldActions && (l2Action != WorldAction.ZOOM_OUT || leftTrigger <= 0.1f)) zoom -= 1f
 
         val recentHw = (System.currentTimeMillis() - lastHardwareMs) < 10_000L
         _axes.value = InputAxesState(
