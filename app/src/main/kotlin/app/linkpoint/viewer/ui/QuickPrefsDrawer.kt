@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -167,7 +170,7 @@ fun QuickPrefsDrawer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Hover Height · ${String.format(Locale.US, "%+.2f m", hoverHeight)}",
+                    text = stringResource(R.string.world_quick_prefs_hover_height, String.format(Locale.US, "%+.2f m", hoverHeight)),
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurface,
                 )
@@ -178,7 +181,7 @@ fun QuickPrefsDrawer(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("quick_prefs_hover_reset"),
                 ) {
-                    Text("Reset 0.00m")
+                    Text(stringResource(R.string.world_quick_prefs_reset_0_00m))
                 }
             }
             ThemedLabeledSlider(

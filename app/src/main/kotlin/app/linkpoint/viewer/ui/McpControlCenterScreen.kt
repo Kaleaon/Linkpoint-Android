@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -193,7 +196,7 @@ fun McpControlCenterScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_rearm_kill_switch_button"),
                             ) {
-                                Text("Re-Arm MCP Server")
+                                Text(stringResource(R.string.settings_mcp_control_center_re_arm_mcp_server))
                             }
                         } else {
                             Button(
@@ -208,7 +211,7 @@ fun McpControlCenterScreen(
                             ) {
                                 Icon(Icons.Filled.Dangerous, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Emergency Kill Switch")
+                                Text(stringResource(R.string.settings_mcp_control_center_emergency_kill_switch))
                             }
                         }
                     }
@@ -246,7 +249,7 @@ fun McpControlCenterScreen(
                         Icon(Icons.Filled.SmartToy, contentDescription = null, tint = cs.primary)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "MCP Server & Internet Bridge",
+                                text = stringResource(R.string.settings_mcp_control_center_mcp_server_internet_bridge),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -279,7 +282,7 @@ fun McpControlCenterScreen(
                     )
 
                     Text(
-                        text = "Network Access Scope",
+                        text = stringResource(R.string.settings_mcp_control_center_network_access_scope),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
@@ -321,7 +324,7 @@ fun McpControlCenterScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = "Internet security active: TLS (https:// or wss://), Keystore Bearer token, Host allowlist, and per-IP brute-force rate limiting (HTTP 429) are enforced.",
+                                text = stringResource(R.string.settings_mcp_control_center_internet_security_active_tls_https),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onTertiaryContainer,
                                 modifier = Modifier.padding(10.dp),
@@ -335,8 +338,8 @@ fun McpControlCenterScreen(
                         OutlinedTextField(
                             value = publicUrlInput,
                             onValueChange = { publicUrlInput = it },
-                            label = { Text("Public HTTPS URL (Tunnel / Reverse Proxy)") },
-                            placeholder = { Text("https://linkpoint-mcp.example.com/mcp") },
+                            label = { Text(stringResource(R.string.settings_mcp_control_center_public_https_url_tunnel_reverse)) },
+                            placeholder = { Text(stringResource(R.string.settings_mcp_control_center_https_linkpoint_mcp_example_com)) },
                             singleLine = true,
                             isError = isError,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -365,7 +368,7 @@ fun McpControlCenterScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_apply_public_url_button"),
                             ) {
-                                Text("Apply Public URL")
+                                Text(stringResource(R.string.settings_mcp_control_center_apply_public_url))
                             }
                         }
                     }
@@ -376,8 +379,8 @@ fun McpControlCenterScreen(
                         OutlinedTextField(
                             value = relayUrlInput,
                             onValueChange = { relayUrlInput = it },
-                            label = { Text("Encrypted Relay WebSocket URL (wss://)") },
-                            placeholder = { Text("wss://relay.example.com/mcp-relay") },
+                            label = { Text(stringResource(R.string.settings_mcp_control_center_encrypted_relay_websocket_url_wss)) },
+                            placeholder = { Text(stringResource(R.string.settings_mcp_control_center_wss_relay_example_com_mcp)) },
                             singleLine = true,
                             isError = isError,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -405,7 +408,7 @@ fun McpControlCenterScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_apply_relay_url_button"),
                             ) {
-                                Text("Apply Relay URL")
+                                Text(stringResource(R.string.settings_mcp_control_center_apply_relay_url))
                             }
                         }
                     }
@@ -429,7 +432,7 @@ fun McpControlCenterScreen(
                             )
                             if (running != null && running.localLoopbackUrl != primaryDisplayUrl) {
                                 Text(
-                                    text = "Local loopback: ${running.localLoopbackUrl}",
+                                    text = stringResource(R.string.settings_mcp_control_center_local_loopback, running.localLoopbackUrl),
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                     color = cs.onSurfaceVariant,
                                 )
@@ -437,7 +440,7 @@ fun McpControlCenterScreen(
                         }
                     }
 
-                    Text("Bearer Token (Android Keystore)", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                    Text(stringResource(R.string.settings_mcp_control_center_bearer_token_android_keystore), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                     Surface(
                         color = cs.surfaceContainerHighest,
                         shape = MaterialTheme.shapes.small,
@@ -464,7 +467,7 @@ fun McpControlCenterScreen(
                         ) {
                             Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Copy URL")
+                            Text(stringResource(R.string.settings_mcp_control_center_copy_url))
                         }
                         OutlinedButton(
                             onClick = { copyText("Bearer Token", token) },
@@ -474,7 +477,7 @@ fun McpControlCenterScreen(
                         ) {
                             Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Copy Token")
+                            Text(stringResource(R.string.settings_mcp_control_center_copy_token))
                         }
                         OutlinedButton(
                             onClick = {
@@ -513,7 +516,7 @@ fun McpControlCenterScreen(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("mcp_copy_snippet_button"),
                         ) {
-                            Text("Copy Client Config")
+                            Text(stringResource(R.string.settings_mcp_control_center_copy_client_config))
                         }
                     }
 
@@ -543,7 +546,7 @@ fun McpControlCenterScreen(
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Rotate Token")
+                            Text(stringResource(R.string.settings_mcp_control_center_rotate_token))
                         }
                     }
 
@@ -566,12 +569,12 @@ fun McpControlCenterScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Quick Permission Profiles",
+                        text = stringResource(R.string.settings_mcp_control_center_quick_permission_profiles),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "Switch quickly between locked-down read-only governance and unattended Full App Control & E2E Testing (World Building always stays Ask).",
+                        text = stringResource(R.string.settings_mcp_control_center_switch_quickly_between_locked_down),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -612,7 +615,7 @@ fun McpControlCenterScreen(
                 FilterChip(
                     selected = selectedCategory == null,
                     onClick = { selectedCategory = null },
-                    label = { Text("All") },
+                    label = { Text(stringResource(R.string.settings_controller_mapping_dia_all)) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 )
                 for (cat in McpToolCategory.entries) {
@@ -682,7 +685,7 @@ fun McpControlCenterScreen(
                     }
                     if (tool.requireConfirmationFloor) {
                         Text(
-                            text = "Safety floor: World Building tools always require explicit confirmation when enabled.",
+                            text = stringResource(R.string.settings_mcp_control_center_safety_floor_world_building_tools),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.tertiary,
                         )
@@ -708,7 +711,7 @@ fun McpControlCenterScreen(
                     ) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Clear")
+                        Text(stringResource(R.string.settings_cache_settings_clear))
                     }
                 }
             }
@@ -717,7 +720,7 @@ fun McpControlCenterScreen(
         if (auditLog.isEmpty()) {
             item {
                 Text(
-                    text = "No agent tool calls recorded yet. Once an external MCP client connects locally or via the internet, every read, prompt, and tool call appears here.",
+                    text = stringResource(R.string.settings_mcp_control_center_no_agent_tool_calls_recorded),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp),

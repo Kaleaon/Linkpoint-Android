@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -501,7 +504,7 @@ private fun AppearanceLayoutPackSection(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ThemedSectionTitle("Layout Pack (${LayoutPacks.ALL.size})")
         Text(
-            text = "Structural geometry, framing, typography and navigation chrome — pairs independently with any of the ${Palettes.ALL.size} colour presets.",
+            text = stringResource(R.string.settings_appearance_picker_structural_geometry_framing_typography_a, Palettes.ALL.size),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -671,14 +674,14 @@ private fun AppearanceColourPackSection(
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Active: ${SettingsThemeStyle.formatTitle(activePalette.name, layout)}",
+                        text = stringResource(R.string.settings_appearance_picker_active, SettingsThemeStyle.formatTitle(activePalette.name, layout)),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${activeGroup.label} · Tap any preset group below to expand",
+                        text = stringResource(R.string.settings_appearance_picker_tap_any_preset_group_below, activeGroup.label),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,

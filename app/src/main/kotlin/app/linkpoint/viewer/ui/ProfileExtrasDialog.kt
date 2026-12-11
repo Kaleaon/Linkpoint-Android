@@ -322,7 +322,7 @@ fun ProfileExtrasDialog(
                                             verticalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             Text(
-                                                text = "Born: ${p?.bornOn?.takeIf { it.isNotBlank() } ?: "—"}",
+                                                text = stringResource(R.string.social_profile_extras_born, p?.bornOn?.takeIf { it.isNotBlank() } ?: "—"),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = cs.onSurfaceVariant,
                                             )
@@ -336,7 +336,7 @@ fun ProfileExtrasDialog(
                                                         .testTag("profile_partner_btn"),
                                                 ) {
                                                     Text(
-                                                        "Partner: $pName",
+                                                        stringResource(R.string.social_profile_extras_partner, pName),
                                                         style = MaterialTheme.typography.labelMedium,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis,
@@ -366,7 +366,7 @@ fun ProfileExtrasDialog(
                                             ) {
                                                 Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("Copy UUID", style = MaterialTheme.typography.labelSmall)
+                                                Text(stringResource(R.string.social_profile_extras_copy_uuid), style = MaterialTheme.typography.labelSmall)
                                             }
                                         }
                                     }
@@ -423,7 +423,7 @@ fun ProfileExtrasDialog(
                                                     Text(rawUrl, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 }
                                             } else {
-                                                Text("Web: $rawUrl", style = MaterialTheme.typography.labelSmall, color = cs.primary)
+                                                Text(stringResource(R.string.social_profile_extras_web, rawUrl), style = MaterialTheme.typography.labelSmall, color = cs.primary)
                                             }
                                         }
                                         if (isOwnProfile) {
@@ -448,14 +448,14 @@ fun ProfileExtrasDialog(
                                             ) {
                                                 Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(Modifier.width(6.dp))
-                                                Text("Edit Own Profile")
+                                                Text(stringResource(R.string.social_profile_extras_edit_own_profile))
                                             }
                                         }
                                     } else {
                                         OutlinedTextField(
                                             value = editAbout,
                                             onValueChange = { editAbout = it.take(511) },
-                                            label = { Text("About Bio (Second Life · ${editAbout.length}/511)") },
+                                            label = { Text(stringResource(R.string.social_profile_extras_about_bio_second_life_511, editAbout.length)) },
                                             minLines = 3,
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -465,7 +465,7 @@ fun ProfileExtrasDialog(
                                         OutlinedTextField(
                                             value = editFlAbout,
                                             onValueChange = { editFlAbout = it.take(254) },
-                                            label = { Text("First Life Bio (${editFlAbout.length}/254)") },
+                                            label = { Text(stringResource(R.string.social_profile_extras_first_life_bio_254, editFlAbout.length)) },
                                             minLines = 2,
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -475,7 +475,7 @@ fun ProfileExtrasDialog(
                                         OutlinedTextField(
                                             value = editUrl,
                                             onValueChange = { editUrl = it.take(254) },
-                                            label = { Text("Web URL") },
+                                            label = { Text(stringResource(R.string.social_profile_extras_web_url)) },
                                             singleLine = true,
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -485,7 +485,7 @@ fun ProfileExtrasDialog(
                                         OutlinedTextField(
                                             value = editImageId,
                                             onValueChange = { editImageId = it.trim() },
-                                            label = { Text("Second Life Portrait UUID (optional)") },
+                                            label = { Text(stringResource(R.string.social_profile_extras_second_life_portrait_uuid_optional)) },
                                             singleLine = true,
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -495,7 +495,7 @@ fun ProfileExtrasDialog(
                                         OutlinedTextField(
                                             value = editFlImageId,
                                             onValueChange = { editFlImageId = it.trim() },
-                                            label = { Text("First Life Photo UUID (optional)") },
+                                            label = { Text(stringResource(R.string.social_profile_extras_first_life_photo_uuid_optional)) },
                                             singleLine = true,
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -555,11 +555,11 @@ fun ProfileExtrasDialog(
                                                     .weight(1f)
                                                     .defaultMinSize(minHeight = 48.dp)
                                                     .testTag("profile_save_own_btn"),
-                                            ) { Text("Save Profile") }
+                                            ) { Text(stringResource(R.string.social_profile_extras_save_profile)) }
                                             TextButton(
                                                 onClick = { editingBio = false; statusText = null },
                                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                            ) { Text("Cancel") }
+                                            ) { Text(stringResource(R.string.social_info_cancel)) }
                                         }
                                     }
                                 }
@@ -597,7 +597,7 @@ fun ProfileExtrasDialog(
                                     OutlinedTextField(
                                         value = pickTitleInput,
                                         onValueChange = { pickTitleInput = it.take(63) },
-                                        label = { Text("Pick Title") },
+                                        label = { Text(stringResource(R.string.social_profile_extras_pick_title)) },
                                         singleLine = true,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -607,7 +607,7 @@ fun ProfileExtrasDialog(
                                     OutlinedTextField(
                                         value = pickDescInput,
                                         onValueChange = { pickDescInput = it.take(512) },
-                                        label = { Text("Description") },
+                                        label = { Text(stringResource(R.string.social_profile_extras_description)) },
                                         minLines = 2,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -675,7 +675,7 @@ fun ProfileExtrasDialog(
                                         TextButton(
                                             onClick = { showPickForm = false; editingPickId = null },
                                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                        ) { Text("Cancel") }
+                                        ) { Text(stringResource(R.string.social_info_cancel)) }
                                     }
                                 }
                             }
@@ -687,7 +687,7 @@ fun ProfileExtrasDialog(
                                     label = "Loading picks…",
                                 )
                                 picks.isEmpty() -> Text(
-                                    "No picks listed.",
+                                    stringResource(R.string.social_profile_extras_no_picks_listed),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
                                 )
@@ -797,7 +797,7 @@ fun ProfileExtrasDialog(
                                         ) {
                                             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Edit")
+                                            Text(stringResource(R.string.social_info_edit))
                                         }
                                     }
                                     if (d.simName.isNotBlank()) {
@@ -814,7 +814,7 @@ fun ProfileExtrasDialog(
                                         ) {
                                             Icon(Icons.Filled.TravelExplore, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("Teleport to Pick")
+                                            Text(stringResource(R.string.social_profile_extras_teleport_to_pick))
                                         }
                                     }
                                 }
@@ -854,7 +854,7 @@ fun ProfileExtrasDialog(
                                     OutlinedTextField(
                                         value = adTitleInput,
                                         onValueChange = { adTitleInput = it.take(63) },
-                                        label = { Text("Listing Title") },
+                                        label = { Text(stringResource(R.string.social_profile_extras_listing_title)) },
                                         singleLine = true,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -864,7 +864,7 @@ fun ProfileExtrasDialog(
                                     OutlinedTextField(
                                         value = adDescInput,
                                         onValueChange = { adDescInput = it.take(512) },
-                                        label = { Text("Description") },
+                                        label = { Text(stringResource(R.string.social_profile_extras_description)) },
                                         minLines = 2,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -874,7 +874,7 @@ fun ProfileExtrasDialog(
                                     OutlinedTextField(
                                         value = adFeeInput,
                                         onValueChange = { raw -> adFeeInput = raw.filter(Char::isDigit).take(6) },
-                                        label = { Text("Weekly Listing Fee (L$)") },
+                                        label = { Text(stringResource(R.string.social_profile_extras_weekly_listing_fee_l)) },
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         modifier = Modifier
@@ -986,7 +986,7 @@ fun ProfileExtrasDialog(
                                         TextButton(
                                             onClick = { showAdForm = false; editingAdId = null },
                                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                        ) { Text("Cancel") }
+                                        ) { Text(stringResource(R.string.social_info_cancel)) }
                                     }
                                 }
                             }
@@ -998,7 +998,7 @@ fun ProfileExtrasDialog(
                                     label = "Loading classifieds…",
                                 )
                                 classifieds.isEmpty() -> Text(
-                                    "No classifieds listed.",
+                                    stringResource(R.string.social_profile_extras_no_classifieds_listed),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
                                 )
@@ -1125,7 +1125,7 @@ fun ProfileExtrasDialog(
                                         ) {
                                             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Edit")
+                                            Text(stringResource(R.string.social_info_edit))
                                         }
                                     }
                                     if (d.simName.isNotBlank()) {
@@ -1142,7 +1142,7 @@ fun ProfileExtrasDialog(
                                         ) {
                                             Icon(Icons.Filled.TravelExplore, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("Teleport to Listing")
+                                            Text(stringResource(R.string.social_profile_extras_teleport_to_listing))
                                         }
                                     }
                                 }
@@ -1161,7 +1161,7 @@ fun ProfileExtrasDialog(
                                 OutlinedTextField(
                                     value = notes,
                                     onValueChange = { notes = it.take(1023) },
-                                    label = { Text("Private Grid Notes (${notes.length}/1023)") },
+                                    label = { Text(stringResource(R.string.social_profile_extras_private_grid_notes_1023, notes.length)) },
                                     supportingText = {
                                         Text(
                                             if (notesDirty) "Unsaved changes · visible only to you"
@@ -1188,7 +1188,7 @@ fun ProfileExtrasDialog(
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("profile_save_notes_btn"),
-                                ) { Text("Save Notes") }
+                                ) { Text(stringResource(R.string.social_profile_extras_save_notes)) }
                             }
                         }
                     }
@@ -1220,7 +1220,7 @@ fun ProfileExtrasDialog(
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_pay_btn"),
                             ) {
                                 Icon(Icons.Filled.AttachMoney, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text("Pay L$")
+                                Text(stringResource(R.string.social_people_pay_l))
                             }
                         }
                         OutlinedButton(
@@ -1233,7 +1233,7 @@ fun ProfileExtrasDialog(
                         ) {
                             Icon(Icons.Filled.FlightTakeoff, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Offer TP")
+                            Text(stringResource(R.string.social_profile_extras_offer_tp))
                         }
                         if (!isFriend) {
                             OutlinedButton(
@@ -1246,7 +1246,7 @@ fun ProfileExtrasDialog(
                             ) {
                                 Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Add Friend")
+                                Text(stringResource(R.string.social_profile_extras_add_friend))
                             }
                         }
                         OutlinedButton(
@@ -1271,7 +1271,7 @@ fun ProfileExtrasDialog(
                     TextButton(
                         onClick = onDismiss,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_close_btn"),
-                    ) { Text("Close") }
+                    ) { Text(stringResource(R.string.social_info_close)) }
                 }
             }
         }

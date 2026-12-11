@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -48,18 +51,18 @@ fun SaveOutfitDialog(
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Save Current Outfit") },
+        title = { Text(stringResource(R.string.settings_outfit_bom_dialogs_save_current_outfit)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Links all currently worn body parts, wearables, BoM layers, and attachments into a new folder in My Outfits.",
+                    stringResource(R.string.settings_outfit_bom_dialogs_links_all_currently_worn_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(63) },
-                    label = { Text("Outfit Name") },
+                    label = { Text(stringResource(R.string.settings_outfit_bom_dialogs_outfit_name)) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -73,10 +76,10 @@ fun SaveOutfitDialog(
                 enabled = name.trim().isNotEmpty(),
                 onClick = { onSave(name.trim()) },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("save_outfit_confirm"),
-            ) { Text("Save Outfit") }
+            ) { Text(stringResource(R.string.settings_outfit_bom_dialogs_save_outfit)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
     )
 }
@@ -91,12 +94,12 @@ fun RenameOutfitDialog(
     var name by remember(initialName) { mutableStateOf(initialName) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Rename Outfit") },
+        title = { Text(stringResource(R.string.settings_outfit_bom_dialogs_rename_outfit)) },
         text = {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it.take(63) },
-                label = { Text("Outfit Name") },
+                label = { Text(stringResource(R.string.settings_outfit_bom_dialogs_outfit_name)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -109,10 +112,10 @@ fun RenameOutfitDialog(
                 enabled = name.trim().isNotEmpty(),
                 onClick = { onRename(name.trim()) },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rename_outfit_confirm"),
-            ) { Text("Rename") }
+            ) { Text(stringResource(R.string.settings_outfit_bom_dialogs_rename)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
     )
 }
@@ -177,10 +180,10 @@ fun BomWearablesStatusCard(
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Filled.Layers, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.primary)
-                        Text("Wearables & Bakes on Mesh", style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.settings_outfit_bom_dialogs_wearables_bakes_on_mesh), style = MaterialTheme.typography.titleSmall)
                     }
                     Text(
-                        "${wearableEntries.size} wearables ($bomCount BoM layers) · ${hiddenClassicSlots.size} classic slot(s) BoM-active",
+                        stringResource(R.string.settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot, wearableEntries.size, bomCount, hiddenClassicSlots.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -191,7 +194,7 @@ fun BomWearablesStatusCard(
                 ) {
                     Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text("Rebake")
+                    Text(stringResource(R.string.settings_outfit_bom_dialogs_rebake))
                 }
             }
             if (wearableEntries.isNotEmpty()) {

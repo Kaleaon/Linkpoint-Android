@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -101,7 +104,7 @@ fun GridSearchScreen(host: ViewerHost) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it; statusMessage = null },
-                    label = { Text("Search ${tab.label.lowercase()}") },
+                    label = { Text(stringResource(R.string.commerce_grid_search_search, tab.label.lowercase())) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("grid_search_input"),
                 )
@@ -117,7 +120,7 @@ fun GridSearchScreen(host: ViewerHost) {
                 ) {
                     Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Find")
+                    Text(stringResource(R.string.commerce_grid_search_find))
                 }
             }
 
@@ -362,7 +365,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_place_owner_profile"),
                         ) {
-                            Text("Owner Profile")
+                            Text(stringResource(R.string.commerce_grid_search_owner_profile))
                         }
                     }
                     Button(
@@ -395,7 +398,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_place_teleport"),
                     ) {
-                        Text("Teleport")
+                        Text(stringResource(R.string.commerce_grid_search_teleport))
                     }
                 }
             }
@@ -462,7 +465,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_event_host_profile"),
                         ) {
-                            Text("Host Profile")
+                            Text(stringResource(R.string.commerce_grid_search_host_profile))
                         }
                     }
                     Button(
@@ -495,7 +498,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_event_teleport"),
                     ) {
-                        Text("Teleport")
+                        Text(stringResource(R.string.commerce_grid_search_teleport))
                     }
                 }
             }
@@ -544,7 +547,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     )
                     if (needsFeeConfirmation) {
                         Text(
-                            text = "Joining ${profile.name} has a membership fee of L$${profile.membershipFee}. Tap Confirm Join to proceed.",
+                            text = stringResource(R.string.commerce_grid_search_joining_has_a_membership_fee, profile.name, profile.membershipFee),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.tertiary,
                         )
@@ -565,7 +568,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_group_activate"),
                         ) {
-                            Text("Activate Tag")
+                            Text(stringResource(R.string.commerce_grid_search_activate_tag))
                         }
                         Button(
                             onClick = {
@@ -578,7 +581,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_group_chat"),
                         ) {
-                            Text("Group Chat")
+                            Text(stringResource(R.string.commerce_grid_search_group_chat))
                         }
                     } else if (profile.openEnrollment) {
                         if (needsFeeConfirmation) {
@@ -586,7 +589,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 onClick = { confirmJoinFeeGroupId = null },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             ) {
-                                Text("Cancel")
+                                Text(stringResource(R.string.commerce_grid_search_cancel))
                             }
                             Button(
                                 enabled = !joiningGroup,
@@ -605,7 +608,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("grid_search_group_join_confirm"),
                             ) {
-                                Text("Confirm Join (L$${profile.membershipFee})")
+                                Text(stringResource(R.string.commerce_grid_search_confirm_join_l, profile.membershipFee))
                             }
                         } else {
                             Button(
@@ -639,7 +642,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_group_invite_only"),
                         ) {
-                            Text("Invite Only")
+                            Text(stringResource(R.string.commerce_grid_search_invite_only))
                         }
                     }
                 }
@@ -697,7 +700,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_classified_creator_profile"),
                         ) {
-                            Text("Creator Profile")
+                            Text(stringResource(R.string.commerce_grid_search_creator_profile))
                         }
                     }
                     if (detail.simName.isNotBlank()) {
@@ -712,7 +715,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_classified_teleport"),
                         ) {
-                            Text("Teleport")
+                            Text(stringResource(R.string.commerce_grid_search_teleport))
                         }
                     }
                 }

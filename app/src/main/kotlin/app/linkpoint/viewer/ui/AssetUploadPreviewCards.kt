@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -186,7 +189,7 @@ internal fun ColladaToGltfPipelineCard(
                         .testTag("collada_conversion_progress"),
                 )
                 Text(
-                    text = "Converting Collada XML geometries, normals, UVs, and materials to binary glTF 2.0 (.glb)…",
+                    text = stringResource(R.string.commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -230,7 +233,7 @@ internal fun ColladaToGltfPipelineCard(
                         ) {
                             Icon(Icons.Filled.Transform, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Convert .dae → glTF 2.0")
+                            Text(stringResource(R.string.commerce_asset_upload_preview_c_convert_dae_gltf_2_0))
                         }
                     } else {
                         OutlinedButton(
@@ -243,7 +246,7 @@ internal fun ColladaToGltfPipelineCard(
                         ) {
                             Icon(Icons.Filled.Transform, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Re-convert to glTF")
+                            Text(stringResource(R.string.commerce_asset_upload_preview_c_re_convert_to_gltf))
                         }
                     }
                     if (meshInspection?.glbBytes != null) {
@@ -255,7 +258,7 @@ internal fun ColladaToGltfPipelineCard(
                         ) {
                             Icon(Icons.Filled.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Save .glb")
+                            Text(stringResource(R.string.commerce_asset_upload_preview_c_save_glb))
                         }
                     }
                 }
@@ -581,7 +584,7 @@ internal fun NonMeshAssetInspectionCard(
                 is AssetInspection.Mesh -> {
                     // Rendered by ColladaToGltfPipelineCard
                     Text(
-                        text = "Mesh ready (${inspection.parsedModel.totalTriangles} tris)",
+                        text = stringResource(R.string.commerce_asset_upload_preview_c_mesh_ready_tris, inspection.parsedModel.totalTriangles),
                         style = MaterialTheme.typography.bodySmall,
                         color = lp.ok,
                     )

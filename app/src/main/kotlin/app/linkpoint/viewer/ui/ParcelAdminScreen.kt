@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -85,7 +88,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
         ) {
             if (p == null) {
                 Text(
-                    "Waiting for parcel data from the region…",
+                    stringResource(R.string.settings_parcel_admin_waiting_for_parcel_data_from),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.linkpointPoliteStatus(),
@@ -150,11 +153,11 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 when (activeTab) {
                     ParcelAdminTab.GENERAL -> {
                         ThemedSectionTitle("Parcel Details & Media Streams")
-                        Text("Owner UUID: ${p.ownerId ?: "—"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.settings_parcel_admin_owner_uuid, p.ownerId ?: "—"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         OutlinedTextField(
                             value = name,
                             onValueChange = { name = it },
-                            label = { Text("Parcel Name") },
+                            label = { Text(stringResource(R.string.settings_parcel_admin_parcel_name)) },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -164,7 +167,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         OutlinedTextField(
                             value = description,
                             onValueChange = { description = it },
-                            label = { Text("Description") },
+                            label = { Text(stringResource(R.string.settings_parcel_admin_description)) },
                             minLines = 2,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -173,7 +176,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         OutlinedTextField(
                             value = musicUrl,
                             onValueChange = { musicUrl = it },
-                            label = { Text("Parcel Music Stream URL") },
+                            label = { Text(stringResource(R.string.settings_parcel_admin_parcel_music_stream_url)) },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -182,7 +185,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         OutlinedTextField(
                             value = mediaUrl,
                             onValueChange = { mediaUrl = it },
-                            label = { Text("Parcel Media URL") },
+                            label = { Text(stringResource(R.string.settings_parcel_admin_parcel_media_url)) },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -195,7 +198,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             },
                             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("parcel_save_general"),
                         ) {
-                            Text("Save Parcel Changes")
+                            Text(stringResource(R.string.settings_parcel_admin_save_parcel_changes))
                         }
                     }
 
@@ -232,7 +235,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             },
                             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("parcel_save_flags"),
                         ) {
-                            Text("Apply Permissions")
+                            Text(stringResource(R.string.settings_parcel_admin_apply_permissions))
                         }
                     }
 
@@ -241,7 +244,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         OutlinedTextField(
                             value = addUuidText,
                             onValueChange = { addUuidText = it },
-                            label = { Text("Resident UUID to add") },
+                            label = { Text(stringResource(R.string.settings_parcel_admin_resident_uuid_to_add)) },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -260,7 +263,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
-                            ) { Text("Add Allowed") }
+                            ) { Text(stringResource(R.string.settings_parcel_admin_add_allowed)) }
                             OutlinedButton(
                                 onClick = {
                                     val uid = runCatching { UUID.fromString(addUuidText.trim()) }.getOrNull()
@@ -273,10 +276,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
-                            ) { Text("Ban Resident") }
+                            ) { Text(stringResource(R.string.settings_parcel_admin_ban_resident)) }
                         }
 
-                        Text("Allowed (${allowedList.size})", style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.settings_parcel_admin_allowed, allowedList.size), style = MaterialTheme.typography.labelLarge)
                         for (entry in allowedList) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(entry.name ?: entry.agentId.toString(), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
@@ -286,7 +289,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             }
                         }
 
-                        Text("Banned (${bannedList.size})", style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.settings_parcel_admin_banned, bannedList.size), style = MaterialTheme.typography.labelLarge)
                         for (entry in bannedList) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(entry.name ?: entry.agentId.toString(), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
@@ -305,21 +308,21 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     statusText = "Requested return of non-owner objects."
                                 },
                                 modifier = Modifier.weight(1f).testTag("parcel_return_others"),
-                            ) { Text("Return Others") }
+                            ) { Text(stringResource(R.string.settings_parcel_admin_return_others)) }
                             OutlinedButton(
                                 onClick = {
                                     host.session.returnParcelObjects(4L)
                                     statusText = "Requested return of group objects."
                                 },
                                 modifier = Modifier.weight(1f),
-                            ) { Text("Return Group") }
+                            ) { Text(stringResource(R.string.settings_parcel_admin_return_group)) }
                         }
                     }
 
                     ParcelAdminTab.TERRAFORM -> {
                         ThemedSectionTitle("Terraform Brush (Around Avatar)")
                         Text(
-                            "Applies a Second Life ModifyLand terrain brush centered on your avatar's current parcel coordinates.",
+                            stringResource(R.string.settings_parcel_admin_applies_a_second_life_modifyland),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -338,7 +341,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 )
                             }
                         }
-                        Text("Brush Size: ${when (brushSize) { 0 -> "Small"; 1 -> "Medium"; else -> "Large" }}", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.settings_parcel_admin_brush_size, when (brushSize) { 0 -> "Small"; 1 -> "Medium"; else -> "Large" }), style = MaterialTheme.typography.labelMedium)
                         Row(
                             modifier = Modifier.selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -361,7 +364,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             },
                             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("parcel_terraform_apply"),
                         ) {
-                            Text("Apply ${terraformAction.label} Brush Here")
+                            Text(stringResource(R.string.settings_parcel_admin_apply_brush_here, terraformAction.label))
                         }
                     }
 

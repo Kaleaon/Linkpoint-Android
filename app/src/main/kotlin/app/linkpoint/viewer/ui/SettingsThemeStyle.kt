@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -259,7 +262,7 @@ fun SettingsHeroBanner(
                     color = cs.primary,
                 )
                 Text(
-                    text = "${ViewerIdentity.CHANNEL} · v${BuildConfig.VERSION_NAME}",
+                    text = stringResource(R.string.settings_settings_theme_style_v, ViewerIdentity.CHANNEL, BuildConfig.VERSION_NAME),
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurface,
                 )
@@ -292,7 +295,7 @@ fun SettingsHeroBanner(
             }
         }
         Text(
-            text = "Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.",
+            text = stringResource(R.string.settings_settings_theme_style_linkpoint_is_an_open_source),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
         )

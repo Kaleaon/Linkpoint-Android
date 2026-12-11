@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -470,7 +473,7 @@ fun MapScreen(host: ViewerHost) {
                                 }
                             } else if (viewport.tileSizePx >= 96f && (gx + gy) % 2 == 0) {
                                 Text(
-                                    text = "Offline / Water",
+                                    text = stringResource(R.string.world_map_offline_water),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant.copy(alpha = 0.42f),
                                     modifier = Modifier.align(Alignment.Center),
@@ -774,8 +777,8 @@ fun MapScreen(host: ViewerHost) {
                         value = destination,
                         onValueChange = { destination = it },
                         modifier = Modifier.weight(1f).testTag("map_destination_input"),
-                        label = { Text("Teleport to region or SLurl") },
-                        placeholder = { Text("Region/128/128/30 or secondlife://…") },
+                        label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) },
+                        placeholder = { Text(stringResource(R.string.world_map_region_128_128_30_or)) },
                         isError = destination.isNotBlank() && parsedDestination == null,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { if (destination.isNotBlank()) triggerTeleport() }),
@@ -804,7 +807,7 @@ fun MapScreen(host: ViewerHost) {
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_teleport_button"),
                         onClick = triggerTeleport,
-                    ) { Text("Go") }
+                    ) { Text(stringResource(R.string.world_map_go)) }
                 }
                 if (destination.isNotBlank()) {
                     Text(
@@ -838,7 +841,7 @@ fun MapScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Teleport to ${sel.regionName}")
+                        Text(stringResource(R.string.world_map_teleport_to, sel.regionName))
                     }
                 }
 
@@ -858,7 +861,7 @@ fun MapScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Back")
+                        Text(stringResource(R.string.world_map_back))
                     }
                     OutlinedButton(
                         enabled = teleportHistory.canGoForward,
@@ -870,7 +873,7 @@ fun MapScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Fwd")
+                        Text(stringResource(R.string.world_map_fwd))
                     }
                     OutlinedButton(
                         onClick = { host.session.teleportHome() },
@@ -882,7 +885,7 @@ fun MapScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.Home, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Teleport Home")
+                        Text(stringResource(R.string.world_map_teleport_home))
                     }
                 }
 
@@ -907,7 +910,7 @@ fun MapScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Set Home")
+                        Text(stringResource(R.string.world_map_set_home))
                     }
                     FilledTonalButton(
                         onClick = {
@@ -924,7 +927,7 @@ fun MapScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Bookmark")
+                        Text(stringResource(R.string.world_map_bookmark))
                     }
                 }
 

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -163,14 +166,14 @@ fun CrashDetectedDialog(
                 color = cs.onSurface,
             )
             Text(
-                text = "Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.",
+                text = stringResource(R.string.shell_bug_report_linkpoint_crashed_during_your_previous),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it.take(1000) },
-                label = { Text("What were you doing? (optional)") },
+                label = { Text(stringResource(R.string.shell_bug_report_what_were_you_doing_optional)) },
                 maxLines = 3,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -215,7 +218,7 @@ fun CrashDetectedDialog(
                     if (crashHasSnap) add("Snapshot (${report.snapshotWidthPx}x${report.snapshotHeightPx})")
                 }.joinToString(" · ")
                 Text(
-                    text = "Included diagnostics: $crashAttachments",
+                    text = stringResource(R.string.shell_bug_report_included_diagnostics, crashAttachments),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.primary,
                     modifier = Modifier.testTag("crash_dialog_attachments_info"),
@@ -223,7 +226,7 @@ fun CrashDetectedDialog(
             }
             if (githubPreview.isTruncated) {
                 Text(
-                    text = "Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.",
+                    text = stringResource(R.string.shell_bug_report_long_stack_trace_will_be),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.tertiary,
                     modifier = Modifier.testTag("crash_dialog_truncation_notice"),
@@ -250,7 +253,7 @@ fun CrashDetectedDialog(
             ) {
                 Icon(Icons.Filled.BugReport, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Send bug report", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.shell_bug_report_send_bug_report), fontWeight = FontWeight.SemiBold)
             }
             if (AutoBugReporter.isValidEndpoint(endpoint)) {
                 Button(
@@ -314,7 +317,7 @@ fun CrashDetectedDialog(
             ) {
                 Icon(Icons.Filled.Download, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Save to Downloads")
+                Text(stringResource(R.string.shell_bug_report_save_to_downloads))
             }
             saveNotice?.let { msg ->
                 Text(
@@ -339,7 +342,7 @@ fun CrashDetectedDialog(
             ) {
                 Icon(Icons.Filled.Share, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("Share")
+                Text(stringResource(R.string.shell_bug_report_share))
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -357,7 +360,7 @@ fun CrashDetectedDialog(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("crash_dialog_copy"),
                 ) {
-                    Text("Copy Markdown")
+                    Text(stringResource(R.string.shell_bug_report_copy_markdown))
                 }
                 TextButton(
                     onClick = { host.bugReporter.dismissCrashPrompt(report.id) },
@@ -367,7 +370,7 @@ fun CrashDetectedDialog(
                         .semantics { contentDescription = "Dismiss crash report prompt" }
                         .testTag("crash_dialog_dismiss"),
                 ) {
-                    Text("Not now")
+                    Text(stringResource(R.string.shell_bug_report_not_now))
                 }
             }
         }
@@ -430,7 +433,7 @@ fun PostCrashLoginBanner(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = "A sanitized crash report is ready. Send it to the reporting endpoint, GitHub Issues, Downloads, or inspect details.",
+            text = stringResource(R.string.shell_bug_report_a_sanitized_crash_report_is),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
@@ -454,7 +457,7 @@ fun PostCrashLoginBanner(
             ) {
                 Icon(Icons.Filled.BugReport, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("Send bug report")
+                Text(stringResource(R.string.shell_bug_report_send_bug_report))
             }
             OutlinedButton(
                 onClick = {
@@ -475,7 +478,7 @@ fun PostCrashLoginBanner(
             ) {
                 Icon(Icons.Filled.Download, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
-                Text("Save")
+                Text(stringResource(R.string.shell_bug_report_save))
             }
             OutlinedButton(
                 onClick = { host.bugReporter.reopenCrashPrompt(crashReport.id) },
@@ -484,7 +487,7 @@ fun PostCrashLoginBanner(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("login_review_crash_button"),
             ) {
-                Text("Details")
+                Text(stringResource(R.string.shell_bug_report_details))
             }
         }
         if (AutoBugReporter.isValidEndpoint(endpoint)) {
@@ -628,11 +631,11 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                     title = "Session Diagnostics",
                     subtitle = "${connState.name} · ${region?.name ?: "No region"}",
                 ) {
-                    Text("Viewer: ${app.linkpoint.core.ViewerIdentity.CHANNEL} ${app.linkpoint.viewer.BuildConfig.VERSION_NAME} (${app.linkpoint.viewer.BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodySmall)
-                    Text("Circuit: ${session.currentCircuit?.remote ?: "—"}", style = MaterialTheme.typography.bodySmall)
-                    Text("Region: ${region?.name ?: "—"} (handle ${region?.handle ?: "—"})", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.shell_bug_report_viewer, app.linkpoint.core.ViewerIdentity.CHANNEL, app.linkpoint.viewer.BuildConfig.VERSION_NAME, app.linkpoint.viewer.BuildConfig.VERSION_CODE), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.shell_bug_report_circuit, session.currentCircuit?.remote ?: "—"), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.shell_bug_report_region_handle, region?.name ?: "—", region?.handle ?: "—"), style = MaterialTheme.typography.bodySmall)
                     Text(
-                        "Capabilities (${caps.size}): ${if (caps.isEmpty()) "none loaded" else caps.keys.sorted().take(10).joinToString()}",
+                        stringResource(R.string.shell_bug_report_capabilities, caps.size, if (caps.isEmpty()) "none loaded" else caps.keys.sorted().take(10).joinToString()),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -646,13 +649,13 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                     accentColor = cs.secondary,
                 ) {
                     Text(
-                        "Custom .mat shaders compile natively on-device into mobile OpenGL ES .filamat binaries and persist in cache.",
+                        stringResource(R.string.shell_bug_report_custom_mat_shaders_compile_natively),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
                     if (materialRecords.isEmpty()) {
                         Text(
-                            "Enter the 3D World tab to initialize Filament and populate live material metrics.",
+                            stringResource(R.string.shell_bug_report_enter_the_3d_world_tab),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                         )
@@ -694,7 +697,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Clear Mobile .filamat Shader Cache")
+                        Text(stringResource(R.string.shell_bug_report_clear_mobile_filamat_shader_cache))
                     }
                 }
             }
@@ -747,14 +750,14 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                     OutlinedTextField(
                         value = endpointDraft,
                         onValueChange = { endpointDraft = it },
-                        label = { Text("Bug Collector HTTPS Endpoint") },
+                        label = { Text(stringResource(R.string.shell_bug_report_bug_collector_https_endpoint)) },
                         placeholder = { Text(AutoBugReporter.DEFAULT_ENDPOINT) },
                         singleLine = true,
                         isError = endpointDraft.isNotBlank() && !AutoBugReporter.isValidEndpoint(endpointDraft),
                         supportingText = {
                             if (endpointDraft.isNotBlank() && !AutoBugReporter.isValidEndpoint(endpointDraft)) {
                                 Text(
-                                    text = "Endpoint must be a valid https:// URL (or http://localhost for local testing).",
+                                    text = stringResource(R.string.shell_bug_report_endpoint_must_be_a_valid),
                                     modifier = Modifier.linkpointPoliteStatus(),
                                 )
                             }
@@ -780,7 +783,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("bug_save_endpoint"),
                         ) {
-                            Text("Save Endpoint")
+                            Text(stringResource(R.string.shell_bug_report_save_endpoint))
                         }
                         OutlinedButton(
                             onClick = {
@@ -800,7 +803,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         ) {
                             Icon(Icons.Filled.BugReport, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text("Test Capture")
+                            Text(stringResource(R.string.shell_bug_report_test_capture))
                         }
                     }
                     if (AutoBugReporter.isValidEndpoint(savedEndpoint)) {
@@ -830,7 +833,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                     }
                     lastUploadSummary?.let { summaryText ->
                         Text(
-                            text = "Reporting: $summaryText",
+                            text = stringResource(R.string.shell_bug_report_reporting, summaryText),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -838,7 +841,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                     }
                     lastDownloadsExport?.let { exportText ->
                         Text(
-                            text = "Downloads: $exportText",
+                            text = stringResource(R.string.shell_bug_report_downloads, exportText),
                             style = MaterialTheme.typography.labelSmall,
                             color = extra.ok,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -867,14 +870,14 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                     OutlinedTextField(
                         value = manualTitle,
                         onValueChange = { manualTitle = it.take(120) },
-                        label = { Text("Short summary") },
+                        label = { Text(stringResource(R.string.shell_bug_report_short_summary)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("manual_bug_title"),
                     )
                     OutlinedTextField(
                         value = manualNotes,
                         onValueChange = { manualNotes = it.take(1500) },
-                        label = { Text("Steps to reproduce & what happened") },
+                        label = { Text(stringResource(R.string.shell_bug_report_steps_to_reproduce_what_happened)) },
                         minLines = 2,
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth().testTag("manual_bug_notes"),
@@ -930,7 +933,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                             ) {
                                 Icon(Icons.Filled.Clear, contentDescription = null)
                                 Spacer(Modifier.width(4.dp))
-                                Text("Clear")
+                                Text(stringResource(R.string.shell_bug_report_clear))
                             }
                         }
                     }
@@ -1079,7 +1082,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.BugReport, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Send bug report")
+                        Text(stringResource(R.string.shell_bug_report_send_bug_report))
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1132,7 +1135,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         ) {
                             Icon(Icons.Filled.Download, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Save to Downloads")
+                            Text(stringResource(R.string.shell_bug_report_save_to_downloads))
                         }
                         OutlinedButton(
                             enabled = !submittingManualReport &&
@@ -1191,7 +1194,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("manual_bug_submit"),
                         ) {
-                            Text("Save Snapshot")
+                            Text(stringResource(R.string.shell_bug_report_save_snapshot))
                         }
                     }
                 }
@@ -1217,7 +1220,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         ) {
                             Icon(Icons.Filled.Download, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text("Save All")
+                            Text(stringResource(R.string.shell_bug_report_save_all))
                         }
                         TextButton(
                             onClick = { host.bugReporter.clearAll() },
@@ -1226,7 +1229,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("bug_clear_all"),
                         ) {
-                            Text("Clear All", color = cs.error)
+                            Text(stringResource(R.string.shell_bug_report_clear_all), color = cs.error)
                         }
                     }
                 }
@@ -1267,7 +1270,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
             if (filteredReports.isEmpty()) {
                 item(key = "reports_empty") {
                     Text(
-                        "No bug reports captured yet. Any crash, ANR, shader error, or network failure will appear here automatically.",
+                        stringResource(R.string.shell_bug_report_no_bug_reports_captured_yet),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -1358,7 +1361,7 @@ private fun BugReportCard(
                 if (hasSnapshot) add("Snapshot (${report.snapshotWidthPx}x${report.snapshotHeightPx})")
             }.joinToString(" · ")
             Text(
-                text = "Includes: $badgeLine",
+                text = stringResource(R.string.shell_bug_report_includes, badgeLine),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.primary,
                 modifier = Modifier.testTag("bug_card_attachments_${report.fingerprint}"),
@@ -1366,7 +1369,7 @@ private fun BugReportCard(
         }
         if (!report.lastUploadError.isNullOrBlank()) {
             Text(
-                text = "Last upload error: ${report.lastUploadError}",
+                text = stringResource(R.string.shell_bug_report_last_upload_error, report.lastUploadError.orEmpty()),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.error,
                 modifier = Modifier.linkpointPoliteStatus(),
@@ -1380,7 +1383,7 @@ private fun BugReportCard(
                 color = cs.onSurfaceVariant,
             )
             if (report.userNotes.isNotBlank()) {
-                Text("Notes: ${report.userNotes}", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.shell_bug_report_notes, report.userNotes), style = MaterialTheme.typography.bodySmall)
             }
             if (hasSnapshot) {
                 val decodedBitmap = remember(report.id, report.snapshotFileName, report.snapshotThumbnailDataUri, expanded) {
@@ -1432,7 +1435,7 @@ private fun BugReportCard(
             }
             if (hasScene) {
                 Text(
-                    text = "Full 3D Scene Report (${report.sceneObjectCount} scene objs · ${report.sceneDrawnCount} drawn):",
+                    text = stringResource(R.string.shell_bug_report_full_3d_scene_report_scene, report.sceneObjectCount, report.sceneDrawnCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.primary,
                 )
@@ -1476,7 +1479,7 @@ private fun BugReportCard(
         ) {
             Icon(Icons.Filled.BugReport, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Send bug report")
+            Text(stringResource(R.string.shell_bug_report_send_bug_report))
         }
         if (canUpload) {
             Button(
@@ -1573,7 +1576,7 @@ fun MeshAssetIntegrityScannerPanel(
         modifier = Modifier.fillMaxWidth().testTag("mesh_diag_scanner_panel"),
     ) {
         Text(
-            text = "Scans loaded 3D meshes, sculpt maps, procedural prims, and rig bind-shape matrices for reversed normals/winding, inverted UV coordinates, and negative scaling.",
+            text = stringResource(R.string.shell_bug_report_scans_loaded_3d_meshes_sculpt),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
@@ -1624,7 +1627,7 @@ fun MeshAssetIntegrityScannerPanel(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "Total Scanned: ${summary.totalAssetsScanned}   ·   Healthy: ${summary.healthyCount}   ·   Flagged: ${summary.flaggedCount}",
+                        text = stringResource(R.string.shell_bug_report_total_scanned_healthy_flagged, summary.totalAssetsScanned, summary.healthyCount, summary.flaggedCount),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.SemiBold,
@@ -1677,7 +1680,7 @@ fun MeshAssetIntegrityScannerPanel(
 
             if (visibleReports.isEmpty()) {
                 Text(
-                    text = "No 3D assets matched the active filter (${filter.label}).",
+                    text = stringResource(R.string.shell_bug_report_no_3d_assets_matched_the, filter.label),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -1720,7 +1723,7 @@ fun MeshAssetIntegrityScannerPanel(
                 ) {
                     Icon(Icons.Filled.ContentCopy, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Copy Report")
+                    Text(stringResource(R.string.shell_bug_report_copy_report))
                 }
                 Button(
                     onClick = {
@@ -1743,7 +1746,7 @@ fun MeshAssetIntegrityScannerPanel(
                 ) {
                     Icon(Icons.Filled.BugReport, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Send Bug Report")
+                    Text(stringResource(R.string.shell_bug_report_send_bug_report_2))
                 }
             }
             if (AutoBugReporter.isValidEndpoint(savedEndpoint)) {
@@ -1819,7 +1822,7 @@ private fun MeshAssetReportRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${report.sourceKind.label} · LOD ${report.lod} · ${report.faceReports.size} face(s) · ${report.totalVertices}v / ${report.totalTriangles}t",
+                        text = stringResource(R.string.shell_bug_report_lod_face_s_v_t, report.sourceKind.label, report.lod, report.faceReports.size, report.totalVertices, report.totalTriangles),
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         color = cs.onSurfaceVariant,
                     )

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -274,7 +277,7 @@ fun WorldMinimapOverlay(
             }
 
             Text(
-                text = "Tap: Walk · Hold: TP",
+                text = stringResource(R.string.world_world_minimap_tap_walk_hold_tp),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally),

@@ -196,7 +196,7 @@ class FilamentSharedCoreTest {
         assertTrue(es2Fallback.fallbackOccurred)
         assertTrue(es2Fallback.showFallbackBanner)
         assertEquals("OpenGL ES 2.0", es2Fallback.detectedGlesLabel)
-        assertNotNull(es2Fallback.fallbackReason)
+        assertEquals(RenderFallbackReason.GlesVersionTooLow(2, 0), es2Fallback.fallbackReason)
 
         // Dismissing the banner hides it while keeping fallbackOccurred true for Settings status.
         val dismissed = es2Fallback.copy(noticeDismissed = true)
@@ -220,7 +220,7 @@ class FilamentSharedCoreTest {
         assertEquals(RenderEngineBackend.OPENGL_ES, runtimeFallback.activeBackend)
         assertTrue(runtimeFallback.fallbackOccurred)
         assertTrue(runtimeFallback.showFallbackBanner)
-        assertTrue(runtimeFallback.fallbackReason.orEmpty().contains("EGL_BAD_CONFIG"))
+        assertEquals(RenderFallbackReason.FilamentInitFailed("EGL_BAD_CONFIG"), runtimeFallback.fallbackReason)
     }
 
     @Test
