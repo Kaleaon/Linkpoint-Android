@@ -1454,7 +1454,7 @@ private fun InventoryActionBottomSheet(
                         if (wt != null && wt.allowsMultipleLayers) {
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
-                                supportingContent = { Text("Wear on top of existing ${wt.label} layers") },
+                                supportingContent = { Text(stringResource(R.string.social_info_add_layer_desc, wt.label)) },
                                 leadingContent = {
                                     Icon(
                                         Icons.Filled.Layers,
@@ -1475,7 +1475,7 @@ private fun InventoryActionBottomSheet(
                                 Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
                             },
                             supportingContent = wt?.let { slot ->
-                                { Text("Replaces ${slot.label} wearable layer & updates Current Outfit") }
+                                { Text(stringResource(R.string.social_info_replace_layer_desc, slot.label)) }
                             },
                             leadingContent = {
                                 Icon(

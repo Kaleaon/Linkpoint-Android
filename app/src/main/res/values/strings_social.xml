@@ -142,6 +142,8 @@
     <string name="social_voice_noise_suppression">Noise Suppression</string>
     <string name="social_info_detach">Detach</string>
     <string name="social_info_add_layer">Add Layer</string>
+    <string name="social_info_add_layer_desc">Wear on top of existing %1$s layers</string>
+    <string name="social_info_replace_layer_desc">Replaces %1$s wearable layer &amp; updates Current Outfit</string>
     <string name="social_info_copy_to_folder">Copy to Folder…</string>
     <string name="social_info_delete_box">Delete Box</string>
     <string name="social_info_open_theme_layout_studio">Open Theme &amp; Layout Studio</string>
