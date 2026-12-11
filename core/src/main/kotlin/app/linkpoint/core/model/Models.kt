@@ -193,6 +193,18 @@ sealed class BuyObjectResult {
     data object Disconnected : BuyObjectResult()
 }
 
+/** Outcome of `ViewerSession.saveWornShape` / `ViewerSession.saveWornShapeAs`. */
+sealed class ShapeSaveResult {
+    data class Success(
+        val item: InventoryItem,
+        val assetId: UUID,
+        val usedUdpFallback: Boolean = false,
+    ) : ShapeSaveResult()
+    data class BlockedByRlva(val reason: String) : ShapeSaveResult()
+    data class NotModifiable(val reason: String) : ShapeSaveResult()
+    data class Error(val reason: String) : ShapeSaveResult()
+}
+
 /** Standard Second Life / OpenSim wearable slots (including Bakes on Mesh Tattoo, Alpha, Physics, Universal). */
 enum class WearableType(val code: Int, val label: String, val isBodyPart: Boolean = false) {
     SHAPE(0, "Shape", isBodyPart = true),

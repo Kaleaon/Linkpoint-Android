@@ -29,11 +29,17 @@ data class AvatarShapeMorph(
 /** User-editable shape slider definition for the Appearance studio UI. */
 data class ShapeSliderSpec(
     val id: Int,
-    /** Index inside the standard 218-byte `AvatarAppearance.visualParams` payload. */
+    /** Index inside the standard 218-byte `AvatarAppearance.visualParams` payload (`0..217`). */
     val paramIndex: Int,
     val label: String,
     val category: String,
     val defaultNormalized: Float = 0.5f,
+    /** Official Second Life `avatar_lad.xml` parameter ID persisted in `LLWearable` v22 assets. */
+    val wearableParamId: Int = id,
+    /** Minimum float value in `avatar_lad.xml` for `LLWearable` serialization. */
+    val valueMin: Float = 0f,
+    /** Maximum float value in `avatar_lad.xml` for `LLWearable` serialization. */
+    val valueMax: Float = 1f,
 )
 
 /**
@@ -45,6 +51,21 @@ data class ShapeSliderSpec(
  */
 object VisualParams {
     const val STANDARD_PARAM_COUNT = 218
+
+    /** Ordered appearance editor category tabs matching desktop viewer shape sections. */
+    val SLIDER_CATEGORIES: List<String> = listOf(
+        "Body",
+        "Torso",
+        "Legs",
+        "Arms",
+        "Head",
+        "Eyes",
+        "Ears",
+        "Nose",
+        "Mouth",
+        "Chin",
+        "Extremities",
+    )
 
     // Key synced visual-param byte indices in AvatarAppearance (avatar_lad.xml order).
     const val IDX_HEIGHT = 33
@@ -66,26 +87,171 @@ object VisualParams {
     const val IDX_WAIST_HEIGHT = 49
     const val IDX_HOVER = 50
 
-    /** Curated slider specs exposed in the Appearance Shape editor. */
+    // Head & Facial synced visual-param byte indices (within 0..217).
+    const val IDX_EGG_HEAD = 51
+    const val IDX_HEAD_STRETCH = 52
+    const val IDX_FACE_SHEAR = 53
+    const val IDX_HEAD_LENGTH = 54
+    const val IDX_FOREHEAD_ANGLE = 55
+    const val IDX_BROW_SIZE = 56
+    const val IDX_UPPER_CHEEKS = 57
+    const val IDX_LOWER_CHEEKS = 58
+    const val IDX_CHEEK_BONES = 59
+
+    // Eyes
+    const val IDX_EYE_SIZE = 60
+    const val IDX_EYE_OPENING = 61
+    const val IDX_EYE_SPACING = 62
+    const val IDX_OUTER_EYE_CORNER = 63
+    const val IDX_INNER_EYE_CORNER = 64
+    const val IDX_EYE_DEPTH = 65
+    const val IDX_UPPER_EYELID_FOLD = 66
+    const val IDX_EYE_BAGS = 67
+    const val IDX_PUFFY_EYELIDS = 68
+    const val IDX_EYELASH_LENGTH = 69
+    const val IDX_EYE_POP = 70
+
+    // Ears
+    const val IDX_EAR_SIZE = 71
+    const val IDX_EAR_POSITION = 72
+    const val IDX_EAR_ANGLE = 73
+    const val IDX_EAR_TIPS = 74
+
+    // Nose
+    const val IDX_NOSE_SIZE = 75
+    const val IDX_NOSE_WIDTH = 76
+    const val IDX_NOSTRIL_WIDTH = 77
+    const val IDX_NOSTRIL_DIVISION = 78
+    const val IDX_NOSE_THICKNESS = 79
+    const val IDX_UPPER_BRIDGE = 80
+    const val IDX_LOWER_BRIDGE = 81
+    const val IDX_BRIDGE_WIDTH = 82
+    const val IDX_NOSE_TIP_ANGLE = 83
+    const val IDX_NOSE_TIP_SHAPE = 84
+    const val IDX_CROOKED_NOSE = 85
+
+    // Mouth
+    const val IDX_LIP_WIDTH = 86
+    const val IDX_LIP_FULLNESS = 87
+    const val IDX_LIP_THICKNESS = 88
+    const val IDX_LIP_RATIO = 89
+    const val IDX_MOUTH_POSITION = 90
+    const val IDX_MOUTH_CORNER = 91
+    const val IDX_LIP_CLEFT_DEPTH = 92
+    const val IDX_LIP_CLEFT = 93
+    const val IDX_SHIFT_MOUTH = 94
+
+    // Chin
+    const val IDX_CHIN_ANGLE = 95
+    const val IDX_JAW_SHAPE = 96
+    const val IDX_CHIN_DEPTH = 97
+    const val IDX_JAW_JUT = 98
+    const val IDX_JOWLS = 99
+    const val IDX_CHIN_CLEFT = 100
+    const val IDX_UPPER_CHIN_CLEFT = 101
+    const val IDX_DOUBLE_CHIN = 102
+
+    /** Curated slider specs exposed in the Appearance Shape editor, mapped to official `avatar_lad.xml` param IDs. */
     val EDITABLE_SLIDERS: List<ShapeSliderSpec> = listOf(
-        ShapeSliderSpec(33, IDX_HEIGHT, "Height", "Body", 0.50f),
-        ShapeSliderSpec(34, IDX_BODY_THICKNESS, "Body Thickness", "Body", 0.45f),
-        ShapeSliderSpec(35, IDX_BODY_FAT, "Body Fat", "Body", 0.25f),
-        ShapeSliderSpec(36, IDX_SHOULDER_WIDTH, "Shoulder Width", "Torso", 0.50f),
-        ShapeSliderSpec(38, IDX_TORSO_LENGTH, "Torso Length", "Torso", 0.50f),
-        ShapeSliderSpec(44, IDX_BREAST_SIZE, "Chest / Breast Size", "Torso", 0.50f),
-        ShapeSliderSpec(45, IDX_BELLY_SIZE, "Belly Size", "Torso", 0.25f),
-        ShapeSliderSpec(37, IDX_HIP_WIDTH, "Hip Width", "Legs", 0.50f),
-        ShapeSliderSpec(46, IDX_BUTT_SIZE, "Butt Size", "Legs", 0.45f),
-        ShapeSliderSpec(39, IDX_LEG_LENGTH, "Leg Length", "Legs", 0.50f),
-        ShapeSliderSpec(40, IDX_ARM_LENGTH, "Arm Length", "Arms", 0.50f),
-        ShapeSliderSpec(41, IDX_HEAD_SIZE, "Head Size", "Head", 0.50f),
-        ShapeSliderSpec(42, IDX_NECK_LENGTH, "Neck Length", "Head", 0.50f),
-        ShapeSliderSpec(43, IDX_NECK_THICKNESS, "Neck Thickness", "Head", 0.50f),
-        ShapeSliderSpec(47, IDX_HAND_SIZE, "Hand Size", "Extremities", 0.50f),
-        ShapeSliderSpec(48, IDX_FOOT_SIZE, "Foot Size", "Extremities", 0.50f),
-        ShapeSliderSpec(50, IDX_HOVER, "Hover Height", "Body", 0.50f),
+        // Body
+        ShapeSliderSpec(33, IDX_HEIGHT, "Height", "Body", 0.50f, wearableParamId = 33, valueMin = 0f, valueMax = 1f),
+        ShapeSliderSpec(34, IDX_BODY_THICKNESS, "Body Thickness", "Body", 0.45f, wearableParamId = 34, valueMin = 0f, valueMax = 1f),
+        ShapeSliderSpec(35, IDX_BODY_FAT, "Body Fat", "Body", 0.25f, wearableParamId = 38, valueMin = 0f, valueMax = 1f),
+        ShapeSliderSpec(50, IDX_HOVER, "Hover Height", "Body", 0.50f, wearableParamId = 11001, valueMin = -2f, valueMax = 2f),
+        // Torso
+        ShapeSliderSpec(36, IDX_SHOULDER_WIDTH, "Shoulder Width", "Torso", 0.50f, wearableParamId = 36, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(38, IDX_TORSO_LENGTH, "Torso Length", "Torso", 0.50f, wearableParamId = 649, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(44, IDX_BREAST_SIZE, "Chest / Breast Size", "Torso", 0.50f, wearableParamId = 105, valueMin = 0f, valueMax = 1f),
+        ShapeSliderSpec(45, IDX_BELLY_SIZE, "Belly Size", "Torso", 0.25f, wearableParamId = 157, valueMin = 0f, valueMax = 1f),
+        ShapeSliderSpec(49, IDX_WAIST_HEIGHT, "Waist Height", "Torso", 0.50f, wearableParamId = 842, valueMin = -1f, valueMax = 1f),
+        // Legs
+        ShapeSliderSpec(37, IDX_HIP_WIDTH, "Hip Width", "Legs", 0.50f, wearableParamId = 37, valueMin = -0.5f, valueMax = 1.5f),
+        ShapeSliderSpec(46, IDX_BUTT_SIZE, "Butt Size", "Legs", 0.45f, wearableParamId = 795, valueMin = 0f, valueMax = 1f),
+        ShapeSliderSpec(39, IDX_LEG_LENGTH, "Leg Length", "Legs", 0.50f, wearableParamId = 692, valueMin = -1f, valueMax = 1f),
+        // Arms
+        ShapeSliderSpec(40, IDX_ARM_LENGTH, "Arm Length", "Arms", 0.50f, wearableParamId = 693, valueMin = -1f, valueMax = 1f),
+        // Head
+        ShapeSliderSpec(41, IDX_HEAD_SIZE, "Head Size", "Head", 0.50f, wearableParamId = 682, valueMin = -0.5f, valueMax = 1f),
+        ShapeSliderSpec(42, IDX_NECK_LENGTH, "Neck Length", "Head", 0.50f, wearableParamId = 756, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(43, IDX_NECK_THICKNESS, "Neck Thickness", "Head", 0.50f, wearableParamId = 683, valueMin = -0.5f, valueMax = 1f),
+        ShapeSliderSpec(646, IDX_EGG_HEAD, "Egg Head", "Head", 0.50f, wearableParamId = 646, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(647, IDX_HEAD_STRETCH, "Head Stretch", "Head", 0.50f, wearableParamId = 647, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(662, IDX_FACE_SHEAR, "Face Shear", "Head", 0.50f, wearableParamId = 662, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(773, IDX_HEAD_LENGTH, "Head Length", "Head", 0.50f, wearableParamId = 773, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(629, IDX_FOREHEAD_ANGLE, "Forehead Angle", "Head", 0.50f, wearableParamId = 629, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(1, IDX_BROW_SIZE, "Brow Size", "Head", 0.50f, wearableParamId = 1, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(17, IDX_UPPER_CHEEKS, "Upper Cheeks", "Head", 0.50f, wearableParamId = 17, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(18, IDX_LOWER_CHEEKS, "Lower Cheeks", "Head", 0.50f, wearableParamId = 18, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(659, IDX_CHEEK_BONES, "Cheek Bones", "Head", 0.50f, wearableParamId = 659, valueMin = -1f, valueMax = 1f),
+        // Eyes
+        ShapeSliderSpec(690, IDX_EYE_SIZE, "Eye Size", "Eyes", 0.50f, wearableParamId = 690, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(23, IDX_EYE_OPENING, "Eye Opening", "Eyes", 0.50f, wearableParamId = 23, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(196, IDX_EYE_SPACING, "Eye Spacing", "Eyes", 0.50f, wearableParamId = 196, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(24, IDX_OUTER_EYE_CORNER, "Outer Eye Corner", "Eyes", 0.50f, wearableParamId = 24, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(88, IDX_INNER_EYE_CORNER, "Inner Eye Corner", "Eyes", 0.50f, wearableParamId = 88, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(769, IDX_EYE_DEPTH, "Eye Depth", "Eyes", 0.50f, wearableParamId = 769, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(21, IDX_UPPER_EYELID_FOLD, "Upper Eyelid Fold", "Eyes", 0.50f, wearableParamId = 21, valueMin = 0f, valueMax = 1f),
+        ShapeSliderSpec(22, IDX_EYE_BAGS, "Eye Bags", "Eyes", 0.00f, wearableParamId = 22, valueMin = 0f, valueMax = 1f),
+        ShapeSliderSpec(765, IDX_PUFFY_EYELIDS, "Puffy Eyelids", "Eyes", 0.00f, wearableParamId = 765, valueMin = 0f, valueMax = 1f),
+        ShapeSliderSpec(518, IDX_EYELASH_LENGTH, "Eyelash Length", "Eyes", 0.50f, wearableParamId = 518, valueMin = 0f, valueMax = 1f),
+        ShapeSliderSpec(664, IDX_EYE_POP, "Eye Pop", "Eyes", 0.50f, wearableParamId = 664, valueMin = -1f, valueMax = 1f),
+        // Ears
+        ShapeSliderSpec(795, IDX_EAR_SIZE, "Ear Size", "Ears", 0.50f, wearableParamId = 35, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(15, IDX_EAR_POSITION, "Ear Position", "Ears", 0.50f, wearableParamId = 15, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(796, IDX_EAR_ANGLE, "Ear Angle", "Ears", 0.50f, wearableParamId = 796, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(799, IDX_EAR_TIPS, "Ear Tips", "Ears", 0.00f, wearableParamId = 799, valueMin = 0f, valueMax = 1f),
+        // Nose
+        ShapeSliderSpec(2, IDX_NOSE_SIZE, "Nose Size", "Nose", 0.50f, wearableParamId = 2, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(517, IDX_NOSE_WIDTH, "Nose Width", "Nose", 0.50f, wearableParamId = 517, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(19, IDX_NOSTRIL_WIDTH, "Nostril Width", "Nose", 0.50f, wearableParamId = 19, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(515, IDX_NOSTRIL_DIVISION, "Nostril Division", "Nose", 0.50f, wearableParamId = 515, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(758, IDX_NOSE_THICKNESS, "Nose Thickness", "Nose", 0.50f, wearableParamId = 758, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(759, IDX_UPPER_BRIDGE, "Upper Bridge", "Nose", 0.50f, wearableParamId = 759, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(760, IDX_LOWER_BRIDGE, "Lower Bridge", "Nose", 0.50f, wearableParamId = 760, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(761, IDX_BRIDGE_WIDTH, "Bridge Width", "Nose", 0.50f, wearableParamId = 761, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(762, IDX_NOSE_TIP_ANGLE, "Nose Tip Angle", "Nose", 0.50f, wearableParamId = 762, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(763, IDX_NOSE_TIP_SHAPE, "Nose Tip Shape", "Nose", 0.50f, wearableParamId = 763, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(656, IDX_CROOKED_NOSE, "Crooked Nose", "Nose", 0.50f, wearableParamId = 656, valueMin = -1f, valueMax = 1f),
+        // Mouth
+        ShapeSliderSpec(155, IDX_LIP_WIDTH, "Lip Width", "Mouth", 0.50f, wearableParamId = 155, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(505, IDX_LIP_FULLNESS, "Lip Fullness", "Mouth", 0.50f, wearableParamId = 505, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(506, IDX_LIP_THICKNESS, "Lip Thickness", "Mouth", 0.50f, wearableParamId = 506, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(764, IDX_LIP_RATIO, "Lip Ratio", "Mouth", 0.50f, wearableParamId = 764, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(507, IDX_MOUTH_POSITION, "Mouth Position", "Mouth", 0.50f, wearableParamId = 507, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(653, IDX_MOUTH_CORNER, "Mouth Corner", "Mouth", 0.50f, wearableParamId = 653, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(766, IDX_LIP_CLEFT_DEPTH, "Lip Cleft Depth", "Mouth", 0.50f, wearableParamId = 766, valueMin = 0f, valueMax = 1f),
+        ShapeSliderSpec(767, IDX_LIP_CLEFT, "Lip Cleft", "Mouth", 0.50f, wearableParamId = 767, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(663, IDX_SHIFT_MOUTH, "Shift Mouth", "Mouth", 0.50f, wearableParamId = 663, valueMin = -1f, valueMax = 1f),
+        // Chin
+        ShapeSliderSpec(7, IDX_CHIN_ANGLE, "Chin Angle", "Chin", 0.50f, wearableParamId = 7, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(665, IDX_JAW_SHAPE, "Jaw Shape", "Chin", 0.50f, wearableParamId = 665, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(185, IDX_CHIN_DEPTH, "Chin Depth", "Chin", 0.50f, wearableParamId = 185, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(768, IDX_JAW_JUT, "Jaw Jut", "Chin", 0.50f, wearableParamId = 768, valueMin = -1f, valueMax = 1f),
+        ShapeSliderSpec(12, IDX_JOWLS, "Jowls", "Chin", 0.00f, wearableParamId = 12, valueMin = 0f, valueMax = 1f),
+        ShapeSliderSpec(13, IDX_CHIN_CLEFT, "Chin Cleft", "Chin", 0.00f, wearableParamId = 13, valueMin = 0f, valueMax = 1f),
+        ShapeSliderSpec(14, IDX_UPPER_CHIN_CLEFT, "Upper Chin Cleft", "Chin", 0.00f, wearableParamId = 14, valueMin = 0f, valueMax = 1f),
+        ShapeSliderSpec(16, IDX_DOUBLE_CHIN, "Double Chin", "Chin", 0.00f, wearableParamId = 16, valueMin = 0f, valueMax = 1f),
+        // Extremities
+        ShapeSliderSpec(47, IDX_HAND_SIZE, "Hand Size", "Extremities", 0.50f, wearableParamId = 675, valueMin = 0f, valueMax = 1f),
+        ShapeSliderSpec(48, IDX_FOOT_SIZE, "Foot Size", "Extremities", 0.50f, wearableParamId = 5150, valueMin = 0f, valueMax = 1f),
     )
+
+    /** Return all editable sliders belonging to [category]. */
+    fun slidersForCategory(category: String): List<ShapeSliderSpec> =
+        EDITABLE_SLIDERS.filter { it.category == category }
+
+    /** Convert a normalized `0f..1f` slider position to its `avatar_lad.xml` float value. */
+    fun normalizedToWearableFloat(spec: ShapeSliderSpec, normalized: Float): Float {
+        val clamped = normalized.coerceIn(0f, 1f)
+        return spec.valueMin + clamped * (spec.valueMax - spec.valueMin)
+    }
+
+    /** Convert an `avatar_lad.xml` float value to a normalized `0f..1f` slider position. */
+    fun wearableFloatToNormalized(spec: ShapeSliderSpec, value: Float): Float {
+        val span = spec.valueMax - spec.valueMin
+        if (span <= 0f || !value.isFinite()) return spec.defaultNormalized
+        return ((value - spec.valueMin) / span).coerceIn(0f, 1f)
+    }
 
     /** Build a neutral 218-byte visual-param array with default slider values. */
     fun defaultParams(): ByteArray = ByteArray(STANDARD_PARAM_COUNT) { 128.toByte() }.also { out ->

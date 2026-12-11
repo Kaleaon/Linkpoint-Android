@@ -291,6 +291,12 @@ sealed class Incoming {
         val folders: List<InventoryFolder>,
         val items: List<InventoryItem>,
     ) : Incoming()
+    /** AssetUploadComplete (Low 334): legacy UDP confirmation of an uploaded asset payload. */
+    data class AssetUploadComplete(
+        val assetId: UUID,
+        val assetType: Int,
+        val success: Boolean,
+    ) : Incoming()
     data class Unhandled(val id: Int) : Incoming()
 }
 
@@ -1089,6 +1095,69 @@ object Messages {
             .u8(wearableType and 0xFF)
             .str1(name.take(254))
             .str1(description.take(254))
+            .toByteArray(),
+        true,
+    )
+
+    /**
+     * Legacy UDP `AssetUploadRequest` (Low 333) for OpenSim or regions without `UpdateAgentInventory`.
+     * Encodes `AssetBlock { TransactionID, Type (S8), Tempfile, StoreLocal, AssetData (Variable 2) }`.
+     */
+    fun assetUploadRequest(
+        transactionId: UUID,
+        assetType: Int,
+        assetData: ByteArray,
+        tempfile: Boolean = false,
+        storeLocal: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.AssetUploadRequest,
+        WireWriter()
+            .uuid(transactionId)
+            .u8(assetType and 0xFF)
+            .bool(tempfile)
+            .bool(storeLocal)
+            .bin2(assetData)
+            .toByteArray(),
+        true,
+    )
+
+    /**
+     * Legacy UDP `UpdateInventoryItem` (Low 266) linking an uploaded [transactionId] to an existing
+     * inventory item (used with [assetUploadRequest] on OpenSim or regions without `UpdateAgentInventory`).
+     */
+    fun updateInventoryItem(
+        agentId: UUID,
+        sessionId: UUID,
+        transactionId: UUID,
+        item: InventoryItem,
+        callbackId: Long = 0L,
+    ): Outgoing = Outgoing(
+        Msg.UpdateInventoryItem,
+        agentData(agentId, sessionId)
+            .uuid(transactionId)
+            .u8(1)
+            .uuid(item.id)
+            .uuid(item.parentId)
+            .u32(callbackId)
+            .uuid(item.creatorId)
+            .uuid(item.ownerId)
+            .uuid(item.groupId)
+            .u32(item.baseMask)
+            .u32(item.ownerMask)
+            .u32(item.groupMask)
+            .u32(item.everyoneMask)
+            .u32(item.nextOwnerMask)
+            .bool(item.groupOwned)
+            .uuid(transactionId)
+            .u8(item.assetType and 0xFF)
+            .u8(item.invType and 0xFF)
+            .u32(item.flags.toLong() and 0xFFFFFFFFL)
+            .u8(item.saleType and 0xFF)
+            .s32(item.salePrice)
+            .str1(item.name.take(254))
+            .str1(item.description.take(254))
+            .s32(item.creationDate)
+            .u32(item.effectiveCrc32)
             .toByteArray(),
         true,
     )
@@ -2782,6 +2851,11 @@ object Messages {
                 }
                 Incoming.AgentWearablesUpdate(aid, sid, serial, wearables)
             }
+            Msg.AssetUploadComplete -> Incoming.AssetUploadComplete(
+                assetId = r.uuid(),
+                assetType = r.s8(),
+                success = r.bool(),
+            )
             Msg.AlertMessage -> {
                 val message = r.str1()
                 val extras = ArrayList<Pair<String, String>>()
