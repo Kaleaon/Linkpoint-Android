@@ -181,7 +181,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
-      - name: Run app unit tests, AAR metadata checks, Android Lint, and assemble debug APK
+      - name: Run app unit tests, AAR metadata checks, Android Lint, and assemble debug & release APKs
         run: >-
           ./gradlew
           :app:testDebugUnitTest
@@ -189,12 +189,13 @@ jobs:
           :app:checkReleaseAarMetadata
           :app:lintDebug
           :app:assembleDebug
+          :app:assembleRelease
           --continue
           --build-cache
           --no-daemon
           --stacktrace
 
-      - name: Upload app JUnit XML and Android Lint reports
+      - name: Upload app JUnit XML, Android Lint, and R8 configuration reports
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -202,5 +203,6 @@ jobs:
           path: |
             app/build/test-results/testDebugUnitTest/**/*.xml
             app/build/reports/tests/testDebugUnitTest/**
-            app/build/reports/lint-results-debug.*
+            app/build/reports/lint-results-*.*
+            app/build/outputs/mapping/release/configuration.txt
           if-no-files-found: ignore
