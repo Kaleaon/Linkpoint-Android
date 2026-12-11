@@ -93,6 +93,12 @@ data class InventoryItem(
     /** True when this entry is an inventory link (`AT_LINK = 24` or `AT_LINK_FOLDER = 25`). */
     val isLink: Boolean get() = assetType == 24 || assetType == 25
 
+    /** True when the owner permission mask grants transfer (`PERM_TRANSFER = 0x2000L`). */
+    val canTransfer: Boolean get() = (ownerMask and PERM_TRANSFER) != 0L
+
+    /** True when the owner permission mask grants copy (`PERM_COPY = 0x8000L`). */
+    val canCopy: Boolean get() = (ownerMask and PERM_COPY) != 0L
+
     /** Classic/BoM wearable slot index (`flags and 0xFF`) when [assetType] is Clothing (5) or Bodypart (13). */
     val wearableType: WearableType?
         get() = if (assetType == 5 || assetType == 13) WearableType.fromCode(flags and 0xFF) else null
@@ -124,6 +130,8 @@ data class InventoryItem(
     )
 
     companion object {
+        const val PERM_TRANSFER: Long = 0x2000L
+        const val PERM_COPY: Long = 0x8000L
         private const val SALE_TYPE_CRC_MULTIPLIER = 0x07073096L
 
         private fun uuidCrc32(id: UUID): Long {
@@ -422,8 +430,61 @@ data class InventoryState(
             .sortedBy { it.name.lowercase() }
     }
 
+    /** Count of known folders in the skeleton whose contents have not yet been loaded. */
+    val unloadedFolderCount: Int
+        get() = folders.keys.count { it !in loaded }
+
+    /** Filters [source] by [assetTypes] (using effective asset types for links) and sorts by [sortOrder]. */
+    fun filterAndSortItems(
+        source: List<InventoryItem>,
+        assetTypes: Set<Int> = emptySet(),
+        sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
+    ): List<InventoryItem> {
+        val filtered = if (assetTypes.isEmpty()) {
+            source
+        } else {
+            source.filter { effectiveAssetType(it) in assetTypes }
+        }
+        return sortItems(filtered, sortOrder)
+    }
+
+    /**
+     * Returns loaded non-trashed items created at or after [minCreationDateSec] (Unix epoch seconds),
+     * optionally filtered by [assetTypes] and [query], and ordered by [sortOrder].
+     */
+    fun recentItems(
+        minCreationDateSec: Int = 0,
+        assetTypes: Set<Int> = emptySet(),
+        query: String = "",
+        sortOrder: InventorySortOrder = InventorySortOrder.NEWEST_FIRST,
+    ): List<InventoryItem> {
+        val q = query.trim()
+        val seen = HashSet<UUID>()
+        val matches = ArrayList<InventoryItem>()
+        for (folderItems in items.values) {
+            for (item in folderItems) {
+                if (!seen.add(item.id)) continue
+                if (isItemInTrash(item)) continue
+                if (minCreationDateSec > 0 && item.creationDate < minCreationDateSec) continue
+                if (assetTypes.isNotEmpty() && effectiveAssetType(item) !in assetTypes) continue
+                if (q.isNotEmpty() &&
+                    !item.name.contains(q, ignoreCase = true) &&
+                    !item.description.contains(q, ignoreCase = true)
+                ) {
+                    continue
+                }
+                matches.add(item)
+            }
+        }
+        return sortItems(matches, sortOrder)
+    }
+
     /** Searches across all loaded items in all loaded folders matching [query] by name or description. */
-    fun searchItems(query: String): List<InventoryItem> {
+    fun searchItems(
+        query: String,
+        assetTypes: Set<Int> = emptySet(),
+        sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
+    ): List<InventoryItem> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
         val seen = HashSet<UUID>()
@@ -431,11 +492,23 @@ data class InventoryState(
         for (folderItems in items.values) {
             for (item in folderItems) {
                 if ((item.name.contains(q, ignoreCase = true) || item.description.contains(q, ignoreCase = true)) && seen.add(item.id)) {
-                    matches.add(item)
+                    if (assetTypes.isEmpty() || effectiveAssetType(item) in assetTypes) {
+                        matches.add(item)
+                    }
                 }
             }
         }
-        return matches.sortedBy { it.name.lowercase() }
+        return sortItems(matches, sortOrder)
+    }
+
+    private fun sortItems(
+        source: List<InventoryItem>,
+        sortOrder: InventorySortOrder,
+    ): List<InventoryItem> = when (sortOrder) {
+        InventorySortOrder.NAME_ASC -> source.sortedBy { it.name.lowercase() }
+        InventorySortOrder.NEWEST_FIRST -> source.sortedWith(
+            compareByDescending<InventoryItem> { it.creationDate }.thenBy { it.name.lowercase() },
+        )
     }
 
     /**
@@ -456,6 +529,12 @@ data class InventoryState(
                     .thenBy { folderBreadcrumb(it.id).lowercase() },
             )
     }
+}
+
+/** Sort order for displaying inventory items. */
+enum class InventorySortOrder {
+    NAME_ASC,
+    NEWEST_FIRST,
 }
 
 /** Official Second Life group power bitmask constants (`roles_constants.h`). */

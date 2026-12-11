@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import java.util.UUID
 
@@ -27,6 +28,35 @@ enum class InventoryPrimaryTapDecision {
     OPEN_ACTION_SHEET,
 }
 
+enum class InventoryViewMode(val label: String) {
+    ALL("All"),
+    RECENT("Recent"),
+}
+
+enum class RecentTimeWindow(
+    val label: String,
+    val durationSeconds: Long?,
+) {
+    SINCE_LOGIN("Since login", null),
+    LAST_24H("24h", 86_400L),
+    LAST_7D("7d", 7L * 86_400L),
+    LAST_30D("30d", 30L * 86_400L),
+    ;
+
+    fun cutoffEpochSec(nowEpochSec: Long, loginEpochSec: Long?): Int {
+        val raw = when (val dur = durationSeconds) {
+            null -> loginEpochSec ?: 0L
+            else -> (nowEpochSec - dur).coerceAtLeast(0L)
+        }
+        return raw.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+    }
+}
+
+data class AssetTypeFilterChip(
+    val label: String,
+    val assetType: Int,
+)
+
 data class InventoryActionCapabilities(
     val isProtectedSystemFolder: Boolean,
     val isTrashRootFolder: Boolean,
@@ -34,6 +64,8 @@ data class InventoryActionCapabilities(
     val canRename: Boolean,
     val canMove: Boolean,
     val canCopy: Boolean,
+    val canGive: Boolean,
+    val isNoCopy: Boolean,
     val canMoveToTrash: Boolean,
     val canDeletePermanentlyWithConfirm: Boolean,
     val canEmptyTrashWithConfirm: Boolean,
@@ -43,19 +75,23 @@ data class InventoryVisibleEntries(
     val isGlobalSearch: Boolean,
     val folders: List<InventoryFolder>,
     val items: List<InventoryItem>,
+    val isRecentView: Boolean = false,
+    val unloadedFolderCount: Int = 0,
 )
 
 /**
- * Pure, testable UI rules for `InventoryScreen` search, primary item taps, and long-press
- * organization actions.
+ * Pure, testable UI rules for `InventoryScreen` search, recent/type filters, primary item taps,
+ * and long-press organization actions.
  */
 object InventoryActionLogic {
 
     const val ASSET_TEXTURE = 0
+    const val ASSET_SOUND = 1
     const val ASSET_LANDMARK = 3
     const val ASSET_CLOTHING = 5
     const val ASSET_OBJECT = 6
     const val ASSET_NOTECARD = 7
+    const val ASSET_SCRIPT = 10
     const val ASSET_BODY_PART = 13
     const val ASSET_ANIMATION = 20
     const val ASSET_GESTURE = 21
@@ -65,15 +101,27 @@ object InventoryActionLogic {
     const val ASSET_SETTINGS = 56
     const val ASSET_MATERIAL = 57
 
+    val ASSET_TYPE_FILTER_CHIPS: List<AssetTypeFilterChip> = listOf(
+        AssetTypeFilterChip("Clothing", ASSET_CLOTHING),
+        AssetTypeFilterChip("Object", ASSET_OBJECT),
+        AssetTypeFilterChip("Landmark", ASSET_LANDMARK),
+        AssetTypeFilterChip("Notecard", ASSET_NOTECARD),
+        AssetTypeFilterChip("Texture", ASSET_TEXTURE),
+        AssetTypeFilterChip("Animation", ASSET_ANIMATION),
+        AssetTypeFilterChip("Gesture", ASSET_GESTURE),
+        AssetTypeFilterChip("Script", ASSET_SCRIPT),
+        AssetTypeFilterChip("Sound", ASSET_SOUND),
+    )
+
     fun assetTypeLabel(type: Int): String = when (type) {
         ASSET_TEXTURE -> "Texture"
-        1 -> "Sound"
+        ASSET_SOUND -> "Sound"
         2 -> "Calling card"
         ASSET_LANDMARK -> "Landmark"
         ASSET_CLOTHING -> "Clothing"
         ASSET_OBJECT -> "Object"
         ASSET_NOTECARD -> "Notecard"
-        10 -> "Script"
+        ASSET_SCRIPT -> "Script"
         ASSET_BODY_PART -> "Body part"
         ASSET_ANIMATION -> "Animation"
         ASSET_GESTURE -> "Gesture"
@@ -103,27 +151,79 @@ object InventoryActionLogic {
     }
 
     /**
+     * Compact relative age label for a positive Unix-epoch [creationDateSec] (e.g. `"2h ago"`),
+     * or `null` when unknown (`<= 0`).
+     */
+    fun formatRelativeAge(creationDateSec: Int, nowEpochSec: Long): String? {
+        if (creationDateSec <= 0) return null
+        val diff = (nowEpochSec - creationDateSec.toLong()).coerceAtLeast(0L)
+        return when {
+            diff < 60L -> "Just now"
+            diff < 3_600L -> "${diff / 60L}m ago"
+            diff < 86_400L -> "${diff / 3_600L}h ago"
+            diff < 30L * 86_400L -> "${diff / 86_400L}d ago"
+            else -> "${diff / (30L * 86_400L)}mo ago"
+        }
+    }
+
+    /**
      * Resolves visible folders and items:
-     * - When [query] is blank, shows the direct children and items of [currentFolderId].
-     * - When [query] is non-blank, searches across ALL loaded folders and items in [state].
+     * - When [viewMode] is [InventoryViewMode.RECENT], shows loaded non-trashed items matching
+     *   [minCreationDateSec], [selectedAssetTypes], and optional [query], sorted by [sortOrder].
+     * - When [viewMode] is [InventoryViewMode.ALL] and [query] is blank, shows the direct children
+     *   (unless [selectedAssetTypes] filters to specific item types) and filtered/sorted items of
+     *   [currentFolderId].
+     * - When [viewMode] is [InventoryViewMode.ALL] and [query] is non-blank, searches across ALL
+     *   loaded folders (unless [selectedAssetTypes] is non-empty) and items in [state].
      */
     fun resolveVisibleEntries(
         state: InventoryState,
         currentFolderId: UUID,
         query: String,
+        viewMode: InventoryViewMode = InventoryViewMode.ALL,
+        selectedAssetTypes: Set<Int> = emptySet(),
+        minCreationDateSec: Int = 0,
+        sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
+        val unloadedCount = state.unloadedFolderCount
+        if (viewMode == InventoryViewMode.RECENT) {
+            return InventoryVisibleEntries(
+                isGlobalSearch = false,
+                folders = emptyList(),
+                items = state.recentItems(
+                    minCreationDateSec = minCreationDateSec,
+                    assetTypes = selectedAssetTypes,
+                    query = trimmed,
+                    sortOrder = sortOrder,
+                ),
+                isRecentView = true,
+                unloadedFolderCount = unloadedCount,
+            )
+        }
         return if (trimmed.isEmpty()) {
             InventoryVisibleEntries(
                 isGlobalSearch = false,
-                folders = state.children(currentFolderId),
-                items = state.items[currentFolderId].orEmpty(),
+                folders = if (selectedAssetTypes.isEmpty()) state.children(currentFolderId) else emptyList(),
+                items = state.filterAndSortItems(
+                    source = state.items[currentFolderId].orEmpty(),
+                    assetTypes = selectedAssetTypes,
+                    sortOrder = sortOrder,
+                ),
+                isRecentView = false,
+                unloadedFolderCount = unloadedCount,
             )
         } else {
             InventoryVisibleEntries(
                 isGlobalSearch = true,
-                folders = state.searchFolders(trimmed),
-                items = state.searchItems(trimmed),
+                folders = if (selectedAssetTypes.isEmpty()) state.searchFolders(trimmed) else emptyList(),
+                items = state.searchItems(
+                    query = trimmed,
+                    assetTypes = selectedAssetTypes,
+                    sortOrder = sortOrder,
+                ),
+                isRecentView = false,
+                unloadedFolderCount = unloadedCount,
             )
         }
     }
@@ -149,6 +249,8 @@ object InventoryActionLogic {
      * - Deleting user folders or items moves them to Trash first when Trash exists and they are not
      *   already in Trash; permanent deletion is only offered (with confirmation) once in Trash or
      *   when the grid has no Trash folder.
+     * - Giving an item to another resident requires transfer permission (`PERM_TRANSFER = 0x2000L`),
+     *   excludes links, and excludes items in Trash.
      */
     fun capabilitiesFor(state: InventoryState, target: InventoryTarget): InventoryActionCapabilities {
         val trashId = state.trashFolderId()
@@ -165,6 +267,8 @@ object InventoryActionLogic {
                     canRename = !protected,
                     canMove = !protected,
                     canCopy = false,
+                    canGive = false,
+                    isNoCopy = false,
                     canMoveToTrash = !protected && trashId != null && !inTrash && !isTrashRoot,
                     canDeletePermanentlyWithConfirm = !protected && (inTrash || trashId == null),
                     canEmptyTrashWithConfirm = isTrashRoot,
@@ -180,6 +284,8 @@ object InventoryActionLogic {
                     canRename = true,
                     canMove = true,
                     canCopy = !inTrash && !item.isLink,
+                    canGive = !inTrash && !item.isLink && item.canTransfer,
+                    isNoCopy = !item.canCopy,
                     canMoveToTrash = trashId != null && !inTrash,
                     canDeletePermanentlyWithConfirm = inTrash || trashId == null,
                     canEmptyTrashWithConfirm = false,
