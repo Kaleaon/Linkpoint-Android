@@ -1,5 +1,7 @@
 package app.linkpoint.core.model
 
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.Vec3
 import java.util.UUID
 
 enum class ChatKind { LOCAL, IM, OBJECT_IM, SYSTEM }
@@ -926,6 +928,19 @@ sealed class AutoPilotState {
         val targetName: String,
         val distanceMeters: Float,
     ) : AutoPilotState()
+}
+
+/** Simulator-supplied sit camera configuration from `AvatarSitResponse` (High 21). */
+data class SitCameraConfig(
+    val targetId: UUID,
+    val sitPosition: Vec3 = Vec3.ZERO,
+    val sitRotation: Quat = Quat.IDENTITY,
+    val cameraEyeOffset: Vec3 = Vec3.ZERO,
+    val cameraAtOffset: Vec3 = Vec3.ZERO,
+    val forceMouselook: Boolean = false,
+) {
+    val hasCameraOffsets: Boolean
+        get() = cameraEyeOffset != Vec3.ZERO || cameraAtOffset != Vec3.ZERO
 }
 
 /** A script runtime permission request (llRequestPermissions / ScriptQuestion Low 188). */
