@@ -122,6 +122,31 @@ class LoginMfaFlowTest {
                 mfaInput = "123 456",
             ),
         )
+
+        // Empty password is blocked by default, but permitted when passwordOptional is true (hosted Grid.LOCAL).
+        assertFalse(
+            LoginMfaUiLogic.canSubmitLogin(
+                ui = LoginUi.Idle,
+                name = "Chris Resident",
+                password = "",
+                tosAccepted = true,
+                customStartMode = false,
+                hasSelectedDestination = false,
+                mfaInput = "",
+            ),
+        )
+        assertTrue(
+            LoginMfaUiLogic.canSubmitLogin(
+                ui = LoginUi.Idle,
+                name = "Chris Resident",
+                password = "",
+                tosAccepted = true,
+                customStartMode = false,
+                hasSelectedDestination = false,
+                mfaInput = "",
+                passwordOptional = true,
+            ),
+        )
     }
 
     @Test

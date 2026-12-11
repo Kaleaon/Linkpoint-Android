@@ -441,7 +441,7 @@ fun FriendsScreen(host: ViewerHost) {
                 ) {
                     SafeListItem(
                         leadingContent = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
-                        headlineContent = { Text("Request Teleport") },
+                        headlineContent = { Text(stringResource(R.string.social_people_request_teleport)) },
                     )
                 }
                 Surface(
@@ -458,7 +458,7 @@ fun FriendsScreen(host: ViewerHost) {
                 ) {
                     SafeListItem(
                         leadingContent = { Icon(Icons.Filled.AttachMoney, contentDescription = null) },
-                        headlineContent = { Text("Pay L$") },
+                        headlineContent = { Text(stringResource(R.string.social_people_pay_linden)) },
                     )
                 }
                 Surface(
@@ -475,7 +475,7 @@ fun FriendsScreen(host: ViewerHost) {
                 ) {
                     SafeListItem(
                         leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
-                        headlineContent = { Text("Profile") },
+                        headlineContent = { Text(stringResource(R.string.social_people_profile)) },
                     )
                 }
                 Surface(
@@ -518,7 +518,7 @@ fun FriendsScreen(host: ViewerHost) {
                             )
                         },
                         headlineContent = {
-                            Text("Remove Friend", color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.social_people_remove_friend), color = MaterialTheme.colorScheme.error)
                         },
                     )
                 }
@@ -689,7 +689,7 @@ fun FriendsScreen(host: ViewerHost) {
                                     ) {
                                         Icon(Icons.Filled.Place, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Offer TP")
+                                        Text(stringResource(R.string.social_profile_extras_offer_tp))
                                     }
                                 }
                             },
@@ -775,6 +775,7 @@ fun RadarScreen(host: ViewerHost) {
     val outline = cs.outlineVariant
     val reticleStroke = lp.trackOutline
     val okColor = lp.ok
+    val specularHighlight = lp.specularHighlight
     val selfFill = cs.onBackground
     val selfHalo = cs.background
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
@@ -899,7 +900,7 @@ fun RadarScreen(host: ViewerHost) {
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = if (navChrome == NavChrome.PIP_BOY) 0.54f else 0.42f)),
+                                .background(lp.overlayScrim.copy(alpha = if (navChrome == NavChrome.PIP_BOY) 0.54f else 0.42f)),
                         )
                     }
                     Canvas(
@@ -1086,7 +1087,7 @@ fun RadarScreen(host: ViewerHost) {
                             NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> {
                                 // Glossy optical concentric glass rings
                                 drawCircle(primary.copy(alpha = 0.20f), radius = scopeRadius, center = scopeCenter, style = Stroke(width = 3.5f))
-                                drawCircle(Color.White.copy(alpha = 0.35f), radius = scopeRadius * 0.66f, center = scopeCenter, style = Stroke(width = 1.2f))
+                                drawCircle(specularHighlight.copy(alpha = 0.35f), radius = scopeRadius * 0.66f, center = scopeCenter, style = Stroke(width = 1.2f))
                             }
                             NavChrome.PSP_XMB -> {
                                 // Luminous minimal orbital rings

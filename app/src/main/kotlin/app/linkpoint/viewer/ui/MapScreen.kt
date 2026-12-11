@@ -15,7 +15,6 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -71,6 +70,7 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import coil3.compose.AsyncImage
 import kotlin.math.ceil
@@ -320,7 +320,9 @@ fun MapScreen(host: ViewerHost) {
     }
 
     val cs = MaterialTheme.colorScheme
-    val okColor = LocalLinkpoint.current.ok
+    val lp = LocalLinkpoint.current
+    val layout = LocalLinkpointLayout.current
+    val okColor = lp.ok
     val density = LocalDensity.current
     val tileBitmapCache = remember { MapTileBitmapLruCache<ImageBitmap>(maxEntries = 64) }
 
@@ -386,8 +388,8 @@ fun MapScreen(host: ViewerHost) {
 
         Box(
             modifier = mod
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, cs.outlineVariant, RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.medium)
+                .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.medium)
                 .background(Color(MapTiles.WATER_COLOR))
                 .clipToBounds()
                 .testTag("world_map_canvas")
@@ -493,15 +495,15 @@ fun MapScreen(host: ViewerHost) {
                                         Text(
                                             text = regionLabel,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White.copy(alpha = 0.9f),
+                                            color = lp.onOverlayScrim,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier
                                                 .align(Alignment.TopStart)
                                                 .padding(4.dp)
                                                 .background(
-                                                    Color.Black.copy(alpha = 0.45f),
-                                                    RoundedCornerShape(4.dp),
+                                                    lp.overlayScrim.copy(alpha = 0.78f),
+                                                    MaterialTheme.shapes.extraSmall,
                                                 )
                                                 .padding(horizontal = 4.dp, vertical = 1.dp),
                                         )
@@ -609,7 +611,7 @@ fun MapScreen(host: ViewerHost) {
                         .testTag("map_destination_pin"),
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = cs.surfaceContainerHigh,
                         border = BorderStroke(1.dp, cs.primary),
                     ) {
@@ -644,7 +646,7 @@ fun MapScreen(host: ViewerHost) {
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(10.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = cs.surfaceContainer.copy(alpha = 0.94f),
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 tonalElevation = 4.dp,
@@ -691,7 +693,7 @@ fun MapScreen(host: ViewerHost) {
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(8.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = cs.surfaceContainer.copy(alpha = 0.90f),
                 border = BorderStroke(1.dp, cs.outlineVariant),
             ) {
@@ -759,7 +761,7 @@ fun MapScreen(host: ViewerHost) {
     val activeInspectorSheet: @Composable (Modifier) -> Unit = { mod ->
         Surface(
             modifier = mod,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 12.dp, bottomEnd = 12.dp),
+            shape = layout.topSheetShape(),
             color = cs.surfaceContainerLow,
             border = BorderStroke(1.dp, cs.outlineVariant),
         ) {
@@ -773,7 +775,7 @@ fun MapScreen(host: ViewerHost) {
                         .align(Alignment.CenterHorizontally)
                         .width(32.dp)
                         .height(4.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(layout.dragHandleShape())
                         .background(cs.outline.copy(alpha = 0.6f)),
                 )
 
