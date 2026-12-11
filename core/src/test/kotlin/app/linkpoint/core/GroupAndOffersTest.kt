@@ -251,8 +251,8 @@ class GroupAndOffersTest {
     }
 
     private val noHttp = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int) = HttpResponse(404, ByteArray(0))
-        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int) =
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
             HttpResponse(404, ByteArray(0))
     }
 
@@ -476,8 +476,8 @@ class GroupAndOffersTest {
             val eqPolls = AtomicInteger(0)
 
             val capHttp = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int) = HttpResponse(404, ByteArray(0))
-                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                     return when {
                         url.endsWith("/seed") -> {
                             val caps = mapOf(

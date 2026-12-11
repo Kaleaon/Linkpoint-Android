@@ -194,11 +194,11 @@ class MeshAssetDiagnosticsTest {
             ),
         )
         val dummyHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int) =
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
                 app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int) =
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
                 app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
-            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int) =
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
                 app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)

@@ -417,7 +417,12 @@ class ViewerSession(
     private var environmentGeneration = 0
 
     private suspend fun fetchEnvironmentOnce(base: String, parcelLocalId: Int?, generation: Int) {
-        val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
+        val r = http.get(
+            ParcelEnvironment.environmentUrl(base, parcelLocalId),
+            mapOf("Accept" to "application/llsd+xml"),
+            30_000,
+            maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+        )
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "ExtEnvironment")
         if (!r.ok) throw HttpStatusException(r.status, "ExtEnvironment answered HTTP ${r.status}")
         if (generation == environmentGeneration) {
@@ -538,6 +543,7 @@ class ViewerSession(
             val r = http.post(
                 capUrl, Llsd.toXml(ObjectMedia.requestPayload(fullId, versionRaw)).toByteArray(),
                 "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
             )
             if (!r.ok) throw java.io.IOException("ObjectMedia cap answered HTTP ${r.status}")
             val root = Llsd.parseXml(r.body).asLlsdMap() ?: return
@@ -759,6 +765,7 @@ class ViewerSession(
             val r = http.post(
                 capUrl, Llsd.toXml(ObjectMediaPlayback.navigatePayload(objectId, faceIndex, newUrl)).toByteArray(),
                 "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
             )
             if (!r.ok) return
             val root = Llsd.parseXml(r.body).asLlsdMap() ?: return
@@ -2869,7 +2876,14 @@ class ViewerSession(
     private suspend fun postChatSessionRequest(capUrl: String, method: String, groupSessionId: UUID): Boolean {
         val payload = Llsd.toXml(mapOf("method" to method, "session-id" to groupSessionId))
         return try {
-            val r = http.post(capUrl, payload.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 15_000)
+            val r = http.post(
+                capUrl,
+                payload.toByteArray(),
+                "application/llsd+xml",
+                mapOf("Accept" to "application/llsd+xml"),
+                15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
             r.ok
         } catch (e: CancellationException) {
             throw e
@@ -3557,7 +3571,14 @@ class ViewerSession(
         val cap = _capabilities.value["UpdateNotecardAgentInventory"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not advertise UpdateNotecardAgentInventory.")
         val reqBody = Llsd.toXml(mapOf("item_id" to item.id))
-        val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+        val step1 = http.post(
+            cap,
+            reqBody.toByteArray(),
+            "application/llsd+xml",
+            mapOf("Accept" to "application/llsd+xml"),
+            30_000,
+            maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+        )
         if (!step1.ok) {
             throw java.io.IOException("Notecard update request failed (HTTP ${step1.status}).")
         }
@@ -3577,6 +3598,7 @@ class ViewerSession(
             "application/octet-stream",
             mapOf("Accept" to "application/llsd+xml"),
             45_000,
+            maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
         )
         if (!step2.ok) {
             throw java.io.IOException("Notecard upload failed (HTTP ${step2.status}).")
@@ -5597,7 +5619,14 @@ class ViewerSession(
                 "expected_upload_cost" to expectedCost,
             ),
         )
-        val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+        val step1 = http.post(
+            cap,
+            reqBody.toByteArray(),
+            "application/llsd+xml",
+            mapOf("Accept" to "application/llsd+xml"),
+            30_000,
+            maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+        )
         if (!step1.ok) throw java.io.IOException("Upload request failed (HTTP ${step1.status})")
         val m1 = Llsd.parseXml(step1.body).asLlsdMap()
             ?: throw java.io.IOException("Malformed upload response")
@@ -5607,7 +5636,14 @@ class ViewerSession(
             val err = m1["error"].asLlsdMap()?.get("message")?.toString() ?: state.ifBlank { "Upload denied" }
             throw java.io.IOException(err)
         }
-        val step2 = http.post(uploader, payload, "application/octet-stream", mapOf("Accept" to "application/llsd+xml"), 60_000)
+        val step2 = http.post(
+            uploader,
+            payload,
+            "application/octet-stream",
+            mapOf("Accept" to "application/llsd+xml"),
+            60_000,
+            maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+        )
         if (!step2.ok) throw java.io.IOException("Asset upload failed (HTTP ${step2.status})")
         val m2 = Llsd.parseXml(step2.body).asLlsdMap()
         return (m2?.get("new_asset") as? UUID) ?: (m2?.get("new_inventory_item") as? UUID) ?: UUID(0, 0)
@@ -5823,7 +5859,14 @@ class ViewerSession(
         val dayCycle = dayCycleOverride ?: EnvironmentSerializer.singleFrameDayCycle(sky, water)
         val payload = EnvironmentSerializer.extEnvironmentPayload(dayCycle, dayLength = dayLength, dayOffset = 0.0)
         val xmlBytes = EnvironmentSerializer.toSettingsAssetXml(payload).toByteArray(Charsets.UTF_8)
-        val resp = http.put(targetUrl, xmlBytes, "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+        val resp = http.put(
+            targetUrl,
+            xmlBytes,
+            "application/llsd+xml",
+            mapOf("Accept" to "application/llsd+xml"),
+            30_000,
+            maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+        )
         if (!resp.ok) throw java.io.IOException("ExtEnvironment update failed (HTTP ${resp.status})")
         RegionEnvironment.fromLlsd(payload)?.let { updated ->
             regionEnvironment = updated
@@ -6007,7 +6050,14 @@ class ViewerSession(
                 "target" to if (isMono) "mono" else "lsl2",
             ),
         )
-        val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+        val step1 = http.post(
+            cap,
+            reqBody.toByteArray(),
+            "application/llsd+xml",
+            mapOf("Accept" to "application/llsd+xml"),
+            30_000,
+            maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+        )
         if (!step1.ok) throw java.io.IOException("UpdateScriptTask request failed (HTTP ${step1.status})")
         val m1 = Llsd.parseXml(step1.body).asLlsdMap()
             ?: throw java.io.IOException("Malformed UpdateScriptTask response")
@@ -6022,6 +6072,7 @@ class ViewerSession(
             "application/octet-stream",
             mapOf("Accept" to "application/llsd+xml"),
             60_000,
+            maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
         )
         if (!step2.ok) throw java.io.IOException("Script upload failed (HTTP ${step2.status})")
         val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()

@@ -469,7 +469,7 @@ class MobileNetworkRecoveryTest {
     @Test
     fun loginClientTimeoutThrowsIoExceptionInsteadOfCancellationException(): Unit = runBlocking {
         val hangingHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                 delay(10_000)
                 return HttpResponse(200, ByteArray(0))
             }
@@ -480,6 +480,7 @@ class MobileNetworkRecoveryTest {
                 contentType: String,
                 headers: Map<String, String>,
                 timeoutMs: Int,
+                maxResponseBytes: Int,
             ): HttpResponse {
                 delay(10_000)
                 return HttpResponse(200, ByteArray(0))

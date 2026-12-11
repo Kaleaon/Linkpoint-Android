@@ -47,6 +47,7 @@ internal class CapabilityAssetCache<T>(
     maxConcurrent: Int = 4,
     private val headers: Map<String, String> = emptyMap(),
     private val timeoutMs: Int = 60_000,
+    private val maxResponseBytes: Int = Http.DEFAULT_MAX_RESPONSE_BYTES,
     private val dispatcher: CoroutineContext = EmptyCoroutineContext,
     private val diskCache: DiskByteCache? = null,
     private val cacheKeyPrefix: String = queryParam,
@@ -122,7 +123,12 @@ internal class CapabilityAssetCache<T>(
                     val body = diskCache?.get(cacheKey) ?: run {
                         val activeCap = cap ?: capability()
                             ?: throw IOException("No capability for $label $id")
-                        val r = http.get(capabilityAssetUrl(activeCap, queryParam, id), headers, timeoutMs)
+                        val r = http.get(
+                            capabilityAssetUrl(activeCap, queryParam, id),
+                            headers,
+                            timeoutMs,
+                            maxResponseBytes = maxResponseBytes,
+                        )
                         if (!r.ok) throw IOException("$label $id: HTTP ${r.status}")
                         diskCache?.put(cacheKey, r.body)
                         r.body

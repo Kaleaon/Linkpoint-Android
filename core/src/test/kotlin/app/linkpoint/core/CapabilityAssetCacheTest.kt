@@ -44,7 +44,7 @@ class CapabilityAssetCacheTest {
     ) : Http {
         val gets = CopyOnWriteArrayList<RecordedGet>()
 
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
             val req = RecordedGet(url, headers, timeoutMs)
             gets += req
             return handler(req)
@@ -56,6 +56,7 @@ class CapabilityAssetCacheTest {
             contentType: String,
             headers: Map<String, String>,
             timeoutMs: Int,
+            maxResponseBytes: Int,
         ): HttpResponse = HttpResponse(404, ByteArray(0))
     }
 

@@ -98,10 +98,10 @@ class InventoryMutationsSessionTest {
         aisCreatedFolderId: UUID = UUID.fromString("00000000-0000-4000-8000-0000000000cc"),
         hiddenInventoryFolders: () -> Set<UUID> = { emptySet() },
     ): Http = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
             request("GET", url, null, null, headers, timeoutMs)
 
-        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
             request("POST", url, body, contentType, headers, timeoutMs)
 
         override suspend fun request(
@@ -111,6 +111,7 @@ class InventoryMutationsSessionTest {
             contentType: String?,
             headers: Map<String, String>,
             timeoutMs: Int,
+            maxResponseBytes: Int,
         ): HttpResponse {
             calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), headers)
             return when {

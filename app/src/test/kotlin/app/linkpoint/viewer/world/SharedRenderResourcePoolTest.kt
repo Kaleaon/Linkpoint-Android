@@ -272,7 +272,7 @@ class SharedRenderResourcePoolTest {
 
         val requestedUrls = Collections.synchronizedList(ArrayList<String>())
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                 requestedUrls += url
                 return HttpResponse(200, j2kBytes)
             }
@@ -283,6 +283,7 @@ class SharedRenderResourcePoolTest {
                 contentType: String,
                 headers: Map<String, String>,
                 timeoutMs: Int,
+                maxResponseBytes: Int,
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

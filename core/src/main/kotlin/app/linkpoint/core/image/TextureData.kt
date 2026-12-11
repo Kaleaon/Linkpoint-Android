@@ -603,7 +603,7 @@ class TextureFetcher(
                         val activeCap = capturedCap ?: capability()
                             ?: throw IOException("No capability for Texture $id")
                         val url = capabilityAssetUrl(activeCap, "texture_id", id)
-                        val r = http.get(url, HEADERS, TIMEOUT_MS)
+                        val r = http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = MAX_TEXTURE_RESPONSE_BYTES)
                         if (!r.ok) throw IOException("Texture $id: HTTP ${r.status}")
                         diskCache?.put(cacheKey, r.body)
                         r.body
@@ -628,6 +628,7 @@ class TextureFetcher(
         const val DEFAULT_PRELOAD_MIP_DIM: Int = 64
         const val AVATAR_PRELOAD_MIP_DIM: Int = 128
         const val DEFAULT_MAX_DECODED_CACHE_BYTES: Long = 24L * 1024 * 1024
+        const val MAX_TEXTURE_RESPONSE_BYTES: Int = 32 * 1024 * 1024
         const val DEFAULT_MAX_MIP_CACHE_BYTES: Long = 6L * 1024 * 1024
         private const val MAX_IN_MEMORY_RAW_PROMOTION: Int = 32
         private const val TIMEOUT_MS: Int = 60_000
