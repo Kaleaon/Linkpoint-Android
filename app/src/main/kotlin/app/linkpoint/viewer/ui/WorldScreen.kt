@@ -139,6 +139,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
@@ -163,9 +164,13 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.SnapshotCapture
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.OpenXrSessionManager
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -386,6 +391,10 @@ fun WorldScreen(
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }
     var captureStatus by remember { mutableStateOf<String?>(null) }
+    var selectedSnapshotFormat by remember { mutableStateOf(SnapshotFormat.JPEG) }
+    var selectedSnapshotResolution by remember { mutableStateOf(SnapshotResolution.NATIVE) }
+    var showEepEditor by remember { mutableStateOf(false) }
+    val connectionState by host.session.state.collectAsState()
     var hudMenuOpen by remember { mutableStateOf(false) }
     var hudEditLayoutMode by remember { mutableStateOf(false) }
     var hudScalePercent by remember { mutableIntStateOf((renderer.hudScaleFactor * 100f).roundToInt()) }
@@ -407,6 +416,17 @@ fun WorldScreen(
             hudEditLayoutMode = false
             diagnosticPickMode = false
             quickTouchBanner = null
+            showEepEditor = false
+        }
+    }
+    LaunchedEffect(connectionState) {
+        if (connectionState == ConnectionState.DISCONNECTED || connectionState == ConnectionState.LOGGING_OUT) {
+            showEepEditor = false
+        }
+    }
+    LaunchedEffect(rlvaEnabled, rlvaRestrictions) {
+        if (!canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
+            showEepEditor = false
         }
     }
 
@@ -441,6 +461,7 @@ fun WorldScreen(
         hudMenuOpen ||
         hudEditLayoutMode ||
         showHoverPopover ||
+        showEepEditor ||
         capturing360 ||
         diagnosticPickMode ||
         pendingTeleportPrompt != null ||
@@ -602,12 +623,13 @@ fun WorldScreen(
         }
     }
 
-    // Back button closes diagnostic pick mode, HUD Adjust mode, hover popover, HUD menu, pick sheet, or floating tool drawer first.
-    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showHoverPopover || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
+    // Back button closes diagnostic pick mode, HUD Adjust mode, hover popover, EEP dialog, HUD menu, pick sheet, or floating tool drawer first.
+    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showHoverPopover || showEepEditor || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
         when {
             diagnosticPickMode -> diagnosticPickMode = false
             hudEditLayoutMode -> hudEditLayoutMode = false
             showHoverPopover -> showHoverPopover = false
+            showEepEditor -> showEepEditor = false
             hudMenuOpen -> hudMenuOpen = false
             selectedPick != null -> selectedPick = null
             else -> activeTool = ActiveWorldTool.NONE
@@ -1035,26 +1057,58 @@ fun WorldScreen(
     }
 
     fun trigger2dSnapshot() {
+        if (capturingPhoto) return
         val sv = surfaceViewRef ?: return
-        capturingPhoto = true
-        captureStatus = "Capturing 2D snapshot…"
+        val format = selectedSnapshotFormat
+        val resolution = selectedSnapshotResolution
         scope.launch {
-            val captured = SnapshotCapture.captureBugReportSnapshot(sv)
-            if (captured != null) {
-                host.updateCachedViewportSnapshot(captured)
-            }
-            val saved = if (captured != null) {
-                SnapshotCapture.saveJpegBytesToPictures(ctx, captured.jpegBytes)
-            } else {
-                SnapshotCapture.save2dSnapshot(ctx, sv)
-            }
-            performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
-            captureStatus = if (saved != null) "Saved $saved to Pictures/Linkpoint" else "Snapshot failed"
-            capturingPhoto = false
+            runPhototools2dSnapshot(
+                format = format,
+                resolution = resolution,
+                saveSnapshot = { fmt, res -> SnapshotCapture.save2dSnapshot(ctx, sv, fmt, res) },
+                onCapturingChanged = { capturingPhoto = it },
+                onHaptic = performHaptic,
+                onStatus = { captureStatus = it },
+                statusCapturing = ctx.getString(R.string.phototools_status_capturing_2d),
+                statusSaved = { saved -> ctx.getString(R.string.phototools_status_saved_2d, saved) },
+                statusFailed = ctx.getString(R.string.phototools_status_snapshot_failed),
+            )
+        }
+    }
+
+    fun triggerUploadSnapshotToSl() {
+        if (capturingPhoto) return
+        val sv = surfaceViewRef ?: return
+        val format = selectedSnapshotFormat
+        val resolution = selectedSnapshotResolution
+        scope.launch {
+            runPhototoolsUploadSnapshot(
+                format = format,
+                resolution = resolution,
+                captureBytes = { fmt, res -> SnapshotCapture.capture2dBytes(sv, fmt, res) },
+                uploadTexture = { name, bytes -> host.session.uploadTexture(name = name, imageBytes = bytes) },
+                assetNameFactory = {
+                    val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                    "Linkpoint Snapshot $ts"
+                },
+                onCapturingChanged = { capturingPhoto = it },
+                onHaptic = performHaptic,
+                onStatus = { captureStatus = it },
+                statusUploading = ctx.getString(R.string.phototools_status_uploading_sl),
+                statusCaptureFailed = ctx.getString(R.string.phototools_status_snapshot_failed),
+                statusUploaded = { id ->
+                    ctx.getString(R.string.phototools_status_uploaded_sl, id.toString().take(8))
+                },
+                statusUploadFailed = { reason ->
+                    ctx.getString(R.string.phototools_status_upload_failed, reason)
+                },
+                unknownError = ctx.getString(R.string.phototools_error_unknown),
+            )
         }
     }
 
     fun trigger360Panorama() {
+        if (capturingPhoto) return
         val sv = surfaceViewRef ?: return
         capturingPhoto = true
         capturing360 = true
@@ -2428,8 +2482,18 @@ fun WorldScreen(
                         cameraRig = renderer.cameraRig,
                         capturing = capturingPhoto,
                         captureStatus = captureStatus,
+                        selectedFormat = selectedSnapshotFormat,
+                        selectedResolution = selectedSnapshotResolution,
+                        onSelectFormat = { selectedSnapshotFormat = it },
+                        onSelectResolution = { selectedSnapshotResolution = it },
                         onCapture2d = { trigger2dSnapshot() },
+                        onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
                         onCapture360 = { trigger360Panorama() },
+                        onOpenEepEditor = {
+                            if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
+                                showEepEditor = true
+                            }
+                        },
                         onHideHud = {
                             activeTool = ActiveWorldTool.NONE
                             onToggleZen()
@@ -2894,6 +2958,12 @@ fun WorldScreen(
                     )
                 }
             }
+        }
+        if (showEepEditor) {
+            EepEditorDialog(
+                host = host,
+                onDismiss = { showEepEditor = false },
+            )
         }
         }
     }
