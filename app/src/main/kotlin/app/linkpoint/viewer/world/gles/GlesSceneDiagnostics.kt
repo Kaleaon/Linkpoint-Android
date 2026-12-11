@@ -221,6 +221,8 @@ internal object GlesSceneDiagnostics {
         width: Int,
         height: Int,
         maxNodes: Int = 24,
+        viewportOffsetX: Int = 0,
+        viewportWidth: Int = width,
     ): List<VirtualWorldNode> {
         return SharedSceneDiagnostics.buildVirtualAccessibilityNodes(
             session = session,
@@ -232,6 +234,8 @@ internal object GlesSceneDiagnostics {
             width = width,
             height = height,
             maxNodes = maxNodes,
+            viewportOffsetX = viewportOffsetX,
+            viewportWidth = viewportWidth,
         )
     }
 }

@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,11 +37,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 
@@ -699,9 +700,11 @@ fun SkinSlider(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     steps: Int = 0,
     enabled: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val navChrome = LocalLinkpointLayout.current.navChrome
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val usesCustomChrome = navChrome in setOf(
         NavChrome.PIP_BOY,
         NavChrome.BOTTOM_TERMINAL,
@@ -722,15 +725,49 @@ fun SkinSlider(
             onValueChange = onValueChange,
             valueRange = valueRange,
             steps = steps,
+            onValueChangeFinished = onValueChangeFinished,
             enabled = enabled,
             modifier = modifier,
+            track = { state ->
+                val span = state.valueRange.endInclusive - state.valueRange.start
+                val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(14.dp),
+                ) {
+                    val centerY = size.height / 2f
+                    val h = 8.dp.toPx()
+                    val strokePx = 1.dp.toPx()
+                    val r = CornerRadius(h / 2f, h / 2f)
+                    val topLeft = Offset(0f, centerY - h / 2f)
+                    val trackSize = Size(size.width, h)
+                    drawRoundRect(
+                        color = lp.trackFill,
+                        topLeft = topLeft,
+                        size = trackSize,
+                        cornerRadius = r,
+                    )
+                    val activeWidth = (size.width * frac).coerceAtLeast(0f)
+                    if (activeWidth > 0f) {
+                        drawRoundRect(
+                            color = cs.primary,
+                            topLeft = topLeft,
+                            size = Size(activeWidth, h),
+                            cornerRadius = r,
+                        )
+                    }
+                    drawRoundRect(
+                        color = lp.trackOutline,
+                        topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
+                        size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
+                        cornerRadius = r,
+                        style = Stroke(width = strokePx),
+                    )
+                }
+            },
         )
         return
-    }
-
-    val fractionOf: (SliderState) -> Float = { state ->
-        val span = (state.valueRange.endInclusive - state.valueRange.start).coerceAtLeast(0.0001f)
-        ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f)
     }
 
     Slider(
@@ -738,6 +775,7 @@ fun SkinSlider(
         onValueChange = onValueChange,
         valueRange = valueRange,
         steps = steps,
+        onValueChangeFinished = onValueChangeFinished,
         enabled = enabled,
         modifier = modifier,
         thumb = {
@@ -825,14 +863,16 @@ fun SkinSlider(
                 else -> Unit
             }
         },
-        track = { sliderState ->
-            val frac = fractionOf(sliderState)
+        track = { state ->
+            val span = state.valueRange.endInclusive - state.valueRange.start
+            val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(14.dp),
             ) {
                 val centerY = size.height / 2f
+                val strokePx = 1.dp.toPx()
                 when (navChrome) {
                     NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> {
                         val blocks = 12
@@ -842,17 +882,25 @@ fun SkinSlider(
                         val filled = (frac * blocks).toInt().coerceIn(0, blocks)
                         for (i in 0 until blocks) {
                             val x = i * (blockW + gap)
+                            val topLeft = Offset(x, centerY - blockH / 2f)
+                            val blockSize = Size(blockW, blockH)
                             drawRect(
-                                color = if (i < filled) cs.primary else cs.primary.copy(alpha = 0.22f),
-                                topLeft = Offset(x, centerY - blockH / 2f),
-                                size = Size(blockW, blockH),
+                                color = if (i < filled) cs.primary else lp.trackFill,
+                                topLeft = topLeft,
+                                size = blockSize,
+                            )
+                            drawRect(
+                                color = if (i < filled) cs.primary else lp.trackOutline,
+                                topLeft = topLeft,
+                                size = blockSize,
+                                style = Stroke(width = strokePx),
                             )
                         }
                     }
                     NavChrome.TOP_PIVOT -> {
-                        val h = 3.dp.toPx()
+                        val h = 6.dp.toPx()
                         drawRect(
-                            color = cs.outlineVariant.copy(alpha = 0.55f),
+                            color = lp.trackFill,
                             topLeft = Offset(0f, centerY - h / 2f),
                             size = Size(size.width, h),
                         )
@@ -861,12 +909,18 @@ fun SkinSlider(
                             topLeft = Offset(0f, centerY - h / 2f),
                             size = Size(size.width * frac, h),
                         )
+                        drawRect(
+                            color = lp.trackOutline,
+                            topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
+                            size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
+                            style = Stroke(width = strokePx),
+                        )
                     }
                     NavChrome.LCARS_SPLIT_FRAME -> {
                         val h = 10.dp.toPx()
                         val r = CornerRadius(h / 2f, h / 2f)
                         drawRoundRect(
-                            color = cs.surfaceContainerHighest,
+                            color = lp.trackFill,
                             topLeft = Offset(0f, centerY - h / 2f),
                             size = Size(size.width, h),
                             cornerRadius = r,
@@ -877,11 +931,18 @@ fun SkinSlider(
                             size = Size((size.width * frac).coerceAtLeast(0f), h),
                             cornerRadius = r,
                         )
+                        drawRoundRect(
+                            color = lp.trackOutline,
+                            topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
+                            size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
+                            cornerRadius = r,
+                            style = Stroke(width = strokePx),
+                        )
                     }
                     NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
-                        val h = 5.dp.toPx()
+                        val h = 6.dp.toPx()
                         drawRect(
-                            color = Color.Black.copy(alpha = 0.45f),
+                            color = lp.trackFill,
                             topLeft = Offset(0f, centerY - h / 2f),
                             size = Size(size.width, h),
                         )
@@ -890,11 +951,17 @@ fun SkinSlider(
                             topLeft = Offset(0f, centerY - h / 2f + 1f),
                             size = Size(size.width * frac, (h - 2f).coerceAtLeast(1f)),
                         )
+                        drawRect(
+                            color = lp.trackOutline,
+                            topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
+                            size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
+                            style = Stroke(width = strokePx),
+                        )
                     }
                     NavChrome.PSP_XMB -> {
-                        val h = 2.dp.toPx()
+                        val h = 5.dp.toPx()
                         drawRect(
-                            color = cs.outlineVariant.copy(alpha = 0.5f),
+                            color = lp.trackFill,
                             topLeft = Offset(0f, centerY - h / 2f),
                             size = Size(size.width, h),
                         )
@@ -903,12 +970,18 @@ fun SkinSlider(
                             topLeft = Offset(0f, centerY - h / 2f),
                             size = Size(size.width * frac, h),
                         )
+                        drawRect(
+                            color = lp.trackOutline,
+                            topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
+                            size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
+                            style = Stroke(width = strokePx),
+                        )
                     }
                     else -> {
-                        val h = 6.dp.toPx()
+                        val h = 8.dp.toPx()
                         val r = CornerRadius(h / 2f, h / 2f)
                         drawRoundRect(
-                            color = cs.surfaceContainerHighest.copy(alpha = 0.75f),
+                            color = lp.trackFill,
                             topLeft = Offset(0f, centerY - h / 2f),
                             size = Size(size.width, h),
                             cornerRadius = r,
@@ -918,6 +991,13 @@ fun SkinSlider(
                             topLeft = Offset(0f, centerY - h / 2f),
                             size = Size((size.width * frac).coerceAtLeast(0f), h),
                             cornerRadius = r,
+                        )
+                        drawRoundRect(
+                            color = lp.trackOutline,
+                            topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
+                            size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
+                            cornerRadius = r,
+                            style = Stroke(width = strokePx),
                         )
                     }
                 }
