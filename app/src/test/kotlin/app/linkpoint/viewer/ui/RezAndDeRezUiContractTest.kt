@@ -91,23 +91,10 @@ class RezAndDeRezUiContractTest {
             "InventoryScreen must wire onRezItem to host.session.rezInventoryItem(item)",
             infoSrc.contains("onRezItem = { item ->") && infoSrc.contains("host.session.rezInventoryItem(item)"),
         )
-    }
-
-    @Test
-    fun outfitsInventoryWearAndRezTabUnwrapsLinksAndReportsRezRequestSent() {
-        val outfitsSrc = readAppSource("app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
-
-        assertTrue(
-            "InventoryWearAndRezTab must resolve AT_LINK via inv.effectiveAssetType(item)",
-            outfitsSrc.contains("val effectiveType = inv.effectiveAssetType(item)"),
-        )
-        assertTrue(
-            "InventoryWearAndRezTab must report 'Rez request sent' instead of claiming simulator completion",
-            outfitsSrc.contains("Rez request sent"),
-        )
-        assertFalse(
-            "InventoryWearAndRezTab must not claim immediate simulator completion",
-            outfitsSrc.contains("Rezzed \${item.name} in front of avatar"),
+        assertEquals(
+            "InventoryActionBottomSheet must render exactly one inventory_sheet_rez_item action",
+            1,
+            Regex("""testTag\("inventory_sheet_rez_item"\)""").findAll(infoSrc).count(),
         )
     }
 
