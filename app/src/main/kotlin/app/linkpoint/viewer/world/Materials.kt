@@ -315,19 +315,31 @@ class Materials(private val engine: Engine, private val context: Context) {
         val useFlagParam: String?,
     )
 
-    private val instances = HashMap<UnlitMaterialKey, MaterialInstance>()
+    private val instances = BoundedMaterialCache<UnlitMaterialKey, MaterialInstance>(DEFAULT_MAX_UNLIT_INSTANCES) { key, mi ->
+        retireFromCache(CacheKind.UNLIT, key, mi, alreadyRemoved = true)
+    }
     /** Lit instances are cached separately from unlit ones: [relight] must never push the
      * hand-rolled light parameters into a lit instance (it has no such parameters). */
-    private val litInstances = HashMap<LitMaterialKey, MaterialInstance>()
+    private val litInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(DEFAULT_MAX_LIT_INSTANCES) { key, mi ->
+        retireFromCache(CacheKind.LIT, key, mi, alreadyRemoved = true)
+    }
     /** Masked lit instances are cached separately from opaque lit ones: a masked
      * instance carries its own threshold and must never be shared with an opaque face. */
-    private val litMaskedInstances = HashMap<LitMaterialKey, MaterialInstance>()
+    private val litMaskedInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(DEFAULT_MAX_LIT_MASKED_INSTANCES) { key, mi ->
+        retireFromCache(CacheKind.LIT_MASKED, key, mi, alreadyRemoved = true)
+    }
     /** GPU hardware-skinned lit instances backed by mobile-compiled `prim_lit_skinned.filamat`. */
-    private val litSkinnedInstances = HashMap<LitSkinnedMaterialKey, MaterialInstance>()
+    private val litSkinnedInstances = BoundedMaterialCache<LitSkinnedMaterialKey, MaterialInstance>(DEFAULT_MAX_LIT_SKINNED_INSTANCES) { key, mi ->
+        retireFromCache(CacheKind.LIT_SKINNED, key, mi, alreadyRemoved = true)
+    }
     /** GPU hardware-skinned masked lit instances backed by `prim_lit_skinned_mask`. */
-    private val litSkinnedMaskedInstances = HashMap<LitSkinnedMaterialKey, MaterialInstance>()
+    private val litSkinnedMaskedInstances = BoundedMaterialCache<LitSkinnedMaterialKey, MaterialInstance>(DEFAULT_MAX_LIT_SKINNED_MASKED_INSTANCES) { key, mi ->
+        retireFromCache(CacheKind.LIT_SKINNED_MASKED, key, mi, alreadyRemoved = true)
+    }
     /** GPU hardware-skinned unlit/transparent instances backed by `prim_unlit_skinned`. */
-    private val unlitSkinnedInstances = HashMap<UnlitSkinnedMaterialKey, MaterialInstance>()
+    private val unlitSkinnedInstances = BoundedMaterialCache<UnlitSkinnedMaterialKey, MaterialInstance>(DEFAULT_MAX_UNLIT_SKINNED_INSTANCES) { key, mi ->
+        retireFromCache(CacheKind.UNLIT_SKINNED, key, mi, alreadyRemoved = true)
+    }
 
     /** Reverse index from each bound non-placeholder [Texture] to the [MaterialInstance] slots referencing it. */
     private val textureBindings = IdentityHashMap<Texture, ArrayList<BoundTextureSlot>>()
@@ -371,14 +383,23 @@ class Materials(private val engine: Engine, private val context: Context) {
             .add(BoundTextureSlot(mi, cacheKind, cacheKey, textureParam, useFlagParam))
     }
 
-    private fun retireFromCache(kind: CacheKind, key: MaterialCacheKey, mi: MaterialInstance) {
-        val removed = when (kind) {
-            CacheKind.UNLIT -> if (key is UnlitMaterialKey && instances[key] === mi) { instances.remove(key); true } else false
-            CacheKind.LIT -> if (key is LitMaterialKey && litInstances[key] === mi) { litInstances.remove(key); true } else false
-            CacheKind.LIT_MASKED -> if (key is LitMaterialKey && litMaskedInstances[key] === mi) { litMaskedInstances.remove(key); true } else false
-            CacheKind.LIT_SKINNED -> if (key is LitSkinnedMaterialKey && litSkinnedInstances[key] === mi) { litSkinnedInstances.remove(key); true } else false
-            CacheKind.LIT_SKINNED_MASKED -> if (key is LitSkinnedMaterialKey && litSkinnedMaskedInstances[key] === mi) { litSkinnedMaskedInstances.remove(key); true } else false
-            CacheKind.UNLIT_SKINNED -> if (key is UnlitSkinnedMaterialKey && unlitSkinnedInstances[key] === mi) { unlitSkinnedInstances.remove(key); true } else false
+    private fun retireFromCache(
+        kind: CacheKind,
+        key: MaterialCacheKey,
+        mi: MaterialInstance,
+        alreadyRemoved: Boolean = false,
+    ) {
+        val removed = if (alreadyRemoved) {
+            true
+        } else {
+            when (kind) {
+                CacheKind.UNLIT -> key is UnlitMaterialKey && instances.removeIfSame(key, mi)
+                CacheKind.LIT -> key is LitMaterialKey && litInstances.removeIfSame(key, mi)
+                CacheKind.LIT_MASKED -> key is LitMaterialKey && litMaskedInstances.removeIfSame(key, mi)
+                CacheKind.LIT_SKINNED -> key is LitSkinnedMaterialKey && litSkinnedInstances.removeIfSame(key, mi)
+                CacheKind.LIT_SKINNED_MASKED -> key is LitSkinnedMaterialKey && litSkinnedMaskedInstances.removeIfSame(key, mi)
+                CacheKind.UNLIT_SKINNED -> key is UnlitSkinnedMaterialKey && unlitSkinnedInstances.removeIfSame(key, mi)
+            }
         }
         if (removed) {
             retiredInstances.add(mi)
@@ -392,6 +413,30 @@ class Materials(private val engine: Engine, private val context: Context) {
                 CacheKind.LIT_SKINNED, CacheKind.LIT_SKINNED_MASKED -> Unit
                 CacheKind.UNLIT_SKINNED -> retiredUnlitInstances.add(mi)
             }
+        }
+    }
+
+    /**
+     * Evict cached [MaterialInstance] entries into the retired set so [reclaimUnusedRetired]
+     * can safely destroy those no longer bound to any live world or HUD renderable.
+     *
+     * Must be invoked on the Filament render thread.
+     */
+    fun trimCaches(aggressive: Boolean) {
+        if (aggressive) {
+            instances.evictAll()
+            litInstances.evictAll()
+            litMaskedInstances.evictAll()
+            litSkinnedInstances.evictAll()
+            litSkinnedMaskedInstances.evictAll()
+            unlitSkinnedInstances.evictAll()
+        } else {
+            instances.evictOldestTo(instances.maxEntries / 2)
+            litInstances.evictOldestTo(litInstances.maxEntries / 2)
+            litMaskedInstances.evictOldestTo(litMaskedInstances.maxEntries / 2)
+            litSkinnedInstances.evictOldestTo(litSkinnedInstances.maxEntries / 2)
+            litSkinnedMaskedInstances.evictOldestTo(litSkinnedMaskedInstances.maxEntries / 2)
+            unlitSkinnedInstances.evictOldestTo(unlitSkinnedInstances.maxEntries / 2)
         }
     }
 
@@ -755,7 +800,7 @@ class Materials(private val engine: Engine, private val context: Context) {
         lastFogKS = l.fogKS
         lastFogWaterHeight = l.waterHeight
         lastFogEye[0] = eye[0]; lastFogEye[1] = eye[1]; lastFogEye[2] = eye[2]
-        for ((key, mi) in instances) {
+        for ((key, mi) in instances.entries) {
             if (key.blend) applyFogParams(mi, l, eye)
         }
         for (mi in retiredUnlitBlendInstances) applyFogParams(mi, l, eye)
@@ -1091,5 +1136,14 @@ class Materials(private val engine: Engine, private val context: Context) {
         auroraSky?.let { engine.destroyMaterial(it) }
         godRays?.let { engine.destroyMaterial(it) }
         weatherPrecip?.let { engine.destroyMaterial(it) }
+    }
+
+    companion object {
+        const val DEFAULT_MAX_UNLIT_INSTANCES: Int = 512
+        const val DEFAULT_MAX_LIT_INSTANCES: Int = 512
+        const val DEFAULT_MAX_LIT_MASKED_INSTANCES: Int = 256
+        const val DEFAULT_MAX_LIT_SKINNED_INSTANCES: Int = 256
+        const val DEFAULT_MAX_LIT_SKINNED_MASKED_INSTANCES: Int = 128
+        const val DEFAULT_MAX_UNLIT_SKINNED_INSTANCES: Int = 128
     }
 }

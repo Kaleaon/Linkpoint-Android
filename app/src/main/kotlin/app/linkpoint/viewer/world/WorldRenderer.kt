@@ -291,9 +291,22 @@ class WorldRenderer(
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
 
     private var lastLightRegionHandle = 0L
-    private val primCache = HashMap<PrimCacheKey, List<GpuFace>>()
-    private val meshCache = HashMap<MeshCacheKey, List<GpuFace>>()
-    private val sculptCache = HashMap<String, List<GpuFace>>()
+    private val pendingTrim = PendingTrimSignal()
+    private val primCache = BoundedGpuGeometryCache<PrimCacheKey, GpuFace>(
+        maxEntries = MAX_PRIM_CACHE_ENTRIES,
+        maxEstimatedBytes = MAX_PRIM_CACHE_BYTES,
+        estimateFaceBytes = GpuFace::estimatedGpuBytes,
+    )
+    private val meshCache = BoundedGpuGeometryCache<MeshCacheKey, GpuFace>(
+        maxEntries = MAX_MESH_CACHE_ENTRIES,
+        maxEstimatedBytes = MAX_MESH_CACHE_BYTES,
+        estimateFaceBytes = GpuFace::estimatedGpuBytes,
+    )
+    private val sculptCache = BoundedGpuGeometryCache<String, GpuFace>(
+        maxEntries = MAX_SCULPT_CACHE_ENTRIES,
+        maxEstimatedBytes = MAX_SCULPT_CACHE_BYTES,
+        estimateFaceBytes = GpuFace::estimatedGpuBytes,
+    )
     private val emitters = HashMap<Long, Pair<Int, ParticleEmitter>>()
     private val tm get() = engine.transformManager
     private val rm get() = engine.renderableManager
@@ -1423,6 +1436,7 @@ class WorldRenderer(
         syncDynamicResolution()
 
         gpuTextures.beginFrame(currentBudget)
+        drainPendingTrim()
         gpuTextures.drainPriorityQueue(currentBudget.maxUploadsPerFrame)
         gpuTextures.pruneMediaTextures(System.currentTimeMillis())
         for (event in session.drainMediaFrames()) {
@@ -1885,6 +1899,7 @@ class WorldRenderer(
             lastRetiredReclaimNanos = now
             reclaimUnusedRetiredMaterials()
         }
+        reclaimRetiredGeometry()
         stats = stats.copy(
             objectsInRegion = session.scene.size,
             drawn = drawn.size,
@@ -2618,8 +2633,12 @@ class WorldRenderer(
     private fun syncLights(dt: Float) {
         val regionHandle = session.region.value?.handle ?: 0L
         if (regionHandle != lastLightRegionHandle) {
+            val previousRegion = lastLightRegionHandle
             lastLightRegionHandle = regionHandle
             lightFader.reset()
+            if (previousRegion != 0L) {
+                evictInactiveCachesOnRegionChange()
+            }
         }
         val cam = Vec3(camPos[0], camPos[1], camPos[2])
         val candidates = ArrayList<LightCandidate>()
@@ -4249,6 +4268,63 @@ class WorldRenderer(
 
     // ---- 3D render diagnostics & tap-to-inspect ------------------------------------------------
 
+    override fun trimMemory(aggressive: Boolean) {
+        if (destroyed) return
+        pendingTrim.request(aggressive)
+    }
+
+    private fun drainPendingTrim() {
+        val aggressive = pendingTrim.consume() ?: return
+        materials.trimCaches(aggressive)
+        reclaimUnusedRetiredMaterials()
+        val activeFaces = collectActiveGpuFaces()
+        primCache.trim(aggressive, activeFaces)
+        meshCache.trim(aggressive, activeFaces)
+        sculptCache.trim(aggressive, activeFaces)
+        primCache.sweepPending(activeFaces) { it.destroy(engine) }
+        meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+        sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+        if (aggressive) {
+            synchronized(sculptFaceCache) { sculptFaceCache.clear() }
+        }
+    }
+
+    private fun evictInactiveCachesOnRegionChange() {
+        materials.trimCaches(aggressive = true)
+        reclaimUnusedRetiredMaterials()
+        val activeFaces = collectActiveGpuFaces()
+        primCache.trim(aggressive = true, activeFaces = activeFaces)
+        meshCache.trim(aggressive = true, activeFaces = activeFaces)
+        sculptCache.trim(aggressive = true, activeFaces = activeFaces)
+        primCache.sweepPending(activeFaces) { it.destroy(engine) }
+        meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+        sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+        synchronized(sculptFaceCache) { sculptFaceCache.clear() }
+    }
+
+    private fun collectActiveGpuFaces(): Set<GpuFace> {
+        val active: MutableSet<GpuFace> = Collections.newSetFromMap(IdentityHashMap())
+        for (d in drawn.values) {
+            active.addAll(d.faces)
+        }
+        hudRenderer.collectActiveFaces(active)
+        beaconFace?.let { active.add(it) }
+        return active
+    }
+
+    private fun reclaimRetiredGeometry() {
+        if (primCache.pendingRetirementCount == 0 &&
+            meshCache.pendingRetirementCount == 0 &&
+            sculptCache.pendingRetirementCount == 0
+        ) {
+            return
+        }
+        val activeFaces = collectActiveGpuFaces()
+        primCache.sweepPending(activeFaces) { it.destroy(engine) }
+        meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+        sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+    }
+
     private fun reclaimUnusedRetiredMaterials() {
         val activeNativeObjects = HashSet<Long>(drawn.size * 2)
         for (d in drawn.values) {
@@ -4539,8 +4615,9 @@ class WorldRenderer(
         hudRenderer.destroy()
         for (localId in lightEntities.keys.toList()) destroyLightEntity(localId)
         lightFader.reset()
-        for (f in primCache.values.flatten() + meshCache.values.flatten() + sculptCache.values.flatten()) f.destroy(engine)
-        primCache.clear(); meshCache.clear(); sculptCache.clear()
+        primCache.destroyAll { it.destroy(engine) }
+        meshCache.destroyAll { it.destroy(engine) }
+        sculptCache.destroyAll { it.destroy(engine) }
         for ((batch, mi) in particleBatches.values) { batch.destroy(); engine.destroyMaterialInstance(mi) }
         particleBatches.clear()
         particleTextureApplied.clear()
@@ -4595,6 +4672,12 @@ class WorldRenderer(
         /** Periodic reclamation sweep interval for retired MaterialInstances no longer bound to any entity. */
         const val RETIRED_RECLAIM_INTERVAL_NS = 5_000_000_000L
         const val RETIRED_RECLAIM_THRESHOLD = 16
+        const val MAX_PRIM_CACHE_ENTRIES = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES
+        const val MAX_PRIM_CACHE_BYTES = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES
+        const val MAX_MESH_CACHE_ENTRIES = BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES
+        const val MAX_MESH_CACHE_BYTES = BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES
+        const val MAX_SCULPT_CACHE_ENTRIES = BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES
+        const val MAX_SCULPT_CACHE_BYTES = BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES
         const val FLAG_OBJECT_SCRIPTED = 0x00000004L
         /** Short single-tap max duration (ms) for 3D viewport & HUD tap detection. */
         const val TAP_MAX_MS = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS

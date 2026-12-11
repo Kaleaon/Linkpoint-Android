@@ -220,6 +220,7 @@ class MaterialFetcher(
     capability: () -> String?,
     maxConcurrent: Int = 4,
     diskCache: DiskByteCache? = null,
+    maxCachedBytes: Long = DEFAULT_MAX_MATERIAL_CACHE_BYTES,
 ) {
     private val cache = CapabilityAssetCache(
         http = http,
@@ -232,6 +233,8 @@ class MaterialFetcher(
         timeoutMs = 60_000,
         diskCache = diskCache,
         cacheKeyPrefix = "mat",
+        maxCachedBytes = maxCachedBytes,
+        sizeOf = ::estimateMaterialBytes,
         decode = GltfMaterial::parseAsset,
     )
 
@@ -246,6 +249,17 @@ class MaterialFetcher(
     fun trimMemory() = cache.trimMemory()
 
     fun clear() = cache.clear()
+
+    companion object {
+        const val DEFAULT_MAX_MATERIAL_CACHE_BYTES: Long = 4L * 1024 * 1024
+
+        internal fun estimateMaterialBytes(material: GltfMaterial): Long {
+            val baseOverhead = 192L
+            val textureEntries = material.textures.size * 64L
+            val transformEntries = material.transforms.size * 80L
+            return baseOverhead + textureEntries + transformEntries
+        }
+    }
 }
 
 /**

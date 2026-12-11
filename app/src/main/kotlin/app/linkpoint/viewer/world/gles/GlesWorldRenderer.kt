@@ -30,6 +30,8 @@ import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -81,11 +83,28 @@ class GlesWorldRenderer(
     private data class PrimCacheKey(val params: PrimParams, val mirrorMask: Int)
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
 
+    private var lastRegionHandle = 0L
+    private val pendingTrim = PendingTrimSignal()
     private val drawn = HashMap<Long, GlesDrawnObject>()
-    private val primCache = HashMap<PrimCacheKey, List<GlesMeshBuffer>>()
-    private val meshCache = HashMap<MeshCacheKey, List<GlesMeshBuffer>>()
-    private val sculptCache = HashMap<String, List<GlesMeshBuffer>>()
-    private val sculptFaceCache = HashMap<String, List<MeshFace>>()
+    private val primCache = BoundedGpuGeometryCache<PrimCacheKey, GlesMeshBuffer>(
+        maxEntries = MAX_PRIM_CACHE_ENTRIES,
+        maxEstimatedBytes = MAX_PRIM_CACHE_BYTES,
+        estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
+    )
+    private val meshCache = BoundedGpuGeometryCache<MeshCacheKey, GlesMeshBuffer>(
+        maxEntries = MAX_MESH_CACHE_ENTRIES,
+        maxEstimatedBytes = MAX_MESH_CACHE_BYTES,
+        estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
+    )
+    private val sculptCache = BoundedGpuGeometryCache<String, GlesMeshBuffer>(
+        maxEntries = MAX_SCULPT_CACHE_ENTRIES,
+        maxEstimatedBytes = MAX_SCULPT_CACHE_BYTES,
+        estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
+    )
+    private val sculptFaceCache = object : LinkedHashMap<String, List<MeshFace>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<MeshFace>>?): Boolean =
+            size > MAX_SCULPT_FACE_CACHE_ENTRIES
+    }
     private val emitters = HashMap<Long, Pair<Int, ParticleEmitter>>()
     private val waterPrimMeshes = ArrayList<Pair<GlesMeshBuffer, FloatArray>>()
     private var waterHiddenLocalIds: Set<Long> = emptySet()
@@ -552,6 +571,15 @@ class GlesWorldRenderer(
     }
 
     private fun updateSceneAndCamera(dt: Float, nowNanos: Long) {
+        val regionHandle = session.region.value?.handle ?: 0L
+        if (regionHandle != lastRegionHandle) {
+            val previousRegion = lastRegionHandle
+            lastRegionHandle = regionHandle
+            if (previousRegion != 0L) {
+                evictInactiveCachesOnRegionChange()
+            }
+        }
+        drainPendingTrim()
         val selfId = session.selfId
         val selfAv = selfId?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar } }
         ownLocalId = selfAv?.localId
@@ -796,6 +824,7 @@ class GlesWorldRenderer(
         if (budget.predictivePreloadsAllowed) {
             textures?.let { runPredictiveTexturePreload(it, nowNanos) }
         }
+        reclaimRetiredGeometry()
 
         stats = stats.copy(
             objectsInRegion = session.scene.size,
@@ -2440,6 +2469,60 @@ class GlesWorldRenderer(
         return h
     }
 
+    override fun trimMemory(aggressive: Boolean) {
+        if (destroyed) return
+        pendingTrim.request(aggressive)
+    }
+
+    private fun drainPendingTrim() {
+        val aggressive = pendingTrim.consume() ?: return
+        val activeBuffers = collectActiveMeshBuffers()
+        primCache.trim(aggressive, activeBuffers)
+        meshCache.trim(aggressive, activeBuffers)
+        sculptCache.trim(aggressive, activeBuffers)
+        primCache.sweepPending(activeBuffers) { it.destroy() }
+        meshCache.sweepPending(activeBuffers) { it.destroy() }
+        sculptCache.sweepPending(activeBuffers) { it.destroy() }
+        if (aggressive) {
+            synchronized(sculptFaceCache) { sculptFaceCache.clear() }
+        }
+    }
+
+    private fun evictInactiveCachesOnRegionChange() {
+        val activeBuffers = collectActiveMeshBuffers()
+        primCache.trim(aggressive = true, activeFaces = activeBuffers)
+        meshCache.trim(aggressive = true, activeFaces = activeBuffers)
+        sculptCache.trim(aggressive = true, activeFaces = activeBuffers)
+        primCache.sweepPending(activeBuffers) { it.destroy() }
+        meshCache.sweepPending(activeBuffers) { it.destroy() }
+        sculptCache.sweepPending(activeBuffers) { it.destroy() }
+        synchronized(sculptFaceCache) { sculptFaceCache.clear() }
+    }
+
+    private fun collectActiveMeshBuffers(): Set<GlesMeshBuffer> {
+        val active: MutableSet<GlesMeshBuffer> = Collections.newSetFromMap(IdentityHashMap())
+        for (d in drawn.values) {
+            active.addAll(d.faces)
+        }
+        for ((buf, _) in waterPrimMeshes) {
+            active.add(buf)
+        }
+        return active
+    }
+
+    private fun reclaimRetiredGeometry() {
+        if (primCache.pendingRetirementCount == 0 &&
+            meshCache.pendingRetirementCount == 0 &&
+            sculptCache.pendingRetirementCount == 0
+        ) {
+            return
+        }
+        val activeBuffers = collectActiveMeshBuffers()
+        primCache.sweepPending(activeBuffers) { it.destroy() }
+        meshCache.sweepPending(activeBuffers) { it.destroy() }
+        sculptCache.sweepPending(activeBuffers) { it.destroy() }
+    }
+
     override fun destroy() {
         if (destroyed) return
         destroyed = true
@@ -2450,6 +2533,7 @@ class GlesWorldRenderer(
         predictiveWarmQueue.clear()
         pickExecutor.shutdownNow()
         bgPrepWorker.shutdown()
+        synchronized(sculptFaceCache) { sculptFaceCache.clear() }
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
 
@@ -2458,12 +2542,9 @@ class GlesWorldRenderer(
             drawn.clear()
             retainedDrawCache.clear()
             particleBatches.clear()
-            for (list in primCache.values) for (b in list) b.destroy()
-            primCache.clear()
-            for (list in meshCache.values) for (b in list) b.destroy()
-            meshCache.clear()
-            for (list in sculptCache.values) for (b in list) b.destroy()
-            sculptCache.clear()
+            primCache.destroyAll { it.destroy() }
+            meshCache.destroyAll { it.destroy() }
+            sculptCache.destroyAll { it.destroy() }
             for ((b, _) in waterPrimMeshes) b.destroy()
             waterPrimMeshes.clear()
             hudPass?.destroy(); hudPass = null
@@ -2556,6 +2637,13 @@ class GlesWorldRenderer(
         const val HUD_OFFSET_MAX = 1.5f
         const val MAX_PREDICTIVE_WARM_QUEUE = 128
         const val PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS = 100_000_000L
+        const val MAX_PRIM_CACHE_ENTRIES = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES
+        const val MAX_PRIM_CACHE_BYTES = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES
+        const val MAX_MESH_CACHE_ENTRIES = BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES
+        const val MAX_MESH_CACHE_BYTES = BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES
+        const val MAX_SCULPT_CACHE_ENTRIES = BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES
+        const val MAX_SCULPT_CACHE_BYTES = BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES
+        const val MAX_SCULPT_FACE_CACHE_ENTRIES = 64
         val AVATAR_BODY_MESH_ASSET_ID: UUID = UUID(0x415641544152424FL, 0x44594D4553483031L)
     }
 }
