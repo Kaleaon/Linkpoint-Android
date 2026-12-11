@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -192,7 +191,7 @@ private fun CacheStackedUsageChart(
             }
             .testTag("settings_cache_stacked_chart"),
         height = 16.dp,
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
     )
 }
 
@@ -200,6 +199,7 @@ private fun CacheStackedUsageChart(
 internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
     item(key = "setting_storage_cache_panel") {
         val overview by host.cacheOverview.collectAsState()
+        val activeGridLabel by host.activeGridDisplayLabel.collectAsState()
         val limitMb by host.cacheTotalLimitMb.collectAsState()
         val autoPurgeEnabled by host.cacheAutoPurgeEnabled.collectAsState()
         val minFreeMb by host.cacheMinFreeDiskMb.collectAsState()
@@ -213,7 +213,8 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         var limitInput by remember(limitMb, inputInGb) {
             mutableStateOf(CacheLimitInputCodec.formatForInput(limitMb, inputInGb))
         }
-        var confirmClearAll by remember { mutableStateOf(false) }
+        var confirmClearCurrentGrid by remember { mutableStateOf(false) }
+        var confirmClearAllGrids by remember { mutableStateOf(false) }
         var confirmClearPasswords by remember { mutableStateOf(false) }
         var pendingExternalLocation by remember { mutableStateOf<Boolean?>(null) }
         var pendingClearBucket by remember { mutableStateOf<CacheBucket?>(null) }
@@ -249,7 +250,12 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ThemedToolPanel(
                 title = "Storage, Caches (Up to 100 GB) & Credentials",
-                subtitle = "${AssetCacheManager.formatBytes(overview.totalBytesUsed)} used of ${AssetCacheManager.formatMbBudget(sliderMb)}",
+                subtitle = buildString {
+                    append("$activeGridLabel · ${AssetCacheManager.formatBytes(overview.totalBytesUsed)} used of ${AssetCacheManager.formatMbBudget(sliderMb)}")
+                    if (overview.cachedGridCount > 1 || overview.allGridsBytesUsed > overview.totalBytesUsed) {
+                        append(" (${AssetCacheManager.formatBytes(overview.allGridsBytesUsed)} across ${overview.cachedGridCount} grids)")
+                    }
+                },
                 accentColor = storageAccent,
                 headerActions = {
                     IconButton(
@@ -435,13 +441,22 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ThemedButton(
-                        onClick = { confirmClearAll = true },
+                        onClick = { confirmClearCurrentGrid = true },
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("settings_cache_clear_current_grid"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(Icons.Filled.DeleteSweep, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.settings_cache_settings_clear_current_grid))
+                    }
+                    ThemedButton(
+                        onClick = { confirmClearAllGrids = true },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("settings_cache_clear_all"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.settings_cache_settings_clear_all_caches))
+                        Text(stringResource(R.string.settings_cache_settings_clear_all_grids))
                     }
                 }
             }
@@ -604,7 +619,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             progress = bucketRatio,
                             fillColor = bucketColor,
                             height = 6.dp,
-                            shape = RoundedCornerShape(3.dp),
+                            shape = MaterialTheme.shapes.extraSmall,
                         )
                         val statsLine = buildString {
                             append(AssetCacheManager.formatBytes(bucketStat.bytesUsed))
@@ -664,20 +679,38 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
             }
         }
 
-        if (confirmClearAll) {
+        if (confirmClearCurrentGrid) {
             ConfirmDestructiveDialog(
-                title = stringResource(R.string.settings_cache_settings_clear_all_caches_2),
+                title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, activeGridLabel),
                 message = stringResource(
-                    R.string.settings_cache_settings_this_deletes_cached_local_sounds,
+                    R.string.settings_cache_settings_clear_current_grid_body,
+                    activeGridLabel,
                     AssetCacheManager.formatBytes(overview.totalBytesUsed),
+                ),
+                confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
+                onConfirm = {
+                    confirmClearCurrentGrid = false
+                    host.clearAllCaches()
+                },
+                onDismiss = { confirmClearCurrentGrid = false },
+                confirmTestTag = "settings_cache_clear_current_grid_confirm",
+            )
+        }
+
+        if (confirmClearAllGrids) {
+            ConfirmDestructiveDialog(
+                title = stringResource(R.string.settings_cache_settings_clear_all_grids_title),
+                message = stringResource(
+                    R.string.settings_cache_settings_clear_all_grids_body,
+                    AssetCacheManager.formatBytes(overview.allGridsBytesUsed),
                 ),
                 confirmLabel = stringResource(R.string.settings_cache_settings_clear_all),
                 onConfirm = {
-                    confirmClearAll = false
-                    host.clearAllCaches()
+                    confirmClearAllGrids = false
+                    host.clearAllGridCaches()
                 },
-                onDismiss = { confirmClearAll = false },
-                confirmTestTag = "settings_cache_clear_all_confirm",
+                onDismiss = { confirmClearAllGrids = false },
+                confirmTestTag = "settings_cache_clear_all_grids_confirm",
             )
         }
 
