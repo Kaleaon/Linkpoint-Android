@@ -514,6 +514,7 @@ class ViewerSession(
     private val pendingLinkRequests = java.util.concurrent.ConcurrentHashMap<Long, PendingLinkRequest>()
     private val inventoryLinkCallbackId = java.util.concurrent.atomic.AtomicInteger(1)
     internal var udpLinkReplyTimeoutMs: Long = 3_000L
+    internal var rlvaCofSyncTimeoutMs: Long = 1_000L
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
     /** The region's sky/water settings, or the built-in default until the region answers (W-6). */
     val environment: StateFlow<RegionEnvironment> = _environment
@@ -4675,7 +4676,9 @@ class ViewerSession(
         }
         if (itemsToLink.isNotEmpty() || replacedItemIds.isNotEmpty()) {
             try {
-                syncCofAddItems(itemsToLink = itemsToLink, replacedItemIds = replacedItemIds)
+                withTimeoutOrNull(rlvaCofSyncTimeoutMs) {
+                    syncCofAddItems(itemsToLink = itemsToLink, replacedItemIds = replacedItemIds)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
