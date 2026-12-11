@@ -16,14 +16,14 @@ import kotlinx.serialization.json.Json
  * 1. **Suggestions** — Live product telemetry & anomaly detection
  * 2. **Solutions** — Scoped technical & Ktheme/Compose UI proposals
  * 3. **Build** — GitHub PR verification gates (`:core:test`, `:app:testDebugUnitTest`, `:app:assembleRelease`)
- * 4. **Monitor** — Release tracking across CI runs (`v2.0.0.27` / `versionCode 1027`+)
+ * 4. **Monitor** — Release tracking across CI runs (tag `v2.0.0.<run>` / `versionCode 1000 + <run>`)
  */
 @Serializable
 enum class StitchLoopPhase(val label: String, val summary: String) {
     SUGGESTIONS("1. Suggestions", "Ingests live sanitized crash, 3D mesh, shader, and WCAG telemetry to surface product opportunities"),
     SOLUTIONS("2. Solutions", "Proposes technical fixes and Ktheme/Layout Pack Compose adjustments with explicit tradeoffs"),
     BUILD("3. Build", "Validates changes against :core:test, :app:testDebugUnitTest, and :app:assembleRelease before opening a GitHub PR"),
-    MONITOR("4. Monitor", "Tracks post-release stability, mesh integrity, and WCAG contrast metrics across v2.0.0.27+ builds"),
+    MONITOR("4. Monitor", "Tracks post-release stability, mesh integrity, and WCAG contrast metrics across published builds"),
 }
 
 @Serializable
@@ -384,7 +384,7 @@ object StitchLoopService {
 
     /**
      * Builds the browser launch URL for `https://stitch.google.com/loop/` carrying repository,
-     * version (`2.0.0.27`), and active design token metadata.
+     * version (the bundle's appVersion), and active design token metadata.
      */
     fun buildStitchLoopLaunchUrl(
         bundle: StitchLoopTelemetryBundle,

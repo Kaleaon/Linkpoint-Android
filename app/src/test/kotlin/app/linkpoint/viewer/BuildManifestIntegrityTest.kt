@@ -27,7 +27,12 @@ import java.io.File
  *    source set compiles it — nothing on disk is silently uncompiled;
  *  - files the build scripts name directly (lint baseline, ProGuard
  *    rules, shared debug keystore, git hook, MockGrid entry points)
- *    exist.
+ *    exist;
+ *  - version/release metadata has one canonical source (cycle 452):
+ *    publish.yml stamps versionName 2.0.<run-102>, versionCode
+ *    1000 + <run>, tag v2.0.0.<run>; the bot-rewritten README line is
+ *    arithmetically consistent with that formula; local-build defaults
+ *    and the ViewerIdentity fallback agree and pin no release number.
  */
 class BuildManifestIntegrityTest {
 
@@ -186,6 +191,83 @@ class BuildManifestIntegrityTest {
                 }
             }
         assertEquals("source files outside any compiled source set", emptyList<String>(), stray)
+    }
+
+    @Test
+    fun versionMetadataHasOneCanonicalSource() {
+        val root = repoRoot()
+        // Canonical source: the publish workflow's run-number formula.
+        // Changing any leg of it must update the others (and this guard)
+        // deliberately — the in-app updater parses the run back out of
+        // the tag / versionCode (see UpdateInfo.installedRun).
+        val publish = File(root, ".github/workflows/publish.yml").readText()
+        assertTrue(
+            "publish.yml versionCode formula changed",
+            publish.contains("CODE=\$((1000 + RUN_NUMBER))"),
+        )
+        assertTrue(
+            "publish.yml versionName formula changed",
+            publish.contains("NAME=\"2.0.\$((RUN_NUMBER - 102))\""),
+        )
+        assertTrue(
+            "publish.yml release tag formula changed",
+            publish.contains("tag_name: v2.0.0.\${{ github.run_number }}"),
+        )
+        assertTrue(
+            "publish.yml README updater tag formula changed",
+            publish.contains("tag = \"v2.0.0.\" + os.environ[\"RUN_NUMBER\"]"),
+        )
+        // The workflow passes the stamp through these Gradle properties;
+        // plain local builds keep the dev defaults (run 0).
+        val appBuild = File(root, "app/build.gradle.kts").readText()
+        assertTrue(
+            "app versionCode default/property changed",
+            appBuild.contains(
+                "versionCode = (findProperty(\"linkpointVersionCode\") as? String)?.toIntOrNull() ?: 1",
+            ),
+        )
+        assertTrue(
+            "app versionName default/property changed",
+            appBuild.contains(
+                "versionName = (findProperty(\"linkpointVersionName\") as? String) ?: \"2.0.0\"",
+            ),
+        )
+        // README is the one static file naming the current release (the
+        // publish workflow rewrites it). Pin only the arithmetic, not the
+        // number: display v2.0.N must link tag v2.0.0.(N + 102).
+        val readme = File(root, "README.md").readText()
+        assertTrue("README latest-release markers missing", readme.contains("<!-- LATEST-RELEASE:START -->"))
+        assertTrue("README latest-release markers missing", readme.contains("<!-- LATEST-RELEASE:END -->"))
+        val releaseLine = Regex(
+            """\*\*Current release: \[v2\.0\.(\d+)]\(https://github\.com/Kaleaon/Linkpoint-Android/releases/tag/v2\.0\.0\.(\d+)\)\*\*""",
+        ).find(readme)
+        assertTrue("README current-release line missing or malformed", releaseLine != null)
+        val displayPatch = releaseLine!!.groupValues[1].toInt()
+        val tagRun = releaseLine.groupValues[2].toInt()
+        assertEquals(
+            "README display version and tag run disagree (tag run = display patch + 102)",
+            displayPatch + 102, tagRun,
+        )
+        // No other static file pins a release number: the identity
+        // fallback and the Stitch loop manifest carry the local-build
+        // defaults, so they cannot go stale on the next publish (the
+        // pre-452 2.0.0.27 / 1027 pins did, and screens displayed them).
+        val identity = File(
+            root, "core/src/main/kotlin/app/linkpoint/core/ViewerIdentity.kt",
+        ).readText()
+        assertTrue("ViewerIdentity fallback version changed", identity.contains("const val VERSION = BASE_VERSION"))
+        assertTrue("ViewerIdentity fallback run changed", identity.contains("const val BUILD_RUN = 0"))
+        assertTrue("ViewerIdentity fallback code changed", identity.contains("const val VERSION_CODE = 1"))
+        assertTrue(
+            "ViewerIdentity must not pin a release number",
+            !Regex("""const val \w+ = "2\.0\.0\.\d""").containsMatchIn(identity),
+        )
+        val loopJson = File(root, ".stitch/loop.json").readText()
+        assertTrue("loop.json versionName must be the local default", loopJson.contains("\"versionName\": \"2.0.0\""))
+        assertTrue("loop.json versionCode must be the local default", loopJson.contains("\"versionCode\": 1"))
+        // Release metadata lives on GitHub Releases (the updater reads
+        // releases/latest); there is no update.json to keep in sync.
+        assertTrue("unexpected update.json at repo root", !File(root, "update.json").exists())
     }
 
     @Test

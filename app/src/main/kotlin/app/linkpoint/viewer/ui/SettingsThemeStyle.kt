@@ -259,7 +259,7 @@ fun SettingsHeroBanner(
                     color = cs.primary,
                 )
                 Text(
-                    text = "${ViewerIdentity.IDENTITY} · v${BuildConfig.VERSION_NAME}",
+                    text = "${ViewerIdentity.CHANNEL} · v${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurface,
                 )

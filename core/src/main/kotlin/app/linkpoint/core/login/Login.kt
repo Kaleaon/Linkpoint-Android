@@ -148,7 +148,7 @@ data class LoginRequest(
     val platformVersion: String = "Android",
     /**
      * The actual build version of the running shell (Android: `BuildConfig.VERSION_NAME`,
-     * CI-stamped `2.0.0.<run>`). Sent as the login `version` so the grid sees the real build,
+     * CI-stamped `2.0.<run-102>`; see ViewerIdentity). Sent as the login `version` so the grid sees the real build,
      * not a source constant. Defaults to [ViewerIdentity.VERSION] as a fallback.
      */
     val viewerVersion: String = ViewerIdentity.VERSION,

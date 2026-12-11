@@ -628,7 +628,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                     title = "Session Diagnostics",
                     subtitle = "${connState.name} · ${region?.name ?: "No region"}",
                 ) {
-                    Text("Viewer: ${app.linkpoint.core.ViewerIdentity.IDENTITY}", style = MaterialTheme.typography.bodySmall)
+                    Text("Viewer: ${app.linkpoint.core.ViewerIdentity.CHANNEL} ${app.linkpoint.viewer.BuildConfig.VERSION_NAME} (${app.linkpoint.viewer.BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodySmall)
                     Text("Circuit: ${session.currentCircuit?.remote ?: "—"}", style = MaterialTheme.typography.bodySmall)
                     Text("Region: ${region?.name ?: "—"} (handle ${region?.handle ?: "—"})", style = MaterialTheme.typography.bodySmall)
                     Text(

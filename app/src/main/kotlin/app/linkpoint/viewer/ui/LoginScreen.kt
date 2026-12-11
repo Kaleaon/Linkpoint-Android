@@ -54,6 +54,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -620,7 +621,7 @@ fun LoginScreen(host: ViewerHost) {
                         color = cs.primary,
                     )
                     Text(
-                        text = ViewerIdentity.IDENTITY,
+                        text = "${ViewerIdentity.CHANNEL} ${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )

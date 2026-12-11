@@ -6,8 +6,8 @@
     "repository": "Kaleaon/Linkpoint-Android",
     "designRepository": "Kaleaon/linkpoint-design",
     "platform": "android-kotlin-compose-filament",
-    "versionName": "2.0.0.27",
-    "versionCode": 1027,
+    "versionName": "2.0.0",
+    "versionCode": 1,
     "minSdk": 26,
     "targetSdk": 35,
     "filamentVersion": "1.81.0"
