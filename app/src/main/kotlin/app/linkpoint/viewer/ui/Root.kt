@@ -36,8 +36,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -191,7 +191,8 @@ private fun ConnectingScreen(host: ViewerHost, state: ConnectionState) {
 private fun Main(host: ViewerHost, state: ConnectionState) {
     val session = host.session
     val layout = LocalLinkpointLayout.current
-    val initialSplitEligible = LocalConfiguration.current.screenWidthDp >= 840
+    val windowWidthDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val initialSplitEligible = windowWidthDp >= 840.dp
     var isSplitViewport by remember { mutableStateOf(initialSplitEligible) }
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
     val tab = destination.toCompatTab()
