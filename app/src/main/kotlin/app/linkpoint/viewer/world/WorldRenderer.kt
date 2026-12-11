@@ -2553,8 +2553,8 @@ class WorldRenderer(
         val isRigged = decoded.skin != null && decoded.faces.any { it.isRigged }
         if (isRigged) {
             val useGpu = canUseGpuSkinning(o, decoded, ownerAvatar)
-            val poseOwnerId = if (isAnimesh) o.localId else ownerAvatar!!.localId
-            val fallbackScaleZ = if (isAnimesh) o.scale.z else ownerAvatar!!.scale.z
+            val poseOwnerId = if (isAnimesh) o.localId else ownerAvatar.localId
+            val fallbackScaleZ = if (isAnimesh) o.scale.z else ownerAvatar.scale.z
             val faces = if (useGpu) {
                 avatarRenderer.buildGpuSkinnedFaces(decoded, assetId, lod)
             } else {
@@ -2584,7 +2584,7 @@ class WorldRenderer(
             built.appliedPoseRevision = if (isAnimesh) {
                 avatarRenderer.animeshPoseRevision(o.localId)
             } else {
-                avatarRenderer.stateFor(ownerAvatar!!.localId)?.poseRevision ?: -1L
+                avatarRenderer.stateFor(ownerAvatar.localId)?.poseRevision ?: -1L
             }
             return built
         }

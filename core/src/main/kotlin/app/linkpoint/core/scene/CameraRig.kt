@@ -141,7 +141,7 @@ data class CameraBookmark(
     val rollDegrees: Float = 0f,
 ) {
     companion object {
-        const val MAX_SAVED_BOOKMARKS = 24
+        const val MAX_SAVED_BOOKMARKS = 50
         const val MAX_NAME_LENGTH = 64
     }
 }
@@ -714,8 +714,13 @@ class CameraRig {
         const val DEFAULT_PITCH = 0.32f
 
         /** Wrap an angle in radians into `(-PI, PI]`. */
+        fun clampFovDegrees(degrees: Float): Float =
+            if (degrees.isFinite()) degrees.coerceIn(MIN_FOV_DEGREES, MAX_FOV_DEGREES) else 60f
+
         fun wrapAngle(radians: Float): Float {
             if (!radians.isFinite()) return 0f
+            // Identity inside (-PI, PI] so bookmark round-trips stay exact.
+            if (radians > -PI.toFloat() && radians <= PI.toFloat()) return radians
             val twoPi = (2.0 * PI).toFloat()
             var a = (radians + PI.toFloat()) % twoPi
             if (a < 0f) a += twoPi
