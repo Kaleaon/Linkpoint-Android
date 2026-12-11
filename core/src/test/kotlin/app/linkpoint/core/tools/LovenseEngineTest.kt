@@ -347,6 +347,9 @@ class LovenseEngineTest {
             try {
                 val session = ViewerSession(http, sc)
                 session.connect(loginFor(sim))
+                // Wait for FakeSim's connect-time "welcome" chat packet to arrive before sampling
+                // chat counts so it cannot race with later interception assertions.
+                eventually { session.chat.value.firstOrNull { it.text == "welcome" } }
 
                 fun chatFromViewerReplies(): List<Pair<Int, String>> =
                     sim.packets.filter { it.first == Msg.ChatFromViewer }.map { (_, body) ->
