@@ -1,6 +1,16 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FlightTakeoff
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.PersonAdd
+import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.NotificationOfferSubtype
+import app.linkpoint.core.model.PendingOffer
 import java.io.File
+import java.util.UUID
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,5 +48,49 @@ class GroupChatAndOffersSourceTest {
         assertTrue(infoSource.contains("notice_export_ics_"))
         assertTrue(infoSource.contains("Ics.fromGroupNotice("))
         assertFalse(infoSource.contains("CircularProgressIndicator"))
+    }
+
+    @Test
+    fun resolvedOfferNotificationIconsUsePersistedSubtypeWhenLiveOfferIsNull() {
+        assertEquals(Icons.Filled.PersonAdd, offerNotificationIcon(null, NotificationOfferSubtype.FRIEND))
+        assertEquals(Icons.Filled.Inventory2, offerNotificationIcon(null, NotificationOfferSubtype.INVENTORY))
+        assertEquals(Icons.Filled.Groups, offerNotificationIcon(null, NotificationOfferSubtype.GROUP_INVITATION))
+        assertEquals(Icons.Filled.FlightTakeoff, offerNotificationIcon(null, NotificationOfferSubtype.LURE))
+        assertEquals(Icons.Filled.FlightTakeoff, offerNotificationIcon(null, NotificationOfferSubtype.TELEPORT_REQUEST))
+        assertEquals(Icons.Filled.FlightTakeoff, offerNotificationIcon(null, null))
+    }
+
+    @Test
+    fun taskOfferBlockUsesGroupOrAgentMuteTypeMatchingOwnerKind() {
+        val residentTaskOffer = PendingOffer.InventoryOffer(
+            id = UUID.randomUUID(),
+            fromName = "Vendor Prim",
+            text = "Shirt",
+            fromId = UUID.randomUUID(),
+            assetType = 5,
+            isTaskOffer = true,
+            fromGroup = false,
+        )
+        val groupTaskOffer = PendingOffer.InventoryOffer(
+            id = UUID.randomUUID(),
+            fromName = "Group Vendor Prim",
+            text = "Landmark",
+            fromId = UUID.randomUUID(),
+            assetType = 3,
+            isTaskOffer = true,
+            fromGroup = true,
+        )
+        val avatarOffer = PendingOffer.InventoryOffer(
+            id = UUID.randomUUID(),
+            fromName = "Friend Resident",
+            text = "Gift",
+            fromId = UUID.randomUUID(),
+            assetType = 6,
+            isTaskOffer = false,
+            fromGroup = false,
+        )
+        assertEquals(MuteType.AGENT, offerBlockMuteType(residentTaskOffer))
+        assertEquals(MuteType.GROUP, offerBlockMuteType(groupTaskOffer))
+        assertEquals(MuteType.AGENT, offerBlockMuteType(avatarOffer))
     }
 }
