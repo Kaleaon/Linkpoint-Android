@@ -13,6 +13,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -113,9 +116,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -479,6 +486,10 @@ fun WorldScreen(
         }
     }
 
+    val inputModeManager = LocalInputModeManager.current
+    var hudTouchRestoreNonce by remember { mutableIntStateOf(0) }
+    var wasImeVisible by remember { mutableStateOf(false) }
+
     val anyOverlayOpen = selectedPick != null ||
         activeTool != ActiveWorldTool.NONE ||
         hudMenuOpen ||
@@ -490,6 +501,7 @@ fun WorldScreen(
         activeTeleport != null ||
         activeError != null
 
+    val currentAnyOverlayOpen by rememberUpdatedState(anyOverlayOpen)
     val viewportHoldsFocus = !composeHudFocused && surfaceHasViewFocus
 
     fun requestViewportFocus(clearComposeFocus: Boolean = false) {
@@ -512,10 +524,16 @@ fun WorldScreen(
     LaunchedEffect(isActive, anyOverlayOpen) {
         host.worldInput.overlayOpen = if (isActive) anyOverlayOpen else false
     }
-    LaunchedEffect(isActive, anyOverlayOpen, surfaceViewRef) {
+    LaunchedEffect(isActive, anyOverlayOpen, surfaceViewRef, hudTouchRestoreNonce) {
         if (isActive && !anyOverlayOpen && !host.worldInput.textInputFocused) {
             requestViewportFocus(clearComposeFocus = true)
         }
+    }
+    LaunchedEffect(isActive, imeVisible) {
+        if (wasImeVisible && !imeVisible && isActive && !anyOverlayOpen) {
+            requestViewportFocus(clearComposeFocus = true)
+        }
+        wasImeVisible = imeVisible
     }
     LaunchedEffect(isActive, viewportHoldsFocus) {
         host.worldInput.viewportFocused = isActive && viewportHoldsFocus
@@ -870,14 +888,15 @@ fun WorldScreen(
                     }
                 }
                 WorldAction.SIT_OR_STAND -> {
-                    if (host.session.isSeated.value) {
-                        host.session.standUp()
-                    } else {
-                        val hit = renderer.pickCenter()
-                        hit?.fullId?.let { id ->
-                            if (!hit.isAvatar) {
+                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                        if (host.session.isSeated.value) {
+                            host.session.standUp()
+                        } else {
+                            val hit = renderer.pickCenter()
+                            val targetId = resolveSitTargetId(hit)
+                            if (hit != null && targetId != null) {
                                 val sitOffset = WorldPicker.localSitOffset(hit, host.session.scene)
-                                host.session.sitOn(id, sitOffset)
+                                host.session.sitOn(targetId, sitOffset)
                             }
                         }
                     }
@@ -1303,6 +1322,20 @@ fun WorldScreen(
                 Modifier
                     .fillMaxSize()
                     .then(hudInsetModifier)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                            waitForUpOrCancellation(pass = PointerEventPass.Final)
+                            if (shouldRestoreViewportFocusAfterHudTouch(
+                                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                                    anyOverlayOpen = currentAnyOverlayOpen,
+                                    textInputFocused = host.worldInput.textInputFocused,
+                                )
+                            ) {
+                                hudTouchRestoreNonce++
+                            }
+                        }
+                    }
                     .onFocusChanged { focusState ->
                         composeHudFocused = focusState.hasFocus
                         if (!focusState.hasFocus) {
@@ -3154,6 +3187,18 @@ fun WorldScreen(
                     focusRequester = worldChatFocusRequester,
                     onOpenFullChat = onFocusChat,
                     onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
+                    onDismissed = {
+                        if (shouldRestoreViewportFocusAfterChatDismissal(
+                                isActive = isActive,
+                                anyOverlayOpen = anyOverlayOpen,
+                                textInputFocused = host.worldInput.textInputFocused,
+                                isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                                composeHudFocused = composeHudFocused,
+                            )
+                        ) {
+                            requestViewportFocus(clearComposeFocus = true)
+                        }
+                    },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 8.dp, vertical = 6.dp)
@@ -3299,6 +3344,25 @@ private fun BoxScope.WorldMinimapAndAutopilotHud(
             .padding(top = 60.dp, start = 10.dp, end = 10.dp),
     )
 }
+
+internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {
+    if (hit == null || hit.isAvatar) return null
+    return hit.fullId ?: hit.obj.fullId
+}
+
+internal fun shouldRestoreViewportFocusAfterHudTouch(
+    isTouchMode: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+): Boolean = isTouchMode && !anyOverlayOpen && !textInputFocused
+
+internal fun shouldRestoreViewportFocusAfterChatDismissal(
+    isActive: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+    isTouchMode: Boolean,
+    composeHudFocused: Boolean,
+): Boolean = isActive && !anyOverlayOpen && !textInputFocused && (isTouchMode || !composeHudFocused)
 
 private const val STEP_NUDGE_MS = 350L
 private const val STEP_TURN_RAD = 0.28f

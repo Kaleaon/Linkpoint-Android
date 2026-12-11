@@ -4954,7 +4954,8 @@ class ViewerSession(
 
     /** Request to sit on an in-world object. Respects RLVa `@sit=n` and `@unsit=n` while seated. */
     fun sitOn(targetId: UUID, offset: Vec3 = Vec3.ZERO): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) return false
+        if (circuit == null) return false
         if (!rlva.canSit()) {
             _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
             return false
@@ -4969,7 +4970,7 @@ class ViewerSession(
 
     /** Stand up from any sat-on object. Respects RLVa `@unsit=n`. */
     fun standUp(): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) return false
         if (!rlva.canUnsit()) {
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
             return false

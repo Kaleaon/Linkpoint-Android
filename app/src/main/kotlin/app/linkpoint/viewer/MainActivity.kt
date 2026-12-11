@@ -53,9 +53,22 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         super.onDestroy()
     }
 
-    override fun onInputDeviceAdded(deviceId: Int) = host.worldInput.refreshConnectedGamepads()
-    override fun onInputDeviceRemoved(deviceId: Int) = host.worldInput.refreshConnectedGamepads()
-    override fun onInputDeviceChanged(deviceId: Int) = host.worldInput.refreshConnectedGamepads()
+    override fun onInputDeviceAdded(deviceId: Int) {
+        if (::host.isInitialized) host.worldInput.refreshConnectedGamepads()
+    }
+
+    override fun onInputDeviceRemoved(deviceId: Int) {
+        if (::host.isInitialized) handleInputDeviceRemoved(host.worldInput)
+    }
+
+    override fun onInputDeviceChanged(deviceId: Int) {
+        if (::host.isInitialized) host.worldInput.refreshConnectedGamepads()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (::host.isInitialized) handleWindowFocusChanged(hasFocus, host.worldInput)
+    }
 
     private fun installKeyInterceptingWindowCallback() {
         val baseCallback = window.callback ?: return
@@ -104,6 +117,20 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
             app.linkpoint.core.login.Grid.byKey(grid), i.getStringExtra("debug_name") ?: return,
             i.getStringExtra("debug_password") ?: return, false, "last", "",
         )
+    }
+}
+
+internal fun handleInputDeviceRemoved(worldInput: app.linkpoint.viewer.input.WorldInputController) {
+    worldInput.refreshConnectedGamepads()
+    worldInput.clearHeld()
+}
+
+internal fun handleWindowFocusChanged(
+    hasFocus: Boolean,
+    worldInput: app.linkpoint.viewer.input.WorldInputController,
+) {
+    if (!hasFocus) {
+        worldInput.clearHeld()
     }
 }
 
