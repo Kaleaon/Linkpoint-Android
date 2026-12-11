@@ -39,14 +39,11 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,6 +79,9 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
@@ -315,8 +315,9 @@ fun IncomingVoiceCallBanner(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Button(
+                ThemedButton(
                     onClick = onAccept,
+                    variant = ThemedButtonVariant.PRIMARY,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
@@ -330,8 +331,9 @@ fun IncomingVoiceCallBanner(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.social_voice_call_accept))
                 }
-                OutlinedButton(
+                ThemedButton(
                     onClick = onDecline,
+                    variant = ThemedButtonVariant.OUTLINED,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                     border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
                     modifier = Modifier
@@ -669,8 +671,9 @@ fun VoiceControlsSheet(
                 } else {
                     stringResource(R.string.social_voice_ptt_tap_to_talk)
                 }
-                Button(
+                ThemedButton(
                     onClick = { voice.toggleUserPttState() },
+                    variant = ThemedButtonVariant.PRIMARY,
                     shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (pttActive) cs.primary else cs.primaryContainer,
@@ -690,7 +693,7 @@ fun VoiceControlsSheet(
                     Text(toggleLabel)
                 }
             } else {
-                Button(
+                ThemedButton(
                     onClick = {
                         if (listenOnly) {
                             val hasMic = ContextCompat.checkSelfPermission(
@@ -713,6 +716,7 @@ fun VoiceControlsSheet(
                             voice.setMicrophoneMuted(!micMuted)
                         }
                     },
+                    variant = ThemedButtonVariant.PRIMARY,
                     shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (micMuted || listenOnly || moderatorMuted) cs.surfaceContainerHighest else cs.primaryContainer,
@@ -760,7 +764,7 @@ fun VoiceControlsSheet(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(
+                ThemedChip(
                     selected = !pttToggleMode,
                     onClick = { host.setVoicePttToggleMode(false) },
                     label = { Text(stringResource(R.string.social_voice_ptt_mode_hold)) },
@@ -768,7 +772,7 @@ fun VoiceControlsSheet(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("voice_ptt_mode_hold_chip"),
                 )
-                FilterChip(
+                ThemedChip(
                     selected = pttToggleMode,
                     onClick = { host.setVoicePttToggleMode(true) },
                     label = { Text(stringResource(R.string.social_voice_ptt_mode_toggle)) },
@@ -941,7 +945,7 @@ fun VoiceControlsSheet(
                     VoiceProcessingSettings.NS_HIGH to R.string.social_voice_ns_high,
                     VoiceProcessingSettings.NS_VERY_HIGH to R.string.social_voice_ns_max,
                 )) {
-                    FilterChip(
+                    ThemedChip(
                         selected = processing.noiseSuppressionLevel == lvl,
                         onClick = { host.updateVoiceProcessingSettings(processing.copy(noiseSuppressionLevel = lvl)) },
                         label = { Text(stringResource(lblRes)) },
