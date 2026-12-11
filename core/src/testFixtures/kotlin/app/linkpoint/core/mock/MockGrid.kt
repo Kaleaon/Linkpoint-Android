@@ -601,6 +601,66 @@ class MockGrid(
                             )
                         }
                     }
+                    Msg.LinkInventoryItem -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid() // AgentID, SessionID
+                        val callbackId = r.u32()
+                        val folderId = r.uuid()
+                        val transactionId = r.uuid()
+                        val oldItemId = r.uuid()
+                        val assetType = r.u8()
+                        val invType = r.u8()
+                        val name = r.str1()
+                        val desc = r.str1()
+                        val newLinkId = UUID.randomUUID()
+                        val linkSpec = MockInventoryItemSpec(
+                            id = newLinkId,
+                            parentId = folderId,
+                            name = name,
+                            assetType = assetType,
+                            invType = invType,
+                            desc = desc,
+                            assetId = oldItemId,
+                        )
+                        extraFolderItems.compute(folderId) { _, existing -> (existing.orEmpty()) + linkSpec }
+                        val w = WireWriter()
+                            .uuid(agent)
+                            .bool(true)
+                            .uuid(transactionId)
+                            .u8(1)
+                            .uuid(newLinkId)
+                            .uuid(folderId)
+                            .u32(callbackId)
+                            .uuid(agent) // CreatorID
+                            .uuid(agent) // OwnerID
+                            .uuid(UUID(0, 0)) // GroupID
+                        repeat(5) { w.u32(0x7FFFFFFFL) }
+                        w.bool(false) // GroupOwned
+                            .uuid(oldItemId) // AssetID (link target)
+                            .u8(assetType and 0xFF)
+                            .u8(invType and 0xFF)
+                            .u32(0L) // Flags
+                            .u8(0) // SaleType
+                            .s32(0) // SalePrice
+                            .str1(name)
+                            .str1(desc)
+                            .s32(0) // CreationDate
+                            .u32(0L) // CRC
+                        send(Msg.UpdateCreateInventoryItem, w.toByteArray())
+                    }
+                    Msg.RemoveInventoryItem -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid() // AgentID, SessionID
+                        val count = r.u8()
+                        val removedIds = List(count) { r.uuid() }.toSet()
+                        if (removedIds.isNotEmpty()) {
+                            for (folderId in extraFolderItems.keys.toList()) {
+                                extraFolderItems.computeIfPresent(folderId) { _, list ->
+                                    list.filterNot { it.id in removedIds }
+                                }
+                            }
+                        }
+                    }
                     Msg.LogoutRequest -> send(Msg.LogoutReply, WireWriter().uuid(agent).uuid(session).u8(1).uuid(UUID(0, 0)).toByteArray())
                 }
             } catch (_: java.net.SocketTimeoutException) {
