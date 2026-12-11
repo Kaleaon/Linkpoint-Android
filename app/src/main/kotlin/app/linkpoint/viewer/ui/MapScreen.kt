@@ -72,6 +72,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import coil3.compose.AsyncImage
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -818,6 +819,7 @@ fun MapScreen(host: ViewerHost) {
                         onValueChange = { destination = it },
                         modifier = Modifier
                             .weight(1f)
+                            .worldTextInputFocus(host.worldInput)
                             .linkpointFieldError(destinationError)
                             .testTag("map_destination_input"),
                         label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) },

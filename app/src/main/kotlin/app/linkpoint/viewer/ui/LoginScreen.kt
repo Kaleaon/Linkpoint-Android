@@ -842,7 +842,7 @@ fun LoginScreen(host: ViewerHost) {
                                                 if (start.startsWith("uri:")) start = "last"
                                             }
                                         },
-                                        modifier = Modifier.size(36.dp).testTag("login_delete_grid_${g.key}"),
+                                        modifier = Modifier.size(48.dp).testTag("login_delete_grid_${g.key}"),
                                     ) {
                                         Icon(
                                             Icons.Filled.Delete,
