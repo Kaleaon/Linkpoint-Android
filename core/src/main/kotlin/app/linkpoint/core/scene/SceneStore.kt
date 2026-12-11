@@ -297,7 +297,12 @@ class SceneStore {
     fun avatarAppearance(avatarId: java.util.UUID?): AvatarAppearanceState? =
         if (avatarId == null) null else avatarStates[avatarId]
 
-    /** Apply one `AvatarAppearance` (Low 158) update and bump [version]. */
+    /**
+     * Apply one `AvatarAppearance` (Low 158) update and bump [version].
+     * When [enforceMonotonicCofVersion] is true (used for the local avatar), out-of-order packets
+     * with a strictly lower [cofVersion] than the already-applied state are dropped without
+     * rolling back rendered textures or bumping [version]. Returns true when applied.
+     */
     fun applyAvatarAppearance(
         avatarId: java.util.UUID,
         textureEntryBytes: ByteArray,
@@ -305,9 +310,16 @@ class SceneStore {
         appearanceVersion: Int,
         cofVersion: Int,
         hoverHeight: Vec3,
-    ) {
+        enforceMonotonicCofVersion: Boolean = false,
+    ): Boolean {
         val parsedTe = runCatching { TextureEntry.parse(textureEntryBytes) }.getOrNull()
+        var applied = false
         avatarStates.compute(avatarId) { _, prev ->
+            if (enforceMonotonicCofVersion && prev != null && cofVersion < prev.cofVersion) {
+                applied = false
+                return@compute prev
+            }
+            applied = true
             val nextRev = (prev?.revision ?: 0L) + 1L
             val mergedTe = AvatarAppearanceResolver.mergeTextureEntries(
                 previous = prev?.textures,
@@ -323,8 +335,11 @@ class SceneStore {
                 revision = nextRev,
             )
         }
-        structuralVersion++
-        version++
+        if (applied) {
+            structuralVersion++
+            version++
+        }
+        return applied
     }
 
     /**
