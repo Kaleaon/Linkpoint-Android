@@ -1,4 +1,6 @@
 -keepattributes *Annotation*, InnerClasses
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 -dontnote kotlinx.serialization.**
 -keep,includedescriptorclasses class app.linkpoint.core.**$$serializer { *; }
 -keepclassmembers class app.linkpoint.core.** { *** Companion; }
