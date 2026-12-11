@@ -125,11 +125,15 @@ class InventoryRepository(
         } catch (e: AisCapabilityUnavailableException) {
             udpCall()
         } catch (e: AisHttpException) {
-            if (e.statusCode == 405 || e.statusCode == 501) {
+            if (e.statusCode in UDP_FALLBACK_STATUS_CODES) {
                 udpCall()
             } else {
                 throw e
             }
         }
+    }
+
+    companion object {
+        private val UDP_FALLBACK_STATUS_CODES = setOf(400, 405, 415, 501)
     }
 }

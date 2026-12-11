@@ -651,7 +651,8 @@ class AgentWearablesAndCofTest {
 
                 waitUntil { aisPosts.isNotEmpty() }
                 assertEquals(1, aisPosts.size)
-                assertEquals("$fakeAisBase/category/$cofId", aisPosts[0].first)
+                assertTrue(aisPosts[0].first.startsWith("$fakeAisBase/category/$cofId?tid="))
+                UUID.fromString(aisPosts[0].first.substringAfter("?tid="))
                 assertTrue(aisPosts[0].second.contains(gloves.id.toString()))
                 assertTrue("UDP LinkInventoryItem should not be sent when AISv3 succeeded", sim.linkedItems.isEmpty())
             } finally {
