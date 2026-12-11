@@ -185,7 +185,7 @@ fun ObjectBuySheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Sale type: ${props.saleTypeLabel} · ",
+                            text = stringResource(R.string.commerce_object_buy_sale_type, props.saleTypeLabel),
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
                         )
@@ -225,7 +225,7 @@ fun ObjectBuySheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Your balance: ",
+                        text = stringResource(R.string.commerce_object_buy_your_balance_label),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -238,7 +238,7 @@ fun ObjectBuySheet(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Remaining: ",
+                        text = stringResource(R.string.commerce_object_buy_remaining_label),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -386,7 +386,7 @@ fun ObjectBuySheet(
                             .testTag("object_buy_insufficient_balance"),
                     ) {
                         Text(
-                            text = "Insufficient balance: you need $priceFormatted but have $balanceFormatted.",
+                            text = stringResource(R.string.commerce_object_buy_insufficient_balance, priceFormatted, balanceFormatted),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onErrorContainer,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
