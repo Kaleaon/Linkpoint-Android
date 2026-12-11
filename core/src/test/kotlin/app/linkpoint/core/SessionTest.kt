@@ -101,6 +101,53 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                     val w = WireWriter().u8(n); ids.forEach { w.uuid(it).str1("Pal").str1("Friendly") }
                     send(Outgoing(Msg.UUIDNameReply, w.toByteArray(), true))
                 }
+                Msg.LinkInventoryItem -> {
+                    val r = WireReader(p.body)
+                    r.uuid(); r.uuid()
+                    val callbackId = r.u32()
+                    val folderId = r.uuid()
+                    val transactionId = r.uuid()
+                    val oldItemId = r.uuid()
+                    val assetType = r.u8()
+                    val invType = r.u8()
+                    val name = r.str1()
+                    val description = r.str1()
+                    val linkId = UUID.randomUUID()
+                    send(
+                        Outgoing(
+                            Msg.UpdateCreateInventoryItem,
+                            WireWriter()
+                                .uuid(agent)
+                                .bool(true)
+                                .uuid(transactionId)
+                                .u8(1)
+                                .uuid(linkId)
+                                .uuid(folderId)
+                                .u32(callbackId)
+                                .uuid(agent)
+                                .uuid(agent)
+                                .uuid(Messages.NULL_UUID)
+                                .u32(0x7FFFFFFFL)
+                                .u32(0x7FFFFFFFL)
+                                .u32(0L)
+                                .u32(0L)
+                                .u32(0x7FFFFFFFL)
+                                .bool(false)
+                                .uuid(oldItemId)
+                                .u8(assetType and 0xFF)
+                                .u8(invType and 0xFF)
+                                .u32(0L)
+                                .u8(0)
+                                .s32(0)
+                                .str1(name)
+                                .str1(description)
+                                .s32(0)
+                                .u32(0L)
+                                .toByteArray(),
+                            true,
+                        ),
+                    )
+                }
             }
         }
     }.apply { isDaemon = true; start() }

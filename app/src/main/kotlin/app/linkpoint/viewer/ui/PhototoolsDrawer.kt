@@ -55,6 +55,7 @@ import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
@@ -187,14 +189,18 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedHudChip(
-                    label = if (capturing) "Saving…" else "2D Photo",
+                    label = stringResource(
+                        if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
+                    ),
                     icon = Icons.Filled.CameraAlt,
                     active = true,
                     onClick = { if (!capturing) onCapture2d() },
                     modifier = Modifier.weight(1f).testTag("phototools_capture_2d"),
                 )
                 ThemedHudChip(
-                    label = if (capturing) "Stitching…" else "360° Pano",
+                    label = stringResource(
+                        if (capturing) R.string.phototools_action_stitching else R.string.phototools_action_360_pano,
+                    ),
                     icon = Icons.Filled.PanoramaPhotosphere,
                     active = true,
                     accent = cs.tertiary,
@@ -207,13 +213,15 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedHudChip(
-                    label = if (capturing) "Uploading…" else "Upload to SL",
+                    label = stringResource(
+                        if (capturing) R.string.phototools_action_uploading else R.string.phototools_action_upload_sl,
+                    ),
                     icon = Icons.Filled.CloudUpload,
                     onClick = { if (!capturing) onUploadSnapshotToSl() },
                     modifier = Modifier.weight(1f).testTag("phototools_upload_sl"),
                 )
                 ThemedHudChip(
-                    label = "Hide HUD",
+                    label = stringResource(R.string.phototools_action_hide_hud),
                     icon = Icons.Filled.VisibilityOff,
                     onClick = onHideHud,
                     modifier = Modifier.weight(1f).testTag("phototools_hide_hud"),
@@ -230,7 +238,9 @@ fun PhototoolsDrawer(
             ) {
                 ThemedSectionTitle("EEP Sky & Lighting")
                 ThemedHudChip(
-                    label = if (envLockedByRlva) "Locked (RLVa)" else "Full EEP Studio",
+                    label = stringResource(
+                        if (envLockedByRlva) R.string.phototools_action_locked_rlva else R.string.phototools_action_full_eep_studio,
+                    ),
                     icon = Icons.Filled.Tune,
                     active = !envLockedByRlva,
                     onClick = { if (!envLockedByRlva) onOpenEepEditor() },
@@ -850,3 +860,73 @@ private fun midnightSky(): Sky = buildPhototoolsSky(
     hazeHorizon = 0.20,
     starBrightness = 500.0,
 )
+
+internal fun canOpenEepEditor(
+    rlvaEnabled: Boolean,
+    canSetEnvironment: Boolean,
+): Boolean = !rlvaEnabled || canSetEnvironment
+
+internal suspend fun runPhototools2dSnapshot(
+    format: SnapshotFormat,
+    resolution: SnapshotResolution,
+    saveSnapshot: suspend (SnapshotFormat, SnapshotResolution) -> String?,
+    onCapturingChanged: (Boolean) -> Unit,
+    onHaptic: (HapticEffect) -> Unit,
+    onStatus: (String) -> Unit,
+    statusCapturing: String,
+    statusSaved: (String) -> String,
+    statusFailed: String,
+) {
+    onCapturingChanged(true)
+    onStatus(statusCapturing)
+    try {
+        val saved = saveSnapshot(format, resolution)
+        onHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
+        onStatus(if (saved != null) statusSaved(saved) else statusFailed)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        onHaptic(HapticEffect.REJECT)
+        onStatus(statusFailed)
+    } finally {
+        onCapturingChanged(false)
+    }
+}
+
+internal suspend fun runPhototoolsUploadSnapshot(
+    format: SnapshotFormat,
+    resolution: SnapshotResolution,
+    captureBytes: suspend (SnapshotFormat, SnapshotResolution) -> ByteArray?,
+    uploadTexture: suspend (String, ByteArray) -> UUID,
+    assetNameFactory: () -> String,
+    onCapturingChanged: (Boolean) -> Unit,
+    onHaptic: (HapticEffect) -> Unit,
+    onStatus: (String) -> Unit,
+    statusUploading: String,
+    statusCaptureFailed: String,
+    statusUploaded: (UUID) -> String,
+    statusUploadFailed: (String) -> String,
+    unknownError: String,
+) {
+    onCapturingChanged(true)
+    onStatus(statusUploading)
+    try {
+        val bytes = captureBytes(format, resolution)
+        if (bytes == null) {
+            onHaptic(HapticEffect.REJECT)
+            onStatus(statusCaptureFailed)
+            return
+        }
+        val assetId = uploadTexture(assetNameFactory(), bytes)
+        onHaptic(HapticEffect.CONFIRM)
+        onStatus(statusUploaded(assetId))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        onHaptic(HapticEffect.REJECT)
+        val reason = e.message?.takeIf { it.isNotBlank() } ?: unknownError
+        onStatus(statusUploadFailed(reason))
+    } finally {
+        onCapturingChanged(false)
+    }
+}

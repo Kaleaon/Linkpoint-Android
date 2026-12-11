@@ -615,6 +615,7 @@ fun ThemedLabeledSlider(
     valueFormatter: ((Float) -> String)? = null,
     summary: String? = null,
     showHeader: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
@@ -669,6 +670,7 @@ fun ThemedLabeledSlider(
             valueRange = valueRange,
             steps = steps,
             enabled = enabled,
+            onValueChangeFinished = onValueChangeFinished,
             modifier = sliderModifier
                 .fillMaxWidth()
                 .semantics(

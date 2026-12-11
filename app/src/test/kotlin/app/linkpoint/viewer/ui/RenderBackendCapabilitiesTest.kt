@@ -149,7 +149,10 @@ class RenderBackendCapabilitiesTest {
         assertTrue("WorldScreen must pass selectedResolution to PhototoolsDrawer", worldScreen.contains("selectedResolution = selectedSnapshotResolution"))
         assertTrue("WorldScreen must pass onSelectFormat to PhototoolsDrawer", worldScreen.contains("onSelectFormat = { selectedSnapshotFormat = it }"))
         assertTrue("WorldScreen must pass onSelectResolution to PhototoolsDrawer", worldScreen.contains("onSelectResolution = { selectedSnapshotResolution = it }"))
-        assertTrue("WorldScreen must pass onOpenEepEditor to PhototoolsDrawer", worldScreen.contains("onOpenEepEditor = { showEepEditor = true }"))
+        assertTrue(
+            "WorldScreen must pass onOpenEepEditor to PhototoolsDrawer",
+            worldScreen.contains("onOpenEepEditor = {") && worldScreen.contains("showEepEditor = true"),
+        )
         assertTrue("WorldScreen must capture 2D snapshots with SnapshotCapture.capture2dBytes", worldScreen.contains("SnapshotCapture.capture2dBytes("))
         assertTrue("WorldScreen must mount EepEditorDialog", worldScreen.contains("EepEditorDialog("))
 
