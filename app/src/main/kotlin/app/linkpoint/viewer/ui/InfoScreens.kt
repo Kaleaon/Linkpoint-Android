@@ -1772,8 +1772,8 @@ fun GroupsScreen(host: ViewerHost) {
                     val subtitleText = if (profile != null) {
                         stringResource(
                             R.string.group_meta_summary,
-                            profile.memberCount,
-                            profile.roleCount,
+                            pluralStringResource(R.plurals.group_member_count, profile.memberCount, profile.memberCount),
+                            pluralStringResource(R.plurals.group_role_count_badge, profile.roleCount, profile.roleCount),
                             stringResource(
                                 if (profile.openEnrollment) R.string.group_enrollment_open
                                 else R.string.group_enrollment_invite_only,
@@ -2044,7 +2044,7 @@ fun GroupsScreen(host: ViewerHost) {
 
                         item(key = "grp_members_search") {
                             val searchHint = if (totalMembersCount > 0) {
-                                stringResource(R.string.group_search_members_hint, totalMembersCount)
+                                pluralStringResource(R.plurals.group_search_members_hint, totalMembersCount, totalMembersCount)
                             } else {
                                 stringResource(R.string.group_search_members_generic)
                             }
@@ -2490,7 +2490,7 @@ private fun GroupActiveRoleCard(
                         border = BorderStroke(1.dp, cs.outlineVariant),
                     ) {
                         Text(
-                            text = stringResource(R.string.group_role_count_badge, roleCount),
+                            text = pluralStringResource(R.plurals.group_role_count_badge, roleCount, roleCount),
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.primary,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
