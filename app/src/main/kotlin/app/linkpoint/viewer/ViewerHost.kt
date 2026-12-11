@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.StatFs
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.audio.SoundFetcher
@@ -749,6 +750,7 @@ class ViewerHost(
                     peopleHubTab.value = null
                     notificationDrawerOpen.value = false
                     pendingWebLinkModal.value = null
+                    miniMapState.update { it.copy(activeWaypoint = null) }
                     unpackProgress.value = UnpackProgressState.Idle
                     aoController.reset()
                     aoRuntime.value = AoRuntimeState(
@@ -762,6 +764,15 @@ class ViewerHost(
                         scheduleAutoReconnect()
                     }
                     wasConnected = false
+                }
+            }
+        }
+        // Clear any floating Mini-Map waypoint beacon whenever session autopilot returns to Idle
+        // (arrival, manual movement, sit, disconnect, or /stop).
+        scope.launch {
+            session.autoPilot.collect { ap ->
+                if (ap is AutoPilotState.Idle && miniMapState.value.activeWaypoint != null) {
+                    miniMapState.update { it.copy(activeWaypoint = null) }
                 }
             }
         }
@@ -1929,8 +1940,10 @@ class ViewerHost(
         val cy = y.coerceIn(1f, 255f)
         val targetZ = z ?: session.agentPosition.value?.z ?: 25f
         val ok = session.startAutoPilotTo(cx, cy, targetZ, label = label)
-        if (ok) {
+        if (ok && session.autoPilot.value !is AutoPilotState.Idle) {
             miniMapState.update { it.copy(activeWaypoint = WaypointTarget(cx, cy, z, label)) }
+        } else {
+            miniMapState.update { it.copy(activeWaypoint = null) }
         }
         return ok
     }

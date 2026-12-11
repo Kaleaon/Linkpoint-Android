@@ -343,6 +343,7 @@ fun dispatchChatOrSlashCommand(
         host.session.sendChat(text = text, chatType = chatType, channel = channel)
     },
     onFocusCameraTarget = { host.focusCameraTarget.value = it },
+    onStopAutoPilot = { reason -> host.stopWalkToWaypoint(reason) },
 )
 
 internal fun dispatchChatOrSlashCommand(
@@ -354,6 +355,7 @@ internal fun dispatchChatOrSlashCommand(
         session.sendChat(text = text, chatType = chatType, channel = channel)
     },
     onFocusCameraTarget: (Vec3) -> Unit = {},
+    onStopAutoPilot: (reason: String) -> Unit = { reason -> session.stopAutoPilot(reason) },
 ): Boolean {
     val action = parseViewerSlashCommand(raw, range) ?: return false
     if (session.state.value != ConnectionState.CONNECTED) return false
@@ -398,7 +400,7 @@ internal fun dispatchChatOrSlashCommand(
             SlashCommandAction.TeleportHome -> session.teleportHome()
             SlashCommandAction.SetHomeHere -> session.setHomeHere()
             is SlashCommandAction.CreateLandmarkHere -> session.createLandmarkHere(action.name)
-            SlashCommandAction.StopAutoPilot -> session.stopAutoPilot("Auto-Pilot stopped")
+            SlashCommandAction.StopAutoPilot -> onStopAutoPilot("Auto-Pilot stopped")
             is SlashCommandAction.FollowResident -> {
                 val match = session.nearby.value.firstOrNull {
                     it.name?.contains(action.query, ignoreCase = true) == true

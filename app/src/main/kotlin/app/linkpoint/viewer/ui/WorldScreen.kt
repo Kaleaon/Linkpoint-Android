@@ -176,6 +176,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -2942,7 +2943,14 @@ fun WorldScreen(
                                 icon = Icons.Filled.Map,
                                 active = miniMapState.visible,
                                 accent = cs.primary,
-                                onClick = { host.setMiniMapVisible(!miniMapState.visible) },
+                                onClick = {
+                                    val enable = !miniMapState.visible
+                                    host.setMiniMapVisible(enable)
+                                    if (enable) {
+                                        selectedPick = null
+                                        activeTool = ActiveWorldTool.NONE
+                                    }
+                                },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_minimap_chip"),
@@ -3120,7 +3128,7 @@ fun WorldScreen(
                     miniMapState = miniMapState,
                     nearbyAvatars = nearbyAvatars,
                     autoPilotState = autoPilotState,
-                    cameraYawRad = renderer.cameraRig.yaw,
+                    cameraYawFlow = renderer.cameraRig.yawFlow,
                     rlvaEnabled = rlvaEnabled,
                     showMinimap = activeTool == ActiveWorldTool.NONE && pick == null,
                 )
@@ -3263,47 +3271,55 @@ private fun BoxScope.WorldMinimapAndAutopilotHud(
     miniMapState: MiniMapState,
     nearbyAvatars: List<NearbyAvatar>,
     autoPilotState: AutoPilotState,
-    cameraYawRad: Float,
+    cameraYawFlow: StateFlow<Float>,
     rlvaEnabled: Boolean,
     showMinimap: Boolean,
 ) {
-    val needsMinimap = showMinimap && miniMapState.visible
+    val rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap()
+    val rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation()
+    val needsMinimap = showMinimap && miniMapState.visible && rlvaCanShowMinimap
     val needsAutopilot = miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle
     if (!needsMinimap && !needsAutopilot) return
     val agentPos by host.session.agentPosition.collectAsState()
     val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
-    if (showMinimap) {
-        WorldMinimapOverlay(
-            state = miniMapState,
-            selfPos = selfPosVec,
-            selfId = host.session.selfId,
-            cameraYawRad = cameraYawRad,
-            nearbyAvatars = nearbyAvatars,
-            rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap(),
-            rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation(),
-            onTapWalk = { x, y ->
-                host.startWalkToWaypoint(x, y, selfPosVec.z, label = "Mini-Map")
-            },
-            onLongPressTeleport = { x, y ->
-                host.session.teleportLocal(x, y, selfPosVec.z)
-            },
-            onCycleZoom = host::cycleMiniMapZoom,
-            onToggleRotate = host::toggleMiniMapRotation,
-            onClose = { host.setMiniMapVisible(false) },
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 64.dp, end = 10.dp),
-        )
-    }
-    WaypointAutopilotStrip(
-        selfPos = selfPosVec,
-        waypoint = miniMapState.activeWaypoint,
-        autoPilotState = autoPilotState,
-        onStop = { host.stopWalkToWaypoint("Cancelled by user") },
+    Column(
         modifier = Modifier
-            .align(Alignment.TopCenter)
-            .padding(top = 60.dp, start = 10.dp, end = 10.dp),
-    )
+            .align(Alignment.TopEnd)
+            .padding(top = 64.dp, end = 10.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (needsMinimap) {
+            val cameraYawRad by cameraYawFlow.collectAsState()
+            WorldMinimapOverlay(
+                state = miniMapState,
+                selfPos = selfPosVec,
+                selfId = host.session.selfId,
+                cameraYawRad = cameraYawRad,
+                nearbyAvatars = nearbyAvatars,
+                rlvaCanShowMinimap = rlvaCanShowMinimap,
+                rlvaCanShowLocation = rlvaCanShowLocation,
+                onTapWalk = { x, y ->
+                    host.startWalkToWaypoint(x, y, selfPosVec.z, label = "Mini-Map")
+                },
+                onLongPressTeleport = { x, y ->
+                    host.session.teleportLocal(x, y, selfPosVec.z)
+                },
+                onCycleZoom = host::cycleMiniMapZoom,
+                onToggleRotate = host::toggleMiniMapRotation,
+                onClose = { host.setMiniMapVisible(false) },
+            )
+        }
+        if (needsAutopilot) {
+            WaypointAutopilotStrip(
+                selfPos = selfPosVec,
+                waypoint = miniMapState.activeWaypoint,
+                autoPilotState = autoPilotState,
+                onStop = { host.stopWalkToWaypoint("Cancelled by user") },
+                modifier = if (needsMinimap) Modifier.widthIn(max = 176.dp) else Modifier,
+            )
+        }
+    }
 }
 
 private const val STEP_NUDGE_MS = 350L
