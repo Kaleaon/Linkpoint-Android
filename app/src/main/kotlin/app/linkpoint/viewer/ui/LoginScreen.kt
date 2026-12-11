@@ -784,7 +784,7 @@ fun LoginScreen(host: ViewerHost) {
                     label = { Text(stringResource(R.string.shell_login_grid)) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(menu) },
                     modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                         .fillMaxWidth()
                         .testTag("login_grid_selector"),
                 )
@@ -970,7 +970,7 @@ fun LoginScreen(host: ViewerHost) {
                     label = { Text(stringResource(R.string.shell_login_start_at)) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(startMenu) },
                     modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                         .fillMaxWidth()
                         .testTag("login_start_selector"),
                 )
