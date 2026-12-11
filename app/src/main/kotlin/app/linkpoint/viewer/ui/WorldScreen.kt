@@ -69,8 +69,10 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.material.icons.filled.ZoomIn
@@ -176,7 +178,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
+private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
 
 @Composable
 internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
@@ -316,6 +318,8 @@ fun WorldScreen(
     val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
+    val lovenseConfig by host.lovenseConfig.collectAsState()
+    val lovenseStatus by host.session.lovenseStatus.collectAsState()
     val performHaptic = rememberHapticPerformer()
     val xrIpdMm by host.xrIpdMm.collectAsState()
     LaunchedEffect(renderer, xrIpdMm, stereoEnabled) {
@@ -938,10 +942,10 @@ fun WorldScreen(
                 else -> stepUp
             }
 
-            val hwFwd = if (curAxes.moveForward > 0.2f) 1 else if (curAxes.moveForward < -0.2f) -1 else 0
-            val hwStrafe = if (curAxes.moveStrafe > 0.2f) 1 else if (curAxes.moveStrafe < -0.2f) -1 else 0
-            val hwUp = if (curAxes.moveUp > 0.2f) 1 else if (curAxes.moveUp < -0.2f) -1 else 0
-            val hwTurn = if (curAxes.turnYaw > 0.2f) 1 else if (curAxes.turnYaw < -0.2f) -1 else 0
+            val hwFwd = if (curAxes.moveForward > 0.01f) 1 else if (curAxes.moveForward < -0.01f) -1 else 0
+            val hwStrafe = if (curAxes.moveStrafe > 0.01f) 1 else if (curAxes.moveStrafe < -0.01f) -1 else 0
+            val hwUp = if (curAxes.moveUp > 0.01f) 1 else if (curAxes.moveUp < -0.01f) -1 else 0
+            val hwTurn = if (curAxes.turnYaw > 0.01f) 1 else if (curAxes.turnYaw < -0.01f) -1 else 0
 
             val fwd = if (hwFwd != 0) hwFwd else touchFwd
             val strafe = if (hwStrafe != 0) hwStrafe else touchStrafe
@@ -1261,9 +1265,10 @@ fun WorldScreen(
                                 val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
                                 val attachSuffix = if (stats.attachments > 0) " · ${stats.attachments} att" else ""
                                 val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} GPU-skin" else ""
-                                val shadowSuffix = if (stats.sunShadowsActive) " · CSM" else ""
+                                val particlesLabel = "${stats.particles} Particles"
+                                val shadowSuffix = if (stats.sunShadowsActive) " · Shadows" else ""
                                 Text(
-                                    stringResource(R.string.world_world_avatars_ptcl, stats.avatars, attachSuffix, gpuSuffix, jellySuffix, stats.particles, shadowSuffix),
+                                    stringResource(R.string.world_world_avatars_particles, stats.avatars, attachSuffix, gpuSuffix, jellySuffix, particlesLabel, shadowSuffix),
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                                 if (stats.meshesPending > 0 || stats.texturesPending > 0) {
@@ -1276,6 +1281,8 @@ fun WorldScreen(
                             }
                         }
                     }
+
+                    LovenseConsentBanner(host = host)
 
                     // Automatic Filament -> OpenGL ES fallback notice banner (dismissible)
                     AnimatedVisibility(
@@ -1381,8 +1388,9 @@ fun WorldScreen(
                         ActiveWorldTool.AREA_SEARCH,
                         ActiveWorldTool.GESTURES,
                         ActiveWorldTool.RLVA_AUDIT,
+                        ActiveWorldTool.LOVENSE_CONTROL,
                         ActiveWorldTool.DIAGNOSTICS,
-                    ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || renderFilterState.hasActiveOverrides
+                    ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput || renderFilterState.hasActiveOverrides
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2511,6 +2519,15 @@ fun WorldScreen(
                             .widthIn(max = 400.dp)
                             .fillMaxWidth(),
                     )
+                    ActiveWorldTool.LOVENSE_CONTROL -> LovenseControlSheet(
+                        host = host,
+                        onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                            .widthIn(max = 400.dp)
+                            .fillMaxWidth(),
+                    )
                     ActiveWorldTool.GESTURES -> WorldGesturesSheet(
                         host = host,
                         onClose = { activeTool = ActiveWorldTool.NONE },
@@ -2748,6 +2765,31 @@ fun WorldScreen(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("world_rlva_badge"),
+                                )
+                            }
+                            if (lovenseConfig.enabled) {
+                                ThemedHudChip(
+                                    label = if (lovenseStatus.panicStopped) "Lovense · Paused" else "Lovense",
+                                    icon = Icons.Filled.Vibration,
+                                    active = lovenseStatus.isActiveOutput,
+                                    accent = cs.tertiary,
+                                    onClick = {
+                                        selectedPick = null
+                                        activeTool = ActiveWorldTool.LOVENSE_CONTROL
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_lovense_badge"),
+                                )
+                                ThemedHudChip(
+                                    label = "Panic Stop",
+                                    icon = Icons.Filled.Stop,
+                                    active = lovenseStatus.isActiveOutput,
+                                    accent = cs.error,
+                                    onClick = { host.panicStopLovense() },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_lovense_panic_stop_chip"),
                                 )
                             }
                             if (developerMode && !diagnosticPickMode) {
