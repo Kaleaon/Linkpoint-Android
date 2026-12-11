@@ -38,7 +38,9 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.BadgedTabIcon
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
 /**
@@ -182,12 +184,17 @@ internal fun PipBoyConsoleShell(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Icon(
-                                imageVector = t.icon,
-                                contentDescription = null,
-                                tint = if (active) cs.primary else cs.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
+                            BadgedTabIcon(
+                                badgeCount = LocalTabBadges.current[t] ?: 0,
+                                tag = "nav_badge_${t.name.lowercase()}",
+                            ) {
+                                Icon(
+                                    imageVector = t.icon,
+                                    contentDescription = null,
+                                    tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                             Text(
                                 text = t.label.uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
@@ -292,14 +299,23 @@ internal fun PipBoyConsoleShell(
                                             .testTag("nav_tab_${t.name.lowercase()}"),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Text(
-                                            text = t.label.uppercase(),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            letterSpacing = 1.1.sp,
-                                            color = if (active) cs.primary else cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(
+                                                text = t.label.uppercase(),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                letterSpacing = 1.1.sp,
+                                                color = if (active) cs.primary else cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                            )
+                                            LinkpointBadge(
+                                                count = LocalTabBadges.current[t] ?: 0,
+                                                tag = "nav_badge_${t.name.lowercase()}",
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -535,12 +551,17 @@ internal fun StargateCommandShell(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Icon(
-                                imageVector = t.icon,
-                                contentDescription = null,
-                                tint = if (active) cs.primary else cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            BadgedTabIcon(
+                                badgeCount = LocalTabBadges.current[t] ?: 0,
+                                tag = "nav_badge_${t.name.lowercase()}",
+                            ) {
+                                Icon(
+                                    imageVector = t.icon,
+                                    contentDescription = null,
+                                    tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                             Text(
                                 text = t.label.uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
@@ -673,12 +694,17 @@ internal fun StargateCommandShell(
                                                     .height(2.5.dp)
                                                     .background(if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
                                             )
-                                            Icon(
-                                                imageVector = t.icon,
-                                                contentDescription = null,
-                                                tint = if (active) cs.primary else cs.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp),
-                                            )
+                                            BadgedTabIcon(
+                                                badgeCount = LocalTabBadges.current[t] ?: 0,
+                                                tag = "nav_badge_${t.name.lowercase()}",
+                                            ) {
+                                                Icon(
+                                                    imageVector = t.icon,
+                                                    contentDescription = null,
+                                                    tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
                                             Text(
                                                 text = t.label.uppercase(),
                                                 style = MaterialTheme.typography.labelSmall,
@@ -829,12 +855,17 @@ internal fun LiquidGlassShell(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Icon(
-                                    imageVector = t.icon,
-                                    contentDescription = null,
-                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                                BadgedTabIcon(
+                                    badgeCount = LocalTabBadges.current[t] ?: 0,
+                                    tag = "nav_badge_${t.name.lowercase()}",
+                                ) {
+                                    Icon(
+                                        imageVector = t.icon,
+                                        contentDescription = null,
+                                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                                 Text(
                                     text = t.label,
                                     style = MaterialTheme.typography.labelSmall,
@@ -954,12 +985,17 @@ internal fun LiquidGlassShell(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(2.dp),
                                     ) {
-                                        Icon(
-                                            imageVector = t.icon,
-                                            contentDescription = null,
-                                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                            modifier = Modifier.size(19.dp),
-                                        )
+                                        BadgedTabIcon(
+                                            badgeCount = LocalTabBadges.current[t] ?: 0,
+                                            tag = "nav_badge_${t.name.lowercase()}",
+                                        ) {
+                                            Icon(
+                                                imageVector = t.icon,
+                                                contentDescription = null,
+                                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                                modifier = Modifier.size(19.dp),
+                                            )
+                                        }
                                         Text(
                                             text = t.label,
                                             style = MaterialTheme.typography.labelSmall,
@@ -1033,10 +1069,18 @@ internal fun M3ExpressiveShell(
                 Spacer(Modifier.height(8.dp))
                 Tab.entries.forEach { t ->
                     val active = selectedTab == t
+                    val badgeCount = LocalTabBadges.current[t] ?: 0
                     NavigationRailItem(
                         selected = active,
                         onClick = { onSelectTab(t) },
-                        icon = { Icon(t.icon, contentDescription = null) },
+                        icon = {
+                            BadgedTabIcon(
+                                badgeCount = badgeCount,
+                                tag = "nav_badge_${t.name.lowercase()}",
+                            ) {
+                                Icon(t.icon, contentDescription = null)
+                            }
+                        },
                         label = {
                             Text(
                                 text = t.label,
@@ -1103,10 +1147,18 @@ internal fun M3ExpressiveShell(
                     ) {
                         Tab.entries.forEach { t ->
                             val active = selectedTab == t
+                            val badgeCount = LocalTabBadges.current[t] ?: 0
                             NavigationBarItem(
                                 selected = active,
                                 onClick = { onSelectTab(t) },
-                                icon = { Icon(t.icon, contentDescription = null) },
+                                icon = {
+                                    BadgedTabIcon(
+                                        badgeCount = badgeCount,
+                                        tag = "nav_badge_${t.name.lowercase()}",
+                                    ) {
+                                        Icon(t.icon, contentDescription = null)
+                                    }
+                                },
                                 label = {
                                     Text(
                                         text = t.label,
