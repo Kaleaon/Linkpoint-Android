@@ -2945,4 +2945,14 @@ class ViewerHost(
             unpackProgress.value = UnpackProgressState.Idle
         }
     }
+
+    fun recordInventoryDelivery(
+        itemName: String,
+        source: String,
+        itemCount: Int = 1,
+        confirmed: Boolean = true,
+    ) {
+        val status = if (confirmed) "confirmed" else "pending"
+        android.util.Log.d("ViewerHost", "Inventory delivery ($status): $itemCount x $itemName from $source")
+    }
 }

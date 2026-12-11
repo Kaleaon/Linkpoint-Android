@@ -120,6 +120,10 @@ android {
         warningsAsErrors = true
         checkReleaseBuilds = true
         informational += "LintBaseline"
+        // Upstream androidx.lifecycle:lifecycle-runtime 2.9.1 ships a lint.jar referencing a
+        // removed Kotlin UAST method under AGP 9.5.3 / Kotlin 2.5.0. Keep it informational so
+        // warningsAsErrors still enforces all app-owned lint checks.
+        informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
         baseline = file("lint-baseline.xml")
     }
