@@ -60,6 +60,9 @@ import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /** Returns the Material icon representing [PresenceStatus]. */
 internal fun PresenceStatus.icon(): ImageVector = when (this) {
@@ -189,7 +192,7 @@ fun PresenceSettingsDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
-                OutlinedTextField(
+                ThemedTextField(
                     value = awayDraft,
                     onValueChange = { awayDraft = it },
                     label = { Text(stringResource(R.string.social_presence_and_logs_away_auto_reply)) },
@@ -199,7 +202,7 @@ fun PresenceSettingsDialog(
                         .worldTextInputFocus(host.worldInput)
                         .testTag("presence_away_message_input"),
                 )
-                OutlinedTextField(
+                ThemedTextField(
                     value = busyDraft,
                     onValueChange = { busyDraft = it },
                     label = { Text(stringResource(R.string.social_presence_and_logs_busy_auto_reply)) },
@@ -226,7 +229,7 @@ fun PresenceSettingsDialog(
             }
         },
         confirmButton = {
-            Button(
+            ThemedButton(
                 onClick = {
                     host.updatePresenceSettings(
                         awayMessage = awayDraft,
@@ -244,9 +247,10 @@ fun PresenceSettingsDialog(
             }
         },
         dismissButton = {
-            TextButton(
+            ThemedButton(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                variant = ThemedButtonVariant.TEXT,
             ) {
                 Text(stringResource(R.string.social_info_close))
             }
@@ -409,7 +413,7 @@ fun ChatLogHistorySheet(
                 modifier = Modifier.testTag("chat_logs_enable_switch"),
             )
 
-            OutlinedTextField(
+            ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 label = { Text(stringResource(R.string.social_presence_and_logs_search_transcripts)) },
@@ -556,7 +560,7 @@ fun ChatLogHistorySheet(
                 Text(stringResource(R.string.social_presence_and_logs_delete_all_stored_local_chat, host.activeAccountLabel()))
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = cs.error,
                         contentColor = cs.onError,
@@ -572,7 +576,7 @@ fun ChatLogHistorySheet(
                 ) { Text(stringResource(R.string.social_presence_and_logs_clear)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.social_info_cancel)) }
+                ThemedButton(onClick = { confirmClear = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.social_info_cancel)) }
             },
         )
     }
@@ -616,12 +620,13 @@ fun AltAccountSwitcherDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     ThemedSectionTitle("Presence Status")
-                    TextButton(
+                    ThemedButton(
                         onClick = {
                             onDismiss()
                             onOpenPresenceSettings()
                         },
                         modifier = Modifier.testTag("alt_dialog_edit_autoreply"),
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -686,9 +691,10 @@ fun AltAccountSwitcherDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(
+            ThemedButton(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                variant = ThemedButtonVariant.TEXT,
             ) {
                 Text(stringResource(R.string.social_info_close))
             }
@@ -751,12 +757,13 @@ private fun SavedAccountRow(
                 }
             }
             if (!isActive) {
-                FilledTonalButton(
+                ThemedButton(
                     onClick = onSwitch,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("alt_switch_${profile.gridKey}_${profile.residentName}"),
+                    variant = ThemedButtonVariant.TONAL,
                 ) {
                     Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))

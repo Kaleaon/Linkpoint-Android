@@ -38,17 +38,12 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +89,10 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 enum class DiagnosticsTab(val label: String) {
     OBJECTS("Objects"),
@@ -463,7 +462,7 @@ fun WorldDiagnosticsPanel(
                                 fontWeight = FontWeight.SemiBold,
                                 color = cs.onSurface,
                             )
-                            OutlinedTextField(
+                            ThemedTextField(
                                 value = bugSummaryDraft,
                                 onValueChange = { bugSummaryDraft = it.take(300) },
                                 label = { Text(stringResource(R.string.world_world_diagnostics_issue_summary_notes_optional)) },
@@ -478,13 +477,13 @@ fun WorldDiagnosticsPanel(
                                 horizontalSpacing = 6.dp,
                                 verticalSpacing = 6.dp,
                             ) {
-                                FilterChip(
+                                ThemedChip(
                                     selected = includeFullScene,
                                     onClick = { includeFullScene = !includeFullScene },
                                     label = { Text(stringResource(R.string.world_world_diagnostics_full_3d_scene)) },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_bug_include_scene_chip"),
                                 )
-                                FilterChip(
+                                ThemedChip(
                                     selected = includeLiveSnapshot,
                                     onClick = { includeLiveSnapshot = !includeLiveSnapshot },
                                     label = { Text(stringResource(R.string.world_world_diagnostics_live_snapshot)) },
@@ -496,7 +495,7 @@ fun WorldDiagnosticsPanel(
                                 horizontalSpacing = 6.dp,
                                 verticalSpacing = 6.dp,
                             ) {
-                                Button(
+                                ThemedButton(
                                     enabled = !sendingBugReport && (includeFullScene || includeLiveSnapshot || bugSummaryDraft.isNotBlank()),
                                     onClick = { sendWorldSceneBugReport("endpoint") },
                                     modifier = Modifier
@@ -508,25 +507,27 @@ fun WorldDiagnosticsPanel(
                                     Spacer(Modifier.width(6.dp))
                                     Text(if (sendingBugReport) "Sending..." else "Send Report")
                                 }
-                                OutlinedButton(
+                                ThemedButton(
                                     enabled = !sendingBugReport && (includeFullScene || includeLiveSnapshot || bugSummaryDraft.isNotBlank()),
                                     onClick = { sendWorldSceneBugReport("github") },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .semantics { contentDescription = "Open GitHub bug issue with full 3D scene" }
                                         .testTag("diag_bug_send_github_button"),
+                                    variant = ThemedButtonVariant.OUTLINED,
                                 ) {
                                     Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text(stringResource(R.string.world_world_diagnostics_github))
                                 }
-                                OutlinedButton(
+                                ThemedButton(
                                     enabled = !sendingBugReport && (includeFullScene || includeLiveSnapshot || bugSummaryDraft.isNotBlank()),
                                     onClick = { sendWorldSceneBugReport("downloads") },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .semantics { contentDescription = "Save 3D scene report and snapshot to Downloads" }
                                         .testTag("diag_bug_save_downloads_button"),
+                                    variant = ThemedButtonVariant.OUTLINED,
                                 ) {
                                     Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
@@ -581,7 +582,7 @@ fun WorldDiagnosticsPanel(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            OutlinedTextField(
+                            ThemedTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
                                 label = { Text(stringResource(R.string.world_world_diagnostics_search_objects_shaders_labels)) },
@@ -608,7 +609,7 @@ fun WorldDiagnosticsPanel(
                                 verticalSpacing = 6.dp,
                             ) {
                                 for (mode in ObjectSortMode.entries) {
-                                    FilterChip(
+                                    ThemedChip(
                                         selected = sortMode == mode,
                                         onClick = { sortMode = mode },
                                         label = { Text(stringResource(R.string.world_world_diagnostics_sort, mode.label)) },
@@ -622,7 +623,7 @@ fun WorldDiagnosticsPanel(
                                 verticalSpacing = 6.dp,
                             ) {
                                 for (cf in ObjectCategoryFilter.entries) {
-                                    FilterChip(
+                                    ThemedChip(
                                         selected = categoryFilter == cf,
                                         onClick = { categoryFilter = cf },
                                         label = { Text(cf.label) },
@@ -750,7 +751,7 @@ private fun DiagnosticObjectCard(
                 horizontalSpacing = 6.dp,
                 verticalSpacing = 6.dp,
             ) {
-                OutlinedButton(
+                ThemedButton(
                     onClick = {
                         onUpdateFilter { cur ->
                             val nextHidden = if (isHidden) cur.hiddenLocalIds - obj.localId else cur.hiddenLocalIds + obj.localId
@@ -758,6 +759,7 @@ private fun DiagnosticObjectCard(
                         }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_toggle_hide_${obj.localId}"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(
                         imageVector = if (isHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
@@ -767,19 +769,21 @@ private fun DiagnosticObjectCard(
                     Spacer(Modifier.width(4.dp))
                     Text(if (isHidden) "Show" else "Hide")
                 }
-                OutlinedButton(
+                ThemedButton(
                     onClick = {
                         onUpdateFilter { cur ->
                             cur.copy(isolatedLocalId = if (isIsolated) null else obj.localId)
                         }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_toggle_isolate_${obj.localId}"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text(if (isIsolated) "Unisolate" else "Isolate")
                 }
-                TextButton(
+                ThemedButton(
                     onClick = { onInspectObject(obj) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_open_inspect_${obj.localId}"),
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.world_world_diagnostics_inspect))
                 }
@@ -1012,7 +1016,7 @@ private fun InspectTabContent(
                 verticalSpacing = 6.dp,
             ) {
                 pickHits.forEachIndexed { idx, hit ->
-                    FilterChip(
+                    ThemedChip(
                         selected = idx == selectedHitIndex,
                         onClick = { onSelectPickHit(idx) },
                         label = { Text("#${idx + 1} · ${String.format(Locale.US, "%.2fm", hit.hitDistanceMeters)} (${hit.hitSource})") },
@@ -1061,7 +1065,7 @@ private fun InspectTabContent(
             horizontalSpacing = 6.dp,
             verticalSpacing = 6.dp,
         ) {
-            Button(
+            ThemedButton(
                 onClick = {
                     onUpdateFilter { cur ->
                         val next = if (isHidden) cur.hiddenLocalIds - target.localId else cur.hiddenLocalIds + target.localId
@@ -1074,25 +1078,28 @@ private fun InspectTabContent(
                 Spacer(Modifier.width(4.dp))
                 Text(if (isHidden) "Show" else "Hide")
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = {
                     onUpdateFilter { cur -> cur.copy(isolatedLocalId = if (isIsolated) null else target.localId) }
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_inspect_isolate_button"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Text(if (isIsolated) "Unisolate" else "Isolate")
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = { onFocusTarget(target.worldPos) },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_inspect_focus_button"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(Icons.Filled.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.world_world_diagnostics_focus))
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = { onCopyMarkdown(target) },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_inspect_copy_button"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))

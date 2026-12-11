@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedChip
 
 /**
  * Compact theme-adapted WebRTC voice pill for the 3D HUD cockpit.
@@ -369,7 +369,7 @@ fun VoiceControlsSheet(
                     VoiceProcessingSettings.NS_HIGH to "High",
                     VoiceProcessingSettings.NS_VERY_HIGH to "Max",
                 )) {
-                    FilterChip(
+                    ThemedChip(
                         selected = processing.noiseSuppressionLevel == lvl,
                         onClick = { host.updateVoiceProcessingSettings(processing.copy(noiseSuppressionLevel = lvl)) },
                         label = { Text(lbl) },
