@@ -31,7 +31,7 @@ class DestructiveActionGuardsTest {
     }
 
     private fun readCoreSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("..", relPath), File("core", relPath))
+        val candidates = listOf(File(relPath), File("..", relPath), File("core", relPath), File("../core", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         return file.readText()
@@ -44,7 +44,7 @@ class DestructiveActionGuardsTest {
         var undone = false
         val job = launch {
             val result = showUndoSnackbar(
-                snackbarHostState = hostState,
+                hostState = hostState,
                 message = "Reset completed",
                 undoLabel = "Undo",
                 timeoutMs = 2_000L,
@@ -71,7 +71,7 @@ class DestructiveActionGuardsTest {
         val hostState = SnackbarHostState()
         var undone = false
         val result = showUndoSnackbar(
-            snackbarHostState = hostState,
+            hostState = hostState,
             message = "Reset completed",
             undoLabel = "Undo",
             timeoutMs = 60L,

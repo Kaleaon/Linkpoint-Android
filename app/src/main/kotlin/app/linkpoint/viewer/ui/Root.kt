@@ -186,6 +186,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val session = host.session
     val layout = LocalLinkpointLayout.current
     var tab by rememberSaveable { mutableStateOf(Tab.CHAT) }
+    var returnTab by rememberSaveable { mutableStateOf<Tab?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(false) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
     var showBalanceDialog by rememberSaveable { mutableStateOf(false) }
@@ -288,6 +289,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 onToggleZen = toggleZen,
                 onFocusChat = focusChat,
                 onOpenGraphicsSettings = {
+                    returnTab = Tab.WORLD
                     host.openSettingsRequested.value = true
                     tab = Tab.MORE
                 },
@@ -361,7 +363,14 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                             }
                                         }
                                     }
-                                    Tab.MORE -> MoreScreen(host)
+                                    Tab.MORE -> MoreScreen(
+                                        host = host,
+                                        returnTab = returnTab,
+                                        onReturnTab = {
+                                            tab = returnTab ?: Tab.WORLD
+                                            returnTab = null
+                                        },
+                                    )
                                 }
                             }
                         }
