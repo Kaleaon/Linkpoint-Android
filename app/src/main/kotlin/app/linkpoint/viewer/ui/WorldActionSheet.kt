@@ -811,7 +811,7 @@ fun ObjectDetailsDialog(
                                 )
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_pay"),
-                        ) { Text("Pay L$") }
+                        ) { Text(stringResource(R.string.social_people_pay_l)) }
                     }
 
                     OutlinedButton(
