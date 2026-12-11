@@ -1,10 +1,8 @@
 package app.linkpoint.core.login
 
-import java.io.ByteArrayInputStream
+import app.linkpoint.core.util.XmlSupport
 import java.util.Base64
-import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
-import org.w3c.dom.Node
 
 /**
  * The small slice of XML-RPC the login service speaks. Values map to Kotlin types:
@@ -16,7 +14,7 @@ object XmlRpc {
 
     fun methodCall(method: String, struct: Map<String, Any?>): String {
         val sb = StringBuilder("<?xml version=\"1.0\"?>\n<methodCall>\n<methodName>")
-        sb.append(escape(method)).append("</methodName>\n<params>\n<param>\n")
+        sb.append(XmlSupport.escapeXml(method)).append("</methodName>\n<params>\n<param>\n")
         writeValue(sb, struct)
         sb.append("\n</param>\n</params>\n</methodCall>\n")
         return sb.toString()
@@ -32,12 +30,12 @@ object XmlRpc {
         val doc = parseDocument(xml)
         val root = doc.documentElement
         require(root.tagName == "methodCall") { "Not an XML-RPC method call" }
-        val method = kids(root).firstOrNull { it.tagName == "methodName" }?.textContent
+        val method = XmlSupport.firstChildByTag(root, "methodName")?.textContent
             ?: throw IllegalArgumentException("No XML-RPC method name")
-        val params = kids(root).firstOrNull { it.tagName == "params" }
+        val params = XmlSupport.firstChildByTag(root, "params")
         val values = params?.let { p ->
-            kids(p).filter { it.tagName == "param" }.map { param ->
-                parseValue(kids(param).first { it.tagName == "value" })
+            XmlSupport.childElementsByTag(p, "param").map { param ->
+                parseValue(XmlSupport.firstChildByTag(param, "value") ?: throw NoSuchElementException("No <value> in <param>"))
             }
         }.orEmpty()
         return MethodCall(method, values)
@@ -50,11 +48,11 @@ object XmlRpc {
             is Boolean -> sb.append("<boolean>").append(if (v) 1 else 0).append("</boolean>")
             is Int -> sb.append("<int>").append(v).append("</int>")
             is Double -> sb.append("<double>").append(v).append("</double>")
-            is String -> sb.append("<string>").append(escape(v)).append("</string>")
+            is String -> sb.append("<string>").append(XmlSupport.escapeXml(v)).append("</string>")
             is Map<*, *> -> {
                 sb.append("<struct>")
                 for ((k, x) in v) {
-                    sb.append("<member><name>").append(escape(k.toString())).append("</name>")
+                    sb.append("<member><name>").append(XmlSupport.escapeXml(k.toString())).append("</name>")
                     writeValue(sb, x)
                     sb.append("</member>")
                 }
@@ -76,42 +74,24 @@ object XmlRpc {
     fun parseResponse(xml: String): Any? {
         val root = parseDocument(xml).documentElement
         require(root.tagName == "methodResponse") { "Not an XML-RPC response" }
-        val fault = kids(root).firstOrNull { it.tagName == "fault" }
+        val fault = XmlSupport.firstChildByTag(root, "fault")
         if (fault != null) {
-            val value = kids(fault).first { it.tagName == "value" }.let(::parseValue) as? Map<*, *>
+            val value = (XmlSupport.firstChildByTag(fault, "value") ?: throw NoSuchElementException("No <value> in <fault>")).let(::parseValue) as? Map<*, *>
             throw Fault((value?.get("faultCode") as? Int) ?: 0, value?.get("faultString")?.toString() ?: "Unknown fault")
         }
-        val params = kids(root).firstOrNull { it.tagName == "params" } ?: throw IllegalArgumentException("No params in response")
-        val param = kids(params).first { it.tagName == "param" }
-        return parseValue(kids(param).first { it.tagName == "value" })
+        val params = XmlSupport.firstChildByTag(root, "params") ?: throw IllegalArgumentException("No params in response")
+        val param = XmlSupport.firstChildByTag(params, "param") ?: throw NoSuchElementException("No <param> in <params>")
+        return parseValue(XmlSupport.firstChildByTag(param, "value") ?: throw NoSuchElementException("No <value> in <param>"))
     }
 
-    private fun parseDocument(xml: String): org.w3c.dom.Document {
-        val factory = DocumentBuilderFactory.newInstance()
-        for ((feature, value) in listOf(
-            "http://apache.org/xml/features/disallow-doctype-decl" to true,
-            "http://xml.org/sax/features/external-general-entities" to false,
-            "http://xml.org/sax/features/external-parameter-entities" to false,
-        )) {
-            try { factory.setFeature(feature, value) } catch (_: Exception) { /* parser does not support it */ }
-        }
-        factory.isExpandEntityReferences = false
-        return try {
-            factory.newDocumentBuilder().parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
-        } catch (e: Exception) {
-            throw IllegalArgumentException("The server's response was not valid XML", e)
-        }
-    }
-
-    private fun kids(e: Element): List<Element> {
-        val out = ArrayList<Element>()
-        var n: Node? = e.firstChild
-        while (n != null) { if (n is Element) out.add(n); n = n.nextSibling }
-        return out
+    private fun parseDocument(xml: String): org.w3c.dom.Document = try {
+        XmlSupport.parseDocument(xml.toByteArray(Charsets.UTF_8))
+    } catch (e: Exception) {
+        throw IllegalArgumentException("The server's response was not valid XML", e)
     }
 
     private fun parseValue(value: Element): Any? {
-        val inner = kids(value).firstOrNull() ?: return value.textContent ?: ""
+        val inner = XmlSupport.childElements(value).firstOrNull() ?: return value.textContent ?: ""
         val text = inner.textContent ?: ""
         return when (inner.tagName) {
             "string" -> text
@@ -123,25 +103,17 @@ object XmlRpc {
             "nil" -> null
             "struct" -> {
                 val map = LinkedHashMap<String, Any?>()
-                for (member in kids(inner).filter { it.tagName == "member" }) {
-                    val parts = kids(member)
-                    val name = parts.first { it.tagName == "name" }.textContent ?: ""
-                    map[name] = parseValue(parts.first { it.tagName == "value" })
+                for (member in XmlSupport.childElementsByTag(inner, "member")) {
+                    val name = (XmlSupport.firstChildByTag(member, "name") ?: throw NoSuchElementException("No <name> in <member>")).textContent ?: ""
+                    map[name] = parseValue(XmlSupport.firstChildByTag(member, "value") ?: throw NoSuchElementException("No <value> in <member>"))
                 }
                 map
             }
             "array" -> {
-                val data = kids(inner).first { it.tagName == "data" }
-                kids(data).filter { it.tagName == "value" }.map { parseValue(it) }
+                val data = XmlSupport.firstChildByTag(inner, "data") ?: throw NoSuchElementException("No <data> in <array>")
+                XmlSupport.childElementsByTag(data, "value").map { parseValue(it) }
             }
             else -> throw IllegalArgumentException("Unknown XML-RPC type <${inner.tagName}>")
-        }
-    }
-
-    private fun escape(s: String) = buildString(s.length) {
-        for (c in s) when (c) {
-            '&' -> append("&amp;"); '<' -> append("&lt;"); '>' -> append("&gt;")
-            else -> append(c)
         }
     }
 }

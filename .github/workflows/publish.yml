@@ -23,8 +23,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-main
-  cancel-in-progress: false
+  group: publish-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
@@ -41,12 +41,12 @@ jobs:
       apk_sha256: ${{ steps.apk.outputs.sha256 }}
     steps:
       - name: Check out main
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
       # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '21'
@@ -69,7 +69,7 @@ jobs:
       # platform and build-tools packages and use sdkmanager directly.
       - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
         id: cache-android-sdk
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.0
@@ -117,7 +117,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
       - name: Run tests, lint, and build release APK
         env:
@@ -139,7 +139,7 @@ jobs:
 
       - name: Upload failure test and lint reports
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: publish-failure-reports-${{ github.run_number }}
           path: |
@@ -173,7 +173,7 @@ jobs:
           ls -lh "dist/$APK_FILENAME" "dist/$SHA256_FILENAME"
 
       - name: Upload release APK artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: linkpoint-release-apk-${{ github.run_number }}
           path: |
@@ -185,20 +185,70 @@ jobs:
   release:
     name: Attest & Publish GitHub Release
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
       attestations: write
       id-token: write
+    outputs:
+      is_latest: ${{ steps.release-guard.outputs.is_latest }}
     steps:
+      - name: Check release tag and monotonic version
+        id: release-guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          TAG="v2.0.0.${RUN_NUMBER}"
+          if VIEW_ERR=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" 2>&1 >/dev/null); then
+            echo "Release ${TAG} already exists; skipping publish."
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+            echo "is_latest=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          VIEW_ERR_LOWER="${VIEW_ERR,,}"
+          if [[ "$VIEW_ERR_LOWER" != *"not found"* && "$VIEW_ERR_LOWER" != *"404"* && "$VIEW_ERR_LOWER" != *"no release"* ]]; then
+            echo "Unexpected error querying release ${TAG}: ${VIEW_ERR}" >&2
+            exit 1
+          fi
+
+          LATEST_TAG=""
+          if LATEST_OUT=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName' 2>&1); then
+            LATEST_TAG="$LATEST_OUT"
+          else
+            LATEST_ERR_LOWER="${LATEST_OUT,,}"
+            if [[ "$LATEST_ERR_LOWER" != *"not found"* && "$LATEST_ERR_LOWER" != *"404"* && "$LATEST_ERR_LOWER" != *"no release"* ]]; then
+              echo "Unexpected error querying latest release: ${LATEST_OUT}" >&2
+              exit 1
+            fi
+          fi
+
+          LATEST_RUN=0
+          if [[ "$LATEST_TAG" =~ \.([0-9]+)$ ]]; then
+            LATEST_RUN="${BASH_REMATCH[1]}"
+          fi
+
+          if (( 10#$RUN_NUMBER > 10#$LATEST_RUN )); then
+            IS_LATEST="true"
+          else
+            IS_LATEST="false"
+          fi
+
+          echo "Release ${TAG} does not exist yet (latest tag: ${LATEST_TAG:-none}, latest run: ${LATEST_RUN}); should_publish=true, is_latest=${IS_LATEST}"
+          echo "should_publish=true" >> "$GITHUB_OUTPUT"
+          echo "is_latest=${IS_LATEST}" >> "$GITHUB_OUTPUT"
+
       - name: Download release APK artifact
-        uses: actions/download-artifact@v7
+        if: steps.release-guard.outputs.should_publish == 'true'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: linkpoint-release-apk-${{ github.run_number }}
           path: release-assets
 
       - name: Verify APK checksum
+        if: steps.release-guard.outputs.should_publish == 'true'
         env:
           SHA256_FILENAME: ${{ needs.build.outputs.sha256_filename }}
         run: |
@@ -206,49 +256,64 @@ jobs:
           sha256sum -c "$SHA256_FILENAME"
 
       - name: Attest APK build provenance
-        uses: actions/attest-build-provenance@v3
+        if: steps.release-guard.outputs.should_publish == 'true'
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
         with:
           subject-path: release-assets/${{ needs.build.outputs.apk_filename }}
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          # Tags stay v2.0.0.<run> while the display version rolls to
-          # 2.0.<run-102> (Joe, Dec 5): the in-app updater parses the run
-          # from the tag, and a v2.0.1-style tag would parse to run 1 and
-          # never be offered to any installed device.
-          tag_name: v2.0.0.${{ github.run_number }}
-          name: Linkpoint ${{ needs.build.outputs.version_name }}
-          target_commitish: ${{ github.sha }}
-          generate_release_notes: true
-          body: |
-            Automatic build of `main` at ${{ github.sha }}.
+        if: steps.release-guard.outputs.should_publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: v2.0.0.${{ github.run_number }}
+          RELEASE_TITLE: Linkpoint ${{ needs.build.outputs.version_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          VERSION_CODE: ${{ needs.build.outputs.version_code }}
+          APK_FILENAME: ${{ needs.build.outputs.apk_filename }}
+          SHA256_FILENAME: ${{ needs.build.outputs.sha256_filename }}
+          APK_SHA256: ${{ needs.build.outputs.apk_sha256 }}
+        run: |
+          set -euo pipefail
+          APK_PATH="release-assets/${APK_FILENAME}"
+          SHA256_PATH="release-assets/${SHA256_FILENAME}"
+          test -f "$APK_PATH"
+          test -f "$SHA256_PATH"
+          NOTES_FILE="$(mktemp)"
+          trap 'rm -f "$NOTES_FILE"' EXIT
+          cat > "$NOTES_FILE" <<EOF
+          Automatic build of \`main\` at ${COMMIT_SHA}.
 
-            **Install:** download `${{ needs.build.outputs.apk_filename }}` below and open it on your Android device. It installs over any previous Linkpoint build published from this repo — same signing key, higher versionCode (${{ needs.build.outputs.version_code }}).
+          **Install:** download \`${APK_FILENAME}\` below and open it on your Android device. It installs over any previous Linkpoint build published from this repo — same signing key, higher versionCode (${VERSION_CODE}).
 
-            **APK SHA-256:** `${{ needs.build.outputs.apk_sha256 }}`
+          **APK SHA-256:** \`${APK_SHA256}\`
 
-            **Verify checksum & SLSA provenance:**
-            ```sh
-            sha256sum -c ${{ needs.build.outputs.sha256_filename }}
-            gh attestation verify ${{ needs.build.outputs.apk_filename }} --repo ${{ github.repository }}
-            ```
-          files: |
-            release-assets/${{ needs.build.outputs.apk_filename }}
-            release-assets/${{ needs.build.outputs.sha256_filename }}
-          make_latest: true
-          fail_on_unmatched_files: true
+          **Verify checksum & SLSA provenance:**
+          \`\`\`sh
+          sha256sum -c ${SHA256_FILENAME}
+          gh attestation verify ${APK_FILENAME} --repo ${GH_REPO}
+          \`\`\`
+          EOF
+          gh release create "$RELEASE_TAG" \
+            "$APK_PATH" \
+            "$SHA256_PATH" \
+            --target "$COMMIT_SHA" \
+            --title "$RELEASE_TITLE" \
+            --notes-file "$NOTES_FILE" \
+            --generate-notes \
+            --latest
 
   update-readme:
     name: Update README latest-release line
     needs: [build, release]
+    if: github.ref == 'refs/heads/main' && needs.release.outputs.is_latest == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - name: Check out main
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: main
           fetch-depth: 0
