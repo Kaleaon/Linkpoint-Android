@@ -270,4 +270,39 @@ class AisClientTest {
             assertEquals("$base/category/cat-2", seenDestinations[0])
         }
     }
+
+    @Test
+    fun testCopyItemSendsHttpCopyAndExtractsNewItemId() = runBlocking {
+        val calls = mutableListOf<Triple<String, String, Map<String, String>>>()
+        val transport = OkHttpAisTransport { method, url, _, headers ->
+            calls += Triple(method, url, headers)
+            AisHttpResponse(
+                200,
+                """{"_embedded":{"items":[{"item_id":"copied-item-5555","name":"Denim Jacket"}]}}""",
+            )
+        }
+        val aisClient = AisClient(transport, "http://grid.example/ais/")
+
+        val copiedId = aisClient.copyItem("item-42", "target-folder-9")
+        assertEquals("copied-item-5555", copiedId)
+        assertEquals(1, calls.size)
+        assertEquals("COPY", calls[0].first)
+        assertEquals("http://grid.example/ais/item/item-42", calls[0].second)
+        assertEquals("http://grid.example/ais/category/target-folder-9", calls[0].third["Destination"])
+    }
+
+    @Test
+    fun testCopyItemThrowsCapabilityUnavailableOn405() = runBlocking {
+        val transport = OkHttpAisTransport { _, _, _, _ ->
+            AisHttpResponse(405, "Method Not Allowed")
+        }
+        val aisClient = AisClient(transport, "http://grid.example/ais")
+
+        try {
+            aisClient.copyItem("item-42", "target-folder-9")
+            fail("Expected AisCapabilityUnavailableException for COPY HTTP 405")
+        } catch (e: AisCapabilityUnavailableException) {
+            assertEquals(405, e.statusCode)
+        }
+    }
 }

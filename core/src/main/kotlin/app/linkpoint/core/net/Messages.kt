@@ -1338,6 +1338,28 @@ object Messages {
         true,
     )
 
+    /** Copy an inventory item into [newFolderId] (`CopyInventoryItem`, Low 269). */
+    fun copyInventoryItem(
+        agentId: UUID,
+        sessionId: UUID,
+        oldItemId: UUID,
+        newFolderId: UUID,
+        newName: String = "",
+        oldAgentId: UUID = agentId,
+        callbackId: Long = 0L,
+    ) = Outgoing(
+        Msg.CopyInventoryItem,
+        agentData(agentId, sessionId)
+            .u8(1)
+            .u32(callbackId)
+            .uuid(oldAgentId)
+            .uuid(oldItemId)
+            .uuid(newFolderId)
+            .str1(newName.take(63))
+            .toByteArray(),
+        true,
+    )
+
     fun removeInventoryItem(agentId: UUID, sessionId: UUID, itemId: UUID) = Outgoing(
         Msg.RemoveInventoryItem,
         agentData(agentId, sessionId).u8(1).uuid(itemId).toByteArray(),

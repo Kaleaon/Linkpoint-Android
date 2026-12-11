@@ -3181,6 +3181,10 @@ class ViewerSession(
             circuit?.send(Messages.moveInventoryItem(agentId, sessionId, itemId, targetFolderId, newName))
         }
 
+        override fun copyItem(itemId: UUID, targetFolderId: UUID, newName: String) {
+            circuit?.send(Messages.copyInventoryItem(agentId, sessionId, itemId, targetFolderId, newName))
+        }
+
         override fun removeItem(itemId: UUID) {
             circuit?.send(Messages.removeInventoryItem(agentId, sessionId, itemId))
         }
@@ -3454,6 +3458,41 @@ class ViewerSession(
                 throw e
             } catch (e: Exception) {
                 _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move item"))
+            }
+        }
+    }
+
+    suspend fun copyInventoryItemAsync(itemId: UUID, targetFolderId: UUID, newName: String = ""): UUID {
+        requireConnected()
+        val source = _inventory.value.findItem(itemId)
+            ?: throw IllegalArgumentException("Item not found: $itemId")
+        val cleanName = newName.trim().take(63)
+        val fallbackId = UUID.randomUUID()
+        val returnedIdStr = buildInventoryRepository(pendingFolderId = fallbackId)
+            .copyItem(itemId.toString(), targetFolderId.toString(), cleanName)
+        val parsedId = runCatching { UUID.fromString(returnedIdStr) }.getOrNull()
+        val copiedId = if (parsedId != null && parsedId != itemId) parsedId else fallbackId
+        val copiedItem = source.copy(
+            id = copiedId,
+            parentId = targetFolderId,
+            name = cleanName.ifBlank { source.name },
+        )
+        _inventory.update { st ->
+            val dest = (st.items[targetFolderId].orEmpty() + copiedItem).sortedBy { it.name.lowercase() }
+            st.copy(items = st.items + (targetFolderId to dest))
+        }
+        return copiedId
+    }
+
+    fun copyInventoryItem(itemId: UUID, targetFolderId: UUID, newName: String = "") {
+        requireConnected()
+        scope.launch {
+            try {
+                copyInventoryItemAsync(itemId, targetFolderId, newName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not copy item"))
             }
         }
     }
