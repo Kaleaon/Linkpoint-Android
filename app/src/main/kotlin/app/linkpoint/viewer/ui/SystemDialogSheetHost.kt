@@ -35,16 +35,10 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -75,6 +69,9 @@ import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
@@ -260,8 +257,9 @@ fun AutoPilotFloatingChip(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            FilledTonalButton(
+            ThemedButton(
                 onClick = onStop,
+                variant = ThemedButtonVariant.TONAL,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -478,8 +476,9 @@ private fun SystemDialogSheetContainer(
                         }
                     }
                 }
-                TextButton(
+                ThemedButton(
                     onClick = onClose,
+                    variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("system_dialog_close"),
@@ -538,7 +537,7 @@ private fun RegionRestartSheetContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(
+            ThemedButton(
                 onClick = onTeleportHome,
                 shape = CircleShape,
                 modifier = Modifier
@@ -547,8 +546,9 @@ private fun RegionRestartSheetContent(
             ) {
                 Text(stringResource(R.string.region_restart_teleport_home), fontWeight = FontWeight.Bold)
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = onStay,
+                variant = ThemedButtonVariant.OUTLINED,
                 shape = CircleShape,
                 border = BorderStroke(1.dp, cs.primary),
                 modifier = Modifier
@@ -557,8 +557,9 @@ private fun RegionRestartSheetContent(
             ) {
                 Text(stringResource(R.string.region_restart_stay), color = cs.primary, fontWeight = FontWeight.SemiBold)
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
                 shape = CircleShape,
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier
@@ -605,8 +606,9 @@ private fun SimulatorAlertSheetContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
         ) {
-            OutlinedButton(
+            ThemedButton(
                 onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("simulator_alert_dismiss"),
@@ -777,7 +779,7 @@ private fun OfferSheetContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(
+            ThemedButton(
                 onClick = { host.session.acceptOffer(offer) },
                 enabled = !lureBlockedByRlva,
                 modifier = Modifier
@@ -786,8 +788,9 @@ private fun OfferSheetContent(
             ) {
                 Text(acceptLabel)
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = { host.session.declineOffer(offer) },
+                variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offer_decline_button"),
@@ -795,7 +798,7 @@ private fun OfferSheetContent(
                 Text(stringResource(R.string.system_dialog_offer_decline))
             }
             if (blockableSenderId != null) {
-                TextButton(
+                ThemedButton(
                     onClick = {
                         host.session.declineOffer(offer)
                         host.session.muteEntity(
@@ -804,6 +807,7 @@ private fun OfferSheetContent(
                             isObject = (offer as? PendingOffer.InventoryOffer)?.isTaskOffer == true,
                         )
                     },
+                    variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("offer_block_button"),
@@ -855,8 +859,9 @@ private fun ScriptPermissionSheetContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            OutlinedButton(
+            ThemedButton(
                 onClick = { host.session.answerScriptPermission(prompt, grant = false) },
+                variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
@@ -866,7 +871,7 @@ private fun ScriptPermissionSheetContent(
             ) {
                 Text(stringResource(R.string.social_social_and_rlva_deny))
             }
-            Button(
+            ThemedButton(
                 onClick = { host.session.answerScriptPermission(prompt, grant = true) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -926,7 +931,7 @@ private fun ScriptDialogSheetContent(
             )
         }
         if (dialog.isTextBox) {
-            OutlinedTextField(
+            ThemedTextField(
                 value = typed,
                 onValueChange = { typed = it },
                 label = { Text(stringResource(R.string.shell_notification_center_response)) },
@@ -945,7 +950,7 @@ private fun ScriptDialogSheetContent(
                     .testTag("script_dialog_textbox_input"),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                ThemedButton(
                     onClick = { if (session.answerDialogText(dialog, typed)) typed = "" },
                     enabled = typed.isNotEmpty(),
                     modifier = Modifier
@@ -961,8 +966,9 @@ private fun ScriptDialogSheetContent(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 dialog.visibleButtons.forEachIndexed { idx, label ->
-                    FilledTonalButton(
+                    ThemedButton(
                         onClick = { session.answerDialog(dialog, idx) },
+                        variant = ThemedButtonVariant.TONAL,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
                         Text(label)
@@ -975,7 +981,7 @@ private fun ScriptDialogSheetContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            TextButton(
+            ThemedButton(
                 onClick = {
                     if (objectMuted) {
                         session.unmuteEntity(dialog.objectId, dialog.objectName)
@@ -983,6 +989,7 @@ private fun ScriptDialogSheetContent(
                         session.muteEntity(dialog.objectId, dialog.objectName.ifBlank { "Object" }, isObject = true)
                     }
                 },
+                variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("script_dialog_block_object"),
@@ -992,7 +999,7 @@ private fun ScriptDialogSheetContent(
                 Text(if (objectMuted) "Unblock object" else "Block object")
             }
             if (ownerId != null) {
-                TextButton(
+                ThemedButton(
                     onClick = {
                         if (ownerMuted) {
                             session.unmuteEntity(ownerId, dialog.ownerName)
@@ -1000,6 +1007,7 @@ private fun ScriptDialogSheetContent(
                             session.muteEntity(ownerId, dialog.ownerName.ifBlank { "Resident" }, isObject = false)
                         }
                     },
+                    variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("script_dialog_block_owner"),
@@ -1009,8 +1017,9 @@ private fun ScriptDialogSheetContent(
                     Text(if (ownerMuted) "Unblock owner" else "Block owner")
                 }
             }
-            TextButton(
+            ThemedButton(
                 onClick = { session.dismissDialog(dialog) },
+                variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("script_dialog_ignore"),
