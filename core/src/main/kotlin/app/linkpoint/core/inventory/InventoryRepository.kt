@@ -90,6 +90,45 @@ class InventoryRepository(
         )
     }
 
+    suspend fun deleteItemsWithVersions(
+        itemIds: List<String>,
+        maxConcurrency: Int = 6,
+    ): AisMutationResult<List<Boolean>> {
+        if (itemIds.isEmpty()) return AisMutationResult(emptyList())
+        val concurrency = maxConcurrency.coerceAtLeast(1)
+        return withFallback(
+            aisCall = { ais ->
+                val results = coroutineScope {
+                    val semaphore = Semaphore(concurrency)
+                    itemIds.map { itemId ->
+                        async {
+                            semaphore.withPermit {
+                                ais.deleteItemWithVersions(itemId)
+                            }
+                        }
+                    }.awaitAll()
+                }
+                val mergedVersions = LinkedHashMap<String, Int>()
+                for (res in results) {
+                    for ((catId, ver) in res.updatedCategoryVersions) {
+                        val existing = mergedVersions[catId]
+                        if (existing == null || ver > existing) {
+                            mergedVersions[catId] = ver
+                        }
+                    }
+                }
+                AisMutationResult(results.map { it.value }, mergedVersions)
+            },
+            udpCall = { AisMutationResult(itemIds.map { itemId -> udpDataSource.deleteItem(itemId) }) },
+        )
+    }
+
+    suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> =
+        withFallback(
+            aisCall = { it.deleteItemWithVersions(itemId) },
+            udpCall = { AisMutationResult(udpDataSource.deleteItem(itemId)) },
+        )
+
     suspend fun createLink(
         folderId: String,
         targetId: String,
@@ -121,6 +160,43 @@ class InventoryRepository(
             },
         )
     }
+
+    suspend fun createLinksWithVersions(
+        folderId: String,
+        links: List<AisLinkRequest>,
+    ): AisMutationResult<List<String>> {
+        if (links.isEmpty()) return AisMutationResult(emptyList())
+        return withFallback(
+            aisCall = { it.createLinksWithVersions(folderId, links) },
+            udpCall = {
+                AisMutationResult(
+                    links.map { req ->
+                        udpDataSource.linkItem(
+                            folderId = folderId,
+                            targetId = req.targetId,
+                            assetType = req.assetType,
+                            invType = req.invType,
+                            name = req.name,
+                            description = req.description,
+                        )
+                    },
+                )
+            },
+        )
+    }
+
+    suspend fun createLinkWithVersions(
+        folderId: String,
+        targetId: String,
+        assetType: Int = 24,
+        invType: Int = 18,
+        name: String,
+        description: String = "",
+    ): AisMutationResult<String> =
+        withFallback(
+            aisCall = { it.createLinkWithVersions(folderId, targetId, assetType, invType, name, description) },
+            udpCall = { AisMutationResult(udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description)) },
+        )
 
     private suspend inline fun <T> withFallback(
         aisCall: (AisOperations) -> T,
