@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +27,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -78,7 +78,7 @@ fun QuickPrefsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (status in PresenceStatus.entries) {
-                    FilterChip(
+                    ThemedChip(
                         selected = presenceCfg.status == status,
                         onClick = { host.setPresenceStatus(status) },
                         label = { Text(status.shortLabel) },
@@ -101,7 +101,7 @@ fun QuickPrefsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (placement in ThumbstickPlacement.entries) {
-                    FilterChip(
+                    ThemedChip(
                         selected = thumbstickPlacement == placement,
                         onClick = { host.setThumbstickPlacement(placement) },
                         label = { Text(placement.label) },
@@ -124,7 +124,7 @@ fun QuickPrefsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (preset in listOf("Region", "Midday", "Portrait", "Sunset", "Midnight")) {
-                    FilterChip(
+                    ThemedChip(
                         selected = phototoolsSky.activePreset == preset,
                         onClick = {
                             applyQuickSkyPreset(host, preset)

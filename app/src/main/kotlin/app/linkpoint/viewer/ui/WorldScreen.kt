@@ -83,19 +83,15 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -183,6 +179,10 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 
 private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, PHOTOTOOLS, POSER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO }
 
@@ -1618,7 +1618,7 @@ fun WorldScreen(
                                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                             )
                                         }
-                                        TextButton(
+                                        ThemedButton(
                                             onClick = {
                                                 renderer.resetHudLayout()
                                                 hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
@@ -1626,10 +1626,11 @@ fun WorldScreen(
                                             modifier = Modifier
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                 .testTag("world_hud_adjust_reset"),
+                                            variant = ThemedButtonVariant.TEXT,
                                         ) {
                                             Text(stringResource(R.string.world_lsl_script_editor_reset), color = cs.onSurfaceVariant)
                                         }
-                                        FilledTonalButton(
+                                        ThemedButton(
                                             onClick = {
                                                 performHaptic(HapticEffect.CONFIRM)
                                                 hudEditLayoutMode = false
@@ -1643,6 +1644,7 @@ fun WorldScreen(
                                             modifier = Modifier
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                 .testTag("world_hud_adjust_done"),
+                                            variant = ThemedButtonVariant.TONAL,
                                         ) {
                                             Text(stringResource(R.string.world_world_ao_done), fontWeight = FontWeight.SemiBold)
                                         }
@@ -1670,8 +1672,9 @@ fun WorldScreen(
                                             style = MaterialTheme.typography.labelLarge,
                                             modifier = Modifier.weight(1f, fill = false),
                                         )
-                                        FilledTonalButton(
+                                        ThemedButton(
                                             onClick = { renderer.pickDiagnosticCenter() },
+                                            variant = ThemedButtonVariant.TONAL,
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                             modifier = Modifier
                                                 .defaultMinSize(minHeight = 48.dp)
@@ -1679,8 +1682,9 @@ fun WorldScreen(
                                         ) {
                                             Text(stringResource(R.string.world_diagnostic_inspect_reticle))
                                         }
-                                        TextButton(
+                                        ThemedButton(
                                             onClick = { diagnosticPickMode = false },
+                                            variant = ThemedButtonVariant.TEXT,
                                             modifier = Modifier
                                                 .defaultMinSize(minHeight = 48.dp)
                                                 .testTag("world_diagnostic_pick_cancel"),
@@ -1742,11 +1746,12 @@ fun WorldScreen(
                                                 style = MaterialTheme.typography.bodySmall,
                                             )
                                         }
-                                        TextButton(
+                                        ThemedButton(
                                             onClick = {
                                                 host.dismissRenderFallbackNotice()
                                                 onOpenGraphicsSettings()
                                             },
+                                            variant = ThemedButtonVariant.TEXT,
                                             modifier = Modifier
                                                 .defaultMinSize(minHeight = 48.dp)
                                                 .testTag("render_fallback_settings_button"),
@@ -2058,7 +2063,7 @@ fun WorldScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FilterChip(
+                            ThemedChip(
                                 selected = hudEditLayoutMode,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -2144,7 +2149,7 @@ fun WorldScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FilledTonalButton(
+                            ThemedButton(
                                 onClick = { pulseVerticalStep(1) },
                                 interactionSource = upInteraction,
                                 shape = MaterialTheme.shapes.small,
@@ -2153,8 +2158,9 @@ fun WorldScreen(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .semantics { contentDescription = "Up" }
                                     .testTag("world_fly_up"),
+                                variant = ThemedButtonVariant.TONAL,
                             ) { Text(stringResource(R.string.world_world_up)) }
-                            FilledTonalButton(
+                            ThemedButton(
                                 onClick = { pulseVerticalStep(-1) },
                                 interactionSource = downInteraction,
                                 shape = MaterialTheme.shapes.small,
@@ -2163,6 +2169,7 @@ fun WorldScreen(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .semantics { contentDescription = "Down" }
                                     .testTag("world_fly_down"),
+                                variant = ThemedButtonVariant.TONAL,
                             ) { Text(stringResource(R.string.world_world_down)) }
                         }
                     }
@@ -2171,7 +2178,7 @@ fun WorldScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FilterChip(
+                        ThemedChip(
                             selected = camControlsExpanded || abs(localHoverHeight) > 0.004f,
                             onClick = {
                                 performHaptic(HapticEffect.CHIP_TAP)
@@ -2188,7 +2195,7 @@ fun WorldScreen(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_cam_controls_toggle"),
                         )
-                        FilterChip(
+                        ThemedChip(
                             selected = isFlying,
                             onClick = {
                                 val nextFly = !host.session.isFlying.value
@@ -2214,7 +2221,7 @@ fun WorldScreen(
                         )
                         if (wornHuds.isNotEmpty()) {
                             Box {
-                                FilterChip(
+                                ThemedChip(
                                     selected = displayedHud != null,
                                     onClick = {
                                         performHaptic(HapticEffect.CHIP_TAP)
@@ -2280,7 +2287,7 @@ fun WorldScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (isSeated) {
-                        FilledTonalButton(
+                        ThemedButton(
                             onClick = {
                                 performHaptic(HapticEffect.CONFIRM)
                                 host.session.standUp()
@@ -2294,6 +2301,7 @@ fun WorldScreen(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
                                 .testTag("world_stand_up_button"),
+                            variant = ThemedButtonVariant.TONAL,
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.EventSeat,
@@ -2321,7 +2329,7 @@ fun WorldScreen(
                                     text = banner.second,
                                     style = MaterialTheme.typography.labelMedium,
                                 )
-                                TextButton(
+                                ThemedButton(
                                     onClick = {
                                         selectedPick = banner.first
                                         quickTouchBanner = null
@@ -2329,6 +2337,7 @@ fun WorldScreen(
                                         camControlsExpanded = false
                                     },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_quick_touch_open_sheet"),
+                                    variant = ThemedButtonVariant.TEXT,
                                 ) { Text(stringResource(R.string.world_world_menu)) }
                             }
                         }
@@ -2401,13 +2410,14 @@ fun WorldScreen(
                                 color = cs.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(
+                            ThemedButton(
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
                                     camMode = renderer.cameraRig.mode
                                     camModeLabel = renderer.cameraRig.mode.label
                                 },
+                                variant = ThemedButtonVariant.TEXT,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_cam_reset_default"),
@@ -2446,7 +2456,7 @@ fun WorldScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            FilterChip(
+                            ThemedChip(
                                 selected = camMode == CameraMode.ORBIT,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -2459,7 +2469,7 @@ fun WorldScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_cam_mode_follow"),
                             )
-                            FilterChip(
+                            ThemedChip(
                                 selected = camMode == CameraMode.FOCUS,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -2472,7 +2482,7 @@ fun WorldScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_cam_mode_free_orbit"),
                             )
-                            FilterChip(
+                            ThemedChip(
                                 selected = camMode == CameraMode.FREE_PAN,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -2485,7 +2495,7 @@ fun WorldScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_cam_mode_pan_only"),
                             )
-                            FilterChip(
+                            ThemedChip(
                                 selected = camMode == CameraMode.MOUSELOOK,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -2517,7 +2527,7 @@ fun WorldScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             for (preset in CameraSnapPreset.entries) {
-                                FilterChip(
+                                ThemedChip(
                                     selected = false,
                                     onClick = {
                                         performHaptic(HapticEffect.CHIP_TAP)
@@ -2540,7 +2550,7 @@ fun WorldScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 for (bookmark in savedCameraBookmarks) {
-                                    FilterChip(
+                                    ThemedChip(
                                         selected = false,
                                         onClick = {
                                             performHaptic(HapticEffect.CHIP_TAP)
@@ -2561,13 +2571,14 @@ fun WorldScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FilledTonalButton(
+                            ThemedButton(
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     val captured = renderer.cameraRig.captureCustomAngle(host.session.bodyYawRadians)
                                     host.saveCustomCameraSnap(captured)
                                     savedCustomSnap = captured
                                 },
+                                variant = ThemedButtonVariant.TONAL,
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -2583,15 +2594,16 @@ fun WorldScreen(
                                 Text(stringResource(R.string.camera_snap_set_angle))
                             }
                             val customSnap = savedCustomSnap
-                            FilledTonalButton(
+                            ThemedButton(
                                 enabled = customSnap != null,
                                 onClick = {
-                                    val angle = customSnap ?: return@FilledTonalButton
+                                    val angle = customSnap ?: return@ThemedButton
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     renderer.cameraRig.snapToCustomAngle(angle, host.session.bodyYawRadians)
                                     camMode = renderer.cameraRig.mode
                                     camModeLabel = renderer.cameraRig.mode.label
                                 },
+                                variant = ThemedButtonVariant.TONAL,
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -2688,12 +2700,13 @@ fun WorldScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = cs.onSurface,
                             )
-                            TextButton(
+                            ThemedButton(
                                 onClick = {
                                     performHaptic(HapticEffect.CONFIRM)
                                     host.setLocalHoverHeight(0f, syncImmediately = true)
                                 },
                                 enabled = abs(localHoverHeight) > 0.004f,
+                                variant = ThemedButtonVariant.TEXT,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_hover_reset"),
@@ -2701,7 +2714,7 @@ fun WorldScreen(
                                 Text(stringResource(R.string.hover_height_reset))
                             }
                         }
-                        Slider(
+                        SkinSlider(
                             value = localHoverHeight,
                             onValueChange = { next ->
                                 val prevZero = abs(localHoverHeight) < 0.005f
