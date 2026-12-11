@@ -2072,7 +2072,6 @@ fun ParcelScreen(host: ViewerHost) {
 @Composable
 fun ObjectsScreen(host: ViewerHost) {
     val session = host.session
-    val region by session.region.collectAsState()
     val isSeated by session.isSeated.collectAsState()
     val propsMap by session.objectProperties.collectAsState()
     val knownNames by session.knownNames.collectAsState()
@@ -2092,7 +2091,7 @@ fun ObjectsScreen(host: ViewerHost) {
         selfId?.let { id -> objects.firstOrNull { it.isAvatar && it.fullId == id } }
             ?.let { session.scene.worldTransform(it)?.first }
     }
-    val me = ownAvatarPos ?: region?.position?.let { Vec3(it[0], it[1], it[2]) }
+    val me = ownAvatarPos ?: session.agentPosition.value
 
     val rows = remember(objects, me) {
         objects

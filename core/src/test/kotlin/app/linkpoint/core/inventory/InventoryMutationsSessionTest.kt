@@ -596,6 +596,7 @@ class InventoryMutationsSessionTest {
                         contentType: String?,
                         headers: Map<String, String>,
                         timeoutMs: Int,
+                        maxResponseBytes: Int,
                     ): HttpResponse {
                         if (method == "COPY" && url == "http://sim.test/ais/item/$notecardItemId") {
                             calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), headers)

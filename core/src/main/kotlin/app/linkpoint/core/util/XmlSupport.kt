@@ -21,7 +21,7 @@ internal object XmlSupport {
         val factory = DocumentBuilderFactory.newInstance()
         // Never resolve DTDs or external entities on untrusted XML inputs.
         for ((feature, value) in XXE_FEATURES) {
-            runCatching { factory.setFeature(feature, value) }
+            runCatching { factory.setFeature(feature, value) }.getOrNull()
         }
         factory.isExpandEntityReferences = false
         return factory.newDocumentBuilder()
