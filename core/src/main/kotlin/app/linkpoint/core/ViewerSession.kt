@@ -4597,8 +4597,13 @@ class ViewerSession(
         }
     }
 
-    private suspend fun ensureInventoryFolderLoaded(folderId: UUID): Boolean {
-        if (folderId in _inventory.value.loaded) return true
+    private suspend fun ensureInventoryFolderLoaded(folderId: UUID): Boolean =
+        ensureInventoryFoldersLoaded(listOf(folderId))
+
+    private suspend fun ensureInventoryFoldersLoaded(folderIds: Collection<UUID>): Boolean {
+        val loaded = _inventory.value.loaded
+        val unloadedIds = folderIds.distinct().filter { it !in loaded }
+        if (unloadedIds.isEmpty()) return true
         if (_state.value != ConnectionState.CONNECTED) return false
         if (_capabilities.value.isEmpty() && capsJob?.isActive == true) {
             withTimeoutOrNull(3_000L) {
@@ -4607,7 +4612,7 @@ class ViewerSession(
         }
         if ("FetchInventoryDescendents2" !in _capabilities.value) return false
         return try {
-            fetchInventoryFolder(folderId)
+            fetchInventoryFolders(unloadedIds)
             true
         } catch (e: CancellationException) {
             throw e
@@ -4654,21 +4659,49 @@ class ViewerSession(
             if (next == null) return null
             current = next
         }
-        ensureInventoryFolderLoaded(current.id)
-        if (includeDescendants) {
-            val visited = HashSet<UUID>()
-            visited += current.id
-            val queue = ArrayDeque<InventoryFolder>()
-            for (child in rlva.visibleSharedSubfolders(_inventory.value, current.id)) {
-                if (visited.add(child.id)) queue.addLast(child)
+        if (!includeDescendants) {
+            ensureInventoryFolderLoaded(current.id)
+            return current
+        }
+        val expanded = HashSet<UUID>()
+        val discovered = LinkedHashSet<UUID>()
+        discovered += current.id
+        var frontier = listOf(current.id)
+        while (frontier.isNotEmpty()) {
+            // Walk currently known visible descendants from the frontier in level-order (BFS) so
+            // folders already present in inventory-skeleton pack densely into bounded batches,
+            // while still discovering any newly revealed subfolders in subsequent level-order waves.
+            val wave = ArrayList<UUID>()
+            val bfs = ArrayDeque<UUID>()
+            for (id in frontier) {
+                bfs.addLast(id)
             }
-            while (queue.isNotEmpty()) {
-                val folder = queue.removeFirst()
-                ensureInventoryFolderLoaded(folder.id)
-                for (child in rlva.visibleSharedSubfolders(_inventory.value, folder.id)) {
-                    if (visited.add(child.id)) queue.addLast(child)
+            val invSnapshot = _inventory.value
+            while (bfs.isNotEmpty()) {
+                val id = bfs.removeFirst()
+                if (!expanded.add(id)) continue
+                wave += id
+                for (child in rlva.visibleSharedSubfolders(invSnapshot, id)) {
+                    if (discovered.add(child.id)) {
+                        bfs.addLast(child.id)
+                    }
                 }
             }
+            val loadedSnapshot = _inventory.value.loaded
+            val unloadedIds = wave.filter { it !in loadedSnapshot }
+            if (unloadedIds.isNotEmpty()) {
+                ensureInventoryFoldersLoaded(unloadedIds)
+            }
+            val updatedInv = _inventory.value
+            val nextFrontier = ArrayList<UUID>()
+            for (id in wave) {
+                for (child in rlva.visibleSharedSubfolders(updatedInv, id)) {
+                    if (discovered.add(child.id)) {
+                        nextFrontier += child.id
+                    }
+                }
+            }
+            frontier = nextFrontier
         }
         return current
     }
@@ -6111,17 +6144,33 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
             return false
         }
-        if (folderId !in _inventory.value.loaded) {
-            fetchInventoryFolder(folderId)
-        }
         val cofId = currentOutfitFolderId()
-        if (cofId != null && cofId !in _inventory.value.loaded) {
-            try {
-                fetchInventoryFolder(cofId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Best-effort COF sync before equipping outfit.
+        val loadedBefore = _inventory.value.loaded
+        val needOutfit = folderId !in loadedBefore
+        val needCof = cofId != null && cofId != folderId && cofId !in loadedBefore
+        when {
+            needOutfit && needCof -> {
+                try {
+                    fetchInventoryFolders(listOf(folderId, cofId))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Preserve best-effort COF sync: if the outfit folder already loaded, continue;
+                    // otherwise retry only the outfit folder so a COF error does not block wearing.
+                    if (folderId !in _inventory.value.loaded) {
+                        fetchInventoryFolder(folderId)
+                    }
+                }
+            }
+            needOutfit -> fetchInventoryFolder(folderId)
+            needCof -> {
+                try {
+                    fetchInventoryFolder(cofId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort COF sync before equipping outfit.
+                }
             }
         }
 
@@ -8888,9 +8937,50 @@ class ViewerSession(
 
     /** Fetch the contents of one inventory folder through the region's inventory capability. */
     suspend fun fetchInventoryFolder(folderId: UUID) {
+        fetchInventoryFolders(listOf(folderId))
+    }
+
+    /**
+     * Fetch the contents of one or more inventory folders through the region's
+     * `FetchInventoryDescendents2` capability, batching up to [INVENTORY_FETCH_BATCH_SIZE]
+     * deduplicated folders per POST request. If a simulator returns only a subset of requested
+     * folders in a batch response, omitted folders are automatically retried individually before
+     * throwing an error.
+     */
+    suspend fun fetchInventoryFolders(folderIds: Collection<UUID>) {
+        val uniqueIds = folderIds.distinct()
+        if (uniqueIds.isEmpty()) return
         requireConnected()
-        val cap = _capabilities.value["FetchInventoryDescendents2"] ?: throw java.io.IOException("This region does not offer inventory fetching")
-        val request = Llsd.toXml(mapOf("folders" to listOf(mapOf("folder_id" to folderId, "owner_id" to agentId, "fetch_folders" to true, "fetch_items" to true, "sort_order" to 1))))
+        val cap = _capabilities.value["FetchInventoryDescendents2"]
+            ?: throw java.io.IOException("This region does not offer inventory fetching")
+        for (chunk in uniqueIds.chunked(INVENTORY_FETCH_BATCH_SIZE)) {
+            val returnedIds = fetchInventoryFolderBatch(cap, chunk)
+            val missingIds = chunk.filter { it !in returnedIds }
+            if (missingIds.isNotEmpty()) {
+                if (chunk.size == 1) {
+                    throw java.io.IOException("Inventory service did not return the requested folder.")
+                }
+                for (missingId in missingIds) {
+                    val retryReturned = fetchInventoryFolderBatch(cap, listOf(missingId))
+                    if (missingId !in retryReturned) {
+                        throw java.io.IOException("Inventory service did not return the requested folder.")
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun fetchInventoryFolderBatch(cap: String, requestedIds: List<UUID>): Set<UUID> {
+        val folderRequests = requestedIds.map { folderId ->
+            mapOf(
+                "folder_id" to folderId,
+                "owner_id" to agentId,
+                "fetch_folders" to true,
+                "fetch_items" to true,
+                "sort_order" to 1,
+            )
+        }
+        val request = Llsd.toXml(mapOf("folders" to folderRequests))
         val r = http.post(cap, request.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 60_000)
         if (!r.ok) throw java.io.IOException("Inventory service answered HTTP ${r.status}")
         val response = try {
@@ -8908,8 +8998,8 @@ class ViewerSession(
         val newItems = HashMap<UUID, List<InventoryItem>>()
         // One malformed record must not kill the whole fetch (2.0.36 fatal, fingerprint
         // 5f65089e…: a single item without an ID threw out of the folder load). Skip and
-        // telemetry-log bad records; the rest of the inventory still lands. Only a response
-        // with no usable requested folder at all (checked below) stays an error.
+        // telemetry-log bad records; the rest of the inventory still lands. Missing requested
+        // folders are handled by the caller (individual retry on batch partial response, or error).
         var skippedRecords = 0
         for (record in folderRecords) {
             val fm = record.asLlsdMap()
@@ -9039,8 +9129,9 @@ class ViewerSession(
                 "Skipped $skippedRecords malformed inventory record(s) without a usable ID/parent",
             )
         }
-        if (folderId !in newItems) {
-            throw java.io.IOException("Inventory service did not return the requested folder.")
+        val returnedIds = newItems.keys.toSet()
+        if (requestedIds.none { it in returnedIds }) {
+            return emptySet()
         }
         _inventory.update { st ->
             // Preserve system folder `typeDefault` and known `version` when `FetchInventoryDescendents2`
@@ -9051,7 +9142,7 @@ class ViewerSession(
                 val effectiveVersion = if (fetched.id in childCategoriesWithVersion) fetched.version else (prior?.version ?: fetched.version)
                 fetched.id to fetched.copy(typeDefault = effectiveType, version = effectiveVersion)
             }
-            val refreshedParents = newItems.keys
+            val refreshedParents = returnedIds
             val returnedChildren = folderUpdates.groupBy { it.parentId }.mapValues { (_, children) -> children.map { it.id }.toSet() }
             val removedFolders = refreshedParents
                 .flatMap { parentId ->
@@ -9068,16 +9159,17 @@ class ViewerSession(
             st.copy(
                 folders = updatedFolders,
                 items = (st.items - removedFolders) + newItems,
-                loaded = (st.loaded - removedFolders) + newItems.keys,
+                loaded = (st.loaded - removedFolders) + returnedIds,
             )
         }
         recordKnownInventoryIds(
             buildList {
-                add(folderId)
+                addAll(returnedIds)
                 folderUpdates.forEach { add(it.id) }
                 newItems.values.forEach { list -> list.forEach { add(it.id) } }
             },
         )
+        return returnedIds
     }
 
     private fun clearOfferProvenance() {
@@ -10529,6 +10621,8 @@ class ViewerSession(
         const val FT_CURRENT_OUTFIT = 46
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25
+        /** Maximum number of folder IDs batched into a single `FetchInventoryDescendents2` POST. */
+        const val INVENTORY_FETCH_BATCH_SIZE = 12
         private const val SIT_TRANSITION_GRACE_MS = 3_000L
         private const val SIT_REQUEST_TIMEOUT_MS = 5_000L
         private const val SIT_AUTOPILOT_TIMEOUT_MS = 15_000L

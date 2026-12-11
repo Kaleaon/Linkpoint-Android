@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -108,5 +109,89 @@ class OutfitsAppearanceErrorHandlingTest {
             "OutfitsAppearanceScreen must rethrow CancellationException in error handlers",
             src.contains("catch (e: CancellationException)"),
         )
+        assertTrue(
+            "OutfitsAppearanceScreen must batch COF and My Outfits via fetchInventoryFolders",
+            src.contains("fetchOutfitScreenFolders(") && src.contains("host.session::fetchInventoryFolders"),
+        )
+    }
+
+    @Test
+    fun outfitsScreenBatchesUnloadedCofAndMyOutfitsIntoSingleCall() = runBlocking {
+        val cofId = UUID(0, 101)
+        val myOutfitsId = UUID(0, 102)
+        val calls = mutableListOf<List<UUID>>()
+
+        // Initial load with both unloaded -> 1 batched call with [cofId, myOutfitsId].
+        assertNull(
+            fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = emptySet(),
+                fetchFolders = { calls += it },
+            ),
+        )
+        assertEquals(listOf(listOf(cofId, myOutfitsId)), calls)
+
+        // Initial load when cofId is already loaded -> only myOutfitsId is requested.
+        calls.clear()
+        assertNull(
+            fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = setOf(cofId),
+                fetchFolders = { calls += it },
+            ),
+        )
+        assertEquals(listOf(listOf(myOutfitsId)), calls)
+
+        // Initial load when both are already loaded -> 0 calls.
+        calls.clear()
+        assertNull(
+            fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = setOf(cofId, myOutfitsId),
+                fetchFolders = { calls += it },
+            ),
+        )
+        assertTrue(calls.isEmpty())
+
+        // Refresh (loadedFolders = null) -> 1 batched call with both folders.
+        assertNull(
+            fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = null,
+                fetchFolders = { calls += it },
+            ),
+        )
+        assertEquals(listOf(listOf(cofId, myOutfitsId)), calls)
+    }
+
+    @Test
+    fun outfitsScreenBatchFetchHandlesErrorsAndRethrowsCancellation() = runBlocking {
+        val cofId = UUID(0, 201)
+        val myOutfitsId = UUID(0, 202)
+        assertEquals(
+            "Could not refresh outfit folders.",
+            fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = null,
+                fallbackError = "Could not refresh outfit folders.",
+                fetchFolders = { throw IOException("  ") },
+            ),
+        )
+        try {
+            fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = null,
+                fetchFolders = { throw CancellationException("cancelled") },
+            )
+            fail("Expected CancellationException to be rethrown")
+        } catch (_: CancellationException) {
+            // Expected.
+        }
     }
 }

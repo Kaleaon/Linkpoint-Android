@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -104,6 +105,28 @@ internal suspend fun executeInventoryFolderFetch(
     throw e
 } catch (e: Exception) {
     e.message?.takeIf { it.isNotBlank() } ?: fallbackError
+}
+
+/**
+ * Batches the Current Outfit and My Outfits folder fetches into a single `FetchInventoryDescendents2`
+ * request. When [loadedFolders] is provided, already-loaded folders are skipped; when `null`, all
+ * non-null folders are refreshed.
+ */
+internal suspend fun fetchOutfitScreenFolders(
+    cofId: UUID?,
+    myOutfitsId: UUID?,
+    loadedFolders: Set<UUID>?,
+    fallbackError: String = "Could not load outfit folders.",
+    fetchFolders: suspend (List<UUID>) -> Unit,
+): String? {
+    val folderIds = buildList {
+        if (cofId != null && (loadedFolders == null || cofId !in loadedFolders)) add(cofId)
+        if (myOutfitsId != null && (loadedFolders == null || myOutfitsId !in loadedFolders)) add(myOutfitsId)
+    }
+    if (folderIds.isEmpty()) return null
+    return executeInventoryFolderFetch(fallbackError) {
+        fetchFolders(folderIds)
+    }
 }
 
 /**
@@ -160,18 +183,13 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
     LaunchedEffect(cofId, myOutfitsId) {
         loading = true
         try {
-            var fetchError: String? = null
-            if (cofId != null && cofId !in inv.loaded) {
-                fetchError = executeInventoryFolderFetch("Could not load Current Outfit folder.") {
-                    host.session.fetchInventoryFolder(cofId)
-                }
-            }
-            if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
-                val outfitsErr = executeInventoryFolderFetch("Could not load My Outfits folder.") {
-                    host.session.fetchInventoryFolder(myOutfitsId)
-                }
-                if (fetchError == null) fetchError = outfitsErr
-            }
+            val fetchError = fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = inv.loaded,
+                fallbackError = "Could not load outfit folders.",
+                fetchFolders = host.session::fetchInventoryFolders,
+            )
             if (fetchError != null) status = fetchError
         } finally {
             loading = false
@@ -218,18 +236,13 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             scope.launch {
                                 loading = true
                                 try {
-                                    var fetchError: String? = null
-                                    if (cofId != null) {
-                                        fetchError = executeInventoryFolderFetch("Could not refresh Current Outfit folder.") {
-                                            host.session.fetchInventoryFolder(cofId)
-                                        }
-                                    }
-                                    if (myOutfitsId != null) {
-                                        val outfitsErr = executeInventoryFolderFetch("Could not refresh My Outfits folder.") {
-                                            host.session.fetchInventoryFolder(myOutfitsId)
-                                        }
-                                        if (fetchError == null) fetchError = outfitsErr
-                                    }
+                                    val fetchError = fetchOutfitScreenFolders(
+                                        cofId = cofId,
+                                        myOutfitsId = myOutfitsId,
+                                        loadedFolders = null,
+                                        fallbackError = "Could not refresh outfit folders.",
+                                        fetchFolders = host.session::fetchInventoryFolders,
+                                    )
                                     if (fetchError != null) status = fetchError
                                 } finally {
                                     loading = false

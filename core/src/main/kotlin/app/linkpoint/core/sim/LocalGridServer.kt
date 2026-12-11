@@ -321,30 +321,32 @@ class LocalGridServer(
     private fun inventory(body: ByteArray, owner: Account): HttpResponse {
         val request = Llsd.parseXml(body) as? Map<*, *> ?: throw IllegalArgumentException("Missing inventory request")
         val folders = request["folders"] as? List<*> ?: emptyList<Any>()
-        val id = ((folders.firstOrNull() as? Map<*, *>)?.get("folder_id") as? UUID)
-            ?: return xml(Llsd.toXml(mapOf("folders" to emptyList<Any>())))
-        if (owner.root != id && listOf("Objects", "Notecards", "Textures").none { childId(owner.root, it) == id }) {
-            return xml(Llsd.toXml(mapOf("folders" to emptyList<Any>())))
-        }
-        val isRoot = owner.root == id
-        val categories = if (isRoot) inventoryChildren(owner.root) else emptyList()
-        val items = when (id) {
-            childId(owner.root, "Objects") -> listOf(inventoryItem(owner.id, id, "Starter cube", 6))
-            childId(owner.root, "Notecards") -> listOf(inventoryItem(owner.id, id, "Welcome", 7))
-            childId(owner.root, "Textures") -> listOf(inventoryItem(owner.id, id, "Local texture", 0))
-            else -> emptyList()
-        }
-        val bodyMap = mapOf(
-            "folders" to listOf(mapOf(
+        val knownChildren = setOf(
+            childId(owner.root, "Objects"),
+            childId(owner.root, "Notecards"),
+            childId(owner.root, "Textures"),
+        )
+        val responseFolders = folders.mapNotNull { entry ->
+            val id = (entry as? Map<*, *>)?.get("folder_id") as? UUID ?: return@mapNotNull null
+            if (owner.root != id && id !in knownChildren) return@mapNotNull null
+            val isRoot = owner.root == id
+            val categories = if (isRoot) inventoryChildren(owner.root) else emptyList()
+            val items = when (id) {
+                childId(owner.root, "Objects") -> listOf(inventoryItem(owner.id, id, "Starter cube", 6))
+                childId(owner.root, "Notecards") -> listOf(inventoryItem(owner.id, id, "Welcome", 7))
+                childId(owner.root, "Textures") -> listOf(inventoryItem(owner.id, id, "Local texture", 0))
+                else -> emptyList()
+            }
+            mapOf(
                 "folder_id" to id,
                 "owner_id" to owner.id,
                 "version" to 1,
                 "descendents" to categories.size + items.size,
                 "categories" to categories,
                 "items" to items,
-            )),
-        )
-        return xml(Llsd.toXml(bodyMap))
+            )
+        }
+        return xml(Llsd.toXml(mapOf("folders" to responseFolders)))
     }
 
     private fun inventorySkeleton(root: UUID): List<Map<String, Any>> =
