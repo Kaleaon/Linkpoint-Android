@@ -267,7 +267,8 @@ class RlvaSharedFolderAndVisionTest {
                 while (session.agentPosition.value == null && System.currentTimeMillis() < deadline) {
                     delay(20)
                 }
-                val ownPos = session.agentPosition.value ?: Vec3(128f, 128f, 25f)
+                val ownPos = session.agentPosition.value?.let { floatArrayOf(it.x, it.y, it.z) }
+                    ?: floatArrayOf(128f, 128f, 25f)
 
                 val collarId = UUID.randomUUID()
                 val exemptSender = UUID.randomUUID()
@@ -284,8 +285,8 @@ class RlvaSharedFolderAndVisionTest {
                 assertTrue(session.rlvaVisionSphere.value.active)
 
                 // 1. Touch beyond 1.5m is refused; touch within 1.0m succeeds.
-                val farPos = Vec3(ownPos.x + 5.0f, ownPos.y, ownPos.z)
-                val nearPos = Vec3(ownPos.x + 1.0f, ownPos.y, ownPos.z)
+                val farPos = Vec3(ownPos[0] + 5.0f, ownPos[1], ownPos[2])
+                val nearPos = Vec3(ownPos[0] + 1.0f, ownPos[1], ownPos[2])
                 assertFalse(session.touchObject(2L, 0, farPos, Vec3.ZERO, Vec3.ZERO))
                 assertTrue(session.touchObject(2L, 0, nearPos, Vec3.ZERO, Vec3.ZERO))
 

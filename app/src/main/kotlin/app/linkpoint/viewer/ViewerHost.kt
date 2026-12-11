@@ -756,9 +756,8 @@ class ViewerHost(
             }
         }
         scope.launch {
-            // RegionInfo.position is a FloatArray (reference equality), so every
-            // ~1 s position sync re-emits an "unequal" region. Breadcrumb only
-            // actual region changes, not position updates (issue #50).
+            // Breadcrumb only actual region changes: the region flow re-emits
+            // on handshake/movement updates for the same region (issue #50).
             session.region
                 .map { r -> r?.let { it.handle to it.name } }
                 .distinctUntilChanged()
