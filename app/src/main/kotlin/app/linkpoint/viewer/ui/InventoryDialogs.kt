@@ -22,20 +22,15 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryTabRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +60,11 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.text.DateFormat
 import java.util.Date
@@ -153,7 +153,7 @@ internal fun ResidentPickerDialog(
                 )
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         pendingNoCopyRecipient = null
                         onConfirmShare(recipient.id, recipient.displayName)
@@ -164,7 +164,10 @@ internal fun ResidentPickerDialog(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingNoCopyRecipient = null }) {
+                ThemedButton(
+                    onClick = { pendingNoCopyRecipient = null },
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -206,7 +209,7 @@ internal fun ResidentPickerDialog(
                         text = { Text(stringResource(R.string.inventory_share_tab_nearby)) },
                     )
                 }
-                OutlinedTextField(
+                ThemedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     placeholder = { Text(stringResource(R.string.inventory_share_search_placeholder)) },
@@ -275,7 +278,10 @@ internal fun ResidentPickerDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+            ) {
                 Text(stringResource(R.string.action_cancel))
             }
         },
@@ -385,7 +391,7 @@ internal fun InventoryPropertiesSheet(
                 value = item.permissionSummary(),
             )
 
-            OutlinedTextField(
+            ThemedTextField(
                 value = description,
                 onValueChange = { description = it.take(127) },
                 label = { Text(stringResource(R.string.inventory_properties_description)) },
@@ -481,7 +487,7 @@ internal fun InventoryPropertiesSheet(
                             InventorySaleType.COPY -> allowCopyToggle && allowTransferToggle && !saving
                             else -> allowTransferToggle && !saving
                         }
-                    FilterChip(
+                    ThemedChip(
                         selected = saleType == code,
                         onClick = { saleType = code },
                         enabled = optionEnabled,
@@ -491,7 +497,7 @@ internal fun InventoryPropertiesSheet(
                 }
             }
             if (saleType != InventorySaleType.NOT_FOR_SALE) {
-                OutlinedTextField(
+                ThemedTextField(
                     value = salePriceText,
                     onValueChange = { raw -> salePriceText = raw.filter { it.isDigit() }.take(7) },
                     label = { Text(stringResource(R.string.inventory_properties_sale_price)) },
@@ -520,14 +526,15 @@ internal fun InventoryPropertiesSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
             ) {
-                TextButton(
+                ThemedButton(
                     onClick = onDismiss,
                     enabled = !saving,
+                    variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
                     Text(stringResource(R.string.action_cancel))
                 }
-                Button(
+                ThemedButton(
                     onClick = {
                         val parsedPrice =
                             if (saleType == InventorySaleType.NOT_FOR_SALE) {
@@ -616,7 +623,7 @@ private fun PermissionSwitchRow(
                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                 },
         )
-        Switch(
+        ThemedSwitch(
             checked = checked,
             onCheckedChange = null,
             enabled = enabled,
