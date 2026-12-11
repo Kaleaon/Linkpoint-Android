@@ -17,13 +17,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,9 +39,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 
 /**
@@ -130,42 +129,51 @@ fun SkinSwitchIndicator(
         }
 
         NavChrome.LCARS_SPLIT_FRAME -> {
-            // LCARS split black-gapped horizontal lozenge rocker
+            // LCARS pill ON/OFF toggle matching approved Stitch design
+            val pillShape = RoundedCornerShape(999.dp)
+            val trackBg = if (checked) cs.primary else cs.surfaceContainerHigh
+            val trackFg = ColorContrast.bestOnColor(trackBg, cs.onPrimary, cs.onSurface, ColorContrast.WCAG_AA_TEXT)
             Row(
                 modifier = modifier
                     .alpha(disabledAlpha)
-                    .height(24.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color.Black)
-                    .border(1.dp, cs.primary.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
-                    .padding(2.dp)
-                    .testTag("skin_switch_lcars"),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    .size(width = 64.dp, height = 28.dp)
+                    .clip(pillShape)
+                    .background(trackBg)
+                    .border(1.dp, if (checked) cs.primary else cs.outlineVariant, pillShape)
+                    .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                val offBg = if (!checked) cs.secondary else cs.surfaceContainerHigh
-                val offFg = ColorContrast.bestOnColor(offBg, cs.onSecondary, cs.onSurface, ColorContrast.WCAG_AA_TEXT)
-                val onBg = if (checked) cs.primary else cs.surfaceContainerHigh
-                val onFg = ColorContrast.bestOnColor(onBg, cs.onPrimary, cs.onSurface, ColorContrast.WCAG_AA_TEXT)
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(topStart = 999.dp, bottomStart = 999.dp))
-                        .background(offBg)
-                        .padding(horizontal = 7.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("0", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, fontWeight = FontWeight.Black, color = offFg)
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(topEnd = 999.dp, bottomEnd = 999.dp))
-                        .background(onBg)
-                        .padding(horizontal = 7.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("1", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, fontWeight = FontWeight.Black, color = onFg)
+                if (checked) {
+                    Text(
+                        text = "ON",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = trackFg,
+                        modifier = Modifier.testTag("skin_switch_lcars"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(trackFg),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(trackFg),
+                    )
+                    Text(
+                        text = "OFF",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = trackFg,
+                        modifier = Modifier.testTag("skin_switch_lcars"),
+                    )
                 }
             }
         }
@@ -302,12 +310,39 @@ fun SkinSwitchIndicator(
         }
 
         else -> {
-            Switch(
-                checked = checked,
-                onCheckedChange = null,
-                enabled = enabled,
-                modifier = modifier,
-            )
+            // Semantic look-driven switch for remaining packs (Art Deco, Press, Polished, Orbital, Compact, M3 Expressive)
+            val resolved = LocalLinkpointLook.current
+            val trackShape = when (resolved.look.card) {
+                CardStyle.RULE, CardStyle.QUIET -> RoundedCornerShape(2.dp)
+                CardStyle.BOX -> RoundedCornerShape(6.dp)
+                else -> RoundedCornerShape(999.dp)
+            }
+            val thumbShape = when (resolved.look.card) {
+                CardStyle.RULE -> RectangleShape
+                CardStyle.QUIET -> RoundedCornerShape(1.dp)
+                else -> CircleShape
+            }
+            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 48.dp, height = 26.dp)
+                    .clip(trackShape)
+                    .background(trackBg)
+                    .border(resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, trackShape)
+                    .padding(3.dp)
+                    .testTag("skin_switch_${resolved.layoutKey}"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(if (resolved.look.card == CardStyle.RULE) 14.dp else 18.dp)
+                        .then(if (resolved.look.card == CardStyle.RULE) Modifier.rotate(45f) else Modifier)
+                        .clip(thumbShape)
+                        .background(thumbBg),
+                )
+            }
         }
     }
 }
@@ -492,12 +527,34 @@ fun SkinCheckboxIndicator(
         }
 
         else -> {
-            Checkbox(
-                checked = checked,
-                onCheckedChange = null,
-                enabled = enabled,
-                modifier = modifier,
-            )
+            // Semantic look-driven checkbox for remaining packs (Press, Polished, Orbital, Compact, M3 Expressive)
+            val resolved = LocalLinkpointLook.current
+            val boxShape = when (resolved.look.card) {
+                CardStyle.QUIET -> RoundedCornerShape(2.dp)
+                CardStyle.BOX -> RoundedCornerShape(4.dp)
+                CardStyle.TONAL -> RoundedCornerShape(6.dp)
+                else -> RoundedCornerShape(5.dp)
+            }
+            val fill = if (checked) resolved.controlTrackOn else Color.Transparent
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(20.dp)
+                    .clip(boxShape)
+                    .background(fill)
+                    .border(1.5.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, boxShape)
+                    .testTag("skin_checkbox_${resolved.layoutKey}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = resolved.controlThumbOn,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -677,19 +734,38 @@ fun SkinRadioIndicator(
         }
 
         else -> {
-            RadioButton(
-                selected = selected,
-                onClick = null,
-                enabled = enabled,
-                modifier = modifier,
-            )
+            // Semantic look-driven radio indicator for remaining packs (Press, Polished, Orbital, Compact, M3 Expressive)
+            val resolved = LocalLinkpointLook.current
+            val ringShape = if (resolved.look.card == CardStyle.QUIET) RoundedCornerShape(3.dp) else CircleShape
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(20.dp)
+                    .clip(ringShape)
+                    .border(
+                        width = if (selected) 2.dp else 1.5.dp,
+                        color = if (selected) resolved.controlTrackOn else resolved.controlBorder,
+                        shape = ringShape,
+                    )
+                    .testTag("skin_radio_${resolved.layoutKey}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(ringShape)
+                            .background(resolved.controlTrackOn),
+                    )
+                }
+            }
         }
     }
 }
 
 /**
  * Skin-native styled Material 3 [Slider] keeping identical touch drag, steps, haptics, and
- * TalkBack range semantics while rendering theme-authentic tracks and fader handles across skins.
+ * TalkBack range semantics while rendering theme-authentic tracks and fader handles across all 17 skins.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -703,72 +779,9 @@ fun SkinSlider(
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val navChrome = LocalLinkpointLayout.current.navChrome
+    val resolved = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val usesCustomChrome = navChrome in setOf(
-        NavChrome.PIP_BOY,
-        NavChrome.BOTTOM_TERMINAL,
-        NavChrome.TOP_PIVOT,
-        NavChrome.LCARS_SPLIT_FRAME,
-        NavChrome.STARGATE_COMMAND,
-        NavChrome.WINAMP_CLASSIC,
-        NavChrome.WIN95_CLASSIC,
-        NavChrome.FRUTIGER_AERO,
-        NavChrome.MAC_AQUA,
-        NavChrome.LIQUID_GLASS,
-        NavChrome.PSP_XMB,
-    )
-
-    if (!usesCustomChrome) {
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            steps = steps,
-            onValueChangeFinished = onValueChangeFinished,
-            enabled = enabled,
-            modifier = modifier,
-            track = { state ->
-                val span = state.valueRange.endInclusive - state.valueRange.start
-                val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(14.dp),
-                ) {
-                    val centerY = size.height / 2f
-                    val h = 8.dp.toPx()
-                    val strokePx = 1.dp.toPx()
-                    val r = CornerRadius(h / 2f, h / 2f)
-                    val topLeft = Offset(0f, centerY - h / 2f)
-                    val trackSize = Size(size.width, h)
-                    drawRoundRect(
-                        color = lp.trackFill,
-                        topLeft = topLeft,
-                        size = trackSize,
-                        cornerRadius = r,
-                    )
-                    val activeWidth = (size.width * frac).coerceAtLeast(0f)
-                    if (activeWidth > 0f) {
-                        drawRoundRect(
-                            color = cs.primary,
-                            topLeft = topLeft,
-                            size = Size(activeWidth, h),
-                            cornerRadius = r,
-                        )
-                    }
-                    drawRoundRect(
-                        color = lp.trackOutline,
-                        topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
-                        size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
-                        cornerRadius = r,
-                        style = Stroke(width = strokePx),
-                    )
-                }
-            },
-        )
-        return
-    }
 
     Slider(
         value = value,
@@ -860,7 +873,42 @@ fun SkinSlider(
                             .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape),
                     )
                 }
-                else -> Unit
+                NavChrome.LEFT_RAIL -> {
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .rotate(45f)
+                            .background(resolved.controlTrackOn)
+                            .border(1.5.dp, resolved.controlThumbOn),
+                    )
+                }
+                NavChrome.BOTTOM_EDITORIAL -> {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 12.dp, height = 20.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(cs.onSurface)
+                            .border(1.dp, cs.surface, RoundedCornerShape(2.dp)),
+                    )
+                }
+                NavChrome.M3_EXPRESSIVE -> {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 8.dp, height = 26.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(resolved.controlTrackOn)
+                            .border(1.5.dp, cs.surface, RoundedCornerShape(999.dp)),
+                    )
+                }
+                else -> {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(resolved.controlTrackOn)
+                            .border(1.5.dp, resolved.controlThumbOn, CircleShape),
+                    )
+                }
             }
         },
         track = { state ->
@@ -917,27 +965,29 @@ fun SkinSlider(
                         )
                     }
                     NavChrome.LCARS_SPLIT_FRAME -> {
-                        val h = 10.dp.toPx()
-                        val r = CornerRadius(h / 2f, h / 2f)
-                        drawRoundRect(
-                            color = lp.trackFill,
-                            topLeft = Offset(0f, centerY - h / 2f),
-                            size = Size(size.width, h),
-                            cornerRadius = r,
-                        )
-                        drawRoundRect(
-                            color = cs.secondary,
-                            topLeft = Offset(0f, centerY - h / 2f),
-                            size = Size((size.width * frac).coerceAtLeast(0f), h),
-                            cornerRadius = r,
-                        )
-                        drawRoundRect(
-                            color = lp.trackOutline,
-                            topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
-                            size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
-                            cornerRadius = r,
-                            style = Stroke(width = strokePx),
-                        )
+                        // 10 discrete pill-shaped fader segments matching the approved Stitch LCARS design
+                        val segments = 10
+                        val gap = 4.dp.toPx()
+                        val segW = ((size.width - gap * (segments - 1)) / segments).coerceAtLeast(3f)
+                        val segH = 12.dp.toPx()
+                        val r = CornerRadius(segH / 2f, segH / 2f)
+                        val filled = (frac * segments).toInt().coerceIn(0, segments)
+                        for (i in 0 until segments) {
+                            val x = i * (segW + gap)
+                            drawRoundRect(
+                                color = if (i < filled) cs.primary else lp.trackFill,
+                                topLeft = Offset(x, centerY - segH / 2f),
+                                size = Size(segW, segH),
+                                cornerRadius = r,
+                            )
+                            drawRoundRect(
+                                color = lp.trackOutline,
+                                topLeft = Offset(x + strokePx / 2f, centerY - segH / 2f + strokePx / 2f),
+                                size = Size((segW - strokePx).coerceAtLeast(1f), (segH - strokePx).coerceAtLeast(1f)),
+                                cornerRadius = r,
+                                style = Stroke(width = strokePx),
+                            )
+                        }
                     }
                     NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
                         val h = 6.dp.toPx()
