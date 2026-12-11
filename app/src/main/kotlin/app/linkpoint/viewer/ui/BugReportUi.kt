@@ -1462,7 +1462,7 @@ private fun BugReportCard(
                         .fillMaxWidth()
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
-                    Text("Inspect Full Stack Trace")
+                    Text(stringResource(R.string.shell_bug_report_inspect_full_stack_trace))
                 }
             }
             if (hasScene) {
@@ -1496,12 +1496,13 @@ private fun BugReportCard(
                         .fillMaxWidth()
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
-                    Text("Inspect Full 3D Scene Report")
+                    Text(stringResource(R.string.shell_bug_report_inspect_full_3d_scene_report))
                 }
             }
             if (report.breadcrumbs.isNotEmpty()) {
+                val breadcrumbsHeader = stringResource(R.string.shell_bug_report_recent_breadcrumbs)
                 Text(
-                    text = "Recent Breadcrumbs:\n" + report.breadcrumbs.takeLast(8).joinToString("\n") {
+                    text = breadcrumbsHeader + "\n" + report.breadcrumbs.takeLast(8).joinToString("\n") {
                         "• [${it.category}] ${it.message}"
                     },
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),

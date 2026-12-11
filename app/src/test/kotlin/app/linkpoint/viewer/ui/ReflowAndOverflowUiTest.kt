@@ -148,8 +148,8 @@ class ReflowAndOverflowUiTest {
     fun bugReportAndTeleportAndMapReflowContractsHold() {
         val bugSrc = uiFile("BugReportUi.kt")
         assertTrue(bugSrc.contains("scrollableBody = true"))
-        assertTrue(bugSrc.contains("Inspect Full Stack Trace"))
-        assertTrue(bugSrc.contains("Inspect Full 3D Scene Report"))
+        assertTrue(bugSrc.contains("shell_bug_report_inspect_full_stack_trace"))
+        assertTrue(bugSrc.contains("shell_bug_report_inspect_full_3d_scene_report"))
         assertTrue(bugSrc.contains("ThemedFlowActionRow("))
 
         val teleportSrc = uiFile("crystal/TeleportModalSheet.kt")
