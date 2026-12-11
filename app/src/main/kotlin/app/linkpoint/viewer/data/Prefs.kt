@@ -96,6 +96,12 @@ class Prefs(private val sp: SharedPreferences) {
     var earsAtCamera: Boolean
         get() = sp.getBoolean("ears_at_camera", true)
         set(v) = sp.edit().putBoolean("ears_at_camera", v).apply()
+    var voicePttEnabled: Boolean
+        get() = sp.getBoolean("voice_ptt_enabled", false)
+        set(v) = sp.edit { putBoolean("voice_ptt_enabled", v) }
+    var voicePttToggleMode: Boolean
+        get() = sp.getBoolean("voice_ptt_toggle_mode", false)
+        set(v) = sp.edit { putBoolean("voice_ptt_toggle_mode", v) }
     var customMusicUrl: String
         get() = sp.getString("custom_music_url", "") ?: ""
         set(v) = sp.edit().putString("custom_music_url", v.trim()).apply()
