@@ -145,6 +145,9 @@ private const val MAX_MEAN_COLLISIONS = 100
 /** Default cooldown window for deduplicating repeated collision alerts from the same perpetrator and type. */
 private const val DEFAULT_MEAN_COLLISION_COOLDOWN_MS = 5_000L
 
+/** Coalescing window for high-frequency `ObjectPropertiesFamily` metadata StateFlow snapshots and owner name lookups. */
+internal const val OBJECT_METADATA_FLUSH_WINDOW_MS = 75L
+
 /**
  * The simulator's time, from SimulatorViewerTimeMessage (design §6). The space-time counter
  * is the message's only effective payload: the official viewer stores it
@@ -197,6 +200,7 @@ class ViewerSession(
     private val reconnectProbeMs: Long = 3_000L,
     private val eventQueueBaseBackoffMs: Long = 1_000L,
     private val meanCollisionCooldownMs: Long = DEFAULT_MEAN_COLLISION_COOLDOWN_MS,
+    private val objectMetadataFlushWindowMs: Long = OBJECT_METADATA_FLUSH_WINDOW_MS,
 ) {
     private val ids = AtomicLong(1)
     private val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
@@ -411,6 +415,18 @@ class ViewerSession(
     private val _objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
     /** Simulator-reported object metadata (`ObjectProperties` / `ObjectPropertiesFamily`), keyed by full UUID. */
     val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> = _objectProperties
+    private val objectPropertiesBacking = java.util.concurrent.ConcurrentHashMap<UUID, ObjectPropertiesInfo>()
+    private val objectOwnersBacking = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
+    private val groupOwnedObjectsBacking = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val pendingOwnerNameRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val pendingGroupNameRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val objectPropertiesDirty = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val knownNamesDirty = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val objectOwnersDirty = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val groupOwnedObjectsDirty = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val objectMetadataFlushScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val objectMetadataFlushLock = Any()
+    private var objectMetadataFlushJob: Job? = null
     private val requestedObjectProps = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
     /** Opt-in RLVa (RestrainedLove Viewer API) engine — disabled by default in Settings. */
     val rlva: RlvaEngine = RlvaEngine(enabled = false)
@@ -1049,8 +1065,8 @@ class ViewerSession(
         resetUnreadCounts()
         _waterPrims.value = emptyMap(); waterPrimTracker.clear()
         _payPrices.value = emptyMap(); _paymentNotices.value = emptyList()
-        names.clear(); requestedNames.clear(); _knownNames.value = emptyMap()
-        _objectOwners.value = emptyMap(); _groupOwnedObjects.value = emptySet()
+        names.clear(); requestedNames.clear()
+        resetObjectMetadataState()
         payPriceWaits.values.forEach { it.cancel() }; payPriceWaits.clear()
         _groups.value = emptyList(); _groupChat.value = emptyMap(); _activeGroupSessions.value = emptySet(); _groupNotices.value = emptyList()
         groupNames.clear(); requestedGroupNames.clear(); startedGroupSessions.clear()
@@ -1060,7 +1076,7 @@ class ViewerSession(
         _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
         _activeGestures.value = emptyList(); _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList(); _parcelBannedList.value = emptyList()
-        _objectProperties.value = emptyMap(); requestedObjectProps.clear()
+        requestedObjectProps.clear()
         pendingSitState = null; pendingSitUntilMs = 0L; standUpLatchUntilMs = 0L
         pendingSitRequest = null
         _sitCamera.value = null
@@ -1113,6 +1129,7 @@ class ViewerSession(
             voice.localAgentId = agentId
             voice.voiceProcessingSettings = { _voiceProcessingSettings.value }
             names[agentId] = result.fullName
+            knownNamesDirty.set(false)
             _knownNames.value = names.toMap()
             val cachedMutes = muteCacheStore.load(agentId)
             applyMuteEntries(cachedMutes?.entries.orEmpty(), persistToCache = false)
@@ -2493,6 +2510,7 @@ class ViewerSession(
             }
             is Incoming.UuidNames -> {
                 for ((id, first, last) in m.names) names[id] = "$first $last".trim()
+                knownNamesDirty.set(false)
                 _knownNames.value = names.toMap()
                 _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
                 _chat.update { list ->
@@ -2526,11 +2544,11 @@ class ViewerSession(
                 val missingAgents = ArrayList<UUID>()
                 val missingGroups = ArrayList<UUID>()
                 var namesChanged = false
-                _objectProperties.update { prev ->
-                    val next = LinkedHashMap(prev)
-                    for (item in m.items) {
-                        val existing = next[item.objectId]
-                        val merged = if (existing == null) {
+                var ownersChanged = false
+                var groupOwnedChanged = false
+                for (item in m.items) {
+                    val merged = objectPropertiesBacking.compute(item.objectId) { _, existing ->
+                        if (existing == null) {
                             item
                         } else {
                             item.copy(
@@ -2551,37 +2569,48 @@ class ViewerSession(
                                 sitName = item.sitName.ifBlank { existing.sitName },
                             )
                         }
-                        next[item.objectId] = merged
-                        if (merged.name.isNotBlank() && names[item.objectId] != merged.name) {
-                            names[item.objectId] = merged.name
-                            namesChanged = true
-                        }
-                        val validOwner = merged.ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
-                        val validGroup = merged.groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
-                        if (validOwner != null) {
-                            _objectOwners.update { it + (item.objectId to validOwner) }
-                            _groupOwnedObjects.update { it - item.objectId }
-                            scene.applyObjectOwner(item.objectId, validOwner)
-                            if (!names.containsKey(validOwner)) missingAgents += validOwner
-                        } else if (validGroup != null) {
-                            _objectOwners.update { it + (item.objectId to validGroup) }
-                            _groupOwnedObjects.update { it + item.objectId }
-                            missingGroups += validGroup
-                        }
-                        merged.creatorId?.let { cid ->
-                            if ((cid.mostSignificantBits != 0L || cid.leastSignificantBits != 0L) && !names.containsKey(cid)) {
-                                missingAgents += cid
-                            }
-                        }
-                        merged.lastOwnerId?.let { lid ->
-                            if ((lid.mostSignificantBits != 0L || lid.leastSignificantBits != 0L) && !names.containsKey(lid)) {
-                                missingAgents += lid
-                            }
+                    }!!
+                    if (merged.name.isNotBlank() && names[item.objectId] != merged.name) {
+                        names[item.objectId] = merged.name
+                        namesChanged = true
+                    }
+                    val validOwner = merged.ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+                    val validGroup = merged.groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+                    if (validOwner != null) {
+                        if (objectOwnersBacking.put(item.objectId, validOwner) != validOwner) ownersChanged = true
+                        if (groupOwnedObjectsBacking.remove(item.objectId)) groupOwnedChanged = true
+                        scene.applyObjectOwner(item.objectId, validOwner)
+                        if (!names.containsKey(validOwner)) missingAgents += validOwner
+                    } else if (validGroup != null) {
+                        if (objectOwnersBacking.put(item.objectId, validGroup) != validGroup) ownersChanged = true
+                        if (groupOwnedObjectsBacking.add(item.objectId)) groupOwnedChanged = true
+                        missingGroups += validGroup
+                    }
+                    merged.creatorId?.let { cid ->
+                        if ((cid.mostSignificantBits != 0L || cid.leastSignificantBits != 0L) && !names.containsKey(cid)) {
+                            missingAgents += cid
                         }
                     }
-                    next
+                    merged.lastOwnerId?.let { lid ->
+                        if ((lid.mostSignificantBits != 0L || lid.leastSignificantBits != 0L) && !names.containsKey(lid)) {
+                            missingAgents += lid
+                        }
+                    }
                 }
-                if (namesChanged) _knownNames.value = names.toMap()
+                objectPropertiesDirty.set(false)
+                _objectProperties.value = objectPropertiesBacking.toMap()
+                if (ownersChanged) {
+                    objectOwnersDirty.set(false)
+                    _objectOwners.value = objectOwnersBacking.toMap()
+                }
+                if (groupOwnedChanged) {
+                    groupOwnedObjectsDirty.set(false)
+                    _groupOwnedObjects.value = groupOwnedObjectsBacking.toSet()
+                }
+                if (namesChanged) {
+                    knownNamesDirty.set(false)
+                    _knownNames.value = names.toMap()
+                }
                 if (missingGroups.isNotEmpty()) requestGroupNames(missingGroups.distinct())
                 if (missingAgents.isNotEmpty()) requestNames(missingAgents.distinct())
             }
@@ -2599,69 +2628,7 @@ class ViewerSession(
                 _payPrices.update { it + (m.objectId to info) }
                 payPriceWaits.remove(m.objectId)?.complete(info)
             }
-            is Incoming.ObjectPropertiesFamily -> {
-                val nilId = UUID(0, 0)
-                if (m.objectId != nilId) {
-                    val ownerOrNull = m.ownerId.takeIf { it != nilId }
-                    val groupOrNull = m.groupId.takeIf { it != nilId }
-                    val lastOwnerOrNull = m.lastOwnerId.takeIf { it != nilId }
-                    _objectProperties.update { prev ->
-                        val existing = prev[m.objectId]
-                        val info = if (existing == null) {
-                            ObjectInspectInfo(
-                                objectId = m.objectId,
-                                ownerId = ownerOrNull,
-                                groupId = groupOrNull,
-                                lastOwnerId = lastOwnerOrNull,
-                                baseMask = m.baseMask,
-                                ownerMask = m.ownerMask,
-                                groupMask = m.groupMask,
-                                everyoneMask = m.everyoneMask,
-                                nextOwnerMask = m.nextOwnerMask,
-                                saleType = m.saleType,
-                                salePrice = m.salePrice,
-                                name = m.name,
-                                description = m.description,
-                            )
-                        } else {
-                            existing.copy(
-                                name = m.name.ifBlank { existing.name },
-                                description = m.description.ifBlank { existing.description },
-                                ownerId = ownerOrNull ?: existing.ownerId,
-                                groupId = groupOrNull ?: existing.groupId,
-                                lastOwnerId = lastOwnerOrNull ?: existing.lastOwnerId,
-                                baseMask = if (m.baseMask != 0L) m.baseMask else existing.baseMask,
-                                ownerMask = if (m.ownerMask != 0L) m.ownerMask else existing.ownerMask,
-                                groupMask = if (m.groupMask != 0L) m.groupMask else existing.groupMask,
-                                everyoneMask = if (m.everyoneMask != 0L) m.everyoneMask else existing.everyoneMask,
-                                nextOwnerMask = if (m.nextOwnerMask != 0L) m.nextOwnerMask else existing.nextOwnerMask,
-                                saleType = m.saleType,
-                                salePrice = m.salePrice,
-                            )
-                        }
-                        prev + (m.objectId to info)
-                    }
-                }
-                if (m.name.isNotBlank()) {
-                    names[m.objectId] = m.name.trim()
-                    _knownNames.value = names.toMap()
-                }
-                // Killer Frost water prims: a marked prim's description carries
-                // its water settings; parse them only for objects whose marker
-                // the tracker saw (replies for other objects are ignored here).
-                if (waterPrimTracker.isMarked(m.objectId)) {
-                    _waterPrims.update { it + (m.objectId to WaterPrim.parseDescription(m.description)) }
-                }
-                if (m.ownerId != nilId) {
-                    _objectOwners.update { it + (m.objectId to m.ownerId) }
-                    scene.applyObjectOwner(m.objectId, m.ownerId)
-                    requestNames(listOf(m.ownerId))
-                } else if (m.groupId != nilId) {
-                    _objectOwners.update { it + (m.objectId to m.groupId) }
-                    _groupOwnedObjects.update { it + m.objectId }
-                    requestGroupNames(listOf(m.groupId))
-                }
-            }
+            is Incoming.ObjectPropertiesFamily -> handleObjectPropertiesFamily(m)
             is Incoming.TeleportStart -> {
                 awaitingRetryStart = false
                 teleportProtocolStage = TeleportProtocolStage.AWAITING_TELEPORT_FINISH
@@ -3294,6 +3261,7 @@ class ViewerSession(
                 system("${m.fromName} accepted your friendship offer")
                 _friends.update { list -> if (list.any { it.id == from }) list else list + Friend(from, m.fromName, null, 0, 0) }
                 names[from] = m.fromName
+                knownNamesDirty.set(false)
                 _knownNames.value = names.toMap()
             }
             ImDialog.FRIENDSHIP_DECLINED -> system("${m.fromName} declined your friendship offer")
@@ -5238,9 +5206,11 @@ class ViewerSession(
         val nilId = UUID(0, 0)
         val existingOwner = knownOwnerId?.takeIf { it != nilId }
             ?: scene.findByFullId(objectId)?.ownerId?.takeIf { it != nilId }
-            ?: _objectOwners.value[objectId]?.takeIf { it != nilId }
+            ?: objectOwnersBacking[objectId]?.takeIf { it != nilId }
         if (existingOwner != null) {
-            _objectOwners.update { it + (objectId to existingOwner) }
+            objectOwnersBacking[objectId] = existingOwner
+            objectOwnersDirty.set(false)
+            _objectOwners.value = objectOwnersBacking.toMap()
             requestNames(listOf(existingOwner))
         }
         val wait = CompletableDeferred<ObjectPayPrice>()
@@ -5421,7 +5391,7 @@ class ViewerSession(
         }
         val resolvedObjectId = objectId ?: scene.get(localId)?.fullId
         val resolvedName = objectName.ifBlank {
-            resolvedObjectId?.let { _objectProperties.value[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
+            resolvedObjectId?.let { objectPropertiesBacking[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
         }
         val baseFolder = receivedItemsOrObjectsFolderId()
         val destFolderId = if (saleType == 3 && baseFolder != UUID(0, 0)) {
@@ -5476,7 +5446,7 @@ class ViewerSession(
         }
         val resolvedObjectId = objectId ?: scene.get(localId)?.fullId
         val resolvedName = objectName.ifBlank {
-            resolvedObjectId?.let { _objectProperties.value[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
+            resolvedObjectId?.let { objectPropertiesBacking[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
         }
         val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: receivedItemsOrObjectsFolderId()
         val notice = if (salePrice > 0) {
@@ -5515,11 +5485,15 @@ class ViewerSession(
         scene.get(localId)?.fullId?.let { oid ->
             if (cleanName.isNotEmpty()) {
                 names[oid] = cleanName
+                knownNamesDirty.set(false)
                 _knownNames.value = names.toMap()
             }
-            _objectProperties.update { map ->
-                val cur = map[oid] ?: return@update map
-                map + (oid to cur.copy(name = cleanName.ifEmpty { cur.name }, description = cleanDesc))
+            val updated = objectPropertiesBacking.computeIfPresent(oid) { _, cur ->
+                cur.copy(name = cleanName.ifEmpty { cur.name }, description = cleanDesc)
+            }
+            if (updated != null) {
+                objectPropertiesDirty.set(false)
+                _objectProperties.value = objectPropertiesBacking.toMap()
             }
         }
         system("Updated object metadata")
@@ -8024,9 +7998,12 @@ class ViewerSession(
         requireConnected()
         circuit!!.send(Messages.objectSaleInfo(agentId, sessionId, localId, saleType, salePrice.coerceAtLeast(0)))
         scene.get(localId)?.fullId?.let { oid ->
-            _objectProperties.update { map ->
-                val cur = map[oid] ?: return@update map
-                map + (oid to cur.copy(saleType = saleType, salePrice = salePrice.coerceAtLeast(0)))
+            val updated = objectPropertiesBacking.computeIfPresent(oid) { _, cur ->
+                cur.copy(saleType = saleType, salePrice = salePrice.coerceAtLeast(0))
+            }
+            if (updated != null) {
+                objectPropertiesDirty.set(false)
+                _objectProperties.value = objectPropertiesBacking.toMap()
             }
         }
         system("Updated object sale info")
@@ -10042,7 +10019,183 @@ class ViewerSession(
     /** Lookup cached [ObjectPropertiesInfo] for an object by its full UUID or localId. */
     fun objectPropertiesFor(localId: Long, fullId: UUID? = null): ObjectPropertiesInfo? {
         val id = fullId ?: scene.get(localId)?.fullId ?: return null
-        return _objectProperties.value[id]
+        return objectPropertiesBacking[id]
+    }
+
+    internal fun handleObjectPropertiesFamily(m: Incoming.ObjectPropertiesFamily) {
+        val nilId = UUID(0, 0)
+        var anyDirty = false
+        if (m.objectId != nilId) {
+            val ownerOrNull = m.ownerId.takeIf { it != nilId }
+            val groupOrNull = m.groupId.takeIf { it != nilId }
+            val lastOwnerOrNull = m.lastOwnerId.takeIf { it != nilId }
+            objectPropertiesBacking.compute(m.objectId) { _, existing ->
+                if (existing == null) {
+                    ObjectInspectInfo(
+                        objectId = m.objectId,
+                        ownerId = ownerOrNull,
+                        groupId = groupOrNull,
+                        lastOwnerId = lastOwnerOrNull,
+                        baseMask = m.baseMask,
+                        ownerMask = m.ownerMask,
+                        groupMask = m.groupMask,
+                        everyoneMask = m.everyoneMask,
+                        nextOwnerMask = m.nextOwnerMask,
+                        saleType = m.saleType,
+                        salePrice = m.salePrice,
+                        name = m.name,
+                        description = m.description,
+                    )
+                } else {
+                    existing.copy(
+                        name = m.name.ifBlank { existing.name },
+                        description = m.description.ifBlank { existing.description },
+                        ownerId = ownerOrNull ?: existing.ownerId,
+                        groupId = groupOrNull ?: existing.groupId,
+                        lastOwnerId = lastOwnerOrNull ?: existing.lastOwnerId,
+                        baseMask = if (m.baseMask != 0L) m.baseMask else existing.baseMask,
+                        ownerMask = if (m.ownerMask != 0L) m.ownerMask else existing.ownerMask,
+                        groupMask = if (m.groupMask != 0L) m.groupMask else existing.groupMask,
+                        everyoneMask = if (m.everyoneMask != 0L) m.everyoneMask else existing.everyoneMask,
+                        nextOwnerMask = if (m.nextOwnerMask != 0L) m.nextOwnerMask else existing.nextOwnerMask,
+                        saleType = m.saleType,
+                        salePrice = m.salePrice,
+                    )
+                }
+            }
+            objectPropertiesDirty.set(true)
+            anyDirty = true
+        }
+        if (m.name.isNotBlank()) {
+            val trimmed = m.name.trim()
+            if (names.put(m.objectId, trimmed) != trimmed) {
+                knownNamesDirty.set(true)
+                anyDirty = true
+            }
+        }
+        // Killer Frost water prims: a marked prim's description carries
+        // its water settings; parse them only for objects whose marker
+        // the tracker saw (replies for other objects are ignored here).
+        if (waterPrimTracker.isMarked(m.objectId)) {
+            _waterPrims.update { it + (m.objectId to WaterPrim.parseDescription(m.description)) }
+        }
+        if (m.ownerId != nilId) {
+            if (objectOwnersBacking.put(m.objectId, m.ownerId) != m.ownerId) {
+                objectOwnersDirty.set(true)
+                anyDirty = true
+            }
+            if (groupOwnedObjectsBacking.remove(m.objectId)) {
+                groupOwnedObjectsDirty.set(true)
+                anyDirty = true
+            }
+            scene.applyObjectOwner(m.objectId, m.ownerId)
+            if (!names.containsKey(m.ownerId) && !requestedNames.contains(m.ownerId)) {
+                pendingOwnerNameRequests.add(m.ownerId)
+                anyDirty = true
+            }
+        } else if (m.groupId != nilId) {
+            if (objectOwnersBacking.put(m.objectId, m.groupId) != m.groupId) {
+                objectOwnersDirty.set(true)
+                anyDirty = true
+            }
+            if (groupOwnedObjectsBacking.add(m.objectId)) {
+                groupOwnedObjectsDirty.set(true)
+                anyDirty = true
+            }
+            if (!groupNames.containsKey(m.groupId) && !requestedGroupNames.contains(m.groupId)) {
+                pendingGroupNameRequests.add(m.groupId)
+                anyDirty = true
+            }
+        }
+        if (anyDirty) {
+            scheduleObjectMetadataFlush()
+        }
+    }
+
+    private fun scheduleObjectMetadataFlush() {
+        if (!objectMetadataFlushScheduled.compareAndSet(false, true)) return
+        synchronized(objectMetadataFlushLock) {
+            if (!objectMetadataFlushScheduled.get()) return
+            objectMetadataFlushJob?.cancel()
+            objectMetadataFlushJob = scope.launch {
+                delay(objectMetadataFlushWindowMs)
+                flushPendingObjectMetadata(fromScheduledJob = true)
+            }
+        }
+    }
+
+    /**
+     * Immediately publish any coalesced object metadata (`objectProperties`, `knownNames`,
+     * `objectOwners`, `groupOwnedObjects`) and dispatch batched owner/group name lookups.
+     * Invoked automatically on the coalescing window and on session logout; also callable
+     * from deterministic unit tests.
+     */
+    fun flushPendingObjectMetadata() {
+        flushPendingObjectMetadata(fromScheduledJob = false)
+    }
+
+    private fun flushPendingObjectMetadata(fromScheduledJob: Boolean) {
+        synchronized(objectMetadataFlushLock) {
+            if (fromScheduledJob && !objectMetadataFlushScheduled.get()) return
+            objectMetadataFlushScheduled.set(false)
+            if (!fromScheduledJob) {
+                objectMetadataFlushJob?.cancel()
+            }
+            objectMetadataFlushJob = null
+        }
+        if (objectPropertiesDirty.getAndSet(false)) {
+            _objectProperties.value = objectPropertiesBacking.toMap()
+        }
+        if (knownNamesDirty.getAndSet(false)) {
+            _knownNames.value = names.toMap()
+        }
+        if (objectOwnersDirty.getAndSet(false)) {
+            _objectOwners.value = objectOwnersBacking.toMap()
+        }
+        if (groupOwnedObjectsDirty.getAndSet(false)) {
+            _groupOwnedObjects.value = groupOwnedObjectsBacking.toSet()
+        }
+        if (pendingOwnerNameRequests.isNotEmpty()) {
+            val batch = ArrayList<UUID>(pendingOwnerNameRequests.size)
+            val iterator = pendingOwnerNameRequests.iterator()
+            while (iterator.hasNext()) {
+                val id = iterator.next()
+                iterator.remove()
+                batch += id
+            }
+            if (batch.isNotEmpty()) requestNames(batch)
+        }
+        if (pendingGroupNameRequests.isNotEmpty()) {
+            val batch = ArrayList<UUID>(pendingGroupNameRequests.size)
+            val iterator = pendingGroupNameRequests.iterator()
+            while (iterator.hasNext()) {
+                val id = iterator.next()
+                iterator.remove()
+                batch += id
+            }
+            if (batch.isNotEmpty()) requestGroupNames(batch)
+        }
+    }
+
+    private fun resetObjectMetadataState() {
+        synchronized(objectMetadataFlushLock) {
+            objectMetadataFlushScheduled.set(false)
+            objectMetadataFlushJob?.cancel()
+            objectMetadataFlushJob = null
+        }
+        objectPropertiesDirty.set(false)
+        knownNamesDirty.set(false)
+        objectOwnersDirty.set(false)
+        groupOwnedObjectsDirty.set(false)
+        pendingOwnerNameRequests.clear()
+        pendingGroupNameRequests.clear()
+        objectPropertiesBacking.clear()
+        objectOwnersBacking.clear()
+        groupOwnedObjectsBacking.clear()
+        _objectProperties.value = emptyMap()
+        _objectOwners.value = emptyMap()
+        _groupOwnedObjects.value = emptySet()
+        _knownNames.value = emptyMap()
     }
 
     fun refreshBalance() { requireConnected(); circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId)) }
@@ -10587,6 +10740,7 @@ class ViewerSession(
 
     suspend fun logout() {
         lovense.onSafetyStop("Logout")
+        flushPendingObjectMetadata()
         if (_state.value == ConnectionState.DISCONNECTED) return
         _state.value = ConnectionState.LOGGING_OUT
         val done = CompletableDeferred<Unit>().also { logoutDone = it }
@@ -10635,8 +10789,9 @@ class ViewerSession(
         _agentPosition.value = null
         _payPrices.value = emptyMap()
         _paymentNotices.value = emptyList()
-        _objectOwners.value = emptyMap()
-        _groupOwnedObjects.value = emptySet()
+        names.clear()
+        requestedNames.clear()
+        resetObjectMetadataState()
         payPriceWaits.values.forEach { it.cancel() }; payPriceWaits.clear()
         _groupChat.value = emptyMap()
         _activeGroupSessions.value = emptySet()
@@ -10653,8 +10808,6 @@ class ViewerSession(
         _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList()
         _parcelBannedList.value = emptyList()
-        _objectProperties.value = emptyMap()
-        _knownNames.value = emptyMap()
         requestedObjectProps.clear()
         pendingSitState = null
         pendingSitUntilMs = 0L
