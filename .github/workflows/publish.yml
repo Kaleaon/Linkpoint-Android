@@ -131,6 +131,7 @@ jobs:
           :mockgrid:classes
           :app:lintDebug
           :app:assembleRelease
+          --dependency-verification=strict
           --build-cache
           --no-daemon
           --stacktrace

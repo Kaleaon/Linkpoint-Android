@@ -11,15 +11,22 @@ published APKs and report they work well).
 
 CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build target, AAR metadata check, and Android Lint gate on every pull request and `main` push. Run the exact same suite locally before committing or opening a PR:
 
-- Full CI check suite (all modules + AAR metadata + lint + debug APK):
-  `./gradlew :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug --build-cache`
+- Full CI check suite (all modules + AAR metadata + lint + debug APK) with strict dependency verification:
+  `./gradlew :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug --dependency-verification=strict --build-cache`
+- Full release + debug strict verification check:
+  `./gradlew :core:test :mockgrid:classes :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --dependency-verification=strict`
 - Individual checks:
-  - Core JVM protocol & decoder unit tests (includes a fake grid over real sockets): `./gradlew :core:test`
-  - App JVM unit tests: `./gradlew :app:testDebugUnitTest`
-  - MockGrid compilation: `./gradlew :mockgrid:classes`
-  - Android Lint (strict: `abortOnError = true`, `warningsAsErrors = true`, `checkReleaseBuilds = true`, backed by `app/lint-baseline.xml`): `./gradlew :app:lintDebug`
-  - AAR metadata compatibility checks (`compileSdk = 37`, `targetSdk = 35`, Filament 1.81.0): `./gradlew :app:checkDebugAarMetadata :app:checkReleaseAarMetadata`
-  - Debug APK: `./gradlew :app:assembleDebug`
+  - Core JVM protocol & decoder unit tests (includes a fake grid over real sockets): `./gradlew :core:test --dependency-verification=strict`
+  - App JVM unit tests: `./gradlew :app:testDebugUnitTest --dependency-verification=strict`
+  - MockGrid compilation: `./gradlew :mockgrid:classes --dependency-verification=strict`
+  - Android Lint (strict: `abortOnError = true`, `warningsAsErrors = true`, `checkReleaseBuilds = true`, backed by `app/lint-baseline.xml`): `./gradlew :app:lintDebug --dependency-verification=strict`
+  - AAR metadata compatibility checks (`compileSdk = 37`, `targetSdk = 35`, Filament 1.81.0): `./gradlew :app:checkDebugAarMetadata :app:checkReleaseAarMetadata --dependency-verification=strict`
+  - Debug APK: `./gradlew :app:assembleDebug --dependency-verification=strict`
+- Updating Gradle dependency verification metadata after upgrading plugins or dependencies in `gradle/libs.versions.toml`:
+  1. Temporarily enable keyservers (or remove `<key-servers enabled="false"/>`) in `gradle/verification-metadata.xml` if new PGP keys must be fetched, then run:
+     `./gradlew :core:test :mockgrid:classes :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --write-verification-metadata pgp,sha256 --export-keys`
+  2. Restore `<key-servers enabled="false"/>`, ensure every `<trusted-key>` in `gradle/verification-metadata.xml` is scoped to an explicit Maven `group` (never globally trusted), keep multi-OS `aapt2` SHA-256 entries (`linux`, `osx`, `windows`) updated, and commit `gradle/verification-metadata.xml` and `gradle/verification-keyring.keys` (do not commit the binary `gradle/verification-keyring.gpg` cache).
+  3. Re-verify offline with `--dependency-verification=strict`.
 - Against a REAL OpenSim, fully automated (downloads and configures OpenSim, creates an account, loads an OAR, runs the tests, stops it):
   `python3 tools/opensim/live.py` (add `--big` for a 770 MB real-world OAR, `--oar PATH` for your own, `--keep` to leave OpenSim up).
   Needs `dotnet-sdk-8.0` and `libgdiplus`. Exit code is the result; `LIVE ...` lines in the Gradle output show what was measured.

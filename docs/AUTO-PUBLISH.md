@@ -6,8 +6,8 @@ Linkpoint-Android verifies every pull request and publishes releases automatical
 
 Every `pull_request` and `push` to `main` (including documentation-only PRs so required branch-protection checks never hang) runs two isolated read-only jobs with per-PR concurrency cancellation:
 
-1. **Core & MockGrid JVM Tests** — `./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon`
-2. **Android App Unit Tests, Lint & Debug APK** — `./gradlew :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug --continue --build-cache --no-daemon`
+1. **Core & MockGrid JVM Tests** — `./gradlew :core:test :mockgrid:classes --dependency-verification=strict --continue --build-cache --no-daemon`
+2. **Android App Unit Tests, Lint & Debug APK** — `./gradlew :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug --dependency-verification=strict --continue --build-cache --no-daemon`
 
 Both workflows cache Gradle state via `gradle/actions/setup-gradle@v5` and cache `$ANDROID_HOME/platforms/android-37.0` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5` (re-accepting SDK licenses on every run while skipping `sdkmanager` package downloads on cache hits). On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
@@ -99,11 +99,18 @@ Open the failed run in the Actions tab — the step that failed is the
 diagnosis, and any failing JUnit XML or Android Lint reports are attached
 as the `publish-failure-reports-<run number>` workflow artifact. Common causes: a
 failing `:core` or `:app` unit test or new Android Lint error (fix the
-issue locally with `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug`),
+issue locally with `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug --dependency-verification=strict`),
 a missing `gradlew` execute bit (guarded by `.githooks/pre-commit` and
-`chmod +x` in CI), or Maven Central rate-limiting on a cold cache
-(`gradle/actions/setup-gradle@v5` persists the Gradle wrapper distribution,
-Maven artifacts, and `--build-cache` task outputs across runs alongside
-`actions/cache@v5` for Android SDK `platforms;android-37.0` and
+`chmod +x` in CI), a dependency verification failure after upgrading a
+library or plugin in `gradle/libs.versions.toml` (refresh
+`gradle/verification-metadata.xml` and `gradle/verification-keyring.keys`
+locally with
+`./gradlew :core:test :mockgrid:classes :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --write-verification-metadata pgp,sha256 --export-keys`,
+restore `<key-servers enabled="false"/>` with group-scoped `<trusted-keys>` and
+multi-OS `aapt2` SHA-256 digests, and re-verify with
+`--dependency-verification=strict`), or Maven Central rate-limiting on a cold
+cache (`gradle/actions/setup-gradle@v5` persists the Gradle wrapper
+distribution, Maven artifacts, and `--build-cache` task outputs across runs
+alongside `actions/cache@v5` for Android SDK `platforms;android-37.0` and
 `build-tools;37.0.0`, while SDK licenses are re-accepted on every run;
 re-run the workflow if an initial cold populate hits HTTP 429).
