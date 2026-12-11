@@ -55,6 +55,7 @@ object Caps {
         "GetDisplayNames",
         "SetDisplayName",
         "UpdateAvatarAppearance",
+        "UploadBakedTexture",
     )
 
     data class SeedResult(
