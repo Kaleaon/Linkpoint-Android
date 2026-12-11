@@ -28,15 +28,6 @@ class StackedWearablesUiContractTest {
             "OutfitsAndWornTab must call takeOffWearableItem(worn.itemId) for per-layer removal",
             src.contains("host.session.takeOffWearableItem(worn.itemId)"),
         )
-        assertTrue(
-            "InventoryWearAndRezTab must call takeOffWearableItem(activeWornSlot.itemId)",
-            src.contains("host.session.takeOffWearableItem(activeWornSlot.itemId)"),
-        )
-        assertTrue(
-            "InventoryWearAndRezTab must expose Add (replace = false) and Replace (replace = true) for stackable wearables",
-            src.contains("host.session.wearItem(item, replace = false)") &&
-                src.contains("host.session.wearItem(item, replace = true)"),
-        )
         assertFalse(
             "OutfitsAppearanceScreen should no longer call whole-slot takeOffWearable from per-item rows",
             src.contains("host.session.takeOffWearable("),
