@@ -73,11 +73,11 @@ internal fun WorldPerformanceMonitorOverlay(
 
     Surface(
         shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerHigh.copy(alpha = 0.90f),
+        color = lp.hudScrim,
         contentColor = cs.onSurface,
         border = BorderStroke(
             width = layout.borderWidth.coerceAtLeast(1.dp),
-            color = cs.outlineVariant.copy(alpha = 0.85f),
+            color = lp.trackOutline,
         ),
         modifier = modifier
             .widthIn(min = 240.dp, max = 360.dp)

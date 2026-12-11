@@ -126,7 +126,7 @@ fun McpControlCenterScreen(
         McpAccessScope.INTERNET_RELAY -> relayUrlStored.ifBlank { "wss://your-relay.example.com/mcp-relay" }
         McpAccessScope.REMOTE_PUBLIC -> running?.publicEndpointUrl?.takeIf { it.isNotBlank() }
             ?: publicUrlStored.ifBlank { "https://your-tunnel.example.com/mcp" }
-        McpAccessScope.LAN -> running?.endpointUrl ?: "http://0.0.0.0:$port/mcp"
+        McpAccessScope.LAN -> running?.endpointUrl ?: "https://<wifi-ip>:$port/mcp"
         McpAccessScope.LOOPBACK -> running?.endpointUrl ?: "http://127.0.0.1:$port/mcp"
     }
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
@@ -317,7 +317,10 @@ fun McpControlCenterScreen(
                         color = cs.onSurfaceVariant,
                     )
 
-                    if (accessScope == McpAccessScope.REMOTE_PUBLIC || accessScope == McpAccessScope.INTERNET_RELAY) {
+                    if (accessScope == McpAccessScope.LAN ||
+                        accessScope == McpAccessScope.REMOTE_PUBLIC ||
+                        accessScope == McpAccessScope.INTERNET_RELAY
+                    ) {
                         Surface(
                             color = cs.tertiaryContainer.copy(alpha = 0.45f),
                             shape = MaterialTheme.shapes.small,
@@ -440,6 +443,40 @@ fun McpControlCenterScreen(
                         }
                     }
 
+                    val tlsFingerprint = running?.tlsCertFingerprintSha256
+                    if (!tlsFingerprint.isNullOrBlank()) {
+                        Text(
+                            text = stringResource(R.string.settings_mcp_control_center_tls_cert_fingerprint),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                        Surface(
+                            color = cs.surfaceContainerHighest,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = tlsFingerprint,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                modifier = Modifier
+                                    .padding(10.dp)
+                                    .testTag("mcp_tls_fingerprint_text"),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { copyText("TLS SHA-256 Fingerprint", tlsFingerprint) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("mcp_copy_tls_fingerprint_button"),
+                            ) {
+                                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.settings_mcp_control_center_copy_tls_fingerprint))
+                            }
+                        }
+                    }
+
                     Text(stringResource(R.string.settings_mcp_control_center_bearer_token_android_keystore), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                     Surface(
                         color = cs.surfaceContainerHighest,
@@ -496,12 +533,15 @@ fun McpControlCenterScreen(
                                     }
                                     """.trimIndent()
                                 } else {
+                                    val tlsLine = running?.tlsCertFingerprintSha256?.let { fp ->
+                                        ",\n          \"tlsFingerprintSha256\": \"$fp\""
+                                    }.orEmpty()
                                     """
                                     {
                                       "mcpServers": {
                                         "linkpoint": {
                                           "type": "streamable-http",
-                                          "url": "$primaryDisplayUrl",
+                                          "url": "$primaryDisplayUrl"$tlsLine,
                                           "headers": {
                                             "Authorization": "Bearer $token"
                                           }
