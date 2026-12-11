@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.People
@@ -41,6 +42,7 @@ enum class SplitCockpitPane(val label: String, val icon: ImageVector) {
     SEARCH("Search", Icons.Filled.Search),
     OUTFITS("Outfits", Icons.Filled.Checkroom),
     VOICE("Voice", Icons.Filled.RecordVoiceOver),
+    SOUND("Sound", Icons.AutoMirrored.Filled.VolumeUp),
 }
 
 /**
@@ -109,6 +111,7 @@ fun AdaptiveSplitCockpitPane(
                 SplitCockpitPane.SEARCH -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
                 SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)
                 SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }
+                SplitCockpitPane.SOUND -> SoundScreen(host)
             }
         }
     }
