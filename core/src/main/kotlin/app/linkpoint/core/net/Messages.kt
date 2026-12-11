@@ -1902,6 +1902,12 @@ object Messages {
         true,
     )
 
+    fun parcelBuyPass(agentId: UUID, sessionId: UUID, localId: Int): Outgoing = Outgoing(
+        Msg.ParcelBuyPass,
+        agentData(agentId, sessionId).s32(localId).toByteArray(),
+        true,
+    )
+
     fun parcelReclaim(agentId: UUID, sessionId: UUID, localId: Int): Outgoing = Outgoing(
         Msg.ParcelReclaim,
         agentData(agentId, sessionId).s32(localId).toByteArray(),
@@ -2046,12 +2052,20 @@ object Messages {
                 val groups = ArrayList<GroupInfo>(n)
                 repeat(n) {
                     val gid = r.uuid()
-                    r.u64() // GroupPowers
+                    val powers = r.u64()
                     val acceptNotices = r.bool()
                     r.uuid() // GroupInsigniaID
-                    r.s32() // Contribution
+                    val contribution = r.s32()
                     val name = r.str1()
-                    if (gid != NULL_UUID) groups += GroupInfo(gid, name, acceptNotices)
+                    if (gid != NULL_UUID) {
+                        groups += GroupInfo(
+                            id = gid,
+                            name = name,
+                            acceptNotices = acceptNotices,
+                            powers = powers,
+                            contribution = contribution,
+                        )
+                    }
                 }
                 Incoming.AgentGroupData(agent, groups)
             }

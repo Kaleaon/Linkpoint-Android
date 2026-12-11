@@ -65,6 +65,13 @@
     <string name="settings_developer_settings_open_full_bug_reports_filamat">Open Full Bug Reports &amp; .filamat Diagnostics</string>
     <string name="settings_developer_settings_tip_while_in_the_3d">Tip: While in the 3D World view, you can close the Performance Monitor Overlay directly from its header or re-enable it anytime here.</string>
     <string name="settings_estate_tools_buy_land">Buy Land</string>
+    <string name="settings_estate_tools_for_sale_status">For Sale: L$ %1$s (%2$s m²)</string>
+    <string name="settings_estate_tools_not_for_sale_status">Area: %1$s m² · Not currently marked for sale</string>
+    <string name="settings_estate_tools_restricted_buyer_status">For Sale: L$ %1$s (%2$s m²) · Reserved for %3$s</string>
+    <string name="settings_estate_tools_buy_pass">Buy Pass · L$ %1$s (%2$s)</string>
+    <string name="settings_estate_tools_buy_pass_title">Buy Parcel Access Pass</string>
+    <string name="settings_estate_tools_buy_pass_body">Purchase temporary access to \"%1$s\" for L$ %2$s (%3$s)? Current balance: %4$s.</string>
+    <string name="settings_estate_tools_buy_pass_sent">Bought parcel access pass for L$ %1$s.</string>
     <string name="settings_estate_tools_reclaim">Reclaim</string>
     <string name="settings_estate_tools_deed_group">Deed Group: %1$s</string>
     <string name="settings_estate_tools_deed_parcel_to_group">Deed Parcel to Group</string>
