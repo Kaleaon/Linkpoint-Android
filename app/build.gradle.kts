@@ -153,6 +153,8 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
+        // androidx.lifecycle 2.9.1 bundles a lint.jar referencing removed Kotlin UAST APIs under AGP 9.5.3.
+        disable += "ObsoleteLintCustomCheck"
         informational += "LintBaseline"
         error += "LintBaselineFixed"
         baseline = file("lint-baseline.xml")
@@ -165,7 +167,6 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.compose.icons.extended)
-    implementation(libs.compose.ui.tooling.preview)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
@@ -183,7 +184,6 @@ dependencies {
     // Real org.json for JVM unit tests (android.jar's copy is a stub that
     // returns defaults); the app itself uses the platform's org.json.
     testImplementation(libs.org.json)
-    debugImplementation(libs.compose.ui.tooling)
 }
 
 // Kotlin 2.4 removed the legacy android.kotlinOptions String jvmTarget
