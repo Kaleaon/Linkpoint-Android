@@ -190,7 +190,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 
-private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
+private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, EEP_EDITOR, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
 
 @Composable
 internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
@@ -209,6 +209,8 @@ fun WorldScreen(
     onToggleZen: () -> Unit = {},
     onFocusChat: () -> Unit = {},
     onOpenGraphicsSettings: () -> Unit = {},
+    isSplitCockpitDocked: Boolean = false,
+    onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -402,8 +404,17 @@ fun WorldScreen(
     var buildMultiSelectedIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     var quickTouchBanner by remember { mutableStateOf<Pair<PickHit, String>?>(null) }
     var activeTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
+    val currentSplitCockpitDocked by rememberUpdatedState(isSplitCockpitDocked)
+    val currentOnOpenDockedPane by rememberUpdatedState(onOpenDockedPane)
     LaunchedEffect(activeTool) {
         host.reportWorldTool(activeTool.name)
+    }
+    LaunchedEffect(isSplitCockpitDocked) {
+        if (isSplitCockpitDocked &&
+            (activeTool == ActiveWorldTool.AREA_SEARCH || activeTool == ActiveWorldTool.VOICE_MIXER)
+        ) {
+            activeTool = ActiveWorldTool.NONE
+        }
     }
     val mcpWorldToolReq by host.pendingWorldToolNavigation.collectAsState()
     LaunchedEffect(mcpWorldToolReq) {
@@ -432,7 +443,6 @@ fun WorldScreen(
     var captureStatus by remember { mutableStateOf<String?>(null) }
     var selectedSnapshotFormat by remember { mutableStateOf(SnapshotFormat.JPEG) }
     var selectedSnapshotResolution by remember { mutableStateOf(SnapshotResolution.NATIVE) }
-    var showEepEditor by remember { mutableStateOf(false) }
     var showSnapshotPreview by remember { mutableStateOf(false) }
     var snapshotPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var hideHudBeforeSnapshotCapture by remember { mutableStateOf(false) }
@@ -469,21 +479,24 @@ fun WorldScreen(
             hudPanExpanded = false
             diagnosticPickMode = false
             quickTouchBanner = null
-            showEepEditor = false
             showSnapshotPreview = false
             snapshotPreviewBitmap = null
         }
     }
     LaunchedEffect(connectionState) {
         if (connectionState == ConnectionState.DISCONNECTED || connectionState == ConnectionState.LOGGING_OUT) {
-            showEepEditor = false
+            if (activeTool == ActiveWorldTool.EEP_EDITOR) {
+                activeTool = ActiveWorldTool.NONE
+            }
             showSnapshotPreview = false
             snapshotPreviewBitmap = null
         }
     }
     LaunchedEffect(rlvaEnabled, rlvaRestrictions) {
         if (!canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
-            showEepEditor = false
+            if (activeTool == ActiveWorldTool.EEP_EDITOR) {
+                activeTool = ActiveWorldTool.NONE
+            }
         }
     }
 
@@ -522,7 +535,6 @@ fun WorldScreen(
         hudMenuOpen ||
         hudEditLayoutMode ||
         showHoverPopover ||
-        showEepEditor ||
         showSnapshotPreview ||
         capturing360 ||
         pendingTeleportPrompt != null ||
@@ -709,13 +721,12 @@ fun WorldScreen(
         }
     }
 
-    // Back button closes diagnostic pick mode, HUD Adjust mode, hover popover, EEP dialog, snapshot preview, HUD menu, pick sheet, or floating tool drawer first.
-    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showHoverPopover || showEepEditor || showSnapshotPreview || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
+    // Back button closes diagnostic pick mode, HUD Adjust mode, hover popover, snapshot preview, HUD menu, pick sheet, or floating tool drawer first.
+    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showHoverPopover || showSnapshotPreview || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
         when {
             diagnosticPickMode -> diagnosticPickMode = false
             hudEditLayoutMode -> hudEditLayoutMode = false
             showHoverPopover -> showHoverPopover = false
-            showEepEditor -> showEepEditor = false
             showSnapshotPreview -> {
                 showSnapshotPreview = false
                 snapshotPreviewBitmap = null
@@ -982,7 +993,13 @@ fun WorldScreen(
                 }
                 WorldAction.TOGGLE_ZEN_HUD -> onToggleZen()
                 WorldAction.OPEN_QUICK_MENU -> {
-                    activeTool = if (activeTool == ActiveWorldTool.AREA_SEARCH) ActiveWorldTool.NONE else ActiveWorldTool.AREA_SEARCH
+                    val openDocked = currentOnOpenDockedPane
+                    if (currentSplitCockpitDocked && openDocked != null) {
+                        if (activeTool == ActiveWorldTool.AREA_SEARCH) activeTool = ActiveWorldTool.NONE
+                        openDocked(SplitCockpitPane.SEARCH)
+                    } else {
+                        activeTool = if (activeTool == ActiveWorldTool.AREA_SEARCH) ActiveWorldTool.NONE else ActiveWorldTool.AREA_SEARCH
+                    }
                 }
                 else -> Unit
             }
@@ -1596,6 +1613,7 @@ fun WorldScreen(
                     val secondaryToolActive = activeTool in setOf(
                         ActiveWorldTool.TOOLS_MENU,
                         ActiveWorldTool.PHOTOTOOLS,
+                        ActiveWorldTool.EEP_EDITOR,
                         ActiveWorldTool.POSER,
                         ActiveWorldTool.MCP_CENTER,
                         ActiveWorldTool.AREA_SEARCH,
@@ -1618,7 +1636,12 @@ fun WorldScreen(
                             host = host,
                             onOpenControls = {
                                 selectedPick = null
-                                activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
+                                if (isSplitCockpitDocked && onOpenDockedPane != null) {
+                                    if (activeTool == ActiveWorldTool.VOICE_MIXER) activeTool = ActiveWorldTool.NONE
+                                    onOpenDockedPane(SplitCockpitPane.VOICE)
+                                } else {
+                                    activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
+                                }
                             },
                         )
                         ThemedHudChip(
@@ -1722,7 +1745,7 @@ fun WorldScreen(
                 }
             }
 
-            // 1-tap Zen 3D toggle (plus compact Notification Center badge while in Zen mode)
+            // 1-tap Zen 3D toggle (plus always-reachable MCP Kill Switch chip & Zen Notification Center badge)
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -1730,6 +1753,20 @@ fun WorldScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
+                    McpHudKillSwitchChip(
+                        killSwitchEngaged = mcpKillSwitchEngaged,
+                        pendingCount = mcpPendingApprovals.size,
+                        onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
+                        onOpenCenter = {
+                            selectedPick = null
+                            if (zenMode) {
+                                onToggleZen()
+                            }
+                            activeTool = ActiveWorldTool.MCP_CENTER
+                        },
+                    )
+                }
                 if (zenMode) {
                     MasterAudioMuteButton(
                         muted = audioSettings.masterMuted,
@@ -2845,19 +2882,21 @@ fun WorldScreen(
                             .widthIn(max = 420.dp)
                             .fillMaxWidth(),
                     )
-                    ActiveWorldTool.AREA_SEARCH -> AreaSearchPanel(
-                        host = host,
-                        onFocusTarget = { pos ->
-                            renderer.cameraRig.focusOn(pos)
-                            camModeLabel = renderer.cameraRig.mode.label
-                        },
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 420.dp)
-                            .fillMaxWidth(),
-                    )
+                    ActiveWorldTool.AREA_SEARCH -> if (!isSplitCockpitDocked) {
+                        AreaSearchPanel(
+                            host = host,
+                            onFocusTarget = { pos ->
+                                renderer.cameraRig.focusOn(pos)
+                                camModeLabel = renderer.cameraRig.mode.label
+                            },
+                            onClose = { activeTool = ActiveWorldTool.NONE },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                                .widthIn(max = 420.dp)
+                                .fillMaxWidth(),
+                        )
+                    }
                     ActiveWorldTool.PHOTOTOOLS -> PhototoolsDrawer(
                         host = host,
                         cameraRig = renderer.cameraRig,
@@ -2872,7 +2911,7 @@ fun WorldScreen(
                         onCapture360 = { trigger360Panorama() },
                         onOpenEepEditor = {
                             if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
-                                showEepEditor = true
+                                activeTool = ActiveWorldTool.EEP_EDITOR
                             }
                         },
                         onHideHud = {
@@ -2881,6 +2920,15 @@ fun WorldScreen(
                         },
                         onCameraChanged = { camModeLabel = renderer.cameraRig.mode.label },
                         onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                            .widthIn(max = 400.dp)
+                            .fillMaxWidth(),
+                    )
+                    ActiveWorldTool.EEP_EDITOR -> EepEditorDialog(
+                        host = host,
+                        onDismiss = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
@@ -2916,15 +2964,17 @@ fun WorldScreen(
                             McpControlCenterScreen(host = host)
                         }
                     }
-                    ActiveWorldTool.VOICE_MIXER -> VoiceControlsSheet(
-                        host = host,
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 400.dp)
-                            .fillMaxWidth(),
-                    )
+                    ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked) {
+                        VoiceControlsSheet(
+                            host = host,
+                            onClose = { activeTool = ActiveWorldTool.NONE },
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                                .widthIn(max = 400.dp)
+                                .fillMaxWidth(),
+                        )
+                    }
                     ActiveWorldTool.RLVA_AUDIT -> RlvaAuditSheet(
                         host = host,
                         onClose = { activeTool = ActiveWorldTool.NONE },
@@ -3135,7 +3185,12 @@ fun WorldScreen(
                                 active = activeTool == ActiveWorldTool.AREA_SEARCH,
                                 onClick = {
                                     selectedPick = null
-                                    activeTool = ActiveWorldTool.AREA_SEARCH
+                                    if (isSplitCockpitDocked && onOpenDockedPane != null) {
+                                        activeTool = ActiveWorldTool.NONE
+                                        onOpenDockedPane(SplitCockpitPane.SEARCH)
+                                    } else {
+                                        activeTool = ActiveWorldTool.AREA_SEARCH
+                                    }
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -3280,22 +3335,10 @@ fun WorldScreen(
                     rlvaEnabled = rlvaEnabled,
                     showMinimap = activeTool == ActiveWorldTool.NONE && pick == null,
                 )
+            }
 
-                // Always-reachable Local MCP Server Kill Switch chip & live Agent Action Approval Card
-                if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
-                    McpHudKillSwitchChip(
-                        killSwitchEngaged = mcpKillSwitchEngaged,
-                        pendingCount = mcpPendingApprovals.size,
-                        onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
-                        onOpenCenter = {
-                            selectedPick = null
-                            activeTool = ActiveWorldTool.MCP_CENTER
-                        },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 10.dp, end = 64.dp),
-                    )
-                }
+            // Always-reachable live Agent Action Approval Card (single-owner: suppressed while MCP_CENTER drawer renders its inline card)
+            if (activeTool != ActiveWorldTool.MCP_CENTER) {
                 mcpPendingApprovals.firstOrNull()?.let { pendingApproval ->
                     McpApprovalOverlayCard(
                         pending = pendingApproval,
@@ -3304,7 +3347,7 @@ fun WorldScreen(
                         onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 112.dp, start = 12.dp, end = 12.dp),
+                            .padding(top = if (zenMode) 68.dp else 112.dp, start = 12.dp, end = 12.dp),
                     )
                 }
             }
@@ -3373,12 +3416,6 @@ fun WorldScreen(
                     )
                 }
             }
-        }
-        if (showEepEditor) {
-            EepEditorDialog(
-                host = host,
-                onDismiss = { showEepEditor = false },
-            )
         }
         if (showSnapshotPreview) {
             SnapshotPreviewSheet(

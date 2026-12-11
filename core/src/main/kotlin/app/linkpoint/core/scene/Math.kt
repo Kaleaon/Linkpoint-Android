@@ -123,6 +123,48 @@ fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
     return t * t * (3f - 2f * t)
 }
 
+/** Write column-major 4x4 `T * R * diag(sx, sy, sz)` into [out] starting at [outOffset]. */
+fun composeTrsMatrixInto(
+    px: Float,
+    py: Float,
+    pz: Float,
+    qx: Float,
+    qy: Float,
+    qz: Float,
+    qw: Float,
+    sx: Float,
+    sy: Float,
+    sz: Float,
+    out: FloatArray,
+    outOffset: Int,
+) {
+    val xx = qx * qx
+    val yy = qy * qy
+    val zz = qz * qz
+    val xy = qx * qy
+    val xz = qx * qz
+    val yz = qy * qz
+    val wx = qw * qx
+    val wy = qw * qy
+    val wz = qw * qz
+    out[outOffset] = (1f - 2f * (yy + zz)) * sx
+    out[outOffset + 1] = 2f * (xy + wz) * sx
+    out[outOffset + 2] = 2f * (xz - wy) * sx
+    out[outOffset + 3] = 0f
+    out[outOffset + 4] = 2f * (xy - wz) * sy
+    out[outOffset + 5] = (1f - 2f * (xx + zz)) * sy
+    out[outOffset + 6] = 2f * (yz + wx) * sy
+    out[outOffset + 7] = 0f
+    out[outOffset + 8] = 2f * (xz + wy) * sz
+    out[outOffset + 9] = 2f * (yz - wx) * sz
+    out[outOffset + 10] = (1f - 2f * (xx + yy)) * sz
+    out[outOffset + 11] = 0f
+    out[outOffset + 12] = px
+    out[outOffset + 13] = py
+    out[outOffset + 14] = pz
+    out[outOffset + 15] = 1f
+}
+
 /** Write column-major 4x4 `T * R * diag(sx, sy, sz)` into [out] and return it. */
 fun composeTrsMatrix(
     px: Float,
@@ -137,31 +179,7 @@ fun composeTrsMatrix(
     sz: Float,
     out: FloatArray = FloatArray(16),
 ): FloatArray {
-    val xx = qx * qx
-    val yy = qy * qy
-    val zz = qz * qz
-    val xy = qx * qy
-    val xz = qx * qz
-    val yz = qy * qz
-    val wx = qw * qx
-    val wy = qw * qy
-    val wz = qw * qz
-    out[0] = (1f - 2f * (yy + zz)) * sx
-    out[1] = 2f * (xy + wz) * sx
-    out[2] = 2f * (xz - wy) * sx
-    out[3] = 0f
-    out[4] = 2f * (xy - wz) * sy
-    out[5] = (1f - 2f * (xx + zz)) * sy
-    out[6] = 2f * (yz + wx) * sy
-    out[7] = 0f
-    out[8] = 2f * (xz + wy) * sz
-    out[9] = 2f * (yz - wx) * sz
-    out[10] = (1f - 2f * (xx + yy)) * sz
-    out[11] = 0f
-    out[12] = px
-    out[13] = py
-    out[14] = pz
-    out[15] = 1f
+    composeTrsMatrixInto(px, py, pz, qx, qy, qz, qw, sx, sy, sz, out, 0)
     return out
 }
 
