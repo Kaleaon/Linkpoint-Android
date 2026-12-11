@@ -645,60 +645,81 @@ class McpSessionBridgeImpl(
         return McpExecutionResult(isError = !passed, text = body)
     }
 
-    private suspend fun controlMovement(arguments: JsonObject): McpExecutionResult {
-        val session = host.session
-        if (session.state.value != ConnectionState.CONNECTED) {
-            return McpExecutionResult(isError = true, text = "Not connected to a region.")
-        }
-        arguments["hoverHeightMeters"]?.jsonPrimitive?.doubleOrNull?.toFloat()?.let { h ->
-            host.setLocalHoverHeight(h, syncImmediately = true)
-        }
-        val action = arguments["action"]?.jsonPrimitive?.contentOrNull?.trim()?.lowercase().orEmpty()
-        val flyRequested = arguments["fly"]?.jsonPrimitive?.booleanOrNull ?: session.locomotion.value.isFlying
-        val durationMs = arguments["durationMs"]?.jsonPrimitive?.longOrNull?.coerceIn(50L, 3000L)
+    private suspend fun controlMovement(arguments: JsonObject): McpExecutionResult =
+        applyMcpMovement(
+            session = host.session,
+            arguments = arguments,
+            onSetHoverHeight = { h -> host.setLocalHoverHeight(h, syncImmediately = true) },
+            onStopWalkToWaypoint = { reason -> host.stopWalkToWaypoint(reason) },
+        )
 
-        var forward = 0
-        var strafe = 0
-        var up = 0
-        var turn = 0
-        var fly = flyRequested
-
-        when (action) {
-            "forward" -> forward = 1
-            "back", "backward" -> forward = -1
-            "left", "strafe_left" -> strafe = 1
-            "right", "strafe_right" -> strafe = -1
-            "up", "ascend" -> {
-                up = 1
-                fly = true
+    companion object {
+        internal suspend fun applyMcpMovement(
+            session: app.linkpoint.core.ViewerSession,
+            arguments: JsonObject,
+            onSetHoverHeight: (Float) -> Unit = {},
+            onStopWalkToWaypoint: (String) -> Unit = {},
+        ): McpExecutionResult {
+            if (session.state.value != ConnectionState.CONNECTED) {
+                return McpExecutionResult(isError = true, text = "Not connected to a region.")
             }
-            "down", "descend" -> up = -1
-            "turn_left" -> turn = 1
-            "turn_right" -> turn = -1
-            "fly_on" -> fly = true
-            "fly_off" -> fly = false
-            "stop" -> {
-                host.stopWalkToWaypoint("Stopped by MCP agent")
-                session.setMovement(0, 0, 0, fly = false, fromAutoPilot = false)
-                return McpExecutionResult(text = "Movement stopped.")
+            arguments["hoverHeightMeters"]?.jsonPrimitive?.doubleOrNull?.toFloat()?.let(onSetHoverHeight)
+            val action = arguments["action"]?.jsonPrimitive?.contentOrNull?.trim()?.lowercase().orEmpty()
+            val flyRequested = arguments["fly"]?.jsonPrimitive?.booleanOrNull ?: session.isFlying.value
+            val durationMs = arguments["durationMs"]?.jsonPrimitive?.longOrNull?.coerceIn(50L, 3000L)
+
+            var forward = 0
+            var strafe = 0
+            var up = 0
+            var turn = 0
+            var fly = flyRequested
+
+            when (action) {
+                "forward" -> forward = 1
+                "back", "backward" -> forward = -1
+                "left", "strafe_left" -> strafe = 1
+                "right", "strafe_right" -> strafe = -1
+                "up", "ascend" -> {
+                    up = 1
+                    fly = true
+                }
+                "down", "descend" -> up = -1
+                "turn_left" -> turn = 1
+                "turn_right" -> turn = -1
+                "fly_on" -> {
+                    if (!session.rlva.canFly()) {
+                        return McpExecutionResult(isError = true, text = "Flying is restricted by active RLVa @fly lock.")
+                    }
+                    session.setFlying(true)
+                    return McpExecutionResult(text = "Applied locomotion 'fly_on' (fly=true).")
+                }
+                "fly_off" -> {
+                    session.setFlying(false)
+                    return McpExecutionResult(text = "Applied locomotion 'fly_off' (fly=false).")
+                }
+                "stop" -> {
+                    onStopWalkToWaypoint("Stopped by MCP agent")
+                    session.setMovement(0, 0, 0, fly = false, fromAutoPilot = false)
+                    return McpExecutionResult(text = "Movement stopped.")
+                }
+                else -> return McpExecutionResult(
+                    isError = true,
+                    text = "Unsupported action '$action'. Use forward, back, left, right, up, down, turn_left, turn_right, fly_on, fly_off, or stop.",
+                )
             }
-            else -> return McpExecutionResult(
-                isError = true,
-                text = "Unsupported action '$action'. Use forward, back, left, right, up, down, turn_left, turn_right, fly_on, fly_off, or stop.",
-            )
-        }
 
-        if (fly && !session.rlva.canFly()) {
-            return McpExecutionResult(isError = true, text = "Flying is restricted by active RLVa @fly lock.")
-        }
+            if (fly && !session.rlva.canFly()) {
+                return McpExecutionResult(isError = true, text = "Flying is restricted by active RLVa @fly lock.")
+            }
 
-        session.setMovement(forward = forward, strafe = strafe, up = up, fly = fly, turn = turn, fromAutoPilot = false)
-        if (durationMs != null && (forward != 0 || strafe != 0 || up != 0 || turn != 0)) {
-            delay(durationMs)
-            session.setMovement(0, 0, 0, fly = fly, turn = 0, fromAutoPilot = false)
-            return McpExecutionResult(text = "Executed movement '$action' for ${durationMs}ms (fly=$fly).")
+            session.setMovement(forward = forward, strafe = strafe, up = up, fly = fly, turn = turn, fromAutoPilot = false)
+            if (durationMs != null && (forward != 0 || strafe != 0 || up != 0 || turn != 0)) {
+                delay(durationMs)
+                session.setMovement(0, 0, 0, fly = fly, turn = 0, fromAutoPilot = false)
+                return McpExecutionResult(text = "Executed movement '$action' for ${durationMs}ms (fly=$fly).")
+            }
+            return McpExecutionResult(text = "Applied locomotion '$action' (fly=$fly).")
         }
-        return McpExecutionResult(text = "Applied locomotion '$action' (fly=$fly).")
     }
 
     private fun teleportHistoryAction(arguments: JsonObject): McpExecutionResult {
@@ -886,7 +907,16 @@ class McpSessionBridgeImpl(
                         inv.folders.values.firstOrNull { it.name.contains(q, ignoreCase = true) }
                     }
                     ?: return McpExecutionResult(isError = true, text = "Matching outfit folder not found.")
-                val ok = session.wearOutfitFolder(folder.id, replace = replaceOutfit)
+                val ok = try {
+                    session.wearOutfitFolder(folder.id, replace = replaceOutfit)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    return McpExecutionResult(
+                        isError = true,
+                        text = e.message?.takeIf { it.isNotBlank() } ?: "Could not wear outfit '${folder.name}'.",
+                    )
+                }
                 if (ok) McpExecutionResult(text = "Wearing outfit folder '${folder.name}' (replace=$replaceOutfit).")
                 else McpExecutionResult(isError = true, text = "Could not wear outfit '${folder.name}' (empty or RLVa restricted).")
             }

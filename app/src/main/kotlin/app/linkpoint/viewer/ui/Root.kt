@@ -58,6 +58,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
@@ -388,9 +389,8 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                         host = host,
                                         returnTab = returnTab,
                                         onReturnTab = {
-                                            val targetTab = returnTab ?: return@MoreScreen
+                                            returnTab?.let { tab = it }
                                             returnTab = null
-                                            tab = targetTab
                                         },
                                     )
                                 }
@@ -840,6 +840,7 @@ internal fun HeaderActionIcons(
     host: ViewerHost? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     var showAccountHub by rememberSaveable { mutableStateOf(false) }
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
@@ -847,8 +848,8 @@ internal fun HeaderActionIcons(
     // Anchor 1: Compact L$ Balance pill
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = cs.primaryContainer.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
+        color = lp.hudScrim,
+        border = BorderStroke(1.dp, cs.primary),
         modifier = Modifier
             .padding(end = 2.dp)
             .minimumInteractiveComponentSize()
