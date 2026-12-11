@@ -62,6 +62,9 @@ open class ViewerService : Service() {
     @Volatile
     internal var lastNowPlaying: String? = null
 
+    @Volatile
+    internal var lastMasterMuted: Boolean = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -171,6 +174,7 @@ open class ViewerService : Service() {
         connectionState = lastConnectionState,
         gridName = lastGridName,
         regionName = lastRegionName,
+        masterMuted = lastMasterMuted,
     )
 
     internal fun applyForegroundNotification(
@@ -214,11 +218,15 @@ open class ViewerService : Service() {
         mediaActive: Boolean,
         nowPlaying: String?,
         foregroundEligible: Boolean,
+        masterMuted: Boolean? = null,
     ) {
         lastStatusText = statusText
         lastVoiceActive = voiceActive
         lastMediaActive = mediaActive
         lastNowPlaying = nowPlaying
+        if (masterMuted != null) {
+            lastMasterMuted = masterMuted
+        }
 
         val notification = buildNotification(
             context = this,
@@ -262,6 +270,50 @@ open class ViewerService : Service() {
             return START_NOT_STICKY
         }
 
+        if (intent?.action == ACTION_TOGGLE_MASTER_MUTE) {
+            val host = resolveHost()
+            val sessionActive = isRunning || (host?.session?.state?.value?.let {
+                it != ConnectionState.DISCONNECTED && it != ConnectionState.LOGGING_OUT
+            } == true)
+            if (!sessionActive) {
+                isRunning = false
+                if (activeInstance === this) {
+                    activeInstance = null
+                }
+                requestStopSelf(startId)
+                return START_NOT_STICKY
+            }
+            host?.toggleMasterMute()
+            lastMasterMuted = host?.audioSettings?.value?.masterMuted ?: !lastMasterMuted
+            host?.session?.state?.value?.let { lastConnectionState = it }
+            host?.session?.region?.value?.name?.takeIf { it.isNotBlank() }?.let { lastRegionName = it }
+            val notification = buildNotification(
+                context = this,
+                statusText = lastStatusText,
+                voiceActive = lastVoiceActive,
+                mediaActive = lastMediaActive,
+                nowPlaying = lastNowPlaying,
+            )
+            if (isRunning) {
+                postNotificationInPlace(notification)
+            } else {
+                val baseType = computeBaseForegroundServiceType(currentSdkInt())
+                val promoted = applyForegroundNotification(
+                    notification = notification,
+                    requestedFgsType = baseType,
+                    baseFgsType = baseType,
+                )
+                if (promoted) {
+                    isRunning = true
+                    activeInstance = this
+                    syncWifiLock()
+                } else {
+                    requestStopSelf(startId)
+                }
+            }
+            return START_NOT_STICKY
+        }
+
         if (!hasActiveSession(intent)) {
             isRunning = false
             if (activeInstance === this) {
@@ -285,6 +337,11 @@ open class ViewerService : Service() {
         val nowPlaying = safeIntent.getStringExtra(EXTRA_NOW_PLAYING)?.takeIf { it.isNotBlank() }
         val statusText = safeIntent.getStringExtra(EXTRA_STATUS)?.takeIf { it.isNotBlank() } ?: DEFAULT_STATUS
         val foregroundEligible = safeIntent.getBooleanExtra(EXTRA_FOREGROUND_ELIGIBLE, false)
+        val masterMuted = if (safeIntent.hasExtra(EXTRA_MASTER_MUTED)) {
+            safeIntent.getBooleanExtra(EXTRA_MASTER_MUTED, false)
+        } else {
+            host?.audioSettings?.value?.masterMuted ?: lastMasterMuted
+        }
 
         lastConnectionState = connectionState
         lastGridName = gridName
@@ -293,6 +350,7 @@ open class ViewerService : Service() {
         lastVoiceActive = voiceActive
         lastMediaActive = mediaActive
         lastNowPlaying = nowPlaying
+        lastMasterMuted = masterMuted
 
         val notification = buildNotification(
             context = this,
@@ -329,6 +387,7 @@ open class ViewerService : Service() {
 
     companion object {
         const val NOTIFICATION_ID = 1
+        const val ACTION_TOGGLE_MASTER_MUTE = "app.linkpoint.viewer.action.TOGGLE_MASTER_MUTE"
         const val ACTION_DISCONNECT = "app.linkpoint.viewer.action.DISCONNECT"
         const val EXTRA_ACTIVE_SESSION = "active_session"
         const val EXTRA_STATE = "connection_state"
@@ -339,7 +398,9 @@ open class ViewerService : Service() {
         const val EXTRA_NOW_PLAYING = "now_playing"
         const val EXTRA_STATUS = "status"
         const val EXTRA_FOREGROUND_ELIGIBLE = "foreground_eligible"
+        const val EXTRA_MASTER_MUTED = "master_muted"
         internal const val DEFAULT_STATUS = "Connected"
+        private const val REQUEST_CODE_TOGGLE_MUTE = 1001
         private const val CHANNEL = "connection"
         private const val TAG = "ViewerService"
         private const val REQ_RETURN = 10
@@ -410,6 +471,7 @@ open class ViewerService : Service() {
             connectionState: ConnectionState = ConnectionState.CONNECTED,
             gridName: String? = null,
             regionName: String? = null,
+            masterMuted: Boolean = false,
         ): Notification {
             val nm = context.getSystemService(NotificationManager::class.java)
             nm?.createNotificationChannel(
@@ -418,6 +480,19 @@ open class ViewerService : Service() {
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
+            val toggleMuteIntent = Intent(context, ViewerService::class.java).setAction(ACTION_TOGGLE_MASTER_MUTE)
+            val toggleMutePi = PendingIntent.getService(
+                context,
+                REQUEST_CODE_TOGGLE_MUTE,
+                toggleMuteIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val muteActionIcon = if (masterMuted) {
+                android.R.drawable.ic_lock_silent_mode_off
+            } else {
+                android.R.drawable.ic_lock_silent_mode
+            }
+            val muteActionLabel = if (masterMuted) "Unmute audio" else "Mute audio"
             val openPending = PendingIntent.getActivity(
                 context,
                 REQ_RETURN,
@@ -442,6 +517,7 @@ open class ViewerService : Service() {
                 mediaActive = mediaActive,
                 nowPlaying = nowPlaying,
                 statusOverride = statusOverride,
+                masterMuted = masterMuted,
             )
             return NotificationCompat.Builder(context, CHANNEL)
                 .setContentTitle(
@@ -456,6 +532,7 @@ open class ViewerService : Service() {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .addAction(muteActionIcon, muteActionLabel, toggleMutePi)
                 .addAction(
                     android.R.drawable.ic_menu_view,
                     context.getString(R.string.service_action_return),
@@ -483,6 +560,7 @@ open class ViewerService : Service() {
             connectionState: ConnectionState? = null,
             gridName: String? = null,
             regionName: String? = null,
+            masterMuted: Boolean? = null,
         ): Boolean {
             if (!isRunning) return false
             val instance = activeInstance
@@ -495,6 +573,7 @@ open class ViewerService : Service() {
             val resolvedState = connectionState ?: instance?.lastConnectionState ?: ConnectionState.CONNECTED
             val resolvedGrid = gridName?.takeIf { it.isNotBlank() } ?: instance?.lastGridName
             val resolvedRegion = regionName?.takeIf { it.isNotBlank() } ?: instance?.lastRegionName
+            val resolvedMasterMuted = masterMuted ?: instance?.lastMasterMuted ?: false
 
             if (instance != null) {
                 instance.lastConnectionState = resolvedState
@@ -504,6 +583,7 @@ open class ViewerService : Service() {
                 instance.lastVoiceActive = resolvedVoice
                 instance.lastMediaActive = resolvedMedia
                 instance.lastNowPlaying = resolvedNowPlaying
+                instance.lastMasterMuted = resolvedMasterMuted
                 val notification = instance.buildNotification(
                     context = instance,
                     statusText = resolvedStatus,
@@ -524,6 +604,7 @@ open class ViewerService : Service() {
                 connectionState = resolvedState,
                 gridName = resolvedGrid,
                 regionName = resolvedRegion,
+                masterMuted = resolvedMasterMuted,
             )
             val nm = context.getSystemService(NotificationManager::class.java)
             runCatching { nm?.notify(NOTIFICATION_ID, notification) }
@@ -543,6 +624,7 @@ open class ViewerService : Service() {
             mediaActive: Boolean,
             nowPlaying: String?,
             foregroundEligible: Boolean,
+            masterMuted: Boolean? = null,
         ): Boolean {
             if (!isRunning) return false
             val instance = activeInstance
@@ -558,6 +640,7 @@ open class ViewerService : Service() {
                     mediaActive = mediaActive,
                     nowPlaying = resolvedNowPlaying,
                     foregroundEligible = foregroundEligible,
+                    masterMuted = masterMuted,
                 )
                 return true
             }
@@ -568,6 +651,7 @@ open class ViewerService : Service() {
                 voiceActive = voiceActive,
                 mediaActive = mediaActive,
                 nowPlaying = resolvedNowPlaying,
+                masterMuted = masterMuted,
             )
         }
     }
