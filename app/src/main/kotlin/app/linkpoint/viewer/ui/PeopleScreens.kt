@@ -68,6 +68,7 @@ import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.SafeListItem
 import coil3.compose.AsyncImage
@@ -80,6 +81,9 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 
 internal object RadarAccessibility {
     const val EMPTY_SUMMARY = "Region radar: 0 other avatars nearby"
@@ -255,11 +259,12 @@ fun AutoPilotStatusBanner(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            FilledTonalButton(
+            ThemedButton(
                 onClick = onStop,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("autopilot_stop_button"),
+                variant = ThemedButtonVariant.TONAL,
             ) {
                 Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
@@ -375,7 +380,7 @@ fun FriendsScreen(host: ViewerHost) {
                 Text(stringResource(R.string.social_people_remove_from_your_friends_list, friend.name ?: "this resident"))
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         host.session.removeFriend(friend.id)
                         confirmRemoveFriend = null
@@ -389,9 +394,10 @@ fun FriendsScreen(host: ViewerHost) {
                 }
             },
             dismissButton = {
-                TextButton(
+                ThemedButton(
                     onClick = { confirmRemoveFriend = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.social_info_cancel))
                 }
@@ -435,7 +441,7 @@ fun FriendsScreen(host: ViewerHost) {
                 ) {
                     SafeListItem(
                         leadingContent = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
-                        headlineContent = { Text("Request Teleport") },
+                        headlineContent = { Text(stringResource(R.string.social_people_request_teleport)) },
                     )
                 }
                 Surface(
@@ -452,7 +458,7 @@ fun FriendsScreen(host: ViewerHost) {
                 ) {
                     SafeListItem(
                         leadingContent = { Icon(Icons.Filled.AttachMoney, contentDescription = null) },
-                        headlineContent = { Text("Pay L$") },
+                        headlineContent = { Text(stringResource(R.string.social_people_pay_linden)) },
                     )
                 }
                 Surface(
@@ -469,7 +475,7 @@ fun FriendsScreen(host: ViewerHost) {
                 ) {
                     SafeListItem(
                         leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
-                        headlineContent = { Text("Profile") },
+                        headlineContent = { Text(stringResource(R.string.social_people_profile)) },
                     )
                 }
                 Surface(
@@ -512,7 +518,7 @@ fun FriendsScreen(host: ViewerHost) {
                             )
                         },
                         headlineContent = {
-                            Text("Remove Friend", color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.social_people_remove_friend), color = MaterialTheme.colorScheme.error)
                         },
                     )
                 }
@@ -558,11 +564,12 @@ fun FriendsScreen(host: ViewerHost) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            FilledTonalButton(
+            ThemedButton(
                 onClick = host::openOwnProfile,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("people_my_profile_button"),
+                variant = ThemedButtonVariant.TONAL,
             ) {
                 Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -660,9 +667,10 @@ fun FriendsScreen(host: ViewerHost) {
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    FilledTonalButton(
+                                    ThemedButton(
                                         enabled = f.name != null,
                                         onClick = { host.imTarget.value = f.id to (f.name ?: "") },
+                                        variant = ThemedButtonVariant.TONAL,
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("friend_im_${f.id}"),
@@ -671,16 +679,17 @@ fun FriendsScreen(host: ViewerHost) {
                                         Spacer(Modifier.width(6.dp))
                                         Text("IM")
                                     }
-                                    OutlinedButton(
+                                    ThemedButton(
                                         enabled = f.id != host.session.selfId,
                                         onClick = { host.session.offerTeleport(f.id) },
+                                        variant = ThemedButtonVariant.OUTLINED,
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("friend_offer_tp_${f.id}"),
                                     ) {
                                         Icon(Icons.Filled.Place, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Offer TP")
+                                        Text(stringResource(R.string.social_profile_extras_offer_tp))
                                     }
                                 }
                             },
@@ -706,7 +715,7 @@ fun FriendsScreen(host: ViewerHost) {
                             val onlineGranted = (f.rightsGiven and FriendRights.ONLINE) != 0
                             val mapGranted = (f.rightsGiven and FriendRights.MAP) != 0
                             val modifyGranted = (f.rightsGiven and FriendRights.MODIFY) != 0
-                            FilterChip(
+                            ThemedChip(
                                 selected = onlineGranted,
                                 onClick = {
                                     host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.ONLINE)
@@ -714,7 +723,7 @@ fun FriendsScreen(host: ViewerHost) {
                                 label = { Text(stringResource(R.string.social_people_see_online)) },
                                 modifier = Modifier.testTag("friend_right_online_${f.id}"),
                             )
-                            FilterChip(
+                            ThemedChip(
                                 selected = mapGranted,
                                 onClick = {
                                     host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.MAP)
@@ -722,7 +731,7 @@ fun FriendsScreen(host: ViewerHost) {
                                 label = { Text(stringResource(R.string.social_people_map_location)) },
                                 modifier = Modifier.testTag("friend_right_map_${f.id}"),
                             )
-                            FilterChip(
+                            ThemedChip(
                                 selected = modifyGranted,
                                 onClick = {
                                     host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.MODIFY)
@@ -784,7 +793,7 @@ fun RadarScreen(host: ViewerHost) {
             title = { Text(stringResource(R.string.social_people_remove_friend)) },
             text = { Text(stringResource(R.string.social_people_remove_from_your_friends_list, fname)) },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         host.session.removeFriend(fid)
                         confirmRemoveFriendId = null
@@ -794,9 +803,10 @@ fun RadarScreen(host: ViewerHost) {
                 ) { Text(stringResource(R.string.social_people_remove)) }
             },
             dismissButton = {
-                TextButton(
+                ThemedButton(
                     onClick = { confirmRemoveFriendId = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.TEXT,
                 ) { Text(stringResource(R.string.social_info_cancel)) }
             },
         )
@@ -822,38 +832,23 @@ fun RadarScreen(host: ViewerHost) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(
+                ThemedChip(
                     selected = showMapBackdrop,
                     onClick = { showMapBackdrop = !showMapBackdrop },
                     label = { Text(stringResource(R.string.social_people_map_backdrop)) },
                     modifier = Modifier.testTag("radar_toggle_map_backdrop"),
                 )
-                FilterChip(
+                ThemedChip(
                     selected = tapToTeleportMode,
                     onClick = { tapToTeleportMode = !tapToTeleportMode },
                     label = { Text(if (tapToTeleportMode) "Tap Radar: Teleport" else "Tap Radar: Walk To") },
                     modifier = Modifier.testTag("radar_toggle_tap_mode"),
                 )
             }
-            val radarShape = when (navChrome) {
-                NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> MaterialTheme.shapes.medium
-                else -> MaterialTheme.shapes.small
-            }
-            val radarSurfaceColor = when (navChrome) {
-                NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL, NavChrome.WINAMP_CLASSIC -> cs.background
-                NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO -> cs.surfaceContainerLow.copy(alpha = 0.78f)
-                NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.72f)
-                NavChrome.M3_EXPRESSIVE, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
-                else -> cs.surfaceContainerLow
-            }
-            val radarBorder = when (navChrome) {
-                NavChrome.PIP_BOY, NavChrome.WINAMP_CLASSIC -> BorderStroke(1.5.dp, primary)
-                NavChrome.STARGATE_COMMAND -> BorderStroke(1.5.dp, reticleStroke)
-                NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, outline)
-                NavChrome.PSP_XMB -> BorderStroke(1.dp, reticleStroke)
-                NavChrome.M3_EXPRESSIVE, NavChrome.MAC_AQUA -> BorderStroke(1.25.dp, reticleStroke)
-                else -> BorderStroke(1.dp, outline)
-            }
+            val look = LocalLinkpointLook.current
+            val radarShape = look.cardShape
+            val radarSurfaceColor = look.tileSurface
+            val radarBorder = look.cardBorder ?: BorderStroke(1.dp, outline)
             Surface(
                 modifier = Modifier
                     .weight(1f)
@@ -1285,7 +1280,7 @@ fun RadarScreen(host: ViewerHost) {
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Button(
+                            ThemedButton(
                                 onClick = { host.session.teleportToAvatar(target.id) },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
@@ -1295,27 +1290,29 @@ fun RadarScreen(host: ViewerHost) {
                             ) {
                                 Text(stringResource(R.string.social_info_teleport), maxLines = 1)
                             }
-                            FilledTonalButton(
+                            ThemedButton(
                                 onClick = { host.session.offerTeleport(target.id) },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("radar_action_offer"),
+                                variant = ThemedButtonVariant.TONAL,
                             ) {
                                 Text(stringResource(R.string.social_people_offer), maxLines = 1)
                             }
-                            FilledTonalButton(
+                            ThemedButton(
                                 onClick = { host.session.requestTeleport(target.id) },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("radar_action_request"),
+                                variant = ThemedButtonVariant.TONAL,
                             ) {
                                 Text(stringResource(R.string.social_people_request), maxLines = 1)
                             }
-                            FilledTonalButton(
+                            ThemedButton(
                                 onClick = {
                                     if (isFollowingThis) {
                                         host.session.stopAutoPilot("Stopped following")
@@ -1336,6 +1333,7 @@ fun RadarScreen(host: ViewerHost) {
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("radar_action_follow"),
+                                variant = ThemedButtonVariant.TONAL,
                             ) {
                                 Text(if (isFollowingThis) "Stop" else "Follow", maxLines = 1)
                             }
@@ -1349,7 +1347,7 @@ fun RadarScreen(host: ViewerHost) {
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            AssistChip(
+                            ThemedChip(
                                 onClick = {
                                     val scenePos = host.session.scene.findByFullId(target.id)?.position
                                     val lookPos = scenePos ?: Vec3(
@@ -1365,7 +1363,7 @@ fun RadarScreen(host: ViewerHost) {
                                 label = { Text(stringResource(R.string.social_people_look_at)) },
                                 modifier = Modifier.testTag("radar_action_lookat"),
                             )
-                            AssistChip(
+                            ThemedChip(
                                 onClick = {
                                     host.session.startAutoPilotTo(
                                         target.x.toFloat(),
@@ -1380,7 +1378,7 @@ fun RadarScreen(host: ViewerHost) {
                                 label = { Text(stringResource(R.string.social_people_walk_to)) },
                                 modifier = Modifier.testTag("radar_action_walk"),
                             )
-                            AssistChip(
+                            ThemedChip(
                                 onClick = { host.imTarget.value = target.id to (target.name ?: "—") },
                                 leadingIcon = {
                                     Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1388,7 +1386,7 @@ fun RadarScreen(host: ViewerHost) {
                                 label = { Text("IM") },
                                 modifier = Modifier.testTag("radar_action_im"),
                             )
-                            AssistChip(
+                            ThemedChip(
                                 onClick = {
                                     if (isFriend) {
                                         confirmRemoveFriendId = target.id to (target.name ?: "Resident")
@@ -1406,7 +1404,7 @@ fun RadarScreen(host: ViewerHost) {
                                 label = { Text(if (isFriend) "Unfriend" else "Add Friend") },
                                 modifier = Modifier.testTag("radar_action_friend"),
                             )
-                            AssistChip(
+                            ThemedChip(
                                 onClick = {
                                     val residentTarget = PaymentTarget.Resident(target.id, target.name ?: "—")
                                     host.openPaymentModal(residentTarget)
@@ -1417,7 +1415,7 @@ fun RadarScreen(host: ViewerHost) {
                                 label = { Text(stringResource(R.string.social_people_pay_l)) },
                                 modifier = Modifier.testTag("radar_action_pay"),
                             )
-                            AssistChip(
+                            ThemedChip(
                                 onClick = { profileOf = target.id to (target.name ?: "—") },
                                 leadingIcon = {
                                     Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1425,7 +1423,7 @@ fun RadarScreen(host: ViewerHost) {
                                 label = { Text(stringResource(R.string.social_people_profile)) },
                                 modifier = Modifier.testTag("radar_action_profile"),
                             )
-                            AssistChip(
+                            ThemedChip(
                                 onClick = {
                                     val label = target.name.orEmpty()
                                     if (isBlocked) host.session.unmuteEntity(target.id, label)

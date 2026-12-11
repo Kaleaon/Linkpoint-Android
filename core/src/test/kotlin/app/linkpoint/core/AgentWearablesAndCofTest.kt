@@ -379,7 +379,7 @@ class AgentWearablesAndCofTest {
 
                 // Even if called via attachInventoryItem, clothing must route to wearItem (AgentIsNowWearing, never outbound AgentWearablesUpdate).
                 assertTrue(session.attachInventoryItem(jacket, 0))
-                waitUntil {
+                waitUntil(timeoutMs = 3_000) {
                     sim.nowWearing.isNotEmpty() &&
                         sim.linkedItems.any { it.first == cofId && it.second == jacket.id } &&
                         sim.appearanceUpdates.isNotEmpty()
@@ -389,10 +389,10 @@ class AgentWearablesAndCofTest {
                 assertTrue("Clothing must NOT send RezSingleAttachmentFromInv", sim.rezzedAttachments.isEmpty())
                 assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
                 assertTrue("Clothing must send AgentIsNowWearing", sim.nowWearing.isNotEmpty())
-                val lastWearing = sim.nowWearing.last().associate { (id, code) -> code to id }
-                assertEquals(WearableType.entries.size, lastWearing.size)
-                assertEquals(jacket.id, lastWearing[WearableType.JACKET.code])
-                assertEquals(Messages.NULL_UUID, lastWearing[WearableType.SHIRT.code])
+                val wearingSlots = sim.nowWearing.last().associate { (itemId, code) -> code to itemId }
+                assertEquals(WearableType.entries.size, wearingSlots.size)
+                assertEquals(jacket.id, wearingSlots[WearableType.JACKET.code])
+                assertEquals(Messages.NULL_UUID, wearingSlots[WearableType.SHIRT.code])
                 assertTrue(
                     "Clothing must link into COF with AT_LINK (24)",
                     sim.linkedItems.any { it.first == cofId && it.second == jacket.id && it.third == ViewerSession.AT_LINK },
@@ -495,6 +495,7 @@ class AgentWearablesAndCofTest {
                 assertFalse("RLVa @addoutfit:jacket=n must block wearItem", session.wearItem(jacket))
                 assertNull(session.wornWearables.value[WearableType.JACKET])
                 assertEquals("No extra AgentIsNowWearing should be sent while RLVa-blocked", 1, sim.nowWearing.size)
+                assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
             } finally {
                 session.logout()
                 scope.cancel()
@@ -540,7 +541,7 @@ class AgentWearablesAndCofTest {
                 sim.appearanceUpdates.clear()
 
                 assertTrue(session.wearOutfitFolder(outfitId, replace = true))
-                waitUntil {
+                waitUntil(timeoutMs = 3_000) {
                     newBowtie.id in sim.rezzedAttachments &&
                         sim.appearanceUpdates.isNotEmpty() &&
                         sim.linkedItems.any { it.second == outfitId && it.third == ViewerSession.AT_LINK_FOLDER }
@@ -594,6 +595,7 @@ class AgentWearablesAndCofTest {
 
                 assertEquals(socks.id, session.wornWearables.value[WearableType.SOCKS]?.itemId)
                 assertEquals(listOf(ring.id), sim.rezzedAttachments.toList())
+                assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
             } finally {
                 session.logout()
                 scope.cancel()
@@ -649,7 +651,8 @@ class AgentWearablesAndCofTest {
 
                 waitUntil { aisPosts.isNotEmpty() }
                 assertEquals(1, aisPosts.size)
-                assertEquals("$fakeAisBase/category/$cofId", aisPosts[0].first)
+                assertTrue(aisPosts[0].first.startsWith("$fakeAisBase/category/$cofId?tid="))
+                UUID.fromString(aisPosts[0].first.substringAfter("?tid="))
                 assertTrue(aisPosts[0].second.contains(gloves.id.toString()))
                 assertTrue("UDP LinkInventoryItem should not be sent when AISv3 succeeded", sim.linkedItems.isEmpty())
             } finally {

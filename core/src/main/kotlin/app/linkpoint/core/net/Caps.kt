@@ -34,6 +34,7 @@ object Caps {
         "ViewerAsset",
         "GetMesh",
         "GetMesh2",
+        "FetchInventory2",
         "FetchInventoryDescendents2",
         "InventoryAPIv3",
         "ExtEnvironment",
@@ -47,12 +48,14 @@ object Caps {
         "ObjectMediaNavigate",
         "NewFileAgentInventory",
         "UpdateScriptTask",
+        "UpdateScriptAgent",
         "UpdateNotecardTaskInventory",
         "UpdateNotecardAgentInventory",
         "ChatSessionRequest",
         "ReadOfflineMsgs",
         "SimulatorFeatures",
         "UpdateAvatarAppearance",
+        "UploadBakedTexture",
     )
 
     data class SeedResult(
