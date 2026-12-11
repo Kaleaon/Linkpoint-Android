@@ -402,16 +402,6 @@ class Prefs(private val sp: SharedPreferences) {
         }
     }
 
-    /** Saved Phototools camera bookmarks (versioned JSON, bounded to 50 entries). */
-    fun loadCameraBookmarks(): List<app.linkpoint.core.scene.CameraBookmark> =
-        CameraBookmarkCodec.decode(sp.getString("camera_bookmarks_v1", null))
-
-    fun saveCameraBookmarks(bookmarks: List<app.linkpoint.core.scene.CameraBookmark>) {
-        sp.edit {
-            putString("camera_bookmarks_v1", CameraBookmarkCodec.encode(bookmarks))
-        }
-    }
-
     /** Per-resident JellyDoll / Always-Render overrides (versioned LRU JSON, bounded to 500 entries). */
     fun loadAvatarOverrides(): Map<UUID, app.linkpoint.core.scene.AvatarRenderOverride> =
         AvatarOverrideCodec.decode(sp.getString("avatar_overrides_v1", null))
