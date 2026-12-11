@@ -8,11 +8,7 @@ plugins {
 }
 
 spotless {
-    if (layout.projectDirectory
-            .file(".git")
-            .asFile
-            .exists()
-    ) {
+    if (layout.projectDirectory.file(".git").asFile.exists()) {
         ratchetFrom("origin/main")
     }
     kotlin {
@@ -27,33 +23,18 @@ spotless {
     }
 }
 
-val installGitHooks =
-    tasks.register<Exec>("installGitHooks") {
-        group = "build setup"
-        description = "Configures git core.hooksPath to .githooks and ensures gradlew, hook, and CI guardrail scripts are executable."
-        workingDir = layout.projectDirectory.asFile
-        val gitMarker = layout.projectDirectory.file(".git").asFile
-        val ciEnv = providers.environmentVariable("CI")
-        val gradlewFile = layout.projectDirectory.file("gradlew").asFile
-        val gitHooksDir = layout.projectDirectory.dir(".githooks").asFile
-        val ciToolsDir = layout.projectDirectory.dir("tools/ci").asFile
-        onlyIf { gitMarker.exists() && !ciEnv.isPresent }
-        doFirst {
-            if (gradlewFile.exists()) gradlewFile.setExecutable(true)
-            gitHooksDir.listFiles()?.filter { it.isFile }?.forEach { it.setExecutable(true) }
-            ciToolsDir.listFiles()?.filter { it.isFile }?.forEach { it.setExecutable(true) }
-        }
-        commandLine("git", "config", "core.hooksPath", ".githooks")
+tasks.register<Exec>("installGitHooks") {
+    group = "build setup"
+    description = "Configures git core.hooksPath to .githooks and ensures gradlew and hook scripts are executable."
+    workingDir = layout.projectDirectory.asFile
+    val gradlewFile = layout.projectDirectory.file("gradlew").asFile
+    val preCommitFile = layout.projectDirectory.file(".githooks/pre-commit").asFile
+    val prePushFile = layout.projectDirectory.file(".githooks/pre-push").asFile
+    doFirst {
+        if (gradlewFile.exists()) gradlewFile.setExecutable(true)
+        if (preCommitFile.exists()) preCommitFile.setExecutable(true)
+        if (prePushFile.exists()) prePushFile.setExecutable(true)
     }
-
-listOf(
-    ":app" to "preBuild",
-    ":core" to "compileKotlin",
-    ":mockgrid" to "compileKotlin",
-).forEach { (projectPath, taskName) ->
-    project(projectPath) {
-        tasks.matching { it.name == taskName }.configureEach {
-            dependsOn(installGitHooks)
-        }
-    }
+    commandLine("git", "config", "core.hooksPath", ".githooks")
 }
+

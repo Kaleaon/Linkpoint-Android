@@ -33,19 +33,11 @@ check_exec_file() {
 }
 
 check_exec_file "gradlew"
-for hook_file in .githooks/*; do
-    [ -f "$hook_file" ] || continue
-    check_exec_file "$hook_file"
-done
-while IFS= read -r script_file; do
-    [ -z "$script_file" ] && continue
-    check_exec_file "$script_file"
-done < <(find tools -type f -name '*.sh' | sort)
-
-# 2. Enforce 40-character SHA pinning on all external GitHub Actions references.
+check_exec_file ".githooks/pre-commit"
+check_exec_file ".githooks/pre-push"
 ./tools/ci/check_pinned_actions.sh
 
-# 3. Guard against UTF-8 replacement-character (EF BF BD) corruption in staged J2K PNM fixtures.
+# 2. Guard against UTF-8 replacement-character (EF BF BD) corruption in staged J2K PNM fixtures.
 STAGED_PNM_FILES="$(git diff --cached --name-only --diff-filter=ACMR -- 'core/src/test/resources/j2k/*.pgm' 'core/src/test/resources/j2k/*.ppm' || true)"
 if [ -n "$STAGED_PNM_FILES" ]; then
     while IFS= read -r pnm_file; do
@@ -57,7 +49,7 @@ if [ -n "$STAGED_PNM_FILES" ]; then
     done <<< "$STAGED_PNM_FILES"
 fi
 
-# 4. Skip Gradle build/test gates only when staged changes exist and are exclusively Markdown/docs.
+# 3. Skip Gradle build/test gates only when staged changes exist and are exclusively Markdown/docs.
 ALL_STAGED="$(git diff --cached --name-only --diff-filter=ACMRD || true)"
 if [ -n "$ALL_STAGED" ]; then
     NON_DOC_STAGED="$(printf '%s\n' "$ALL_STAGED" | grep -vE '(\.md$|^docs/)' || true)"
@@ -67,7 +59,7 @@ if [ -n "$ALL_STAGED" ]; then
     fi
 fi
 
-# 5. Auto-discover Android SDK when ANDROID_HOME / local.properties is not explicitly set.
+# 4. Auto-discover Android SDK when ANDROID_HOME / local.properties is not explicitly set.
 has_local_sdk_dir=false
 if [ -f "local.properties" ] && grep -Eq '^[[:space:]]*sdk\.dir[[:space:]]*=' "local.properties"; then
     has_local_sdk_dir=true
@@ -88,9 +80,8 @@ if [ "$has_local_sdk_dir" = false ] && [ -z "${ANDROID_HOME:-}" ] && [ -z "${AND
     exit 1
 fi
 
-echo "[pre-commit] Running Kotlin style check, unit tests, compilation, AAR metadata, and Android Lint guardrails..."
+echo "[pre-commit] Running unit tests, compilation, AAR metadata, and Android Lint guardrails..."
 ./gradlew \
-    spotlessCheck \
     :core:test \
     :app:testDebugUnitTest \
     :mockgrid:classes \

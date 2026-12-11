@@ -30,9 +30,9 @@ import java.io.File
  *    exist;
  *  - version/release metadata has one canonical source (cycle 452):
  *    publish.yml stamps versionName 2.0.<run-102>, versionCode
- *    1000 + <run>, tag v2.0.0.<run>; the bot-rewritten README line is
- *    arithmetically consistent with that formula; local-build defaults
- *    and the ViewerIdentity fallback agree and pin no release number.
+ *    1000 + <run>, tag v2.0.0.<run> without pushing README commits to
+ *    main; README.md links permanently to /releases/latest; local-build
+ *    defaults and the ViewerIdentity fallback agree and pin no release number.
  */
 class BuildManifestIntegrityTest {
 
@@ -214,8 +214,8 @@ class BuildManifestIntegrityTest {
             publish.contains("tag_name: v2.0.0.\${{ github.run_number }}"),
         )
         assertTrue(
-            "publish.yml README updater tag formula changed",
-            publish.contains("tag = \"v2.0.0.\" + os.environ[\"RUN_NUMBER\"]"),
+            "publish.yml must not push README commits directly to main",
+            !publish.contains("update-readme") && !publish.contains("git push origin main"),
         )
         // The workflow passes the stamp through these Gradle properties;
         // plain local builds keep the dev defaults (run 0).
@@ -232,21 +232,20 @@ class BuildManifestIntegrityTest {
                 "versionName = (findProperty(\"linkpointVersionName\") as? String) ?: \"2.0.0\"",
             ),
         )
-        // README is the one static file naming the current release (the
-        // publish workflow rewrites it). Pin only the arithmetic, not the
-        // number: display v2.0.N must link tag v2.0.0.(N + 102).
+        // README uses the live release badge and permanent /releases/latest
+        // links rather than a bot-rewritten static release pin.
         val readme = File(root, "README.md").readText()
-        assertTrue("README latest-release markers missing", readme.contains("<!-- LATEST-RELEASE:START -->"))
-        assertTrue("README latest-release markers missing", readme.contains("<!-- LATEST-RELEASE:END -->"))
-        val releaseLine = Regex(
-            """\*\*Current release: \[v2\.0\.(\d+)]\(https://github\.com/Kaleaon/Linkpoint-Android/releases/tag/v2\.0\.0\.(\d+)\)\*\*""",
-        ).find(readme)
-        assertTrue("README current-release line missing or malformed", releaseLine != null)
-        val displayPatch = releaseLine!!.groupValues[1].toInt()
-        val tagRun = releaseLine.groupValues[2].toInt()
-        assertEquals(
-            "README display version and tag run disagree (tag run = display patch + 102)",
-            displayPatch + 102, tagRun,
+        assertTrue(
+            "README must not contain bot-rewritten LATEST-RELEASE markers",
+            !readme.contains("<!-- LATEST-RELEASE:START -->") && !readme.contains("<!-- LATEST-RELEASE:END -->"),
+        )
+        assertTrue(
+            "README must link to /releases/latest",
+            readme.contains("https://github.com/Kaleaon/Linkpoint-Android/releases/latest"),
+        )
+        assertTrue(
+            "README must not pin a static release tag",
+            !Regex("""https://github\.com/Kaleaon/Linkpoint-Android/releases/tag/v2\.0\.0\.\d+""").containsMatchIn(readme),
         )
         // No other static file pins a release number: the identity
         // fallback and the Stitch loop manifest carry the local-build
@@ -278,6 +277,7 @@ class BuildManifestIntegrityTest {
             "app/proguard-rules.pro",
             "debug.keystore",
             ".githooks/pre-commit",
+            ".githooks/pre-push",
             "mockgrid/src/main/kotlin/MockGridMain.kt",
             "mockgrid/src/main/kotlin/OarBuilderMain.kt",
         )) {
