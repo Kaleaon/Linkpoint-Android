@@ -156,9 +156,6 @@ android {
         // androidx.lifecycle 2.9.1 bundles a lint.jar referencing removed Kotlin UAST APIs under AGP 9.5.3.
         disable += "ObsoleteLintCustomCheck"
         informational += "LintBaseline"
-        // Upstream androidx.lifecycle:lifecycle-runtime 2.9.1 ships a lint.jar referencing
-        // KtLightModifierList#getKotlinOrigin(), which was removed in AGP 9.5 / Kotlin 2.5.
-        informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
         // AGP 9.5.3 updated Kotlin UAST APIs that androidx.lifecycle:lifecycle-runtime:2.9.1's
         // bundled lint.jar still references (KtLightModifierList#getKotlinOrigin), emitting
