@@ -236,6 +236,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     }
     LaunchedEffect(tab) {
         if (tab != Tab.WORLD && zenMode) zenMode = false
+        if (tab != Tab.MORE && returnTab != null) returnTab = null
         host.reportAppTab(tab.name)
     }
     LaunchedEffect(zenMode) {
@@ -256,10 +257,19 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         }
     }
 
-    val regionTitle = region?.name ?: when (state) {
-        ConnectionState.CONNECTED -> "—"
-        ConnectionState.RECONNECTING -> "Reconnecting…"
-        else -> "Connecting…"
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !session.rlva.canShowLocation()
+    }
+    val regionTitle = if (hideLocation) {
+        "Location Hidden"
+    } else {
+        region?.name ?: when (state) {
+            ConnectionState.CONNECTED -> "—"
+            ConnectionState.RECONNECTING -> "Reconnecting…"
+            else -> "Connecting…"
+        }
     }
     val formattedTitle = if (layout.uppercaseHeaders) regionTitle.uppercase() else regionTitle
     val residentSubtitle = session.selfName.orEmpty()
@@ -363,9 +373,9 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                     Tab.MORE -> MoreScreen(
                                         host = host,
                                         returnTab = returnTab,
-                                        onReturnTab = {
-                                            tab = returnTab ?: Tab.WORLD
+                                        onReturnToTab = { targetTab ->
                                             returnTab = null
+                                            tab = targetTab
                                         },
                                     )
                                 }
