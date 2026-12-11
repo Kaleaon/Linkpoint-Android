@@ -22,7 +22,18 @@ class ErrorRecoveryTest {
             "password" to "Secret123",
             "token" to "auth-token-xyz",
             "mfaHash" to "hash-value",
-            "publicVal" to "hello"
+            "mfa_hash" to "hash-snake-value",
+            "mfa-hash" to "hash-kebab-value",
+            "mfa.hash" to "hash-dot-value",
+            "session_id" to "sess-snake-123",
+            "viewer_session" to "vs-voice-456",
+            "seed_capability" to "https://sim.example.com/cap/seed-123",
+            "channel_credentials" to "chan-cred-789",
+            "turn.credential" to "turn-cred-000",
+            "publicVal" to "hello",
+            "errorDetail" to "Failed on https://ais.agni.lindenlab.com/agent/11112222-3333-4444-5555-666677778888 with ${'$'}1${'$'}0123456789abcdef0123456789abcdef",
+            "region_name" to "Ahern",
+            "httpStatus" to 503,
         )
 
         val sanitized = ErrorRecoveryManager.sanitizeMap(raw)
@@ -31,7 +42,48 @@ class ErrorRecoveryTest {
         assertEquals("[REDACTED]", sanitized["password"])
         assertEquals("[REDACTED]", sanitized["token"])
         assertEquals("[REDACTED]", sanitized["mfaHash"])
+        assertEquals("[REDACTED]", sanitized["mfa_hash"])
+        assertEquals("[REDACTED]", sanitized["mfa-hash"])
+        assertEquals("[REDACTED]", sanitized["mfa.hash"])
+        assertEquals("[REDACTED]", sanitized["session_id"])
+        assertEquals("[REDACTED]", sanitized["viewer_session"])
+        assertEquals("[REDACTED]", sanitized["seed_capability"])
+        assertEquals("[REDACTED]", sanitized["channel_credentials"])
+        assertEquals("[REDACTED]", sanitized["turn.credential"])
         assertEquals("hello", sanitized["publicVal"])
+        assertEquals("Ahern", sanitized["region_name"])
+        assertEquals("503", sanitized["httpStatus"])
+        val sanitizedDetail = sanitized["errorDetail"] ?: ""
+        assertFalse("Retained map values must redact AISv3 URLs: $sanitizedDetail", sanitizedDetail.contains("11112222-3333-4444-5555-666677778888"))
+        assertFalse("Retained map values must redact MD5 hashes: $sanitizedDetail", sanitizedDetail.contains("0123456789abcdef0123456789abcdef"))
+        assertTrue(sanitizedDetail.contains("[REDACTED_CAP_URL]"))
+        assertTrue(sanitizedDetail.contains("[REDACTED]"))
+    }
+
+    @Test
+    fun testLogTelemetrySanitizesMessageAndDetails() = runTest {
+        val monitor = BasicNetworkMonitor(true)
+        val manager = ErrorRecoveryManager(monitor, backgroundScope)
+
+        val entry = manager.logTelemetry(
+            category = "voice",
+            code = "VOICE_FAIL",
+            message = "Provision failed viewer_session=vs-secret-999 cap=https://sim.agni.lindenlab.com:12043/cap/cap-uuid-888",
+            details = mapOf(
+                "channel_credentials" to "voice-cred-secret",
+                "region_name" to "Sandbox",
+                "note" to "hash=${'$'}1${'$'}abcdef0123456789abcdef0123456789",
+            ),
+        )
+
+        assertFalse(entry.message.contains("vs-secret-999"))
+        assertFalse(entry.message.contains("cap-uuid-888"))
+        assertTrue(entry.message.contains("[REDACTED]"))
+        assertTrue(entry.message.contains("[REDACTED_CAP_URL]"))
+        assertEquals("[REDACTED]", entry.details?.get("channel_credentials"))
+        assertEquals("Sandbox", entry.details?.get("region_name"))
+        assertFalse(entry.details?.get("note").orEmpty().contains("abcdef0123456789abcdef0123456789"))
+        assertTrue(entry.details?.get("note").orEmpty().contains("[REDACTED]"))
     }
 
     @Test

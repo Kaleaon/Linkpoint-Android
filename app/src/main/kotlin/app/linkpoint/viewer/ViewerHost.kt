@@ -70,6 +70,7 @@ import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraBookmark
+import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
@@ -85,10 +86,12 @@ import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.LocalUiSounds
@@ -165,21 +168,20 @@ data class DisconnectNotice(
 }
 
 /** Progress state for the Inventory boxed-object Quick Unpacker flow. */
-/** Active Phototools sky preset selection shown in Quick-Prefs. */
-data class PhototoolsSkyState(
-    val activePreset: String = "Region",
-    val azimuthDeg: Float = 0f,
-    val elevationDeg: Float = 0f,
-)
-
 sealed class UnpackProgressState {
     data object Idle : UnpackProgressState()
     data class Working(val itemName: String, val stepLabel: String) : UnpackProgressState()
     data class Done(val itemName: String, val summary: String) : UnpackProgressState()
-    /** Copy could not be confirmed; box stays in-world until the user deletes it. */
-    data class Unconfirmed(val reason: String, val boxLocalId: Long) : UnpackProgressState()
+    data class Unconfirmed(val itemName: String, val reason: String, val boxLocalId: Long) : UnpackProgressState()
     data class Error(val itemName: String, val reason: String) : UnpackProgressState()
 }
+
+/** Hoisted Phototools / Quick-Prefs EEP sky preset and sun orientation state. */
+data class PhototoolsSkyState(
+    val activePreset: String = "Region",
+    val sunAzimuthDeg: Float = 45f,
+    val sunElevationDeg: Float = 55f,
+)
 
 /**
  * Application-scoped owner of the live session, so a rotation or a backgrounded activity does not
@@ -309,10 +311,18 @@ class ViewerHost(
     val meshes = MeshFetcher(http, scope, { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } }, diskCache = caches.meshesAssets)
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
     val materials = MaterialFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.gltfAssets)
+    /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
+    val legacyMaterials = LegacyMaterialFetcher(http, scope, { session.capabilities.value["RenderMaterials"] })
     /** Avatar & Animesh `.anim` keyframe animations fetched via ViewerAsset. */
     val animations = AnimFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.meshesAssets)
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
     val sounds = SoundFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.sounds)
+    /** Persist and apply WebRTC voice audio processing settings (AEC, AGC, 5-level NS). */
+    fun updateVoiceProcessingSettings(settings: VoiceProcessingSettings) {
+        prefs.saveVoiceProcessingSettings(settings)
+        session.updateVoiceProcessingSettings(settings)
+    }
+
     /** Native Android WebRTC voice engine wired into `session.voice.engine`. */
     val voiceEngine = AndroidWebRtcVoiceEngine(app)
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
@@ -452,18 +462,6 @@ class ViewerHost(
     val activeBeacon = MutableStateFlow<WorldBeacon?>(null)
     /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
     val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(prefs.loadCameraBookmarks())
-    /** Active Phototools sky preset (Quick-Prefs lighting chips). */
-    val phototoolsSkyState = MutableStateFlow(PhototoolsSkyState())
-
-    fun setPhototoolsSkyPreset(name: String, azimuthDeg: Float = 0f, elevationDeg: Float = 0f) {
-        phototoolsSkyState.value = PhototoolsSkyState(name, azimuthDeg, elevationDeg)
-    }
-
-    /** Delete an unpacked box left in-world after an unconfirmed copy. */
-    fun deleteUnpackedBox(boxLocalId: Long) {
-        runCatching { session.deleteObject(boxLocalId) }
-        unpackProgress.value = UnpackProgressState.Idle
-    }
     /** One-shot camera focus target requested by Area Search or WorldActionSheet. */
     val focusCameraTarget = MutableStateFlow<Vec3?>(null)
     /** Quick-touch mode toggle: short 3D taps send ObjectGrab/ObjectDeGrab directly instead of opening the sheet. */
@@ -484,6 +482,8 @@ class ViewerHost(
     val profileTarget = MutableStateFlow<Pair<UUID, String>?>(null)
     /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
     val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+    /** Optional target sub-tab inside PeopleHubScreen (e.g. legacy `debug_tab=RADAR` -> Nearby). */
+    val peopleHubTab = MutableStateFlow<app.linkpoint.viewer.ui.PeopleHubTab?>(null)
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
@@ -509,8 +509,13 @@ class ViewerHost(
 
     /** Aurora dynamic weather settings (persisted preset + live intensity/wind/lightning). */
     val weatherSettings = MutableStateFlow(WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings())
+    /** Hoisted Phototools & Quick-Prefs sky preset and sun orientation state. */
+    val phototoolsSkyState = MutableStateFlow(PhototoolsSkyState())
     /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
-    val cinematicLook = MutableStateFlow(CinematicLookSettings.DEFAULT)
+    val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
+    /** Opt-in Lovense local bridge configuration (strictly disabled by default). */
+    val lovenseConfig = MutableStateFlow(prefs.loadLovenseConfig())
+    val lovenseStatus get() = session.lovenseStatus
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
     val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))
@@ -557,6 +562,7 @@ class ViewerHost(
         McpRuntime.sessionBridge = mcpBridge
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
         session.voice.engine = voiceEngine
+        session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
         session.setRlvaEnabled(prefs.rlvaEnabled)
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
@@ -649,6 +655,7 @@ class ViewerHost(
                     pendingTeleportPrompt.value = null
                     paymentTarget.value = null
                     groupTarget.value = null
+                    peopleHubTab.value = null
                     notificationDrawerOpen.value = false
                     pendingWebLinkModal.value = null
                     unpackProgress.value = UnpackProgressState.Idle
@@ -673,8 +680,10 @@ class ViewerHost(
                 awayMessage = prefs.awayMessage,
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
+                busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
             ),
         )
+        session.lovense.updateConfig(lovenseConfig.value)
         // Drive built-in client-side Animation Overrider whenever locomotion or AO profile changes.
         scope.launch {
             kotlinx.coroutines.flow.combine(
@@ -693,6 +702,57 @@ class ViewerHost(
                 delay(1_000L)
                 if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
                     evaluateAoNow()
+                }
+            }
+        }
+        // Play UI sound cues for unmuted incoming 1-to-1 IMs (respecting Do Not Disturb).
+        scope.launch {
+            var lastSoundedImId = Long.MIN_VALUE
+            session.chat.collect { entries ->
+                if (entries.isEmpty()) {
+                    lastSoundedImId = Long.MIN_VALUE
+                    return@collect
+                }
+                val muted = session.mutedIds.value
+                val dnd = session.doNotDisturb.value
+                var shouldPlay = false
+                for (e in entries) {
+                    if (e.id <= lastSoundedImId) continue
+                    lastSoundedImId = e.id
+                    if (e.kind == ChatKind.IM && !e.outgoing && !dnd && (e.fromId == null || e.fromId !in muted)) {
+                        shouldPlay = true
+                    }
+                }
+                if (shouldPlay) {
+                    uiSounds.play(UiSoundEffect.IM_RECEIVED)
+                }
+            }
+        }
+        // Play FRIEND_ONLINE chime when an unmuted friend comes online after initial roster load.
+        scope.launch {
+            var initialized = false
+            var prevOnline = emptyMap<UUID, Boolean?>()
+            session.friends.collect { friends ->
+                if (friends.isEmpty()) {
+                    if (session.state.value == ConnectionState.DISCONNECTED) {
+                        initialized = false
+                        prevOnline = emptyMap()
+                    }
+                    return@collect
+                }
+                if (!initialized) {
+                    initialized = true
+                    prevOnline = friends.associate { it.id to it.online }
+                    return@collect
+                }
+                val muted = session.mutedIds.value
+                val dnd = session.doNotDisturb.value
+                val cameOnline = !dnd && friends.any { f ->
+                    f.online == true && prevOnline[f.id] != true && f.id !in muted
+                }
+                prevOnline = friends.associate { it.id to it.online }
+                if (cameOnline) {
+                    uiSounds.play(UiSoundEffect.FRIEND_ONLINE)
                 }
             }
         }
@@ -1311,6 +1371,7 @@ class ViewerHost(
             activeBeacon.value = null
             paymentTarget.value = null
             profileTarget.value = null
+            peopleHubTab.value = null
             pendingTeleportPrompt.value = null
             notificationDrawerOpen.value = false
             pendingWebLinkModal.value = null
@@ -1576,12 +1637,89 @@ class ViewerHost(
         weatherSettings.value = next
     }
 
+    fun setPhototoolsSkyPreset(
+        preset: String,
+        azimuthDeg: Float? = null,
+        elevationDeg: Float? = null,
+    ) {
+        phototoolsSkyState.update { current ->
+            current.copy(
+                activePreset = preset,
+                sunAzimuthDeg = azimuthDeg ?: current.sunAzimuthDeg,
+                sunElevationDeg = elevationDeg ?: current.sunElevationDeg,
+            )
+        }
+    }
+
     fun updateCinematicLook(next: CinematicLookSettings) {
         cinematicLook.value = next
+        prefs.saveCinematicLook(next)
     }
 
     fun resetCinematicLook() {
         cinematicLook.value = CinematicLookSettings.DEFAULT
+        prefs.saveCinematicLook(CinematicLookSettings.DEFAULT)
+    }
+
+    // ---- Lovense Local Bridge (Opt-In, strictly OFF by default) ----
+    fun setLovenseEnabled(enabled: Boolean) {
+        updateLovenseConfig(lovenseConfig.value.copy(enabled = enabled))
+    }
+
+    fun updateLovenseConfig(next: LovenseConfig) {
+        val clamped = next.copy(
+            host = next.host.trim().ifBlank { LovenseConfig.DEFAULT_HOST },
+            httpPort = next.httpPort.coerceIn(1, 65535),
+            httpsPort = next.httpsPort.coerceIn(1, 65535),
+            intensityCap = next.intensityCap.coerceIn(LovenseConfig.MIN_INTENSITY_CAP, LovenseConfig.MAX_INTENSITY_CAP),
+        )
+        prefs.lovenseEnabled = clamped.enabled
+        prefs.lovenseHost = clamped.host
+        prefs.lovenseHttpPort = clamped.httpPort
+        prefs.lovenseHttpsPort = clamped.httpsPort
+        prefs.lovenseUseHttps = clamped.useHttps
+        prefs.lovenseIntensityCap = clamped.intensityCap
+        prefs.saveLovenseTrustedOwners(clamped.trustedOwners)
+        lovenseConfig.value = clamped
+        session.lovense.updateConfig(clamped)
+    }
+
+    fun approveLovensePrompt(
+        objectId: UUID,
+        approveOwnerForSession: Boolean = false,
+        trustOwnerPermanently: Boolean = false,
+    ) {
+        val trusted = session.lovense.approvePrompt(
+            objectId = objectId,
+            approveOwnerForSession = approveOwnerForSession,
+            trustOwnerPermanently = trustOwnerPermanently,
+        )
+        if (trusted != lovenseConfig.value.trustedOwners) {
+            prefs.saveLovenseTrustedOwners(trusted)
+            lovenseConfig.update { it.copy(trustedOwners = trusted) }
+        }
+    }
+
+    fun denyLovensePrompt(objectId: UUID) {
+        session.lovense.denyPrompt(objectId)
+    }
+
+    fun panicStopLovense() {
+        session.lovense.panicStop()
+    }
+
+    fun resumeLovense() {
+        session.lovense.resume()
+    }
+
+    fun lovenseResume() = resumeLovense()
+
+    fun discoverLovenseToys() {
+        scope.launch { runCatching { session.lovense.discoverToys() } }
+    }
+
+    fun sendLovenseTestPulse() {
+        scope.launch { runCatching { session.lovense.sendTestPulse() } }
     }
 
     // ---- Black Dragon–Inspired Avatar Poser Studio ----
@@ -2402,6 +2540,7 @@ class ViewerHost(
         if (aggressive) {
             meshes.trimMemory()
             materials.trimMemory()
+            legacyMaterials.trimMemory()
             sounds.trimMemory()
         }
     }
@@ -2428,15 +2567,18 @@ class ViewerHost(
         awayMessage: String,
         busyMessage: String,
         busyAutoDeclineTp: Boolean,
+        busyAutoDeclineInventory: Boolean = prefs.busyAutoDeclineInventory,
     ) {
         prefs.awayMessage = awayMessage
         prefs.busyMessage = busyMessage
         prefs.busyAutoDeclineTp = busyAutoDeclineTp
+        prefs.busyAutoDeclineInventory = busyAutoDeclineInventory
         session.updatePresenceConfig(
             session.presenceConfig.value.copy(
                 awayMessage = prefs.awayMessage,
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
+                busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
             ),
         )
     }
@@ -2590,6 +2732,7 @@ class ViewerHost(
         scope.launch {
             notificationDrawerOpen.value = false
             pendingWebLinkModal.value = null
+            peopleHubTab.value = null
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 activeBeacon.value = null
                 paymentTarget.value = null
@@ -2702,22 +2845,47 @@ class ViewerHost(
                     session.createInventoryFolderAsync(parentId, boxName)
                 }.getOrElse { parentId }
 
-                var copied = 0
-                for (entry in contents) {
-                    session.copyTaskInventoryToFolder(targetObj.localId, destFolderId, entry.itemId)
-                    copied++
-                    delay(60L)
+                var confirmedDeliveries = 0
+                val deliveryCollector = scope.launch {
+                    session.inventoryDeliveries.collect { event ->
+                        if (destFolderId in event.folderIds || parentId in event.folderIds) {
+                            val matchingItems = event.items.count { it.parentId == destFolderId || it.parentId == parentId }
+                            confirmedDeliveries += matchingItems.coerceAtLeast(1)
+                        }
+                    }
+                }
+                try {
+                    for (entry in contents) {
+                        session.copyTaskInventoryToFolder(targetObj.localId, destFolderId, entry.itemId)
+                        delay(60L)
+                    }
+
+                    unpackProgress.value = UnpackProgressState.Working(boxName, "Verifying inventory delivery…")
+                    repeat(10) {
+                        if (confirmedDeliveries >= contents.size) return@repeat
+                        delay(250L)
+                    }
+                    runCatching { session.fetchInventoryFolder(destFolderId) }
+                } finally {
+                    deliveryCollector.cancel()
                 }
 
-                unpackProgress.value = UnpackProgressState.Working(boxName, "Cleaning up temporary box…")
-                delay(350L)
-                runCatching { session.deleteObject(targetObj.localId) }
-                runCatching { session.fetchInventoryFolder(destFolderId) }
-
-                unpackProgress.value = UnpackProgressState.Done(
-                    boxName,
-                    "Copied $copied item${if (copied == 1) "" else "s"} into \"$boxName\".",
-                )
+                val folderItemsCount = session.inventory.value.items[destFolderId]?.size ?: 0
+                val deliveredCount = maxOf(confirmedDeliveries, folderItemsCount)
+                if (deliveredCount == 0) {
+                    unpackProgress.value = UnpackProgressState.Unconfirmed(
+                        itemName = boxName,
+                        reason = "Simulator did not confirm delivery into \"$boxName\" yet. Box was kept in-world so you can verify or delete it manually.",
+                        boxLocalId = targetObj.localId,
+                    )
+                } else {
+                    unpackProgress.value = UnpackProgressState.Working(boxName, "Cleaning up temporary box…")
+                    runCatching { session.deleteObject(targetObj.localId) }
+                    unpackProgress.value = UnpackProgressState.Done(
+                        boxName,
+                        "Copied $deliveredCount item${if (deliveredCount == 1) "" else "s"} into \"$boxName\".",
+                    )
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -2726,6 +2894,31 @@ class ViewerHost(
                     e.message ?: "Unpacking failed.",
                 )
             }
+        }
+    }
+
+    /**
+     * Record an accepted inventory offer in the shopping-tools banner.
+     * Delivery into inventory is not confirmed by the accept itself, so the
+     * summary says exactly that instead of claiming the item arrived.
+     */
+    fun recordInventoryDelivery(itemName: String, source: String, itemCount: Int, confirmed: Boolean) {
+        val name = itemName.ifBlank { "Inventory item" }
+        val from = source.ifBlank { "unknown sender" }
+        unpackProgress.value = UnpackProgressState.Done(
+            name,
+            if (confirmed) {
+                "Delivered from $from ($itemCount item(s))."
+            } else {
+                "Accepted from $from ($itemCount item(s)); delivery not yet confirmed — check your inventory."
+            },
+        )
+    }
+
+    fun deleteUnpackedBox(boxLocalId: Long) {
+        scope.launch {
+            runCatching { session.deleteObject(boxLocalId) }
+            unpackProgress.value = UnpackProgressState.Idle
         }
     }
 }

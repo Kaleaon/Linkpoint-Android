@@ -17,6 +17,8 @@ data class ChatEntry(
     val sessionId: UUID? = null,
     val outgoing: Boolean = false,
     val timestampMs: Long,
+    /** Resolved conversation peer name (recipient on outgoing IMs, sender on incoming IMs). */
+    val peerName: String? = null,
 )
 
 data class Friend(val id: UUID, val name: String?, val online: Boolean?, val rightsGiven: Int, val rightsHas: Int)
@@ -62,8 +64,8 @@ data class InventoryFolder(
     val typeDefault: Int,
     val version: Int,
 ) {
-    /** System root and default-typed folders (`typeDefault != -1`) cannot be renamed, moved, or deleted. */
-    val isProtectedDefault: Boolean get() = typeDefault != -1
+    /** System root and default-typed folders (`typeDefault != -1`) except user outfits (`FT_OUTFIT = 47`) cannot be renamed, moved, or deleted. */
+    val isProtectedDefault: Boolean get() = typeDefault != -1 && typeDefault != 47
 }
 
 data class InventoryItem(
@@ -330,7 +332,7 @@ data class InventoryState(
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
     fun trashFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 14 }?.id
 
-    /** True when [folderId] is the root folder or carries a protected system `typeDefault != -1`. */
+    /** True when [folderId] is the root folder or carries a protected system `typeDefault != -1` (excluding `FT_OUTFIT = 47`). */
     fun isProtectedFolder(folderId: UUID): Boolean {
         if (folderId == rootId) return true
         val folder = folders[folderId] ?: return false
@@ -626,6 +628,7 @@ sealed class PendingOffer {
         val objectId: UUID? = null,
         val isTaskOffer: Boolean = false,
         val fromGroup: Boolean = false,
+        val isOffline: Boolean = false,
     ) : PendingOffer() {
         override val fromAgentId: UUID get() = fromId
         val assetTypeLabel: String get() = assetTypeLabelFor(assetType)
