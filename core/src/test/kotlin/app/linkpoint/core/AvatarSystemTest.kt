@@ -1783,7 +1783,7 @@ class AvatarSystemTest {
             size = size,
             visualParams = params,
             textureEntry = teBytes,
-            wearableData = listOf(cacheId0 to 0, cacheId1 to 1),
+            wearableData = listOf(0 to cacheId0, 1 to cacheId1),
         )
         assertTrue("AgentSetAppearance must request zero-coding", outgoing.zeroCoded)
 
@@ -1823,8 +1823,8 @@ class AvatarSystemTest {
             sessionId = sessionId,
             serialNum = 5,
             wearables = listOf(
-                Incoming.CachedTextureEntry(tex0, 0, "sim1.example.test"),
-                Incoming.CachedTextureEntry(tex1, 1, ""),
+                Incoming.CachedTextureEntry(textureIndex = 0, textureId = tex0, hostName = "sim1.example.test"),
+                Incoming.CachedTextureEntry(textureIndex = 1, textureId = tex1, hostName = ""),
             ),
         )
         assertEquals(Msg.AgentCachedTextureResponse, outgoing.id)

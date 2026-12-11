@@ -417,7 +417,7 @@ class AgentWearablesAndCofTest {
 
                 // Even if called via attachInventoryItem, clothing must route to wearItem (AgentIsNowWearing, never outbound AgentWearablesUpdate).
                 assertTrue(session.attachInventoryItem(jacket, 0))
-                waitUntil {
+                waitUntil(timeoutMs = 3_000) {
                     sim.nowWearing.isNotEmpty() &&
                         sim.linkedItems.any { it.first == cofId && it.second == jacket.id } &&
                         sim.appearanceUpdates.isNotEmpty()
@@ -427,10 +427,10 @@ class AgentWearablesAndCofTest {
                 assertTrue("Clothing must NOT send RezSingleAttachmentFromInv", sim.rezzedAttachments.isEmpty())
                 assertTrue("Client must NOT send simulator-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
                 assertTrue("Clothing must send AgentIsNowWearing", sim.nowWearing.isNotEmpty())
-                val lastWearing = sim.nowWearing.last().associate { (id, code) -> code to id }
-                assertEquals(WearableType.entries.size, lastWearing.size)
-                assertEquals(jacket.id, lastWearing[WearableType.JACKET.code])
-                assertEquals(Messages.NULL_UUID, lastWearing[WearableType.SHIRT.code])
+                val wearingSlots = sim.nowWearing.last().associate { (itemId, code) -> code to itemId }
+                assertEquals(WearableType.entries.size, wearingSlots.size)
+                assertEquals(jacket.id, wearingSlots[WearableType.JACKET.code])
+                assertEquals(Messages.NULL_UUID, wearingSlots[WearableType.SHIRT.code])
                 assertTrue(
                     "Clothing must link into COF with AT_LINK (24)",
                     sim.linkedItems.any { it.first == cofId && it.second == jacket.id && it.third == ViewerSession.AT_LINK },
@@ -534,6 +534,7 @@ class AgentWearablesAndCofTest {
                 assertNull(session.wornWearables.value[WearableType.JACKET])
                 assertTrue("Client must NOT send simulator-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
                 assertEquals("No extra AgentIsNowWearing should be sent while RLVa-blocked", 1, sim.nowWearing.size)
+                assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
             } finally {
                 session.logout()
                 scope.cancel()
@@ -579,7 +580,7 @@ class AgentWearablesAndCofTest {
                 sim.appearanceUpdates.clear()
 
                 assertTrue(session.wearOutfitFolder(outfitId, replace = true))
-                waitUntil {
+                waitUntil(timeoutMs = 3_000) {
                     newBowtie.id in sim.rezzedAttachments &&
                         sim.appearanceUpdates.isNotEmpty() &&
                         sim.linkedItems.any { it.second == outfitId && it.third == ViewerSession.AT_LINK_FOLDER }
@@ -633,6 +634,7 @@ class AgentWearablesAndCofTest {
 
                 assertEquals(socks.id, session.wornWearables.value[WearableType.SOCKS]?.itemId)
                 assertEquals(listOf(ring.id), sim.rezzedAttachments.toList())
+                assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
             } finally {
                 session.logout()
                 scope.cancel()
@@ -743,8 +745,8 @@ class AgentWearablesAndCofTest {
                         sessionId = UUID.randomUUID(),
                         serialNum = reqSerial,
                         wearables = listOf(
-                            Incoming.CachedTextureEntry(bakedHeadUuid, 0, "bake-cache.example"),
-                            Incoming.CachedTextureEntry(Messages.NULL_UUID, 1, ""),
+                            Incoming.CachedTextureEntry(textureIndex = 0, textureId = bakedHeadUuid, hostName = "bake-cache.example"),
+                            Incoming.CachedTextureEntry(textureIndex = 1, textureId = Messages.NULL_UUID, hostName = ""),
                         ),
                     ),
                 )
@@ -803,7 +805,12 @@ class AgentWearablesAndCofTest {
                 assertTrue("Expected 4 AgentSetAppearance packets", sim.appearancePackets.size >= 4)
                 for (pkt in sim.appearancePackets.takeLast(4)) {
                     assertTrue("Every AgentSetAppearance must be zero-coded", pkt.flags and PacketFlags.ZEROCODE != 0)
-                    assertEquals("Height should reflect IDX_HEIGHT=255 (2.40m)", 2.40f, pkt.size.z, 1e-3f)
+                    assertEquals(
+                        "Height should reflect VisualParams.computeAvatarSize for IDX_HEIGHT=255",
+                        VisualParams.computeAvatarSize(tallParams).z,
+                        pkt.size.z,
+                        1e-3f,
+                    )
                     val parsedTe = TextureEntry.parse(pkt.textureEntry)
                     assertNotNull("TextureEntry must deserialize", parsedTe)
                     assertEquals("Baked upper texture must be preserved", bakedUpper, parsedTe!!.face(AvatarTextureSlots.UPPER_BAKED).textureId)
@@ -816,7 +823,7 @@ class AgentWearablesAndCofTest {
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 99,
-                        wearables = listOf(Incoming.CachedTextureEntry(Messages.NULL_UUID, 1, "")),
+                        wearables = listOf(Incoming.CachedTextureEntry(textureIndex = 1, textureId = Messages.NULL_UUID, hostName = "")),
                     ),
                 )
                 waitUntil { sim.appearancePackets.size > beforeCount }

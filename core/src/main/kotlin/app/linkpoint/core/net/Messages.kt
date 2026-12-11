@@ -27,6 +27,7 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import java.util.UUID
 
 /** Standard Second Life / OpenSimulator `ImprovedInstantMessage` dialog codes (`EInstantMessage` in `llinstantmessage.h`). */
@@ -133,13 +134,17 @@ sealed class Incoming {
         val serialNum: Long,
         val wearables: List<WornWearable>,
     ) : Incoming()
-    /** One baked texture cache entry returned in [AgentCachedTextureResponse]. */
-    data class CachedTextureEntry(
+    /** RebakeAvatarTextures (Low 87): simulator request to rebake a specific baked texture UUID on legacy grids. */
+    data class RebakeAvatarTextures(
         val textureId: UUID,
+    ) : Incoming()
+    /** Single cached bake slot returned in `AgentCachedTextureResponse` (Low 385). */
+    data class CachedTextureEntry(
         val textureIndex: Int,
+        val textureId: UUID,
         val hostName: String = "",
     )
-    /** AgentCachedTextureResponse (Low 385): cached baked texture UUIDs returned by the simulator for legacy bake queries. */
+    /** AgentCachedTextureResponse (Low 385): simulator reply mapping bake indices to cached texture UUIDs. */
     data class AgentCachedTextureResponse(
         val agentId: UUID,
         val sessionId: UUID,
@@ -1676,18 +1681,19 @@ object Messages {
         agentId: UUID,
         sessionId: UUID,
         serialNum: Long,
-        size: Vec3 = Vec3(0.45f, 0.6f, 1.75f),
+        size: Vec3? = null,
         visualParams: ByteArray,
         textureEntry: ByteArray = ByteArray(0),
-        wearableData: List<Pair<UUID, Int>> = emptyList(),
+        wearableData: List<Pair<Int, UUID>> = emptyList(),
     ): Outgoing {
-        val wearables = wearableData.take(255)
+        val resolvedSize = size ?: VisualParams.computeAvatarSize(visualParams)
+        val wearableList = wearableData.take(255)
         val count = visualParams.size.coerceAtMost(255)
         val w = agentData(agentId, sessionId)
             .u32(serialNum)
-            .vec3(size.x, size.y, size.z)
-            .u8(wearables.size)
-        for ((cacheId, textureIndex) in wearables) {
+            .vec3(resolvedSize.x, resolvedSize.y, resolvedSize.z)
+            .u8(wearableList.size)
+        for ((textureIndex, cacheId) in wearableList) {
             w.uuid(cacheId).u8(textureIndex and 0xFF)
         }
         w.bin2(textureEntry)
@@ -1697,6 +1703,13 @@ object Messages {
         }
         return Outgoing(Msg.AgentSetAppearance, w.toByteArray(), true, zeroCoded = true)
     }
+
+    /** `RebakeAvatarTextures` (Low 87, Trusted, Unencoded): server-to-client request to rebake a texture UUID (also used in tests). */
+    fun rebakeAvatarTextures(textureId: UUID): Outgoing = Outgoing(
+        Msg.RebakeAvatarTextures,
+        WireWriter().uuid(textureId).toByteArray(),
+        true,
+    )
 
     fun agentIsNowWearing(
         agentId: UUID,
@@ -1794,7 +1807,7 @@ object Messages {
         return Outgoing(Msg.AgentCachedTexture, w.toByteArray(), true)
     }
 
-    /** Simulator-only `AgentCachedTextureResponse` (Low 385, Trusted, Unencoded): kept for simulator-side test mocks. */
+    /** `AgentCachedTextureResponse` (Low 385, Trusted, Zerocoded): server-to-client reply with cached bake UUIDs (also used in tests). */
     fun agentCachedTextureResponse(
         agentId: UUID,
         sessionId: UUID,
@@ -2920,6 +2933,9 @@ object Messages {
                 }
                 Incoming.AgentWearablesUpdate(aid, sid, serial, wearables)
             }
+            Msg.RebakeAvatarTextures -> {
+                Incoming.RebakeAvatarTextures(textureId = r.uuid())
+            }
             Msg.AgentCachedTextureResponse -> {
                 val aid = r.uuid()
                 val sid = r.uuid()
@@ -2931,7 +2947,7 @@ object Messages {
                     val textureId = r.uuid()
                     val textureIndex = r.u8()
                     val hostName = if (r.remaining >= 1) runCatching { r.str1() }.getOrDefault("") else ""
-                    entries.add(Incoming.CachedTextureEntry(textureId, textureIndex, hostName))
+                    entries.add(Incoming.CachedTextureEntry(textureIndex = textureIndex, textureId = textureId, hostName = hostName))
                 }
                 Incoming.AgentCachedTextureResponse(aid, sid, serial, entries)
             }
