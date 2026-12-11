@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -418,7 +417,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                             ) {
                                 if (noticeCount > 0) {
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = MaterialTheme.shapes.extraSmall,
                                         color = MaterialTheme.colorScheme.secondaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                     ) {
@@ -431,7 +430,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                                 }
                                 if (isActive) {
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = MaterialTheme.shapes.extraSmall,
                                         color = MaterialTheme.colorScheme.primaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     ) {

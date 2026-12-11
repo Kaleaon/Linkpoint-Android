@@ -358,7 +358,7 @@ fun MoreScreen(
             NavChrome.PIP_BOY -> BorderStroke(1.25.dp, cs.primary.copy(alpha = 0.70f))
             NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, cs.primary.copy(alpha = 0.48f))
             NavChrome.LIQUID_GLASS, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> null
-            NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, Color.White.copy(alpha = 0.40f))
+            NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, LocalLinkpoint.current.specularHighlight.copy(alpha = 0.40f))
             NavChrome.PSP_XMB -> BorderStroke(0.75.dp, cs.primary.copy(alpha = 0.34f))
             NavChrome.MAC_AQUA -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f))
             NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f))

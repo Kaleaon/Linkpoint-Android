@@ -75,6 +75,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -439,6 +440,7 @@ fun WorldChatBar(
     onMessageSent: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val pack = LocalLinkpointLayout.current
     val performHaptic = rememberHapticPerformer()
     val focusManager = LocalFocusManager.current
@@ -491,7 +493,7 @@ fun WorldChatBar(
     }
 
     val containerColor = when (pack.navChrome) {
-        NavChrome.LCARS_SPLIT_FRAME -> Color.Black.copy(alpha = 0.88f)
+        NavChrome.LCARS_SPLIT_FRAME -> cs.background.copy(alpha = 0.88f)
         NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> cs.background.copy(alpha = 0.92f)
         NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow.copy(alpha = 0.92f)
         NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer.copy(alpha = 0.96f)
@@ -507,8 +509,8 @@ fun WorldChatBar(
         NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> BorderStroke(1.25.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.65f))
         NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.55f))
         NavChrome.LCARS_SPLIT_FRAME -> BorderStroke(1.5.dp, if (inputFocused) cs.primary else cs.secondary.copy(alpha = 0.7f))
-        NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, if (inputFocused) cs.primary else Color.White.copy(alpha = 0.28f))
-        NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, if (inputFocused) cs.primary else Color.White.copy(alpha = 0.42f))
+        NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, if (inputFocused) cs.primary else lp.specularHighlight.copy(alpha = 0.28f))
+        NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, if (inputFocused) cs.primary else lp.specularHighlight.copy(alpha = 0.42f))
         NavChrome.PSP_XMB -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.32f))
         NavChrome.MAC_AQUA -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.outlineVariant)
         NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> BorderStroke(0.5.dp, Color.Transparent)
@@ -613,7 +615,7 @@ fun WorldChatBar(
                 Box(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .clickable(role = Role.Button) {
                             performHaptic(HapticEffect.CHIP_TAP)
                             range = range.next()
@@ -626,7 +628,7 @@ fun WorldChatBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = rangeAccent,
                         contentColor = rangeOnAccent,
                     ) {

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -181,7 +180,7 @@ private fun CacheStackedUsageChart(
         modifier = modifier
             .fillMaxWidth()
             .height(16.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(MaterialTheme.shapes.small)
             .semantics {
                 contentDescription = "Cache storage breakdown chart showing ${AssetCacheManager.formatBytes(totalUsed)} used of ${AssetCacheManager.formatBytes(totalLimitBytes)}"
             }
@@ -606,7 +605,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             progress = { bucketRatio },
                             color = bucketColor,
                             trackColor = cs.surfaceVariant,
-                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(MaterialTheme.shapes.extraSmall),
                         )
                         val statsLine = buildString {
                             append(AssetCacheManager.formatBytes(bucketStat.bytesUsed))

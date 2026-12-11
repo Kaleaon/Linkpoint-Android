@@ -82,7 +82,42 @@ data class LayoutPack(
     val bodyFontFamily: FontFamily,
     val spacingUnit: Dp,
     val headerLetterSpacing: Float,
-)
+) {
+    /** True when this layout pack defines a strictly sharp 0dp corner profile (e.g. Metro, Windows 95). */
+    val isSharpCorners: Boolean
+        get() = cornerSmall == 0.dp && cornerMedium == 0.dp && cornerLarge == 0.dp
+
+    /** Bottom-anchored or inspector sheet shape; collapses all four corners to 0dp on sharp packs. */
+    fun topSheetShape(): RoundedCornerShape = if (isSharpCorners) {
+        RoundedCornerShape(0.dp)
+    } else {
+        RoundedCornerShape(
+            topStart = cornerLarge,
+            topEnd = cornerLarge,
+            bottomStart = cornerSmall,
+            bottomEnd = cornerSmall,
+        )
+    }
+
+    /** End-aligned slide-over drawer with rounded start edge; collapses to 0dp on sharp packs. */
+    fun startDockedDrawerShape(): RoundedCornerShape = if (isSharpCorners) {
+        RoundedCornerShape(0.dp)
+    } else {
+        RoundedCornerShape(
+            topStart = cornerMedium,
+            topEnd = 0.dp,
+            bottomStart = cornerMedium,
+            bottomEnd = 0.dp,
+        )
+    }
+
+    /** Sheet drag handle shape: flat square bar on sharp 0dp packs, capsule pill otherwise. */
+    fun dragHandleShape(): RoundedCornerShape = if (isSharpCorners) {
+        RoundedCornerShape(0.dp)
+    } else {
+        RoundedCornerShape(999.dp)
+    }
+}
 
 object LayoutPacks {
     val POLISHED = LayoutPack(

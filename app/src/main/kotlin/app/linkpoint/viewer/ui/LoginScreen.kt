@@ -60,6 +60,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
@@ -1266,7 +1267,7 @@ fun LoginScreen(host: ViewerHost) {
                     shape = RoundedCornerShape(16.dp),
                     color = cs.surfaceContainerHigh.copy(alpha = 0.86f),
                     contentColor = cs.onSurface,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                    border = BorderStroke(1.dp, LocalLinkpoint.current.specularHighlight.copy(alpha = 0.45f)),
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp),

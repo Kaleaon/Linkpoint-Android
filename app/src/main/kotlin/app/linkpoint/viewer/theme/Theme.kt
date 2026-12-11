@@ -34,6 +34,9 @@ class LinkpointColors(
     val onWarn: Color = Color.Black,
     val onInfo: Color = Color.Black,
     val isLight: Boolean = false,
+    val overlayScrim: Color = Color.Black,
+    val onOverlayScrim: Color = Color.White,
+    val specularHighlight: Color = Color.White,
 )
 
 val LocalLinkpoint = staticCompositionLocalOf {
@@ -218,6 +221,22 @@ fun buildLinkpointExtraColors(
     val onOk = ColorContrast.bestOnColor(ok, bg, ink, ColorContrast.WCAG_AA_TEXT)
     val onWarn = ColorContrast.bestOnColor(warn, bg, ink, ColorContrast.WCAG_AA_TEXT)
     val onInfo = ColorContrast.bestOnColor(info, bg, ink, ColorContrast.WCAG_AA_TEXT)
+    val overlayScrim = if (effectiveLight) {
+        ColorContrast.blend(surf, Color.White, 0.35f)
+    } else {
+        ColorContrast.blend(bg, Color.Black, 0.55f)
+    }
+    val onOverlayScrim = ColorContrast.bestOnColor(
+        overlayScrim,
+        ink,
+        if (effectiveLight) Color.Black else Color.White,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val specularHighlight = if (effectiveLight) {
+        ColorContrast.blend(Color.White, ink, 0.18f)
+    } else {
+        ColorContrast.blend(ink, Color.White, 0.65f)
+    }
 
     return LinkpointColors(
         ok = ok,
@@ -233,6 +252,9 @@ fun buildLinkpointExtraColors(
         onWarn = onWarn,
         onInfo = onInfo,
         isLight = effectiveLight,
+        overlayScrim = overlayScrim,
+        onOverlayScrim = onOverlayScrim,
+        specularHighlight = specularHighlight,
     )
 }
 

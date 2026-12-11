@@ -33,7 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoNotDisturbOn
@@ -219,7 +219,7 @@ fun ScriptCautionModal(
 
     Dialog(onDismissRequest = onDeny) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = MaterialTheme.shapes.large,
             color = cs.errorContainer,
             contentColor = cs.onErrorContainer,
             border = BorderStroke(1.5.dp, cs.error),
@@ -268,7 +268,7 @@ fun ScriptCautionModal(
                 )
 
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = cs.surface.copy(alpha = 0.35f),
                     contentColor = cs.onErrorContainer,
                     modifier = Modifier.fillMaxWidth(),
@@ -337,7 +337,7 @@ fun LoadUrlCautionModal(
 
     Dialog(onDismissRequest = host::dismissWebLinkCaution) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = MaterialTheme.shapes.large,
             color = cs.surfaceContainerHigh,
             contentColor = cs.onSurface,
             border = BorderStroke(1.dp, cs.outlineVariant),
@@ -388,7 +388,7 @@ fun LoadUrlCautionModal(
                 when (validation) {
                     is LoadUrlValidationResult.Valid -> {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.small,
                             color = cs.surfaceContainerLowest,
                             border = BorderStroke(1.dp, cs.outlineVariant),
                             modifier = Modifier.fillMaxWidth(),
@@ -420,7 +420,7 @@ fun LoadUrlCautionModal(
                     }
                     is LoadUrlValidationResult.Rejected -> {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.small,
                             color = cs.errorContainer,
                             contentColor = cs.onErrorContainer,
                             modifier = Modifier.fillMaxWidth(),
@@ -523,7 +523,7 @@ fun NotificationCenterDrawer(
 
         // Slide-over drawer panel
         Surface(
-            shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
+            shape = LocalLinkpointLayout.current.startDockedDrawerShape(),
             color = cs.surfaceContainer,
             contentColor = cs.onSurface,
             border = BorderStroke(1.dp, cs.outlineVariant),
@@ -577,7 +577,7 @@ fun NotificationCenterDrawer(
 
                 // Compact Do Not Disturb row
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = cs.surfaceContainerLow,
                     border = BorderStroke(1.dp, cs.outlineVariant),
                     modifier = Modifier
@@ -733,7 +733,7 @@ private fun NotificationCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = cardBg,
         border = BorderStroke(1.dp, cardBorder),
         modifier = Modifier
@@ -788,7 +788,7 @@ private fun NotificationCard(
                     )
                     item.resolutionSummary?.let { summary ->
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = MaterialTheme.shapes.extraSmall,
                             color = cs.surfaceContainerLowest,
                             contentColor = cs.onSurfaceVariant,
                         ) {
@@ -821,7 +821,7 @@ private fun NotificationCard(
                 if (item.kind == NotificationKind.WEB_LINK && !itemUrl.isNullOrBlank()) {
                     val itemHost = item.host
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = cs.surfaceContainerLowest,
                         border = BorderStroke(1.dp, cs.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),

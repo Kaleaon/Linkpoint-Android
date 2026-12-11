@@ -509,7 +509,9 @@ fun RadarScreen(host: ViewerHost) {
     val primaryContainer = cs.primaryContainer
     val onSurface = cs.onSurface
     val outline = cs.outlineVariant
-    val okColor = LocalLinkpoint.current.ok
+    val lp = LocalLinkpoint.current
+    val okColor = lp.ok
+    val specularHighlight = lp.specularHighlight
     val selfFill = cs.onBackground
     val selfHalo = cs.background
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
@@ -593,7 +595,7 @@ fun RadarScreen(host: ViewerHost) {
             val radarBorder = when (navChrome) {
                 NavChrome.PIP_BOY, NavChrome.WINAMP_CLASSIC -> BorderStroke(1.5.dp, primary.copy(alpha = 0.78f))
                 NavChrome.STARGATE_COMMAND -> BorderStroke(1.5.dp, primary.copy(alpha = 0.58f))
-                NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, Color.White.copy(alpha = 0.34f))
+                NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, specularHighlight.copy(alpha = 0.34f))
                 NavChrome.PSP_XMB -> BorderStroke(1.dp, primary.copy(alpha = 0.42f))
                 NavChrome.M3_EXPRESSIVE, NavChrome.MAC_AQUA -> BorderStroke(1.25.dp, primary.copy(alpha = 0.45f))
                 else -> BorderStroke(1.dp, outline)
@@ -648,7 +650,7 @@ fun RadarScreen(host: ViewerHost) {
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = if (navChrome == NavChrome.PIP_BOY) 0.54f else 0.42f)),
+                                .background(lp.overlayScrim.copy(alpha = if (navChrome == NavChrome.PIP_BOY) 0.54f else 0.42f)),
                         )
                     }
                     Canvas(
@@ -835,7 +837,7 @@ fun RadarScreen(host: ViewerHost) {
                             NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> {
                                 // Glossy optical concentric glass rings
                                 drawCircle(primary.copy(alpha = 0.20f), radius = scopeRadius, center = scopeCenter, style = Stroke(width = 3.5f))
-                                drawCircle(Color.White.copy(alpha = 0.35f), radius = scopeRadius * 0.66f, center = scopeCenter, style = Stroke(width = 1.2f))
+                                drawCircle(specularHighlight.copy(alpha = 0.35f), radius = scopeRadius * 0.66f, center = scopeCenter, style = Stroke(width = 1.2f))
                             }
                             NavChrome.PSP_XMB -> {
                                 // Luminous minimal orbital rings

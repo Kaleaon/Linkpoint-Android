@@ -1497,7 +1497,7 @@ private fun LcarsSplitFrameShell(
     val lcarsCodes = listOf("01-CHT", "02-PPL", "03-RDR", "04-MAP", "05-WRL", "06-SYS")
 
     Scaffold(
-        containerColor = Color.Black,
+        containerColor = cs.background,
         snackbarHost = { SnackbarHost(snack) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { pad ->
@@ -1506,7 +1506,7 @@ private fun LcarsSplitFrameShell(
                 .padding(pad)
                 .consumeWindowInsets(pad)
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(cs.background)
                 .statusBarsPadding()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .testTag("shell_lcars_frame"),
@@ -1652,7 +1652,7 @@ private fun LcarsSplitFrameShell(
                     Tab.entries.forEachIndexed { idx, t ->
                         val active = selectedTab == t
                         val bg = if (active) cs.onBackground else blockColors[idx % blockColors.size]
-                        val fg = if (active) Color.Black else blockOnColors[idx % blockOnColors.size]
+                        val fg = if (active) cs.background else blockOnColors[idx % blockOnColors.size]
                         val code = lcarsCodes.getOrElse(idx) { "0${idx + 1}-LP" }
                         val shape = RoundedCornerShape(
                             topStart = 2.dp,
