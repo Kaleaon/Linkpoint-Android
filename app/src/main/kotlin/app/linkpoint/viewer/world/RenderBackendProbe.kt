@@ -6,6 +6,7 @@ import android.util.Log
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.AnimFetcher
+import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PredictiveTexturePreloader
@@ -137,6 +138,7 @@ object RenderBackendProbe {
         animFetcher: AnimFetcher?,
         predictivePreloader: PredictiveTexturePreloader,
         sharedResourcePool: SharedRenderResourcePool = SharedRenderResourcePool(),
+        legacyMaterialFetcher: LegacyMaterialFetcher? = null,
     ): Pair<WorldRenderEngine, RenderBackendStatus> {
         val (major, minor) = detectDeviceGlEsVersion(context)
         val preFlight = evaluatePreFlight(requested, major, minor)
@@ -154,6 +156,7 @@ object RenderBackendProbe {
                 animFetcher = animFetcher,
                 predictivePreloader = predictivePreloader,
                 sharedPool = sharedResourcePool,
+                legacyMaterialFetcher = legacyMaterialFetcher,
             )
             return gles to preFlight
         }
@@ -168,6 +171,7 @@ object RenderBackendProbe {
                 animFetcher = animFetcher,
                 predictivePreloader = predictivePreloader,
                 sharedPool = sharedResourcePool,
+                legacyMaterialFetcher = legacyMaterialFetcher,
             )
             filament to preFlight
         } catch (t: Throwable) {
@@ -183,6 +187,7 @@ object RenderBackendProbe {
                 animFetcher = animFetcher,
                 predictivePreloader = predictivePreloader,
                 sharedPool = sharedResourcePool,
+                legacyMaterialFetcher = legacyMaterialFetcher,
             )
             gles to fallbackStatus
         }
