@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -28,6 +31,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -38,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.env.Env
@@ -97,15 +102,18 @@ fun PhototoolsDrawer(
     val glowOn by host.glowOn.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val renderBackendStatus by host.renderBackendStatus.collectAsState()
+    val backendCap = remember(renderBackendStatus) {
+        resolveRenderBackendCapabilities(renderBackendStatus)
+    }
+    val skyState by host.phototoolsSkyState.collectAsState()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
     }
     val cs = MaterialTheme.colorScheme
 
-    var activePreset by remember { mutableStateOf("Region") }
-    var sunAzimuthDeg by remember { mutableFloatStateOf(45f) }
-    var sunElevationDeg by remember { mutableFloatStateOf(55f) }
     var fovDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.fovDegrees ?: 60f) }
+    var rollDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.rollDegrees ?: 0f) }
     var camMode by remember(cameraRig) { mutableStateOf(cameraRig?.mode ?: CameraMode.ORBIT) }
 
     fun applyCustomSun(azimuthDeg: Float, elevationDeg: Float, base: Sky = Env.DEFAULT_SKY) {
@@ -246,27 +254,29 @@ fun PhototoolsDrawer(
             ) {
                 for (preset in listOf("Region", "Midday", "Golden Hour", "Sunset", "Midnight")) {
                     FilterChip(
-                        selected = activePreset == preset,
+                        selected = skyState.activePreset == preset,
                         enabled = !envLockedByRlva,
                         onClick = {
                             if (envLockedByRlva) return@FilterChip
-                            activePreset = preset
                             when (preset) {
-                                "Region" -> host.session.clearFixedEnvironment()
+                                "Region" -> {
+                                    host.setPhototoolsSkyPreset("Region")
+                                    host.session.clearFixedEnvironment()
+                                }
                                 "Midday" -> {
-                                    sunAzimuthDeg = 20f; sunElevationDeg = 76f
+                                    host.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
                                     host.session.setFixedEnvironment(middaySky(), Env.DEFAULT_WATER)
                                 }
                                 "Golden Hour" -> {
-                                    sunAzimuthDeg = 245f; sunElevationDeg = 18f
+                                    host.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
                                     host.session.setFixedEnvironment(goldenHourSky(), Env.DEFAULT_WATER)
                                 }
                                 "Sunset" -> {
-                                    sunAzimuthDeg = 265f; sunElevationDeg = 6f
+                                    host.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
                                     host.session.setFixedEnvironment(sunsetSky(), Env.DEFAULT_WATER)
                                 }
                                 "Midnight" -> {
-                                    sunAzimuthDeg = 180f; sunElevationDeg = -28f
+                                    host.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
                                     host.session.setFixedEnvironment(midnightSky(), Env.DEFAULT_WATER)
                                 }
                             }
@@ -280,12 +290,12 @@ fun PhototoolsDrawer(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ThemedLabeledSlider(
                     label = "Sun Azimuth",
-                    value = sunAzimuthDeg,
+                    value = skyState.azimuthDeg,
+                    enabled = !envLockedByRlva,
                     onValueChange = {
                         if (envLockedByRlva) return@ThemedLabeledSlider
-                        sunAzimuthDeg = it
-                        activePreset = "Custom"
-                        applyCustomSun(sunAzimuthDeg, sunElevationDeg)
+                        host.setPhototoolsSkyPreset("Custom", azimuthDeg = it, elevationDeg = skyState.elevationDeg)
+                        applyCustomSun(it, skyState.elevationDeg)
                     },
                     valueRange = 0f..360f,
                     unit = SliderValueUnit.DEGREES,
@@ -293,12 +303,12 @@ fun PhototoolsDrawer(
                 )
                 ThemedLabeledSlider(
                     label = "Sun Elevation",
-                    value = sunElevationDeg,
+                    value = skyState.elevationDeg,
+                    enabled = !envLockedByRlva,
                     onValueChange = {
                         if (envLockedByRlva) return@ThemedLabeledSlider
-                        sunElevationDeg = it
-                        activePreset = "Custom"
-                        applyCustomSun(sunAzimuthDeg, sunElevationDeg)
+                        host.setPhototoolsSkyPreset("Custom", azimuthDeg = skyState.azimuthDeg, elevationDeg = it)
+                        applyCustomSun(skyState.azimuthDeg, it)
                     },
                     valueRange = -35f..88f,
                     unit = SliderValueUnit.DEGREES,
@@ -360,176 +370,254 @@ fun PhototoolsDrawer(
                 sliderModifier = Modifier.testTag("phototools_bloom_strength"),
             )
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle("Aurora Dynamic Weather")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for (preset in WeatherPreset.entries) {
-                    FilterChip(
-                        selected = weatherSettings.preset == preset,
-                        onClick = { host.setWeatherPreset(preset) },
-                        label = { Text(preset.label) },
-                        modifier = Modifier.testTag("phototools_weather_${preset.name.lowercase()}"),
-                    )
+            backendCap.phototoolsGlesNotice?.let { noticeText ->
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = cs.surfaceContainerLow.copy(alpha = 0.85f),
+                    contentColor = cs.onSurfaceVariant,
+                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("phototools_gles_notice"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Info,
+                            contentDescription = null,
+                            tint = cs.secondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = noticeText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
                 }
-            }
-            if (weatherSettings.preset != WeatherPreset.CLEAR) {
-                ThemedLabeledSlider(
-                    label = "Precipitation Intensity",
-                    value = weatherSettings.intensity,
-                    onValueChange = { host.updateWeatherSettings(weatherSettings.copy(intensity = it)) },
-                    valueRange = 0f..1f,
-                    unit = SliderValueUnit.PERCENT,
-                    sliderModifier = Modifier.testTag("phototools_weather_intensity"),
-                )
-                ThemedLabeledSlider(
-                    label = "Wind Strength",
-                    value = weatherSettings.windSpeed,
-                    onValueChange = { host.updateWeatherSettings(weatherSettings.copy(windSpeed = it)) },
-                    valueRange = 0f..1f,
-                    unit = SliderValueUnit.PERCENT,
-                    sliderModifier = Modifier.testTag("phototools_weather_wind"),
-                )
-                ThemedLabeledSlider(
-                    label = "Lightning Activity",
-                    value = weatherSettings.lightningFrequency,
-                    onValueChange = { host.updateWeatherSettings(weatherSettings.copy(lightningFrequency = it)) },
-                    valueRange = 0f..1f,
-                    unit = SliderValueUnit.PERCENT,
-                    sliderModifier = Modifier.testTag("phototools_weather_lightning"),
-                )
-                ThemedSwitchRow(
-                    title = "Indoor Roof Shelter Culling",
-                    summary = "Hide precipitation under solid ceilings and underwater",
-                    checked = weatherSettings.shelterCullingEnabled,
-                    onCheckedChange = {
-                        host.updateWeatherSettings(weatherSettings.copy(shelterCullingEnabled = it))
-                    },
-                    modifier = Modifier.testTag("phototools_weather_shelter"),
-                )
             }
 
+            val weatherEnabled = backendCap.auroraWeatherEnabled
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedSectionTitle("Cinematic Look & Studio")
-                ThemedHudChip(
-                    label = "Reset Look",
-                    icon = Icons.Filled.RestartAlt,
-                    onClick = { host.resetCinematicLook() },
-                    modifier = Modifier.testTag("phototools_reset_cinematic"),
-                )
-            }
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .alpha(if (weatherEnabled) 1f else 0.55f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                for (filter in PhotoLookFilter.entries) {
-                    FilterChip(
-                        selected = cinematicLook.lookFilter == filter,
-                        onClick = { host.updateCinematicLook(cinematicLook.copy(lookFilter = filter)) },
-                        label = { Text(filter.label) },
-                        modifier = Modifier.testTag("phototools_look_${filter.name.lowercase()}"),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedSectionTitle("Aurora Dynamic Weather")
+                    backendCap.auroraWeatherBadge?.let { BackendCapabilityBadge(it) }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (preset in WeatherPreset.entries) {
+                        FilterChip(
+                            selected = weatherSettings.preset == preset,
+                            enabled = weatherEnabled,
+                            onClick = { if (weatherEnabled) host.setWeatherPreset(preset) },
+                            label = { Text(preset.label) },
+                            modifier = Modifier.testTag("phototools_weather_${preset.name.lowercase()}"),
+                        )
+                    }
+                }
+                if (weatherSettings.preset != WeatherPreset.CLEAR) {
+                    ThemedLabeledSlider(
+                        label = "Precipitation Intensity",
+                        value = weatherSettings.intensity,
+                        enabled = weatherEnabled,
+                        onValueChange = { if (weatherEnabled) host.updateWeatherSettings(weatherSettings.copy(intensity = it)) },
+                        valueRange = 0f..1f,
+                        unit = SliderValueUnit.PERCENT,
+                        sliderModifier = Modifier.testTag("phototools_weather_intensity"),
+                    )
+                    ThemedLabeledSlider(
+                        label = "Wind Strength",
+                        value = weatherSettings.windSpeed,
+                        enabled = weatherEnabled,
+                        onValueChange = { if (weatherEnabled) host.updateWeatherSettings(weatherSettings.copy(windSpeed = it)) },
+                        valueRange = 0f..1f,
+                        unit = SliderValueUnit.PERCENT,
+                        sliderModifier = Modifier.testTag("phototools_weather_wind"),
+                    )
+                    ThemedLabeledSlider(
+                        label = "Lightning Activity",
+                        value = weatherSettings.lightningFrequency,
+                        enabled = weatherEnabled,
+                        onValueChange = { if (weatherEnabled) host.updateWeatherSettings(weatherSettings.copy(lightningFrequency = it)) },
+                        valueRange = 0f..1f,
+                        unit = SliderValueUnit.PERCENT,
+                        sliderModifier = Modifier.testTag("phototools_weather_lightning"),
+                    )
+                    ThemedSwitchRow(
+                        title = "Indoor Roof Shelter Culling",
+                        summary = "Hide precipitation under solid ceilings and underwater",
+                        checked = weatherSettings.shelterCullingEnabled,
+                        enabled = weatherEnabled,
+                        onCheckedChange = {
+                            if (weatherEnabled) {
+                                host.updateWeatherSettings(weatherSettings.copy(shelterCullingEnabled = it))
+                            }
+                        },
+                        modifier = Modifier.testTag("phototools_weather_shelter"),
                     )
                 }
             }
-            Row(
+
+            val cinematicEnabled = backendCap.cinematicLookEnabled
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .alpha(if (cinematicEnabled) 1f else 0.55f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                for (tm in ToneMapperCurve.entries) {
-                    FilterChip(
-                        selected = cinematicLook.toneMapper == tm,
-                        onClick = { host.updateCinematicLook(cinematicLook.copy(toneMapper = tm)) },
-                        label = { Text(stringResource(R.string.world_phototools_tone, tm.label)) },
-                        modifier = Modifier.testTag("phototools_tone_${tm.name.lowercase()}"),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedSectionTitle("Cinematic Look & Studio")
+                        backendCap.cinematicLookBadge?.let { BackendCapabilityBadge(it) }
+                    }
+                    ThemedHudChip(
+                        label = "Reset Look",
+                        icon = Icons.Filled.RestartAlt,
+                        enabled = cinematicEnabled,
+                        onClick = { if (cinematicEnabled) host.resetCinematicLook() },
+                        modifier = Modifier.testTag("phototools_reset_cinematic"),
                     )
                 }
-            }
-            ThemedLabeledSlider(
-                label = "Exposure",
-                value = cinematicLook.exposureEv,
-                onValueChange = { host.updateCinematicLook(cinematicLook.copy(exposureEv = it)) },
-                valueRange = -2.0f..2.0f,
-                valueFormatter = { v -> "%+.2f EV".format(v) },
-                sliderModifier = Modifier.testTag("phototools_exposure"),
-            )
-            ThemedLabeledSlider(
-                label = "Contrast",
-                value = cinematicLook.contrast,
-                onValueChange = { host.updateCinematicLook(cinematicLook.copy(contrast = it)) },
-                valueRange = 0.5f..1.6f,
-                unit = SliderValueUnit.MULTIPLIER,
-                sliderModifier = Modifier.testTag("phototools_contrast"),
-            )
-            ThemedLabeledSlider(
-                label = "Saturation",
-                value = cinematicLook.saturation,
-                onValueChange = { host.updateCinematicLook(cinematicLook.copy(saturation = it)) },
-                valueRange = 0f..1.8f,
-                unit = SliderValueUnit.MULTIPLIER,
-                sliderModifier = Modifier.testTag("phototools_saturation"),
-            )
-            ThemedSwitchRow(
-                title = "Depth of Field (Bokeh)",
-                summary = "Real-time Filament lens blur for portraits",
-                checked = cinematicLook.dofEnabled,
-                onCheckedChange = { host.updateCinematicLook(cinematicLook.copy(dofEnabled = it)) },
-                modifier = Modifier.testTag("phototools_dof_switch"),
-            )
-            if (cinematicLook.dofEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (filter in PhotoLookFilter.entries) {
+                        FilterChip(
+                            selected = cinematicLook.lookFilter == filter,
+                            enabled = cinematicEnabled,
+                            onClick = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(lookFilter = filter)) },
+                            label = { Text(filter.label) },
+                            modifier = Modifier.testTag("phototools_look_${filter.name.lowercase()}"),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (tm in ToneMapperCurve.entries) {
+                        FilterChip(
+                            selected = cinematicLook.toneMapper == tm,
+                            enabled = cinematicEnabled,
+                            onClick = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(toneMapper = tm)) },
+                            label = { Text(stringResource(R.string.world_phototools_tone, tm.label)) },
+                            modifier = Modifier.testTag("phototools_tone_${tm.name.lowercase()}"),
+                        )
+                    }
+                }
                 ThemedLabeledSlider(
-                    label = "Focus Distance",
-                    value = cinematicLook.dofFocusDistanceMeters,
-                    onValueChange = { host.updateCinematicLook(cinematicLook.copy(dofFocusDistanceMeters = it)) },
-                    valueRange = 0.8f..40f,
-                    unit = SliderValueUnit.METERS,
-                    sliderModifier = Modifier.testTag("phototools_dof_focus"),
+                    label = "Exposure",
+                    value = cinematicLook.exposureEv,
+                    enabled = cinematicEnabled,
+                    onValueChange = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(exposureEv = it)) },
+                    valueRange = -2.0f..2.0f,
+                    valueFormatter = { v -> "%+.2f EV".format(v) },
+                    sliderModifier = Modifier.testTag("phototools_exposure"),
                 )
                 ThemedLabeledSlider(
-                    label = "Aperture (f-stop)",
-                    value = cinematicLook.dofApertureFStop,
-                    onValueChange = { host.updateCinematicLook(cinematicLook.copy(dofApertureFStop = it)) },
-                    valueRange = 1.4f..11f,
-                    valueFormatter = { v -> "f/%.1f".format(v) },
-                    sliderModifier = Modifier.testTag("phototools_dof_aperture"),
+                    label = "Contrast",
+                    value = cinematicLook.contrast,
+                    enabled = cinematicEnabled,
+                    onValueChange = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(contrast = it)) },
+                    valueRange = 0.5f..1.6f,
+                    unit = SliderValueUnit.MULTIPLIER,
+                    sliderModifier = Modifier.testTag("phototools_contrast"),
                 )
-            }
-            ThemedSwitchRow(
-                title = "Isolate Self Avatar Only",
-                summary = "Hide other avatars for clean studio portraits",
-                checked = cinematicLook.isolateSelfOnly,
-                onCheckedChange = { host.updateCinematicLook(cinematicLook.copy(isolateSelfOnly = it)) },
-                modifier = Modifier.testTag("phototools_isolate_self"),
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for (backdrop in StudioBackdropMode.entries) {
-                    FilterChip(
-                        selected = cinematicLook.studioBackdrop == backdrop,
-                        onClick = { host.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop)) },
-                        label = { Text(backdrop.label) },
-                        modifier = Modifier.testTag("phototools_backdrop_${backdrop.name.lowercase()}"),
+                ThemedLabeledSlider(
+                    label = "Saturation",
+                    value = cinematicLook.saturation,
+                    enabled = cinematicEnabled,
+                    onValueChange = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(saturation = it)) },
+                    valueRange = 0f..1.8f,
+                    unit = SliderValueUnit.MULTIPLIER,
+                    sliderModifier = Modifier.testTag("phototools_saturation"),
+                )
+                ThemedSwitchRow(
+                    title = "Depth of Field (Bokeh)",
+                    summary = "Real-time Filament lens blur for portraits",
+                    checked = cinematicLook.dofEnabled,
+                    enabled = cinematicEnabled,
+                    onCheckedChange = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(dofEnabled = it)) },
+                    modifier = Modifier.testTag("phototools_dof_switch"),
+                )
+                if (cinematicLook.dofEnabled) {
+                    ThemedLabeledSlider(
+                        label = "Focus Distance",
+                        value = cinematicLook.dofFocusDistanceMeters,
+                        enabled = cinematicEnabled,
+                        onValueChange = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(dofFocusDistanceMeters = it)) },
+                        valueRange = 0.8f..40f,
+                        unit = SliderValueUnit.METERS,
+                        sliderModifier = Modifier.testTag("phototools_dof_focus"),
                     )
+                    ThemedLabeledSlider(
+                        label = "Aperture (f-stop)",
+                        value = cinematicLook.dofApertureFStop,
+                        enabled = cinematicEnabled,
+                        onValueChange = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(dofApertureFStop = it)) },
+                        valueRange = 1.4f..11f,
+                        valueFormatter = { v -> "f/%.1f".format(v) },
+                        sliderModifier = Modifier.testTag("phototools_dof_aperture"),
+                    )
+                }
+                ThemedSwitchRow(
+                    title = "Isolate Self Avatar Only",
+                    summary = "Hide other avatars for clean studio portraits",
+                    checked = cinematicLook.isolateSelfOnly,
+                    enabled = cinematicEnabled,
+                    onCheckedChange = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(isolateSelfOnly = it)) },
+                    modifier = Modifier.testTag("phototools_isolate_self"),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (backdrop in StudioBackdropMode.entries) {
+                        FilterChip(
+                            selected = cinematicLook.studioBackdrop == backdrop,
+                            enabled = cinematicEnabled,
+                            onClick = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop)) },
+                            label = { Text(backdrop.label) },
+                            modifier = Modifier.testTag("phototools_backdrop_${backdrop.name.lowercase()}"),
+                        )
+                    }
                 }
             }
 
@@ -571,6 +659,21 @@ fun PhototoolsDrawer(
                     sliderModifier = Modifier.testTag("phototools_fov_slider"),
                 )
 
+                ThemedLabeledSlider(
+                    label = "Camera Roll",
+                    value = rollDeg,
+                    onValueChange = {
+                        val clamped = it.coerceIn(CameraRig.MIN_ROLL_DEGREES, CameraRig.MAX_ROLL_DEGREES)
+                        rollDeg = clamped
+                        cameraRig.rollDegrees = clamped
+                        onCameraChanged()
+                    },
+                    valueRange = CameraRig.MIN_ROLL_DEGREES..CameraRig.MAX_ROLL_DEGREES,
+                    unit = SliderValueUnit.DEGREES,
+                    valueFormatter = { v -> formatSignedDegrees(v) },
+                    sliderModifier = Modifier.testTag("phototools_roll_slider"),
+                )
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     ThemedHudChip(
                         label = "Save Preset",
@@ -580,12 +683,13 @@ fun PhototoolsDrawer(
                             host.addCameraBookmark(
                                 CameraBookmark(
                                     id = UUID.randomUUID().toString(),
-                                    name = "Shot #$idx (${fovDeg.roundToInt()}°)",
+                                    name = "Shot #$idx (${fovDeg.roundToInt()}°, ${formatSignedDegrees(rollDeg)})",
                                     yaw = cameraRig.yaw,
                                     pitch = cameraRig.pitch,
                                     distance = cameraRig.distance,
                                     fovDegrees = cameraRig.fovDegrees,
                                     mode = cameraRig.mode,
+                                    rollDegrees = cameraRig.rollDegrees,
                                 ),
                             )
                         },
@@ -597,7 +701,9 @@ fun PhototoolsDrawer(
                         onClick = {
                             cameraRig.resetToDefault(host.session.bodyYawRadians)
                             cameraRig.fovDegrees = 60f
+                            cameraRig.rollDegrees = 0f
                             fovDeg = 60f
+                            rollDeg = 0f
                             camMode = cameraRig.mode
                             onCameraChanged()
                         },
@@ -618,6 +724,7 @@ fun PhototoolsDrawer(
                                 onClick = {
                                     cameraRig.applyBookmark(b)
                                     fovDeg = cameraRig.fovDegrees
+                                    rollDeg = cameraRig.rollDegrees
                                     camMode = cameraRig.mode
                                     onCameraChanged()
                                 },
@@ -636,6 +743,11 @@ fun PhototoolsDrawer(
             Spacer(Modifier.height(4.dp))
         }
     }
+}
+
+private fun formatSignedDegrees(value: Float): String {
+    val rounded = value.roundToInt()
+    return if (rounded > 0) "+${rounded}°" else "${rounded}°"
 }
 
 internal fun buildPhototoolsSky(

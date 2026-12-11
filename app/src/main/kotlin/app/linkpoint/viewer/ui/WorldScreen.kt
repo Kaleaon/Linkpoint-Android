@@ -102,6 +102,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -161,6 +162,8 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.SnapshotCapture
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.OpenXrSessionManager
@@ -379,6 +382,9 @@ fun WorldScreen(
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }
     var captureStatus by remember { mutableStateOf<String?>(null) }
+    var selectedSnapshotFormat by rememberSaveable { mutableStateOf(SnapshotFormat.JPEG) }
+    var selectedSnapshotResolution by rememberSaveable { mutableStateOf(SnapshotResolution.NATIVE) }
+    var showEepEditor by rememberSaveable { mutableStateOf(false) }
     var hudMenuOpen by remember { mutableStateOf(false) }
     var hudEditLayoutMode by remember { mutableStateOf(false) }
     var hudScalePercent by remember { mutableIntStateOf((renderer.hudScaleFactor * 100f).roundToInt()) }
@@ -1009,21 +1015,24 @@ fun WorldScreen(
 
     fun trigger2dSnapshot() {
         val sv = surfaceViewRef ?: return
+        val format = selectedSnapshotFormat
+        val resolution = selectedSnapshotResolution
         capturingPhoto = true
-        captureStatus = "Capturing 2D snapshot…"
+        captureStatus = "Capturing ${format.label} (${resolution.label}) snapshot…"
         scope.launch {
-            val captured = SnapshotCapture.captureBugReportSnapshot(sv)
-            if (captured != null) {
-                host.updateCachedViewportSnapshot(captured)
+            try {
+                val bytes = SnapshotCapture.capture2dBytes(sv, format = format, resolution = resolution)
+                val saved = if (bytes != null) {
+                    SnapshotCapture.saveSnapshotBytesToPictures(ctx, bytes, format)
+                } else {
+                    null
+                }
+                SnapshotCapture.captureBugReportSnapshot(sv)?.let(host::updateCachedViewportSnapshot)
+                performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                captureStatus = if (saved != null) "Saved $saved to Pictures/Linkpoint" else "Snapshot failed"
+            } finally {
+                capturingPhoto = false
             }
-            val saved = if (captured != null) {
-                SnapshotCapture.saveJpegBytesToPictures(ctx, captured.jpegBytes)
-            } else {
-                SnapshotCapture.save2dSnapshot(ctx, sv)
-            }
-            performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
-            captureStatus = if (saved != null) "Saved $saved to Pictures/Linkpoint" else "Snapshot failed"
-            capturingPhoto = false
         }
     }
 
@@ -2398,8 +2407,13 @@ fun WorldScreen(
                         cameraRig = renderer.cameraRig,
                         capturing = capturingPhoto,
                         captureStatus = captureStatus,
+                        selectedFormat = selectedSnapshotFormat,
+                        selectedResolution = selectedSnapshotResolution,
+                        onSelectFormat = { selectedSnapshotFormat = it },
+                        onSelectResolution = { selectedSnapshotResolution = it },
                         onCapture2d = { trigger2dSnapshot() },
                         onCapture360 = { trigger360Panorama() },
+                        onOpenEepEditor = { showEepEditor = true },
                         onHideHud = {
                             activeTool = ActiveWorldTool.NONE
                             onToggleZen()
@@ -2830,6 +2844,12 @@ fun WorldScreen(
                     )
                 }
             }
+        }
+        if (showEepEditor) {
+            EepEditorDialog(
+                host = host,
+                onDismiss = { showEepEditor = false },
+            )
         }
         }
     }
