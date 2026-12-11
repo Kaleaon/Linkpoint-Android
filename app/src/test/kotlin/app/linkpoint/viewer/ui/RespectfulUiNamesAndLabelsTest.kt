@@ -18,11 +18,11 @@ import java.util.UUID
  * picker / name resolution, and plain viewer labels in WorldScreen and MeshUploadDialog.
  */
 class RespectfulUiNamesAndLabelsTest {
+
     private fun readAppSource(relPath: String): String {
         val candidates = listOf(File(relPath), File("app", relPath))
-        val file =
-            candidates.firstOrNull { it.exists() }
-                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
+        val file = candidates.firstOrNull { it.exists() }
+            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         return file.readText()
     }
 
@@ -50,61 +50,55 @@ class RespectfulUiNamesAndLabelsTest {
         val bobId = UUID.randomUUID()
         val charlieId = UUID.randomUUID()
 
-        val directory =
-            listOf(
-                DirPeopleResult(aliceId, "Alice", "Builder", online = true),
-                DirPeopleResult(charlieId, "Charlie", "Resident", online = false),
-            )
-        val nearby =
-            listOf(
-                NearbyAvatar(selfId, "Self Avatar", 128, 128, 25, 0.0),
-                NearbyAvatar(aliceId, "Alice Builder", 130, 128, 25, 2.0),
-                NearbyAvatar(bobId, null, 132, 128, 25, 4.0),
-            )
-        val friends =
-            listOf(
-                Friend(bobId, "Bob Explorer", online = true, rightsGiven = 0, rightsHas = 0),
-            )
+        val directory = listOf(
+            DirPeopleResult(aliceId, "Alice", "Builder", online = true),
+            DirPeopleResult(charlieId, "Charlie", "Resident", online = false),
+        )
+        val nearby = listOf(
+            NearbyAvatar(selfId, "Self Avatar", 128, 128, 25, 0.0),
+            NearbyAvatar(aliceId, "Alice Builder", 130, 128, 25, 2.0),
+            NearbyAvatar(bobId, null, 132, 128, 25, 4.0),
+        )
+        val friends = listOf(
+            Friend(bobId, "Bob Explorer", online = true, rightsGiven = 0, rightsHas = 0),
+        )
         val knownNames = mapOf(bobId to "Bob Explorer")
 
         // Empty query shows nearby and friends (excluding self, deduplicated).
-        val defaultSuggestions =
-            buildResidentSuggestions(
-                query = "",
-                directoryPeople = directory,
-                nearbyAvatars = nearby,
-                friends = friends,
-                knownNames = knownNames,
-                selfId = selfId,
-            )
+        val defaultSuggestions = buildResidentSuggestions(
+            query = "",
+            directoryPeople = directory,
+            nearbyAvatars = nearby,
+            friends = friends,
+            knownNames = knownNames,
+            selfId = selfId,
+        )
         assertEquals(listOf(aliceId, bobId), defaultSuggestions.map { it.agentId })
         assertEquals("Nearby", defaultSuggestions[0].source)
         assertEquals("Bob Explorer", defaultSuggestions[1].name)
 
         // Query "alice" prioritizes directory result and deduplicates nearby Alice.
-        val aliceResults =
-            buildResidentSuggestions(
-                query = "alice",
-                directoryPeople = directory,
-                nearbyAvatars = nearby,
-                friends = friends,
-                knownNames = knownNames,
-                selfId = selfId,
-            )
+        val aliceResults = buildResidentSuggestions(
+            query = "alice",
+            directoryPeople = directory,
+            nearbyAvatars = nearby,
+            friends = friends,
+            knownNames = knownNames,
+            selfId = selfId,
+        )
         assertEquals(1, aliceResults.size)
         assertEquals(aliceId, aliceResults[0].agentId)
         assertEquals("Directory · Online", aliceResults[0].source)
 
         // Query "charlie" finds directory-only resident.
-        val charlieResults =
-            buildResidentSuggestions(
-                query = "charlie",
-                directoryPeople = directory,
-                nearbyAvatars = nearby,
-                friends = friends,
-                knownNames = knownNames,
-                selfId = selfId,
-            )
+        val charlieResults = buildResidentSuggestions(
+            query = "charlie",
+            directoryPeople = directory,
+            nearbyAvatars = nearby,
+            friends = friends,
+            knownNames = knownNames,
+            selfId = selfId,
+        )
         assertEquals(1, charlieResults.size)
         assertEquals("Charlie Resident", charlieResults[0].name)
         assertNotNull(charlieResults[0].agentId)
@@ -113,14 +107,8 @@ class RespectfulUiNamesAndLabelsTest {
     @Test
     fun areaSearchPanelPrefetchesObjectNamesAndReactsToKnownNames() {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt")
-        assertTrue(
-            "AreaSearchPanel must collect session.knownNames",
-            src.contains("session.knownNames.collectAsState()"),
-        )
-        assertTrue(
-            "AreaSearchPanel must trigger prefetchMissingObjectNames",
-            src.contains("session.prefetchMissingObjectNames"),
-        )
+        assertTrue("AreaSearchPanel must collect session.knownNames", src.contains("session.knownNames.collectAsState()"))
+        assertTrue("AreaSearchPanel must trigger prefetchMissingObjectNames", src.contains("session.prefetchMissingObjectNames"))
         assertTrue("AreaSearchPanel must show resolving count", src.contains("Resolving "))
     }
 
@@ -130,15 +118,10 @@ class RespectfulUiNamesAndLabelsTest {
         assertFalse("ParcelAdminScreen must not show raw Owner UUID label", src.contains("Owner UUID:"))
         assertFalse("ParcelAdminScreen must not demand raw Resident UUID to add", src.contains("Resident UUID to add"))
         assertTrue("ParcelAdminScreen must call session.searchPeople", src.contains("host.session.searchPeople("))
-        assertTrue(
-            "ParcelAdminScreen must call session.requestAvatarNames",
-            src.contains("host.session.requestAvatarNames("),
-        )
+        assertTrue("ParcelAdminScreen must call session.requestAvatarNames", src.contains("host.session.requestAvatarNames("))
         val pickerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ResidentPicker.kt")
-        assertTrue(
-            "ParcelAdminScreen must use resolveResidentDisplayName for Loading resident... fallback",
-            src.contains("resolveResidentDisplayName(") && pickerSrc.contains("Loading resident..."),
-        )
+        assertTrue("ParcelAdminScreen must use resolveResidentDisplayName", src.contains("resolveResidentDisplayName("))
+        assertTrue("ResidentPicker must show Loading resident... fallback", pickerSrc.contains("Loading resident..."))
         assertTrue("ParcelAdminScreen must keep advanced UUID fallback", src.contains("parcel_resident_uuid_fallback"))
     }
 
@@ -152,11 +135,7 @@ class RespectfulUiNamesAndLabelsTest {
         assertFalse("WorldScreen stats must not expose raw ptcl token", statsSection.contains("ptcl"))
 
         val uploadSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt")
-        val pillSection =
-            uploadSrc
-                .substringAfter(
-                    "upload_grid_capability_pill",
-                ).substringBefore("if (initialFolderId != null)")
+        val pillSection = uploadSrc.substringAfter("upload_grid_capability_pill").substringBefore("if (initialFolderId != null)")
         assertTrue(
             "MeshUploadDialog must show plain unavailable message",
             pillSection.contains("Grid asset upload unavailable in this region"),
