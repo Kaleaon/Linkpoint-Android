@@ -262,12 +262,13 @@ class RlvaSharedFolderAndVisionTest {
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
-                // Wait for region position so distance calculation has avatar coordinates.
+                // Wait for agent position so distance calculation has avatar coordinates.
                 val deadline = System.currentTimeMillis() + 5_000L
-                while (session.region.value?.position == null && System.currentTimeMillis() < deadline) {
+                while (session.agentPosition.value == null && System.currentTimeMillis() < deadline) {
                     delay(20)
                 }
-                val ownPos = session.region.value?.position ?: floatArrayOf(128f, 128f, 25f)
+                val ownPos = session.agentPosition.value?.let { floatArrayOf(it.x, it.y, it.z) }
+                    ?: floatArrayOf(128f, 128f, 25f)
 
                 val collarId = UUID.randomUUID()
                 val exemptSender = UUID.randomUUID()
@@ -321,6 +322,215 @@ class RlvaSharedFolderAndVisionTest {
                 assertTrue(session.touchObject(2L, 0, farPos, Vec3.ZERO, Vec3.ZERO))
                 session.setFixedEnvironment(Env.DEFAULT_SKY, Env.DEFAULT_WATER)
                 assertEquals(EnvironmentSelection.LOCAL, session.environmentSelection.value)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `viewer session hydrates unloaded RLV folders and COF on demand and syncs attach detach under global detach lock`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val rlvRootId = UUID(0, 50)
+        val outfitsId = UUID(0, 51)
+        val formalId = UUID(0, 52)
+        val casualId = UUID(0, 53)
+        val dotHiddenId = UUID(0, 54)
+
+        val shirtId = UUID(10, 1)
+        val cuffId = UUID(10, 2)
+        val preWornLinkId = UUID(10, 90)
+        val preWornCuffId = UUID(10, 3)
+        val hiddenCollarId = UUID(10, 4)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(formalId, outfitsId, "Formal", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(casualId, outfitsId, "Casual", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(dotHiddenId, rlvRootId, ".Private", typeDefault = -1),
+            )
+            extraFolderItems[formalId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = shirtId,
+                    parentId = formalId,
+                    name = "Silk Shirt",
+                    assetType = 5,
+                    invType = 18,
+                    assetId = UUID(20, 1),
+                    flags = 4, // SHIRT
+                ),
+            )
+            extraFolderItems[casualId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = cuffId,
+                    parentId = casualId,
+                    name = "Wrist Cuff",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(20, 2),
+                ),
+                MockGrid.MockInventoryItemSpec(
+                    id = preWornCuffId,
+                    parentId = casualId,
+                    name = "Ankle Cuff",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(20, 3),
+                ),
+            )
+            extraFolderItems[dotHiddenId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = hiddenCollarId,
+                    parentId = dotHiddenId,
+                    name = "Hidden Collar",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(20, 4),
+                ),
+            )
+            // Current Outfit Folder starts with a link to preWornCuffId so @getinvworn sees a non-zero mask on fresh login.
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = preWornLinkId,
+                    parentId = cofId,
+                    name = "Ankle Cuff",
+                    assetType = 24, // AT_LINK
+                    invType = 6,
+                    assetId = preWornCuffId,
+                ),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp()
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-hydrate-test"),
+                )
+                val session = ViewerSession(http, scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+                // Verify folders and COF are NOT preloaded at login.
+                assertTrue(session.inventory.value.loaded.isEmpty())
+                assertTrue(grid.inventoryFolderRequests.isEmpty())
+
+                session.setRlvaEnabled(true)
+                val relayId = UUID.randomUUID()
+
+                suspend fun awaitChannelReply(channel: Int, minCount: Int = 1): String {
+                    val deadline = System.currentTimeMillis() + 5_000L
+                    while (System.currentTimeMillis() < deadline) {
+                        val matches = grid.chatMessagesWithChannel.filter { it.first == channel }
+                        if (matches.size >= minCount) return matches.last().second
+                        delay(20)
+                    }
+                    error("Timed out waiting for reply on channel $channel; received=${grid.chatMessagesWithChannel.toList()}")
+                }
+
+                // 1. @getinvworn on unloaded #RLV/Outfits hydrates Outfits, Formal, Casual, and COF, skipping .Private.
+                grid.sendOwnerSay(relayId, "Relay", "@getinvworn:Outfits=101")
+                val initialWornReply = awaitChannelReply(101)
+                assertEquals("|02,Casual|20,Formal|10", initialWornReply)
+                assertTrue(outfitsId in session.inventory.value.loaded)
+                assertTrue(formalId in session.inventory.value.loaded)
+                assertTrue(casualId in session.inventory.value.loaded)
+                assertTrue(cofId in session.inventory.value.loaded)
+                assertFalse("Dot-folder must never be fetched", dotHiddenId in grid.inventoryFolderRequests)
+
+                // 2. Subsequent @getinvworn must NOT re-fetch already loaded folders.
+                val fetchesBeforeSecondQuery = grid.inventoryFolderRequests.size
+                grid.sendOwnerSay(relayId, "Relay", "@getinvworn:Outfits=102")
+                assertEquals("|02,Casual|20,Formal|10", awaitChannelReply(102))
+                assertEquals(fetchesBeforeSecondQuery, grid.inventoryFolderRequests.size)
+
+                // 3. Serialized @attach + @getinvworn in arrival order equips wearable & attachment and updates COF links.
+                grid.sendOwnerSay(relayId, "Relay", "@attach:Outfits/Formal=force,attach:Outfits/Casual=force,getinvworn:Outfits=103")
+                assertEquals("|03,Casual|30,Formal|30", awaitChannelReply(103))
+                val wornAfterAttach = session.wornItemIdsSnapshot()
+                assertTrue(shirtId in wornAfterAttach)
+                assertTrue(cuffId in wornAfterAttach)
+                assertTrue(preWornCuffId in wornAfterAttach)
+                val cofLinksAfterAttach = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertTrue(shirtId in cofLinksAfterAttach)
+                assertTrue(cuffId in cofLinksAfterAttach)
+                assertTrue(Msg.RezSingleAttachmentFromInv in grid.packetsReceived)
+
+                // 4. Global @detach=n must NOT block scripted @detach:Outfits/Casual=force when folder is unlocked.
+                grid.sendOwnerSay(relayId, "Relay", "@detach=n")
+                delay(50)
+                assertFalse("Manual detach must still be blocked by global @detach=n", session.detachInventoryItem(cuffId))
+
+                val detachesBefore = grid.packetsReceived.count { it == Msg.DetachAttachmentIntoInv }
+                grid.sendOwnerSay(relayId, "Relay", "@detach:Outfits/Casual=force,getinvworn:Outfits=104")
+                assertEquals("|02,Casual|10,Formal|30", awaitChannelReply(104))
+                assertTrue(grid.packetsReceived.count { it == Msg.DetachAttachmentIntoInv } > detachesBefore)
+                val wornAfterDetach = session.wornItemIdsSnapshot()
+                assertFalse(cuffId in wornAfterDetach)
+                assertFalse(preWornCuffId in wornAfterDetach)
+                val cofLinksAfterDetach = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertFalse(cuffId in cofLinksAfterDetach)
+                assertFalse(preWornCuffId in cofLinksAfterDetach)
+
+                // 5. Folder-level @detach:Outfits/Casual=n and @sharedunwear=n MUST block scripted folder detach.
+                grid.sendOwnerSay(relayId, "Relay", "@attach:Outfits/Casual=force,detach:Outfits/Casual=n,detach:Outfits/Casual=force,getinvworn:Outfits=105")
+                assertEquals("|03,Casual|30,Formal|30", awaitChannelReply(105))
+                assertTrue(cuffId in session.wornItemIdsSnapshot())
+
+                grid.sendOwnerSay(relayId, "Relay", "@detach:Outfits/Casual=y,sharedunwear=n,detach:Outfits/Casual=force,getinvworn:Outfits=106")
+                assertEquals("|03,Casual|30,Formal|30", awaitChannelReply(106))
+                assertTrue(cuffId in session.wornItemIdsSnapshot())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `viewer session fails safely and replies best-effort when FetchInventoryDescendents2 fails`(): Unit = runBlocking {
+        val rlvRootId = UUID(0, 60)
+        val outfitsId = UUID(0, 61)
+
+        val grid = MockGrid().apply {
+            failInventoryFetch = true
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp()
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-fail-test"),
+                )
+                val session = ViewerSession(http, scope)
+                session.connect(login)
+                session.setRlvaEnabled(true)
+
+                val relayId = UUID.randomUUID()
+                grid.sendOwnerSay(relayId, "Relay", "@getinvworn:=201")
+
+                val deadline = System.currentTimeMillis() + 5_000L
+                while (grid.chatMessagesWithChannel.none { it.first == 201 } && System.currentTimeMillis() < deadline) {
+                    delay(20)
+                }
+                val reply = grid.chatMessagesWithChannel.firstOrNull { it.first == 201 }?.second
+                assertNotNull("Query should still reply with best-effort state on HTTP 503", reply)
+                assertEquals("|00,Outfits|00", reply)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
 
                 session.logout()
             } finally {

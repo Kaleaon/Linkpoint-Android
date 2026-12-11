@@ -346,13 +346,15 @@ class OutfitWearablesAndAttachmentTest {
                     sim.packets.lastOrNull { it.first == Msg.AgentIsNowWearing }
                         ?.let { decodeAgentIsNowWearing(it.second) }
                 }
+                val wearingMap = wearingPayload.associate { (id, code) -> code to id }
+                assertEquals(WearableType.entries.size, wearingMap.size)
                 assertEquals(
                     mapOf(
                         WearableType.SHAPE.code to shapeTargetId,
                         WearableType.SKIN.code to skinTargetId,
                         WearableType.TATTOO.code to tattooTargetId,
                     ),
-                    wearingPayload.associate { (id, code) -> code to id },
+                    wearingMap.filterValues { it != Messages.NULL_UUID },
                 )
 
                 // Taking off a linked bodypart must be blocked cleanly; taking off linked Tattoo routes via AgentIsNowWearing.
@@ -372,25 +374,45 @@ class OutfitWearablesAndAttachmentTest {
                 }
                 assertEquals(
                     setOf(WearableType.SHAPE.code, WearableType.SKIN.code),
-                    afterTakeOff.map { it.second }.toSet(),
+                    afterTakeOff.filter { it.first != Messages.NULL_UUID }.map { it.second }.toSet(),
                 )
 
-                // Saving current outfit unwraps AT_LINKs so new LinkInventoryItem never creates link-to-link chains.
+                // Saving current outfit creates an FT_OUTFIT (47) folder, unwraps AT_LINKs so new
+                // LinkInventoryItem never creates link-to-link chains, and updates the COF AT_LINK_FOLDER link.
                 val linkCountBeforeSave = sim.packets.count { it.first == Msg.LinkInventoryItem }
                 val savedId = session.saveCurrentOutfitAs("Clean Saved Outfit")
                 assertNotNull(savedId)
-                val createdLinkTargets = eventually {
+                assertEquals(47, session.inventory.value.folders[savedId]?.typeDefault)
+                val createdLinks = eventually {
                     sim.packets.filter { it.first == Msg.LinkInventoryItem }
                         .drop(linkCountBeforeSave)
-                        .takeIf { it.size >= 3 }
+                        .takeIf { it.size >= 4 }
                         ?.map {
                             val r = WireReader(it.second)
-                            r.uuid(); r.uuid(); r.u32(); r.uuid(); r.uuid()
-                            r.uuid() // OldItemID
+                            r.uuid(); r.uuid(); r.u32()
+                            val folderId = r.uuid()
+                            r.uuid()
+                            val oldItemId = r.uuid()
+                            val assetType = r.s8()
+                            Triple(folderId, oldItemId, assetType)
                         }
                 }
-                assertTrue("Save outfit must link target IDs rather than COF link IDs", shapeTargetId in createdLinkTargets)
-                assertFalse("COF link ID must be unwrapped before linking", cofShapeLinkId in createdLinkTargets)
+                val outfitItemTargets = createdLinks.filter { it.first == savedId }.map { it.second }
+                assertTrue("Save outfit must link target IDs rather than COF link IDs", shapeTargetId in outfitItemTargets)
+                assertFalse("COF link ID must be unwrapped before linking", cofShapeLinkId in outfitItemTargets)
+                assertEquals(
+                    "Save outfit must not emit duplicate item links",
+                    outfitItemTargets.toSet().size,
+                    outfitItemTargets.size,
+                )
+                assertTrue(
+                    "Save outfit must link the new outfit folder into COF as AT_LINK_FOLDER (25)",
+                    Triple(cofId, savedId!!, 25) in createdLinks,
+                )
+                val cofFolderLinks = session.inventory.value.items[cofId].orEmpty().filter { it.assetType == 25 }
+                assertEquals(1, cofFolderLinks.size)
+                assertEquals(savedId, cofFolderLinks.single().assetId)
+                assertEquals("Clean Saved Outfit", cofFolderLinks.single().name)
             } finally {
                 scope.cancel()
             }
@@ -873,21 +895,27 @@ class OutfitWearablesAndAttachmentTest {
                 // 1) wearOutfitFolder fetches unloaded AT_LINK targets via FetchInventory2 before classifying,
                 //    so zeroFlagShirtLink resolves to SHIRT (not SHAPE) with its real assetId, while preserving Shape + Skin.
                 assertTrue(session.wearOutfitFolder(casualOutfitId, replace = true))
-                val outfitUpdate = eventually {
-                    sim.packets.lastOrNull { it.first == Msg.AgentWearablesUpdate }
-                        ?.let { decodeAgentWearablesUpdate(it.second) }
+                val outfitWearing = eventually {
+                    sim.packets.lastOrNull { it.first == Msg.AgentIsNowWearing }
+                        ?.let { decodeAgentIsNowWearing(it.second) }
                 }
-                val outfitByCode = outfitUpdate.associateBy { it.third }
-                assertEquals(shapeTargetId to shapeAssetId, outfitByCode[WearableType.SHAPE.code]?.let { it.first to it.second })
-                assertEquals(skinTargetId to skinAssetId, outfitByCode[WearableType.SKIN.code]?.let { it.first to it.second })
-                assertEquals(shirtTargetId to shirtAssetId, outfitByCode[WearableType.SHIRT.code]?.let { it.first to it.second })
-                assertEquals(tattooTargetId to tattooAssetId, outfitByCode[WearableType.TATTOO.code]?.let { it.first to it.second })
-                assertTrue("AgentWearablesUpdate must never transmit NULL_UUID", outfitUpdate.none { it.second == Messages.NULL_UUID })
+                val outfitWearingByCode = outfitWearing.associate { (id, code) -> code to id }
+                assertEquals(shapeTargetId, outfitWearingByCode[WearableType.SHAPE.code])
+                assertEquals(skinTargetId, outfitWearingByCode[WearableType.SKIN.code])
+                assertEquals(shirtTargetId, outfitWearingByCode[WearableType.SHIRT.code])
+                assertEquals(tattooTargetId, outfitWearingByCode[WearableType.TATTOO.code])
+                assertTrue("Client must never send server-only AgentWearablesUpdate", sim.packets.none { it.first == Msg.AgentWearablesUpdate })
+                val wornAfterOutfit = session.wornWearables.value
+                assertEquals(shapeTargetId to shapeAssetId, wornAfterOutfit[WearableType.SHAPE]?.let { it.itemId to it.assetId })
+                assertEquals(skinTargetId to skinAssetId, wornAfterOutfit[WearableType.SKIN]?.let { it.itemId to it.assetId })
+                assertEquals(shirtTargetId to shirtAssetId, wornAfterOutfit[WearableType.SHIRT]?.let { it.itemId to it.assetId })
+                assertEquals(tattooTargetId to tattooAssetId, wornAfterOutfit[WearableType.TATTOO]?.let { it.itemId to it.assetId })
+                assertTrue("Worn wearables must never store NULL_UUID", wornAfterOutfit.values.none { it.assetId == Messages.NULL_UUID })
                 assertFalse("Fetching single items must not mark parent folder as fully loaded", clothingFolderId in session.inventory.value.loaded)
 
                 // 2) wearItem on an unloaded Shape link fetches its target asynchronously via FetchInventory2
-                //    and transmits the real newShapeAssetId in AgentWearablesUpdate.
-                val countBeforeWearItem = sim.packets.count { it.first == Msg.AgentWearablesUpdate }
+                //    and transmits the real newShapeTargetId in AgentIsNowWearing with newShapeAssetId in wornWearables.
+                val countBeforeWearItem = sim.packets.count { it.first == Msg.AgentIsNowWearing }
                 val unloadedNewShapeLink = InventoryItem(
                     id = newShapeLinkId,
                     parentId = myOutfitsId,
@@ -899,32 +927,36 @@ class OutfitWearablesAndAttachmentTest {
                     flags = 0,
                 )
                 assertTrue(session.wearItem(unloadedNewShapeLink))
-                val shapeUpdate = eventually {
-                    sim.packets.filter { it.first == Msg.AgentWearablesUpdate }
+                val shapeWearing = eventually {
+                    sim.packets.filter { it.first == Msg.AgentIsNowWearing }
                         .drop(countBeforeWearItem)
                         .lastOrNull()
-                        ?.let { decodeAgentWearablesUpdate(it.second) }
+                        ?.let { decodeAgentIsNowWearing(it.second) }
                 }
-                val shapeEntry = shapeUpdate.firstOrNull { it.third == WearableType.SHAPE.code }
-                assertNotNull(shapeEntry)
-                assertEquals(newShapeTargetId, shapeEntry!!.first)
-                assertEquals(newShapeAssetId, shapeEntry.second)
+                val shapeWearingByCode = shapeWearing.associate { (id, code) -> code to id }
+                assertEquals(newShapeTargetId, shapeWearingByCode[WearableType.SHAPE.code])
+                val wornShape = session.wornWearables.value[WearableType.SHAPE]
+                assertNotNull(wornShape)
+                assertEquals(newShapeTargetId, wornShape!!.itemId)
+                assertEquals(newShapeAssetId, wornShape.assetId)
                 assertTrue(fetchInventory2Requests.any { newShapeTargetId in it })
 
-                // 3) wearFolderOutfitItems on a folder with an unloaded link fetches via FetchInventory2 before AgentWearablesUpdate.
+                // 3) wearFolderOutfitItems on a folder with an unloaded link fetches via FetchInventory2 before AgentIsNowWearing.
                 session.fetchInventoryFolder(myOutfitsId)
                 assertNull(session.inventory.value.findItem(pantsTargetId))
-                val folderCountBefore = sim.packets.count { it.first == Msg.AgentWearablesUpdate }
+                val folderCountBefore = sim.packets.count { it.first == Msg.AgentIsNowWearing }
                 val dispatched = session.wearFolderOutfitItems(myOutfitsId)
                 assertEquals(1, dispatched)
-                val folderUpdate = eventually {
-                    sim.packets.filter { it.first == Msg.AgentWearablesUpdate }
+                val folderWearing = eventually {
+                    sim.packets.filter { it.first == Msg.AgentIsNowWearing }
                         .drop(folderCountBefore)
                         .lastOrNull()
-                        ?.let { decodeAgentWearablesUpdate(it.second) }
+                        ?.let { decodeAgentIsNowWearing(it.second) }
                 }
-                assertTrue(folderUpdate.none { it.second == Messages.NULL_UUID })
-                assertEquals(pantsAssetId, folderUpdate.first { it.third == WearableType.PANTS.code }.second)
+                val folderWearingByCode = folderWearing.associate { (id, code) -> code to id }
+                assertEquals(pantsTargetId, folderWearingByCode[WearableType.PANTS.code])
+                assertTrue(session.wornWearables.value.values.none { it.assetId == Messages.NULL_UUID })
+                assertEquals(pantsAssetId, session.wornWearables.value[WearableType.PANTS]?.assetId)
                 assertTrue(fetchInventory2Requests.any { pantsTargetId in it })
             } finally {
                 scope.cancel()
