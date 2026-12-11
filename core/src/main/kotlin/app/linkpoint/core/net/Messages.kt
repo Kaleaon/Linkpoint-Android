@@ -781,8 +781,8 @@ object Messages {
             .u32(0) // GroupMask
             .u32(0) // EveryoneMask
             .u32(0) // NextOwnerMask
-            .str1(name.take(254))
-            .str1(description.take(254))
+            .str1(truncateUtf8Bytes(name, 254))
+            .str1(truncateUtf8Bytes(description, 254))
             .toByteArray(),
         true,
     )
@@ -884,8 +884,8 @@ object Messages {
                 .u32(flags.toLong() and 0xFFFFFFFFL) // Flags
                 .u8(saleType and 0xFF) // SaleType
                 .s32(salePrice) // SalePrice
-                .str1(name.take(254))
-                .str1(description.take(254))
+                .str1(truncateUtf8Bytes(name, 254))
+                .str1(truncateUtf8Bytes(description, 254))
                 .s32(creationDate) // CreationDate
                 .u32(effectiveCrc) // CRC
                 .toByteArray(),
@@ -927,7 +927,7 @@ object Messages {
         muteFlags: Long = 0L,
     ): Outgoing = Outgoing(
         Msg.UpdateMuteListEntry,
-        agentData(agentId, sessionId).uuid(muteId).str1(muteName.take(254)).s32(muteType).u32(muteFlags).toByteArray(),
+        agentData(agentId, sessionId).uuid(muteId).str1(truncateUtf8Bytes(muteName, 254)).s32(muteType).u32(muteFlags).toByteArray(),
         true,
     )
 
@@ -939,14 +939,14 @@ object Messages {
         muteName: String,
     ): Outgoing = Outgoing(
         Msg.RemoveMuteListEntry,
-        agentData(agentId, sessionId).uuid(muteId).str1(muteName.take(254)).toByteArray(),
+        agentData(agentId, sessionId).uuid(muteId).str1(truncateUtf8Bytes(muteName, 254)).toByteArray(),
         true,
     )
 
     /** Announce an updated mute list Xfer filename (`MuteListUpdate`, Low 318). */
     fun muteListUpdate(agentId: UUID, filename: String): Outgoing = Outgoing(
         Msg.MuteListUpdate,
-        WireWriter().uuid(agentId).str1(filename.take(254)).toByteArray(),
+        WireWriter().uuid(agentId).str1(truncateUtf8Bytes(filename, 254)).toByteArray(),
         true,
     )
 
@@ -970,7 +970,7 @@ object Messages {
         Msg.RequestXfer,
         WireWriter()
             .u64(xferId)
-            .str1(filename.take(254))
+            .str1(truncateUtf8Bytes(filename, 254))
             .u8(filePath)
             .bool(deleteOnCompletion)
             .bool(useBigPackets)
@@ -1020,7 +1020,7 @@ object Messages {
 
     /** Offer a teleport to [targetId]: the simulator turns it into a lure instant message for them. */
     fun startLure(agentId: UUID, sessionId: UUID, targetId: UUID, message: String) =
-        Outgoing(Msg.StartLure, agentData(agentId, sessionId).u8(0).str1(message.take(254)).u8(1).uuid(targetId).toByteArray(), true)
+        Outgoing(Msg.StartLure, agentData(agentId, sessionId).u8(0).str1(truncateUtf8Bytes(message, 254)).u8(1).uuid(targetId).toByteArray(), true)
 
     fun teleportLureRequest(agentId: UUID, sessionId: UUID, lureId: UUID, flags: Long = 0) =
         Outgoing(Msg.TeleportLureRequest, agentData(agentId, sessionId).uuid(lureId).u32(flags).toByteArray(), true)
@@ -1056,7 +1056,7 @@ object Messages {
     ): Outgoing = Outgoing(
         Msg.SetStartLocationRequest,
         agentData(agentId, sessionId)
-            .str1(simName.take(254))
+            .str1(truncateUtf8Bytes(simName, 254))
             .u32(locationId)
             .vec3(position.x, position.y, position.z)
             .vec3(lookAt.x, lookAt.y, lookAt.z)
@@ -1087,8 +1087,8 @@ object Messages {
             .u8(assetType and 0xFF)
             .u8(invType and 0xFF)
             .u8(wearableType and 0xFF)
-            .str1(name.take(254))
-            .str1(description.take(254))
+            .str1(truncateUtf8Bytes(name, 254))
+            .str1(truncateUtf8Bytes(description, 254))
             .toByteArray(),
         true,
     )
@@ -1686,8 +1686,8 @@ object Messages {
             .uuid(oldItemId)
             .u8(assetType and 0xFF)
             .u8(invType and 0xFF)
-            .str1(name.take(254))
-            .str1(description.take(254))
+            .str1(truncateUtf8Bytes(name, 254))
+            .str1(truncateUtf8Bytes(description, 254))
             .toByteArray(),
         true,
     )
@@ -1697,25 +1697,6 @@ object Messages {
         agentData(agentId, sessionId).toByteArray(),
         true,
     )
-
-    /** Outbound `AgentWearablesUpdate` (Low 382, NotTrusted, Zerocoded): report active wearable slots to the simulator. */
-    fun agentWearablesUpdate(
-        agentId: UUID,
-        sessionId: UUID,
-        serialNum: Long,
-        wearables: List<WornWearable>,
-    ): Outgoing {
-        val list = wearables.take(255)
-        val w = agentData(agentId, sessionId)
-            .u32(serialNum)
-            .u8(list.size)
-        for (entry in list) {
-            w.uuid(entry.itemId)
-                .uuid(entry.assetId)
-                .u8(entry.wearableType.code and 0xFF)
-        }
-        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
-    }
 
     fun agentCachedTexture(
         agentId: UUID,

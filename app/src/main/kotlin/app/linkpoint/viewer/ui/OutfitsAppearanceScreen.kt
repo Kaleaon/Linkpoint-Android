@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.WearOutfitResult
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.Vec3
@@ -81,6 +82,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -281,8 +283,11 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         active = true,
                         onClick = {
                             scope.launch {
-                                val ok = host.session.wearOutfitFolder(folder.id, replace = true)
-                                status = if (ok) "Wearing ${folder.name}" else "Blocked by RLVa"
+                                status = when (val res = host.session.wearOutfitFolderResult(folder.id, replace = true)) {
+                                    is WearOutfitResult.Applied -> "Wearing ${folder.name}"
+                                    is WearOutfitResult.BlockedByRlva -> res.message
+                                    is WearOutfitResult.Failed -> res.message
+                                }
                             }
                         },
                         modifier = Modifier.testTag("outfit_wear_${folder.id}"),
@@ -291,8 +296,11 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         label = "Add",
                         onClick = {
                             scope.launch {
-                                val ok = host.session.wearOutfitFolder(folder.id, replace = false)
-                                status = if (ok) "Added ${folder.name}" else "Blocked by RLVa"
+                                status = when (val res = host.session.wearOutfitFolderResult(folder.id, replace = false)) {
+                                    is WearOutfitResult.Applied -> "Added ${folder.name}"
+                                    is WearOutfitResult.BlockedByRlva -> res.message
+                                    is WearOutfitResult.Failed -> res.message
+                                }
                             }
                         },
                         modifier = Modifier.testTag("outfit_add_${folder.id}"),
@@ -396,7 +404,11 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
                         onClick = {
-                            val ok = host.session.detachInventoryItem(item.assetId ?: item.id)
+                            val detachId = item.assetId ?: item.id
+                            val ok = host.session.detachInventoryItem(
+                                detachId,
+                                host.session.resolveAttachmentPointName(detachId),
+                            )
                             status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
                         },
                         modifier = Modifier.testTag("cof_detach_${item.id}"),
@@ -428,9 +440,18 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             initialName = pendingRename.name,
             onDismiss = { renameTarget = null },
             onRename = { newName ->
-                host.session.renameInventoryFolder(pendingRename.id, newName)
-                status = "Renamed outfit to \"$newName\""
+                val target = pendingRename
                 renameTarget = null
+                scope.launch {
+                    try {
+                        host.session.renameInventoryFolderAsync(target.id, newName)
+                        status = "Renamed outfit to \"$newName\""
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        status = e.message ?: "Could not rename outfit"
+                    }
+                }
             },
         )
     }
@@ -444,10 +465,19 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             confirmButton = {
                 Button(
                     onClick = {
-                        host.session.purgeInventoryFolder(pendingDelete.id)
-                        host.session.removeInventoryFolder(pendingDelete.id)
-                        status = "Deleted outfit \"${pendingDelete.name}\""
+                        val target = pendingDelete
                         deleteTarget = null
+                        scope.launch {
+                            try {
+                                host.session.purgeInventoryFolderAsync(target.id)
+                                host.session.removeInventoryFolderAsync(target.id)
+                                status = "Deleted outfit \"${target.name}\""
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                status = e.message ?: "Could not delete outfit \"${target.name}\""
+                            }
+                        }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("delete_outfit_confirm"),
                 ) { Text(stringResource(R.string.settings_outfits_appearance_delete_2)) }
@@ -592,7 +622,10 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                                         label = "Detach",
                                         icon = Icons.Filled.RemoveCircleOutline,
                                         onClick = {
-                                            val ok = host.session.detachInventoryItem(item.id)
+                                            val ok = host.session.detachInventoryItem(
+                                                item.id,
+                                                host.session.resolveAttachmentPointName(item.id),
+                                            )
                                             status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
                                         },
                                         modifier = Modifier.testTag("inv_detach_${item.id}"),
