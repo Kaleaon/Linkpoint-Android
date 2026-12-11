@@ -67,6 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -78,8 +79,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationOfferSubtype
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
@@ -750,12 +753,7 @@ private fun NotificationCard(
             val icon = when (item.kind) {
                 NotificationKind.SCRIPT_PERMISSION -> if (item.requiresCaution) Icons.Filled.GppMaybe else Icons.Filled.Security
                 NotificationKind.WEB_LINK -> Icons.Filled.Link
-                NotificationKind.OFFER -> when (liveOffer) {
-                    is PendingOffer.Friend -> Icons.Filled.PersonAdd
-                    is PendingOffer.InventoryOffer -> Icons.Filled.Inventory2
-                    is PendingOffer.GroupInvitation -> Icons.Filled.Groups
-                    else -> Icons.Filled.FlightTakeoff
-                }
+                NotificationKind.OFFER -> offerNotificationIcon(liveOffer, item.offerSubtype)
                 NotificationKind.SCRIPT_DIALOG -> Icons.Filled.Menu
                 NotificationKind.SIMULATOR_ALERT -> Icons.Filled.Warning
             }
@@ -940,10 +938,11 @@ private fun NotificationCard(
                                 if (blockableId != null) {
                                     ThemedButton(
                                         onClick = {
+                                            val blockType = offerBlockMuteType(liveOffer)
                                             host.session.muteEntity(
                                                 blockableId,
-                                                liveOffer.fromName.ifBlank { "Resident" },
-                                                isObject = liveOffer is PendingOffer.InventoryOffer && liveOffer.isTaskOffer,
+                                                liveOffer.fromName.ifBlank { if (blockType == MuteType.GROUP) "Group" else "Resident" },
+                                                muteType = blockType,
                                             )
                                             host.session.declineOffer(liveOffer)
                                         },
@@ -1036,4 +1035,17 @@ private fun DismissActionRow(onDismiss: () -> Unit) {
             Text(stringResource(R.string.shell_notification_center_dismiss))
         }
     }
+}
+
+internal fun offerNotificationIcon(
+    liveOffer: PendingOffer?,
+    offerSubtype: NotificationOfferSubtype?,
+): ImageVector = when {
+    liveOffer is PendingOffer.Friend || (liveOffer == null && offerSubtype == NotificationOfferSubtype.FRIEND) ->
+        Icons.Filled.PersonAdd
+    liveOffer is PendingOffer.InventoryOffer || (liveOffer == null && offerSubtype == NotificationOfferSubtype.INVENTORY) ->
+        Icons.Filled.Inventory2
+    liveOffer is PendingOffer.GroupInvitation || (liveOffer == null && offerSubtype == NotificationOfferSubtype.GROUP_INVITATION) ->
+        Icons.Filled.Groups
+    else -> Icons.Filled.FlightTakeoff
 }

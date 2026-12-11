@@ -764,6 +764,7 @@ fun RadarScreen(host: ViewerHost) {
         rlvaEnabled && !host.session.rlva.canShowLocation()
     }
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
     val navChrome = layout.navChrome
     val crtEnabled = LocalCrtEffectsEnabled.current
@@ -771,9 +772,9 @@ fun RadarScreen(host: ViewerHost) {
     val secondary = cs.secondary
     val tertiary = cs.tertiary
     val primaryContainer = cs.primaryContainer
-    val onSurface = cs.onSurface
     val outline = cs.outlineVariant
-    val okColor = LocalLinkpoint.current.ok
+    val reticleStroke = lp.trackOutline
+    val okColor = lp.ok
     val selfFill = cs.onBackground
     val selfHalo = cs.background
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
@@ -940,20 +941,20 @@ fun RadarScreen(host: ViewerHost) {
                         val scopeCenter = Offset(size.width / 2f, size.height / 2f)
                         val scopeRadius = min(size.width, size.height) * 0.46f
                         val frameColor = when (navChrome) {
-                            NavChrome.PIP_BOY -> primary.copy(alpha = 0.72f)
-                            NavChrome.STARGATE_COMMAND -> primary.copy(alpha = 0.52f)
-                            NavChrome.LIQUID_GLASS -> onSurface.copy(alpha = 0.24f)
-                            NavChrome.M3_EXPRESSIVE -> primary.copy(alpha = 0.42f)
+                            NavChrome.PIP_BOY -> reticleStroke
+                            NavChrome.STARGATE_COMMAND -> reticleStroke
+                            NavChrome.LIQUID_GLASS -> outline
+                            NavChrome.M3_EXPRESSIVE -> reticleStroke
                             else -> outline
                         }
                         drawRect(frameColor, style = Stroke(if (navChrome == NavChrome.M3_EXPRESSIVE) 2.5f else 2f))
 
-                        // Subtle 128m quadrant crosshairs
+                        // 128m quadrant crosshairs with >= 3.0:1 clamped trackOutline
                         val crosshairColor = when (navChrome) {
-                            NavChrome.PIP_BOY -> primary.copy(alpha = if (crtEnabled) 0.42f else 0.30f)
-                            NavChrome.STARGATE_COMMAND -> primary.copy(alpha = 0.34f)
-                            NavChrome.LIQUID_GLASS -> onSurface.copy(alpha = 0.20f)
-                            else -> outline.copy(alpha = 0.35f)
+                            NavChrome.PIP_BOY -> reticleStroke
+                            NavChrome.STARGATE_COMMAND -> reticleStroke
+                            NavChrome.LIQUID_GLASS -> outline
+                            else -> reticleStroke
                         }
                         drawLine(
                             color = crosshairColor,
@@ -973,7 +974,7 @@ fun RadarScreen(host: ViewerHost) {
                             NavChrome.PIP_BOY -> {
                                 // CRT phosphor perimeter ring & tick marks along cardinal axes
                                 drawCircle(
-                                    color = primary.copy(alpha = if (crtEnabled) 0.32f else 0.22f),
+                                    color = reticleStroke,
                                     radius = scopeRadius,
                                     center = scopeCenter,
                                     style = Stroke(width = 1.4f),
@@ -985,7 +986,7 @@ fun RadarScreen(host: ViewerHost) {
                                     val cosA = cos(angleRad).toFloat()
                                     val sinA = sin(angleRad).toFloat()
                                     drawLine(
-                                        color = primary.copy(alpha = if (i % 4 == 0) 0.72f else 0.38f),
+                                        color = if (i % 4 == 0) primary else reticleStroke,
                                         start = Offset(scopeCenter.x + cosA * innerR, scopeCenter.y + sinA * innerR),
                                         end = Offset(scopeCenter.x + cosA * scopeRadius, scopeCenter.y + sinA * scopeRadius),
                                         strokeWidth = if (i % 4 == 0) 2f else 1.2f,
@@ -996,13 +997,13 @@ fun RadarScreen(host: ViewerHost) {
                                     val tx = size.width * (step / 8f)
                                     val ty = size.height * (step / 8f)
                                     drawLine(
-                                        color = primary.copy(alpha = 0.45f),
+                                        color = reticleStroke,
                                         start = Offset(tx, scopeCenter.y - 4f),
                                         end = Offset(tx, scopeCenter.y + 4f),
                                         strokeWidth = 1.2f,
                                     )
                                     drawLine(
-                                        color = primary.copy(alpha = 0.45f),
+                                        color = reticleStroke,
                                         start = Offset(scopeCenter.x - 4f, ty),
                                         end = Offset(scopeCenter.x + 4f, ty),
                                         strokeWidth = 1.2f,
@@ -1012,7 +1013,7 @@ fun RadarScreen(host: ViewerHost) {
                             NavChrome.STARGATE_COMMAND -> {
                                 // 7-chevron Stargate dial perimeter ring + angular corner brackets
                                 drawCircle(
-                                    color = primary.copy(alpha = 0.36f),
+                                    color = reticleStroke,
                                     radius = scopeRadius,
                                     center = scopeCenter,
                                     style = Stroke(width = 1.75f),
@@ -1024,7 +1025,7 @@ fun RadarScreen(host: ViewerHost) {
                                     val outer = scopeRadius + 4f
                                     val inner = scopeRadius - 8f
                                     drawLine(
-                                        color = if (i == 0) primary else secondary.copy(alpha = 0.85f),
+                                        color = if (i == 0) primary else secondary,
                                         start = Offset(scopeCenter.x + cosA * inner, scopeCenter.y + sinA * inner),
                                         end = Offset(scopeCenter.x + cosA * outer, scopeCenter.y + sinA * outer),
                                         strokeWidth = if (i == 0) 3.2f else 2.2f,
@@ -1038,23 +1039,23 @@ fun RadarScreen(host: ViewerHost) {
                                     Offset(size.width, size.height) to Pair(Offset(size.width - b, size.height), Offset(size.width, size.height - b)),
                                 )
                                 corners.forEach { (corner, legs) ->
-                                    drawLine(primary.copy(alpha = 0.85f), corner, legs.first, strokeWidth = 2.5f)
-                                    drawLine(primary.copy(alpha = 0.85f), corner, legs.second, strokeWidth = 2.5f)
+                                    drawLine(primary, corner, legs.first, strokeWidth = 2.5f)
+                                    drawLine(primary, corner, legs.second, strokeWidth = 2.5f)
                                 }
                             }
                             NavChrome.LIQUID_GLASS -> {
-                                // Luminous translucent outer halo ring
+                                // Clamped outer halo ring
                                 drawCircle(
-                                    color = primary.copy(alpha = 0.14f),
+                                    color = lp.reticleHalo,
                                     radius = scopeRadius,
                                     center = scopeCenter,
-                                    style = Stroke(width = 5f),
+                                    style = Stroke(width = 3.5f),
                                 )
                                 drawCircle(
-                                    color = onSurface.copy(alpha = 0.24f),
+                                    color = outline,
                                     radius = scopeRadius,
                                     center = scopeCenter,
-                                    style = Stroke(width = 1.2f),
+                                    style = Stroke(width = 1.5f),
                                 )
                             }
                             NavChrome.M3_EXPRESSIVE -> {

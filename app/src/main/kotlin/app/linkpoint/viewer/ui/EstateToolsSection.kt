@@ -6,6 +6,7 @@ import app.linkpoint.viewer.R
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -13,10 +14,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ParcelBuyAvailability
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.ParcelPurchaseSubmissionResult
+import app.linkpoint.core.model.ParcelPurchaseValidationResult
+import app.linkpoint.core.model.ParcelPurchaseValidator
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import java.text.DateFormat
@@ -25,9 +31,10 @@ import java.util.UUID
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import kotlinx.coroutines.CancellationException
 
 /**
- * Land Ownership (Buy / Reclaim / Deed to Group) & Estate Administration (Covenant, Broadcast,
+ * Land Ownership (Buy / Reclaim / Deed to Group / Buy Pass) & Estate Administration (Covenant, Broadcast,
  * Top Scripts/Colliders, Region Restart) controls displayed inside ParcelAdminScreen.
  */
 @Composable
@@ -36,9 +43,11 @@ fun EstateToolsSection(
     parcel: ParcelInfo,
     onStatus: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     val covenant by host.session.estateCovenant.collectAsState()
     val groups by host.session.groups.collectAsState()
     val activeGroupId by host.session.activeGroupId.collectAsState()
+    val balance by host.session.balance.collectAsState()
     var broadcastMsg by remember { mutableStateOf("") }
     var selectedDeedGroup by remember(groups, activeGroupId) {
         mutableStateOf(
@@ -46,24 +55,50 @@ fun EstateToolsSection(
         )
     }
     var groupMenuOpen by remember { mutableStateOf(false) }
+    var showBuyLandModal by remember { mutableStateOf(false) }
     var confirmAction by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        runCatching { host.session.requestEstateCovenant() }
+        try {
+            host.session.requestEstateCovenant()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Covenant status remains in loading state until refreshed
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ThemedSectionTitle("Parcel Ownership & Deed")
-        val isForSale = (parcel.parcelFlags and ParcelFlags.FOR_SALE) != 0L || parcel.salePrice > 0
+        val buyAvailability = ParcelPurchaseValidator.checkAvailability(parcel, host.session.selfId)
+        val formattedArea = BuyLandModalDefaults.formatWholeNumber(parcel.areaSqm)
+        val formattedPrice = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice)
+        val statusLabel = when (buyAvailability) {
+            ParcelBuyAvailability.Available ->
+                stringResource(R.string.settings_estate_tools_for_sale_status, formattedPrice, formattedArea)
+            ParcelBuyAvailability.NotForSale ->
+                stringResource(R.string.settings_estate_tools_not_for_sale_status, formattedArea)
+            is ParcelBuyAvailability.RestrictedToAnotherBuyer -> {
+                val buyerLabel = host.session.knownName(buyAvailability.authorizedBuyerId)
+                    ?: buyAvailability.authorizedBuyerId.toString()
+                stringResource(
+                    R.string.settings_estate_tools_restricted_buyer_status,
+                    formattedPrice,
+                    formattedArea,
+                    buyerLabel,
+                )
+            }
+        }
         Text(
-            text = if (isForSale) "For Sale: L$${parcel.salePrice} (${parcel.areaSqm} m²)"
-            else "Area: ${parcel.areaSqm} m² · Not currently marked for sale",
+            text = statusLabel,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("parcel_buy_status_text"),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ThemedButton(
-                onClick = { confirmAction = "BUY" },
+                onClick = { showBuyLandModal = true },
+                enabled = buyAvailability is ParcelBuyAvailability.Available,
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("parcel_buy_btn"),
             ) {
                 Icon(Icons.Filled.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -76,6 +111,28 @@ fun EstateToolsSection(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Text(stringResource(R.string.settings_estate_tools_reclaim))
+            }
+        }
+
+        val passEnabled = (parcel.parcelFlags and ParcelFlags.USE_PASS_LIST) != 0L && parcel.passPrice > 0
+        if (passEnabled) {
+            val passPriceText = BuyLandModalDefaults.formatWholeNumber(parcel.passPrice)
+            val passDurationText = BuyLandModalDefaults.formatPassDuration(parcel.passHours)
+            ThemedButton(
+                onClick = {
+                    try {
+                        host.session.refreshBalance()
+                    } catch (_: Exception) {
+                        // Balance check handles unavailable state
+                    }
+                    confirmAction = "BUY_PASS"
+                },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("parcel_buy_pass_btn"),
+            ) {
+                Icon(Icons.Filled.ConfirmationNumber, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_estate_tools_buy_pass, passPriceText, passDurationText))
             }
         }
 
@@ -189,22 +246,78 @@ fun EstateToolsSection(
         }
     }
 
+    if (showBuyLandModal) {
+        BuyLandModal(
+            host = host,
+            parcel = parcel,
+            onDismiss = { showBuyLandModal = false },
+            onStatus = onStatus,
+        )
+    }
+
     confirmAction?.let { act ->
+        val passValidation = if (act == "BUY_PASS") {
+            ParcelPurchaseValidator.validatePassPurchase(parcel, balance)
+        } else null
+        val passPriceText = BuyLandModalDefaults.formatWholeNumber(parcel.passPrice)
+        val passDurationText = BuyLandModalDefaults.formatPassDuration(parcel.passHours)
+        val formattedBalance = balance?.let { "L$ ${BuyLandModalDefaults.formatWholeNumber(it)}" } ?: "L$ —"
         val (title, body) = when (act) {
-            "BUY" -> "Purchase Parcel?" to "Send ParcelBuy request for \"${parcel.name.ifBlank { "Parcel" }}\" (L$${parcel.salePrice})?"
+            "BUY_PASS" -> stringResource(R.string.settings_estate_tools_buy_pass_title) to
+                stringResource(
+                    R.string.settings_estate_tools_buy_pass_body,
+                    parcel.name.ifBlank { "Parcel" },
+                    passPriceText,
+                    passDurationText,
+                    formattedBalance,
+                )
             "RECLAIM" -> "Reclaim Parcel?" to "Reclaim parcel \"${parcel.name.ifBlank { "Parcel" }}\" as Estate Owner?"
             "DEED" -> "Deed Parcel to Group?" to "Transfer ownership of \"${parcel.name.ifBlank { "Parcel" }}\" to the selected group?"
             else -> "Restart Region?" to "Schedule a simulator restart in 120 seconds for all residents in this region?"
         }
+        val confirmEnabled = act != "BUY_PASS" || passValidation is ParcelPurchaseValidationResult.Valid
         AlertDialog(
             onDismissRequest = { confirmAction = null },
             title = { Text(title) },
-            text = { Text(body) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(body)
+                    if (act == "BUY_PASS" && passValidation != null && passValidation !is ParcelPurchaseValidationResult.Valid) {
+                        Text(
+                            text = BuyLandModalDefaults.validationSummary(passValidation),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
             confirmButton = {
                 ThemedButton(
+                    enabled = confirmEnabled,
                     onClick = {
                         when (act) {
-                            "BUY" -> { host.session.buyCurrentParcel(); onStatus("Sent parcel purchase request.") }
+                            "BUY_PASS" -> {
+                                when (val res = host.session.buyParcelPass()) {
+                                    is ParcelPurchaseSubmissionResult.Sent -> onStatus(
+                                        context.getString(
+                                            R.string.settings_estate_tools_buy_pass_sent,
+                                            BuyLandModalDefaults.formatWholeNumber(res.notice.amount),
+                                        ),
+                                    )
+                                    is ParcelPurchaseSubmissionResult.Rejected -> onStatus(
+                                        context.getString(
+                                            R.string.commerce_buy_land_rejected,
+                                            BuyLandModalDefaults.validationSummary(res.reason),
+                                        ),
+                                    )
+                                    ParcelPurchaseSubmissionResult.Disconnected -> onStatus(
+                                        context.getString(
+                                            R.string.commerce_buy_land_rejected,
+                                            "Not connected to a simulator.",
+                                        ),
+                                    )
+                                }
+                            }
                             "RECLAIM" -> { host.session.reclaimCurrentParcel(); onStatus("Sent parcel reclaim request.") }
                             "DEED" -> {
                                 selectedDeedGroup?.let { gid ->

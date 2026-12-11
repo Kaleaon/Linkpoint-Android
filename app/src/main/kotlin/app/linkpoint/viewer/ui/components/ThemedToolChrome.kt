@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,9 +35,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -191,9 +195,9 @@ internal fun panelChromeStyle(
     val shape: Shape = resolved.panelShape
     val containerColor = if (pack.navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else resolved.panelSurface
     val border: BorderStroke? = when {
-        pack.navChrome == NavChrome.LIQUID_GLASS ||
-            pack.navChrome == NavChrome.WINAMP_CLASSIC ||
+        pack.navChrome == NavChrome.WINAMP_CLASSIC ||
             pack.navChrome == NavChrome.WIN95_CLASSIC -> null
+        pack.navChrome == NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, colorScheme.outlineVariant)
         look.card == CardStyle.BOX && pack.uppercaseHeaders -> BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
         look.card == CardStyle.CHAMFER -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
         else -> resolved.panelBorder
@@ -680,6 +684,21 @@ internal fun hudChipColors(
     }
 }
 
+/**
+ * Computes the WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for [ThemedHudChip] across all
+ * 17 [NavChrome] styles, including [NavChrome.TOP_PIVOT] and [NavChrome.LIQUID_GLASS].
+ */
+internal fun hudChipBorderColor(
+    active: Boolean,
+    accent: Color,
+    navChrome: NavChrome,
+    colorScheme: ColorScheme,
+): Color = when (navChrome) {
+    NavChrome.LCARS_SPLIT_FRAME -> accent
+    NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> colorScheme.outlineVariant
+    else -> if (active) accent else colorScheme.outlineVariant
+}
+
 /** Theme-adapted compact action pill/tile for the 3D HUD cockpit and toolbars. */
 @Composable
 fun ThemedHudChip(
@@ -712,13 +731,17 @@ fun ThemedHudChip(
         resolvedLook.look.card == CardStyle.CAP -> Color.Black.copy(alpha = 0.85f)
         else -> resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
     }
+    val chipBorderColor = hudChipBorderColor(
+        active = isActive,
+        accent = accent,
+        navChrome = pack.navChrome,
+        colorScheme = cs,
+    )
     val border = when {
-        resolvedLook.look.card == CardStyle.FLAT ||
-            pack.navChrome == NavChrome.WINAMP_CLASSIC ||
+        pack.navChrome == NavChrome.WINAMP_CLASSIC ||
             pack.navChrome == NavChrome.WIN95_CLASSIC -> null
-        pack.navChrome == NavChrome.LIQUID_GLASS -> if (isActive) BorderStroke(1.dp, Color.White.copy(alpha = 0.42f)) else null
-        resolvedLook.look.card == CardStyle.CAP -> BorderStroke(1.5.dp, accent)
-        else -> BorderStroke(resolvedLook.controlBorderWidth, if (isActive) accent else resolvedLook.chipBorderColor)
+        resolvedLook.look.card == CardStyle.CAP -> BorderStroke(1.5.dp, chipBorderColor)
+        else -> BorderStroke(resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp), chipBorderColor)
     }
     val displayLabel = when {
         pack.navChrome == NavChrome.PIP_BOY && isActive -> "> ${label.uppercase()}"
@@ -875,6 +898,87 @@ fun ThemedSectionTitle(
         if (pack.navChrome == NavChrome.BOTTOM_EDITORIAL || pack.navChrome == NavChrome.WIN95_CLASSIC) {
             Spacer(Modifier.height(4.dp))
             HorizontalDivider(color = cs.outlineVariant)
+        }
+    }
+}
+
+/** A single proportional segment rendered inside [ThemedStackedTrack]. */
+@Immutable
+data class TrackSegment(
+    val fraction: Float,
+    val color: Color,
+)
+
+/**
+ * Theme-adapted linear progress/meter track with a recessed [LinkpointColors.trackFill]
+ * interior and a 1dp [LinkpointColors.trackOutline] border (WCAG 2.2 SC 1.4.11, G209).
+ */
+@Composable
+fun ThemedLinearTrack(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    fillColor: Color = MaterialTheme.colorScheme.primary,
+    trackFillColor: Color = LocalLinkpoint.current.trackFill,
+    borderColor: Color = LocalLinkpoint.current.trackOutline,
+    height: Dp = 6.dp,
+    shape: Shape = RoundedCornerShape(999.dp),
+) {
+    val clamped = progress.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(shape)
+            .background(trackFillColor)
+            .border(1.dp, borderColor, shape),
+    ) {
+        if (clamped > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(fraction = clamped)
+                    .background(fillColor),
+            )
+        }
+    }
+}
+
+/**
+ * Theme-adapted multi-segment stacked bar with a recessed [LinkpointColors.trackFill]
+ * interior and a 1dp [LinkpointColors.trackOutline] border (WCAG 2.2 SC 1.4.11, G209).
+ */
+@Composable
+fun ThemedStackedTrack(
+    segments: List<TrackSegment>,
+    modifier: Modifier = Modifier,
+    trackFillColor: Color = LocalLinkpoint.current.trackFill,
+    borderColor: Color = LocalLinkpoint.current.trackOutline,
+    height: Dp = 16.dp,
+    shape: Shape = RoundedCornerShape(8.dp),
+    minSegmentWidth: Dp = 3.dp,
+) {
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(shape)
+            .background(trackFillColor)
+            .border(1.dp, borderColor, shape),
+    ) {
+        var cursorX = 0f
+        val minNonZeroPx = minSegmentWidth.toPx()
+        for (segment in segments) {
+            if (segment.fraction <= 0f || cursorX >= size.width) continue
+            val rawW = segment.fraction.coerceIn(0f, 1f) * size.width
+            val w = maxOf(minNonZeroPx, rawW).coerceAtMost(size.width - cursorX)
+            if (w > 0f) {
+                drawRect(
+                    color = segment.color,
+                    topLeft = Offset(cursorX, 0f),
+                    size = Size(w, size.height),
+                )
+                cursorX += w
+            }
         }
     }
 }

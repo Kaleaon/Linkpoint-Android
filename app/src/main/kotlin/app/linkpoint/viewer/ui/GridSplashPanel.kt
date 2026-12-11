@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -406,9 +405,7 @@ private fun SlurlWebView(
             factory = { ctx ->
                 WebView(ctx).apply {
                     webViewRef = this
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
-                    }
+                    setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -435,9 +432,7 @@ private fun SlurlWebView(
                             error: WebResourceError?,
                         ) {
                             if (request?.isForMainFrame == true) {
-                                val desc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                    error?.description?.toString().orEmpty()
-                                } else ""
+                                val desc = error?.description?.toString().orEmpty()
                                 crashOrErrorMessage = desc.ifBlank { "Unable to load web preview" }
                             }
                         }

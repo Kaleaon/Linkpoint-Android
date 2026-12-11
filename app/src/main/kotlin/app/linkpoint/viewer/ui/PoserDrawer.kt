@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 /**
  * Black Dragon–inspired **Avatar Poser Studio** drawer docked inside the 3D World viewport.
@@ -140,7 +141,7 @@ fun PoserDrawer(
                             )
                             IconButton(
                                 onClick = { host.deleteCustomPosePreset(preset.id) },
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(Icons.Filled.Delete, contentDescription = "Delete preset ${preset.name}", modifier = Modifier.size(16.dp))
                             }
@@ -247,6 +248,7 @@ fun PoserDrawer(
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
                         .testTag("poser_save_name_input"),
                 )
                 ThemedButton(
