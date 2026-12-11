@@ -70,6 +70,7 @@ import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraBookmark
+import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
@@ -90,6 +91,7 @@ import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.LocalUiSounds
@@ -309,10 +311,18 @@ class ViewerHost(
     val meshes = MeshFetcher(http, scope, { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } }, diskCache = caches.meshesAssets)
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
     val materials = MaterialFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.gltfAssets)
+    /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
+    val legacyMaterials = LegacyMaterialFetcher(http, scope, { session.capabilities.value["RenderMaterials"] })
     /** Avatar & Animesh `.anim` keyframe animations fetched via ViewerAsset. */
     val animations = AnimFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.meshesAssets)
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
     val sounds = SoundFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.sounds)
+    /** Persist and apply WebRTC voice audio processing settings (AEC, AGC, 5-level NS). */
+    fun updateVoiceProcessingSettings(settings: VoiceProcessingSettings) {
+        prefs.saveVoiceProcessingSettings(settings)
+        session.updateVoiceProcessingSettings(settings)
+    }
+
     /** Native Android WebRTC voice engine wired into `session.voice.engine`. */
     val voiceEngine = AndroidWebRtcVoiceEngine(app)
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
@@ -472,6 +482,8 @@ class ViewerHost(
     val profileTarget = MutableStateFlow<Pair<UUID, String>?>(null)
     /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
     val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+    /** Optional target sub-tab inside PeopleHubScreen (e.g. legacy `debug_tab=RADAR` -> Nearby). */
+    val peopleHubTab = MutableStateFlow<app.linkpoint.viewer.ui.PeopleHubTab?>(null)
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
@@ -531,6 +543,7 @@ class ViewerHost(
     val mcpRelayUrl = MutableStateFlow(prefs.mcpRelayUrl)
     val mcpPort = MutableStateFlow(prefs.mcpPort)
     val mcpBearerToken = MutableStateFlow(prefs.mcpBearerToken)
+    val mcpRelayToken = MutableStateFlow(prefs.mcpRelayToken)
 
     /** Live UI navigation & overlay telemetry + remote automation triggers for MCP App Control. */
     val activeAppTab = MutableStateFlow("CHAT")
@@ -550,6 +563,7 @@ class ViewerHost(
         McpRuntime.sessionBridge = mcpBridge
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
         session.voice.engine = voiceEngine
+        session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
         session.setRlvaEnabled(prefs.rlvaEnabled)
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
@@ -642,6 +656,7 @@ class ViewerHost(
                     pendingTeleportPrompt.value = null
                     paymentTarget.value = null
                     groupTarget.value = null
+                    peopleHubTab.value = null
                     notificationDrawerOpen.value = false
                     pendingWebLinkModal.value = null
                     unpackProgress.value = UnpackProgressState.Idle
@@ -666,6 +681,7 @@ class ViewerHost(
                 awayMessage = prefs.awayMessage,
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
+                busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
             ),
         )
         session.lovense.updateConfig(lovenseConfig.value)
@@ -687,6 +703,57 @@ class ViewerHost(
                 delay(1_000L)
                 if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
                     evaluateAoNow()
+                }
+            }
+        }
+        // Play UI sound cues for unmuted incoming 1-to-1 IMs (respecting Do Not Disturb).
+        scope.launch {
+            var lastSoundedImId = Long.MIN_VALUE
+            session.chat.collect { entries ->
+                if (entries.isEmpty()) {
+                    lastSoundedImId = Long.MIN_VALUE
+                    return@collect
+                }
+                val muted = session.mutedIds.value
+                val dnd = session.doNotDisturb.value
+                var shouldPlay = false
+                for (e in entries) {
+                    if (e.id <= lastSoundedImId) continue
+                    lastSoundedImId = e.id
+                    if (e.kind == ChatKind.IM && !e.outgoing && !dnd && (e.fromId == null || e.fromId !in muted)) {
+                        shouldPlay = true
+                    }
+                }
+                if (shouldPlay) {
+                    uiSounds.play(UiSoundEffect.IM_RECEIVED)
+                }
+            }
+        }
+        // Play FRIEND_ONLINE chime when an unmuted friend comes online after initial roster load.
+        scope.launch {
+            var initialized = false
+            var prevOnline = emptyMap<UUID, Boolean?>()
+            session.friends.collect { friends ->
+                if (friends.isEmpty()) {
+                    if (session.state.value == ConnectionState.DISCONNECTED) {
+                        initialized = false
+                        prevOnline = emptyMap()
+                    }
+                    return@collect
+                }
+                if (!initialized) {
+                    initialized = true
+                    prevOnline = friends.associate { it.id to it.online }
+                    return@collect
+                }
+                val muted = session.mutedIds.value
+                val dnd = session.doNotDisturb.value
+                val cameOnline = !dnd && friends.any { f ->
+                    f.online == true && prevOnline[f.id] != true && f.id !in muted
+                }
+                prevOnline = friends.associate { it.id to it.online }
+                if (cameOnline) {
+                    uiSounds.play(UiSoundEffect.FRIEND_ONLINE)
                 }
             }
         }
@@ -1305,6 +1372,7 @@ class ViewerHost(
             activeBeacon.value = null
             paymentTarget.value = null
             profileTarget.value = null
+            peopleHubTab.value = null
             pendingTeleportPrompt.value = null
             notificationDrawerOpen.value = false
             pendingWebLinkModal.value = null
@@ -1813,6 +1881,14 @@ class ViewerHost(
         val next = prefs.rotateMcpBearerToken()
         mcpBearerToken.value = next
         if (mcpStatus.value is McpRuntimeStatus.Running) {
+            setMcpServerEnabled(true)
+        }
+    }
+
+    fun rotateMcpRelayToken() {
+        val next = prefs.rotateMcpRelayToken()
+        mcpRelayToken.value = next
+        if (mcpStatus.value is McpRuntimeStatus.Running && mcpAccessScope.value == McpAccessScope.INTERNET_RELAY) {
             setMcpServerEnabled(true)
         }
     }
@@ -2473,6 +2549,7 @@ class ViewerHost(
         if (aggressive) {
             meshes.trimMemory()
             materials.trimMemory()
+            legacyMaterials.trimMemory()
             sounds.trimMemory()
         }
     }
@@ -2499,15 +2576,18 @@ class ViewerHost(
         awayMessage: String,
         busyMessage: String,
         busyAutoDeclineTp: Boolean,
+        busyAutoDeclineInventory: Boolean = prefs.busyAutoDeclineInventory,
     ) {
         prefs.awayMessage = awayMessage
         prefs.busyMessage = busyMessage
         prefs.busyAutoDeclineTp = busyAutoDeclineTp
+        prefs.busyAutoDeclineInventory = busyAutoDeclineInventory
         session.updatePresenceConfig(
             session.presenceConfig.value.copy(
                 awayMessage = prefs.awayMessage,
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
+                busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
             ),
         )
     }
@@ -2661,6 +2741,7 @@ class ViewerHost(
         scope.launch {
             notificationDrawerOpen.value = false
             pendingWebLinkModal.value = null
+            peopleHubTab.value = null
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 activeBeacon.value = null
                 paymentTarget.value = null

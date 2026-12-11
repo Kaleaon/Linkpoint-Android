@@ -590,6 +590,7 @@ fun GridSearchScreen(host: ViewerHost) {
                         Button(
                             onClick = {
                                 host.session.startGroupSession(profile.groupId)
+                                host.groupTarget.value = profile.groupId to profile.name
                                 statusIsError = false
                                 statusMessage = "Group chat started for ${profile.name}"
                                 selectedGroup = null
