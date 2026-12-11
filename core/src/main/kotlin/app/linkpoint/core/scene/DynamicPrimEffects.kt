@@ -205,24 +205,6 @@ data class FlexibleParams(
 }
 
 /**
- * Legacy Blinn-Phong face material attributes (shininess + bumpiness from `TextureEntry`
- * `Material` byte) translated cleanly into metallic-roughness PBR overrides when no glTF PBR
- * material asset is assigned to a face.
- */
-object LegacyMaterialBridge {
-    /**
-     * Decode the low 2 bits of the TE material byte (`0=none, 1=low, 2=medium, 3=high`) into
-     * a realistic PBR roughness & metallic pair so pre-PBR shiny prims catch IBL reflections.
-     */
-    fun toPbrFallback(shininessLevel: Int): Pair<Float, Float> = when (shininessLevel and 0x03) {
-        1 -> 0.55f to 0.08f  // Low shininess
-        2 -> 0.30f to 0.16f  // Medium shininess
-        3 -> 0.12f to 0.25f  // High shininess
-        else -> 1.0f to 0.0f // Matte (default)
-    }
-}
-
-/**
  * Extended mesh flags (`PARAMS_EXTENDED_MESH` `0x70`) identifying **Animesh** rigged world
  * objects (`OBJECT_FLAG_ANIMESH = 0x00000001` in extended mesh flags).
  */

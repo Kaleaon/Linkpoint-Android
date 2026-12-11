@@ -1,5 +1,10 @@
 package app.linkpoint.core.scene
 
+import kotlin.math.PI
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 data class Vec3(val x: Float, val y: Float, val z: Float) {
@@ -38,6 +43,41 @@ data class Quat(val x: Float, val y: Float, val z: Float, val w: Float) {
         return if (l > eps) Quat(x / l, y / l, z / l, w / l) else fallback
     }
 
+    /**
+     * Normalize and flip sign when [w] < 0 so the implied `w >= 0` reconstruction in
+     * [fromPacked] and `Messages.multipleObjectUpdate` matches this exact rotation.
+     */
+    fun toPackedXyz(): Vec3 {
+        val n = normalized()
+        return if (n.w < 0f) Vec3(-n.x, -n.y, -n.z) else Vec3(n.x, n.y, n.z)
+    }
+
+    /**
+     * Convert this quaternion to Second Life Euler angles `(xDeg, yDeg, zDeg)` in degrees
+     * (intrinsic XYZ / extrinsic ZYX: `q = qZ(z) * qY(y) * qX(x)`).
+     */
+    fun toEulerDegrees(): Vec3 {
+        val n = normalized()
+        val sinrCosp = 2f * (n.w * n.x + n.y * n.z)
+        val cosrCosp = 1f - 2f * (n.x * n.x + n.y * n.y)
+        val roll = atan2(sinrCosp, cosrCosp)
+
+        val sinp = (2f * (n.w * n.y - n.z * n.x)).coerceIn(-1f, 1f)
+        val pitch = asin(sinp)
+
+        val sinyCosp = 2f * (n.w * n.z + n.x * n.y)
+        val cosyCosp = 1f - 2f * (n.y * n.y + n.z * n.z)
+        val yaw = atan2(sinyCosp, cosyCosp)
+
+        val radToDeg = (180.0 / PI).toFloat()
+        fun cleanZero(v: Float): Float = if (v == 0f) 0f else v
+        return Vec3(
+            cleanZero(roll * radToDeg),
+            cleanZero(pitch * radToDeg),
+            cleanZero(yaw * radToDeg),
+        )
+    }
+
     companion object {
         val IDENTITY = Quat(0f, 0f, 0f, 1f)
 
@@ -47,7 +87,32 @@ data class Quat(val x: Float, val y: Float, val z: Float, val w: Float) {
             return Quat(x, y, z, if (s > 0f) sqrt(s) else 0f)
         }
 
-        fun aroundZ(angle: Float) = Quat(0f, 0f, kotlin.math.sin(angle / 2), kotlin.math.cos(angle / 2))
+        fun aroundZ(angle: Float) = Quat(0f, 0f, sin(angle / 2f), cos(angle / 2f))
+
+        /**
+         * Build a unit quaternion from Second Life Euler angles `(xDeg, yDeg, zDeg)` in degrees
+         * (intrinsic XYZ / extrinsic ZYX: `q = qZ(z) * qY(y) * qX(x)`).
+         */
+        fun fromEulerDegrees(xDeg: Float, yDeg: Float, zDeg: Float): Quat {
+            val degToRad = (PI / 180.0).toFloat()
+            val hx = xDeg * degToRad * 0.5f
+            val hy = yDeg * degToRad * 0.5f
+            val hz = zDeg * degToRad * 0.5f
+            val cr = cos(hx)
+            val sr = sin(hx)
+            val cp = cos(hy)
+            val sp = sin(hy)
+            val cy = cos(hz)
+            val sy = sin(hz)
+            return Quat(
+                x = sr * cp * cy - cr * sp * sy,
+                y = cr * sp * cy + sr * cp * sy,
+                z = cr * cp * sy - sr * sp * cy,
+                w = cr * cp * cy + sr * sp * sy,
+            ).normalized()
+        }
+
+        fun fromEulerDegrees(eulerDeg: Vec3): Quat = fromEulerDegrees(eulerDeg.x, eulerDeg.y, eulerDeg.z)
     }
 }
 
