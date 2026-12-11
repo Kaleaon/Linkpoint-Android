@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.ui
 
-import android.graphics.Bitmap
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -22,11 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.CloudDone
@@ -67,12 +64,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AttachmentPoints
-import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
@@ -116,27 +110,13 @@ fun OutfitsAppearanceScreen(
             Tab(
                 selected = tab == 1,
                 onClick = { tab = 1 },
-                text = { Text(stringResource(R.string.settings_outfits_appearance_wear_rez)) },
-                modifier = Modifier.testTag("outfits_tab_wear"),
-            )
-            Tab(
-                selected = tab == 2,
-                onClick = { tab = 2 },
                 text = { Text(stringResource(R.string.settings_outfits_appearance_body_shape)) },
                 modifier = Modifier.testTag("outfits_tab_shape"),
-            )
-            Tab(
-                selected = tab == 3,
-                onClick = { tab = 3 },
-                text = { Text(stringResource(R.string.settings_outfits_appearance_upload)) },
-                modifier = Modifier.testTag("outfits_tab_upload"),
             )
         }
         when (tab) {
             0 -> OutfitsAndWornTab(host)
-            1 -> InventoryWearAndRezTab(host)
-            2 -> BodyShapeSlidersTab(host)
-            else -> TextureUploadTab(host)
+            else -> BodyShapeSlidersTab(host)
         }
     }
 }
@@ -466,189 +446,6 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
 }
 
 @Composable
-private fun InventoryWearAndRezTab(host: ViewerHost) {
-    val inv by host.session.inventory.collectAsState()
-    val wornWearables by host.session.wornWearables.collectAsState()
-    var path by remember { mutableStateOf<List<UUID>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
-    var attachPickerItem by remember { mutableStateOf<InventoryItem?>(null) }
-    val cs = MaterialTheme.colorScheme
-
-    val root = inv.rootId
-    BackHandler(enabled = path.isNotEmpty()) { path = path.dropLast(1) }
-    if (root == null) {
-        Empty("The grid has not sent your inventory yet.")
-        return
-    }
-    val current = path.lastOrNull() ?: root
-    LaunchedEffect(current) {
-        if (current in inv.loaded) return@LaunchedEffect
-        loading = true
-        runCatching { host.session.fetchInventoryFolder(current) }
-        loading = false
-    }
-
-    val folders = inv.children(current)
-    val items = inv.items[current].orEmpty()
-
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (path.isNotEmpty()) {
-                IconButton(onClick = { path = path.dropLast(1) }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Parent folder")
-                }
-            }
-            Text(
-                text = inv.folders[current]?.name ?: "Inventory",
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 6.dp),
-            )
-            if (loading) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.linkpointPoliteStatus("Loading…", mergeDescendants = true),
-                ) {
-                    CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                    Text(
-                        text = stringResource(R.string.settings_outfits_appearance_loading),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
-                    )
-                }
-            }
-        }
-        status?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.primary,
-                modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .linkpointPoliteStatus(),
-            )
-        }
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(folders, key = { it.id }) { folder ->
-                SafeListItem(
-                    headlineContent = { Text(folder.name) },
-                    leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary) },
-                    modifier = Modifier.clickable(role = Role.Button) { path = path + folder.id },
-                )
-            }
-            items(items, key = { it.id }) { item ->
-                val isWearable = item.assetType == 5 || item.assetType == 13
-                val isAttachable = item.assetType == 6 || isWearable
-                val activeWornSlot = remember(wornWearables, item.id) {
-                    wornWearables.values.firstOrNull { it.itemId == item.id }
-                }
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLow,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (isAttachable) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                ThemedHudChip(
-                                    label = if (item.assetType == 6) "Attach" else "Wear",
-                                    icon = Icons.Filled.Checkroom,
-                                    active = true,
-                                    onClick = {
-                                        if (item.assetType == 6) {
-                                            attachPickerItem = item
-                                        } else {
-                                            val ok = host.session.wearItem(item)
-                                            status = if (ok) "Wearing ${item.name}" else "Blocked by RLVa"
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("inv_wear_${item.id}"),
-                                )
-                                if (isWearable) {
-                                    if (activeWornSlot != null) {
-                                        ThemedHudChip(
-                                            label = "Take Off",
-                                            icon = Icons.Filled.RemoveCircleOutline,
-                                            enabled = !activeWornSlot.isMandatoryBodyPart,
-                                            onClick = {
-                                                val ok = host.session.takeOffWearable(activeWornSlot.wearableType)
-                                                status = if (ok) "Took off ${item.name}" else "Cannot remove ${activeWornSlot.wearableType.label}"
-                                            },
-                                            modifier = Modifier.testTag("inv_takeoff_${item.id}"),
-                                        )
-                                    }
-                                } else {
-                                    ThemedHudChip(
-                                        label = "Detach",
-                                        icon = Icons.Filled.RemoveCircleOutline,
-                                        onClick = {
-                                            val ok = host.session.detachInventoryItem(item.id)
-                                            status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
-                                        },
-                                        modifier = Modifier.testTag("inv_detach_${item.id}"),
-                                    )
-                                    ThemedHudChip(
-                                        label = "Rez",
-                                        icon = Icons.Filled.AddBox,
-                                        accent = cs.secondary,
-                                        onClick = {
-                                            host.session.rezInventoryItem(item)
-                                            status = "Rezzed ${item.name} in front of avatar"
-                                        },
-                                        modifier = Modifier.testTag("inv_rez_${item.id}"),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    val pendingAttach = attachPickerItem
-    if (pendingAttach != null) {
-        AlertDialog(
-            onDismissRequest = { attachPickerItem = null },
-            title = { Text(stringResource(R.string.settings_outfits_appearance_attach, pendingAttach.name)) },
-            text = {
-                LazyColumn(modifier = Modifier.height(300.dp)) {
-                    items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
-                        SafeListItem(
-                            headlineContent = { Text(ptName) },
-                            modifier = Modifier.clickable(role = Role.Button) {
-                                val ok = host.session.attachInventoryItem(pendingAttach, ptId)
-                                status = if (ok) "Attached ${pendingAttach.name} to $ptName" else "Blocked by RLVa"
-                                attachPickerItem = null
-                            },
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { attachPickerItem = null }) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
-            },
-        )
-    }
-}
-
-@Composable
 private fun BodyShapeSlidersTab(host: ViewerHost) {
     val selfId = host.session.selfId
     var params by remember(selfId) {
@@ -733,229 +530,6 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                     sliderModifier = Modifier.testTag("shape_slider_${spec.id}"),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun TextureUploadTab(host: ViewerHost) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val cs = MaterialTheme.colorScheme
-
-    val connState by host.session.state.collectAsState()
-    val caps by host.session.capabilities.collectAsState()
-    val balanceLinden by host.session.balance.collectAsState()
-    val hasUploadCap = connState == ConnectionState.CONNECTED && !caps["NewFileAgentInventory"].isNullOrBlank()
-
-    // Auto-refresh live L$ balance when opening the tab if unknown (matching LindenPaymentModal).
-    LaunchedEffect(connState, balanceLinden) {
-        if (connState == ConnectionState.CONNECTED && balanceLinden == null) {
-            host.session.refreshBalance()
-        }
-    }
-
-    var assetName by remember { mutableStateOf("Mobile Texture") }
-    var imageInspection by remember { mutableStateOf<AssetInspection.Image?>(null) }
-    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var rawBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var encoding by remember { mutableStateOf(false) }
-    var quoteState by remember { mutableStateOf<UploadQuoteState>(UploadQuoteState.Idle) }
-    var uploading by remember { mutableStateOf(false) }
-    var statusMsg by remember { mutableStateOf<String?>(null) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-
-    fun requestTextureQuote() {
-        val cleanName = assetName.ifBlank { "Mobile Texture" }.take(63)
-        if (imageInspection?.encodedJ2cBytes?.isNotEmpty() != true || !hasUploadCap || uploading) return
-        errorMsg = null
-        quoteState = UploadQuoteState.Quoting
-        scope.launch {
-            if (balanceLinden == null) host.session.refreshBalance()
-            val res = runCatching { host.session.requestTextureUploadQuote(name = cleanName) }
-            res.onSuccess { quote ->
-                quoteState = UploadQuoteState.Quoted(quote)
-                statusMsg = "Server quoted ${AssetUploadLogic.formatLindenOrPlaceholder(quote.uploadPrice)} for \"$cleanName\"."
-            }.onFailure { err ->
-                quoteState = UploadQuoteState.Failed(err.message ?: "Fee quote request failed")
-            }
-        }
-    }
-
-    // Zero-permission Android Photo Picker (strictly Google Play compliant).
-    val photoPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        encoding = true
-        errorMsg = null
-        quoteState = UploadQuoteState.Idle
-        statusMsg = "Encoding image to JPEG2000 (.j2c)…"
-        scope.launch {
-            try {
-                val bytes = withContext(Dispatchers.IO) {
-                    ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                } ?: throw IllegalStateException("Could not read selected image")
-                val (info, preview) = withContext(Dispatchers.Default) {
-                    decodeAndEncodeImageForUpload(bytes, "${assetName.ifBlank { "texture" }}.png")
-                }
-                rawBytes = bytes
-                imageInspection = info
-                previewBitmap = preview
-                statusMsg = "Encoded .j2c (${info.encodedWidthPx}×${info.encodedHeightPx}, ${AssetUploadLogic.formatByteSize(info.encodedJ2cBytes?.size ?: 0)}). Requesting server fee quote…"
-                encoding = false
-                if (hasUploadCap) {
-                    requestTextureQuote()
-                }
-            } catch (e: Exception) {
-                errorMsg = e.message ?: "Image encoding failed"
-                statusMsg = null
-                encoding = false
-            }
-        }
-    }
-
-    val payloadReady = !encoding && AssetUploadLogic.isPayloadReadyForQuote(
-        kind = UploadAssetKind.IMAGE,
-        meshStage = MeshConversionStage.NO_FILE,
-        inspection = imageInspection,
-        rawBytes = rawBytes,
-        parseError = errorMsg,
-    )
-    val canConfirm = !encoding && AssetUploadLogic.isReadyForGridUpload(
-        kind = UploadAssetKind.IMAGE,
-        meshStage = MeshConversionStage.NO_FILE,
-        inspection = imageInspection,
-        rawBytes = rawBytes,
-        parseError = errorMsg,
-        quoteState = quoteState,
-        balanceLinden = balanceLinden,
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        ThemedToolPanel(
-            title = "Upload Texture Asset",
-            subtitle = "Encodes to JPEG2000 (.j2c ≤ 1024 px, lossless alpha) with confirmed server fee quote",
-            headerActions = {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerHighest.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, cs.outlineVariant),
-                    modifier = Modifier
-                        .clickable(enabled = connState == ConnectionState.CONNECTED) {
-                            host.session.refreshBalance()
-                        }
-                        .testTag("texture_upload_balance_pill"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.AccountBalanceWallet,
-                            contentDescription = "Refresh L$ balance",
-                            tint = cs.primary,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = "Balance: ${AssetUploadLogic.formatLindenOrPlaceholder(balanceLinden)}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontFeatureSettings = "tnum",
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = cs.onSurface,
-                        )
-                    }
-                }
-            },
-        ) {
-            OutlinedTextField(
-                value = assetName,
-                onValueChange = {
-                    assetName = it.take(63)
-                    if (quoteState !is UploadQuoteState.Idle) quoteState = UploadQuoteState.Idle
-                },
-                label = { Text(stringResource(R.string.settings_outfits_appearance_inventory_texture_name)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("upload_texture_name"),
-            )
-            Button(
-                enabled = !encoding && !uploading,
-                onClick = {
-                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("upload_texture_pick_button"),
-            ) {
-                Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text(if (encoding) "Encoding .j2c…" else "Choose Image & Encode (.j2c)")
-            }
-
-            imageInspection?.let { info ->
-                NonMeshAssetInspectionCard(
-                    inspection = info,
-                    imagePreviewBitmap = previewBitmap,
-                )
-            }
-
-            statusMsg?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.primary,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
-            }
-            errorMsg?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
-            }
-
-            ServerFeeQuoteTray(
-                quoteState = quoteState,
-                balanceLinden = balanceLinden,
-                payloadReadyForQuote = payloadReady,
-                canConfirmUpload = canConfirm,
-                hasUploadCap = hasUploadCap,
-                uploading = uploading,
-                onRequestQuote = ::requestTextureQuote,
-                onConfirmUpload = {
-                    val q = (quoteState as? UploadQuoteState.Quoted)?.quote ?: return@ServerFeeQuoteTray
-                    val j2c = imageInspection?.encodedJ2cBytes ?: return@ServerFeeQuoteTray
-                    uploading = true
-                    errorMsg = null
-                    scope.launch {
-                        try {
-                            val result = host.session.confirmAssetUpload(q, j2c)
-                            quoteState = UploadQuoteState.Idle
-                            statusMsg = "Uploaded texture asset: ${result.assetId} (inventory & L$ balance refreshed)"
-                        } catch (e: Exception) {
-                            errorMsg = e.message ?: "Upload failed"
-                        } finally {
-                            uploading = false
-                        }
-                    }
-                },
-                onRefreshBalance = { host.session.refreshBalance() },
-            )
         }
     }
 }
