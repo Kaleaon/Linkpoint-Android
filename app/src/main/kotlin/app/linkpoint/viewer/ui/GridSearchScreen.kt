@@ -562,6 +562,23 @@ fun GridSearchScreen(host: ViewerHost) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
+                    if (profile.founderId != Messages.NULL_UUID) {
+                        ThemedButton(
+                            onClick = {
+                                val founderId = profile.founderId
+                                val founderName = host.session.knownName(founderId) ?: "Founder"
+                                selectedGroup = null
+                                confirmJoinFeeGroupId = null
+                                profileTarget = founderId to founderName
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_group_founder_profile"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Text(stringResource(R.string.commerce_grid_search_owner_profile))
+                        }
+                    }
                     if (isMember) {
                         ThemedButton(
                             onClick = {
@@ -767,7 +784,7 @@ private fun SearchResultCard(
                 )
             }
             if (actionLabel != null) {
-                ThemedButton(onClick = onAction, modifier = Modifier.defaultMinSize(minHeight = 40.dp), variant = ThemedButtonVariant.OUTLINED) {
+                ThemedButton(onClick = onAction, modifier = Modifier.defaultMinSize(minHeight = 48.dp), variant = ThemedButtonVariant.OUTLINED) {
                     Text(actionLabel)
                 }
             }

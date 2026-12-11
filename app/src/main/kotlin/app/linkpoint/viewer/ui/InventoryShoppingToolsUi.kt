@@ -619,7 +619,7 @@ fun InventoryUnpackStatusBanner(
                             .testTag("inventory_unpack_banner_delete_box"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Text("Delete Box", color = content)
+                        Text(stringResource(R.string.social_info_delete_box), color = content)
                     }
                 }
             }

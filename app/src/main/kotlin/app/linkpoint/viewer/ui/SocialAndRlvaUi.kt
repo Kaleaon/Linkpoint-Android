@@ -16,11 +16,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,13 +36,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import kotlin.math.roundToInt
 
 /**
  * Non-blocking banner shown when an in-world LSL script requests runtime permissions
@@ -296,3 +301,189 @@ fun RlvaLockedScreenPlaceholder(
         }
     }
 }
+
+/**
+ * Non-blocking consent banner shown when an unapproved in-world scripted object attempts to
+ * control paired Lovense toys via the opt-in local bridge.
+ */
+@Composable
+fun LovenseConsentBanner(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val status by host.session.lovenseStatus.collectAsState()
+    val doNotDisturb by host.session.doNotDisturb.collectAsState()
+    if (doNotDisturb || !status.enabled) return
+    val prompt = status.pendingPrompts.firstOrNull() ?: return
+    val cs = MaterialTheme.colorScheme
+    val objLabel = prompt.objectName.ifBlank { "Scripted Object" }
+    val ownerLabel = prompt.ownerName.ifBlank { "Resident" }
+
+    ThemedToolPanel(
+        title = "Lovense Control Request",
+        subtitle = "$objLabel · Owner: $ownerLabel",
+        accentColor = cs.tertiary,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag("lovense_consent_banner"),
+    ) {
+        Text(
+            text = stringResource(R.string.social_social_and_rlva_requests, prompt.commandSummary),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.linkpointAssertiveAlert(
+                announcement = "Lovense control request from $objLabel by $ownerLabel: ${prompt.commandSummary}",
+            ),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            ThemedButton(
+                onClick = { host.denyLovensePrompt(prompt.objectId) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("lovense_consent_deny"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(stringResource(R.string.social_social_and_rlva_deny))
+            }
+            ThemedButton(
+                onClick = {
+                    host.approveLovensePrompt(
+                        objectId = prompt.objectId,
+                        approveOwnerForSession = true,
+                        trustOwnerPermanently = false,
+                    )
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("lovense_consent_session"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(stringResource(R.string.social_social_and_rlva_grant))
+            }
+            ThemedButton(
+                onClick = {
+                    host.approveLovensePrompt(
+                        objectId = prompt.objectId,
+                        approveOwnerForSession = true,
+                        trustOwnerPermanently = true,
+                    )
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("lovense_consent_trust_owner"),
+            ) {
+                Text(stringResource(R.string.social_social_and_rlva_grant))
+            }
+        }
+    }
+}
+
+/**
+ * World HUD sheet for monitoring connected Lovense toys, active scripted controllers, intensity
+ * cap, and 1-tap Panic Stop / Resume controls.
+ */
+@Composable
+fun LovenseControlSheet(
+    host: ViewerHost,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val config by host.lovenseConfig.collectAsState()
+    val status by host.session.lovenseStatus.collectAsState()
+    val cs = MaterialTheme.colorScheme
+
+    ThemedToolPanel(
+        title = "Lovense Bridge Control",
+        subtitle = when {
+            !config.enabled -> "Disabled (opt-in in Settings)"
+            status.panicStopped -> "Paused — Panic Stop engaged"
+            status.activeSessions.isNotEmpty() -> "${status.activeSessions.size} active controller(s) · Cap ${config.intensityCap}/20"
+            else -> "${status.toys.size} toy(s) · Cap ${config.intensityCap}/20"
+        },
+        accentColor = if (status.panicStopped) cs.error else cs.tertiary,
+        onClose = onClose,
+        modifier = modifier.testTag("lovense_control_sheet"),
+    ) {
+        if (status.panicStopped) {
+            ThemedHudChip(
+                label = "Resume Output",
+                icon = Icons.Filled.PlayArrow,
+                active = true,
+                accent = cs.primary,
+                onClick = { host.resumeLovense() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("lovense_resume_button"),
+            )
+        }
+        ThemedHudChip(
+            label = "Panic Stop All Toys",
+            icon = Icons.Filled.Stop,
+            active = true,
+            accent = cs.error,
+            onClick = { host.panicStopLovense() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("lovense_panic_stop_button"),
+        )
+        ThemedLabeledSlider(
+            label = "Intensity Cap",
+            value = config.intensityCap.toFloat(),
+            onValueChange = { v ->
+                host.updateLovenseConfig(config.copy(intensityCap = v.roundToInt()))
+            },
+            valueRange = LovenseConfig.MIN_INTENSITY_CAP.toFloat()..LovenseConfig.MAX_INTENSITY_CAP.toFloat(),
+            unit = SliderValueUnit.INTEGER,
+            sliderModifier = Modifier.testTag("lovense_sheet_intensity_cap"),
+        )
+        if (status.toys.isNotEmpty()) {
+            ThemedSectionTitle("Discovered Toys (${status.toys.size})")
+            for (toy in status.toys) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Filled.Vibration, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = buildString {
+                            append(toy.displayName)
+                            if (toy.battery >= 0) append(" · ${toy.battery}%")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        if (status.activeSessions.isNotEmpty()) {
+            ThemedSectionTitle("Active Script Controllers (${status.activeSessions.size})")
+            for (sess in status.activeSessions) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(sess.objectName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                        Text(sess.lastCommand, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                    }
+                    ThemedButton(
+                        onClick = { host.session.lovense.revokeObject(sess.objectId) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Text(stringResource(R.string.social_social_and_rlva_deny))
+                    }
+                }
+            }
+        }
+    }
+}
+

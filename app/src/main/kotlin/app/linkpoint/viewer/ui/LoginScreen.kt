@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -140,7 +141,7 @@ internal object LoginMfaUiLogic {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LoginScreen(host: ViewerHost) {
     val prefs = host.prefs
@@ -1260,6 +1261,7 @@ fun LoginScreen(host: ViewerHost) {
             XmbSilkWaveBackdrop(modifier = Modifier.fillMaxSize())
         }
         val wideLayout = maxWidth >= 860.dp
+        val wrapTopBar = LocalDensity.current.fontScale >= 1.3f || maxWidth < 340.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1267,19 +1269,18 @@ fun LoginScreen(host: ViewerHost) {
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Startup top bar: Appearance switcher + full Settings access right before login
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = if (wideLayout) 1100.dp else 540.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            // Startup top bar: Appearance switcher + MCP + full Settings access right before login.
+            // Measure MCP and Settings at their natural single-line width first; let the longer
+            // layout/palette chip absorb remaining space (or wrap cleanly via FlowRow at large font scales).
+            val topBarModifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = if (wideLayout) 1100.dp else 540.dp)
+            val appearanceButton: @Composable (Modifier) -> Unit = { btnMod ->
                 ThemedButton(
                     onClick = { showAppearance = true },
                     shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier
+                    modifier = btnMod
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("login_appearance_button"),
                     variant = ThemedButtonVariant.OUTLINED,
@@ -1290,9 +1291,12 @@ fun LoginScreen(host: ViewerHost) {
                         text = "${LayoutPacks.byKey(layoutKey).name} · ${Palettes.byKey(paletteKey).name}",
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            val mcpButton: @Composable () -> Unit = {
                 ThemedButton(
                     onClick = { startupOverlay = StartupOverlay.MCP_AGENT },
                     shape = MaterialTheme.shapes.small,
@@ -1304,8 +1308,15 @@ fun LoginScreen(host: ViewerHost) {
                 ) {
                     Icon(Icons.Filled.SmartToy, contentDescription = "MCP Agent", modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("MCP", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        text = "MCP",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
+            }
+            val settingsButton: @Composable () -> Unit = {
                 ThemedButton(
                     onClick = { startupOverlay = StartupOverlay.SETTINGS },
                     shape = MaterialTheme.shapes.small,
@@ -1317,7 +1328,33 @@ fun LoginScreen(host: ViewerHost) {
                 ) {
                     Icon(Icons.Filled.Settings, contentDescription = "Settings", modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.shell_login_settings), style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        text = stringResource(R.string.shell_login_settings),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+            if (wrapTopBar) {
+                FlowRow(
+                    modifier = topBarModifier,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    appearanceButton(Modifier)
+                    mcpButton()
+                    settingsButton()
+                }
+            } else {
+                Row(
+                    modifier = topBarModifier,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    appearanceButton(Modifier.weight(1f, fill = false))
+                    mcpButton()
+                    settingsButton()
                 }
             }
 

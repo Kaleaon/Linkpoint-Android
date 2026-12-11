@@ -269,6 +269,26 @@ internal class MapTileBitmapLruCache<V>(val maxEntries: Int = 64) {
 
 @Composable
 fun MapScreen(host: ViewerHost) {
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val worldMapLocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canOpenWorldMap()
+    }
+    val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowLocation()
+    }
+    if (worldMapLocked) {
+        RlvaLockedScreenPlaceholder(
+            title = "World Map",
+            message = "World Map access is currently restricted by an active RLVa command (@showworldmap).",
+            onEmergencyClear = {
+                host.session.rlva.clearAll()
+                host.session.setRlvaEnabled(rlvaEnabled)
+            },
+            onDisableRlva = { host.setRlvaEnabled(false) },
+        )
+        return
+    }
     val region by host.session.region.collectAsState()
     val nearby by host.session.nearby.collectAsState()
     val teleportHistory by host.session.teleportHistory.collectAsState()
@@ -283,6 +303,18 @@ fun MapScreen(host: ViewerHost) {
     val r = region
     if (r == null || r.handle == 0L) {
         Empty("Waiting for region data.")
+        return
+    }
+    if (hideLocation) {
+        RlvaLockedScreenPlaceholder(
+            title = "Location Hidden",
+            message = "Region location details are currently restricted by an active RLVa command (@showloc).",
+            onEmergencyClear = {
+                host.session.rlva.clearAll()
+                host.session.setRlvaEnabled(rlvaEnabled)
+            },
+            onDisableRlva = { host.setRlvaEnabled(false) },
+        )
         return
     }
 
@@ -789,15 +821,15 @@ fun MapScreen(host: ViewerHost) {
                         keyboardActions = KeyboardActions(onGo = { if (destination.isNotBlank()) triggerTeleport() }),
                         singleLine = true,
                         trailingIcon = {
-                            val slurlToCopy = destination.trim().ifBlank {
-                                val pos = host.session.agentPosition.value
-                                val sx = pos?.x?.toInt() ?: 128
-                                val sy = pos?.y?.toInt() ?: 128
-                                val sz = pos?.z?.toInt() ?: 30
-                                "${r.name ?: "Region"}/$sx/$sy/$sz"
-                            }
                             IconButton(
                                 onClick = {
+                                    val slurlToCopy = destination.trim().ifBlank {
+                                        val pos = host.session.agentPosition.value
+                                        val sx = pos?.x?.toInt() ?: 128
+                                        val sy = pos?.y?.toInt() ?: 128
+                                        val sz = pos?.z?.toInt() ?: 30
+                                        "${r.name ?: "Region"}/$sx/$sy/$sz"
+                                    }
                                     clipboard.setText(AnnotatedString(slurlToCopy))
                                     scope.launch { snack.showSnackbar("Copied SLurl: $slurlToCopy") }
                                 },

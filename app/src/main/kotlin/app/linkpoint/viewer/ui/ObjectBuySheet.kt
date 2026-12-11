@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -420,7 +423,7 @@ fun ObjectBuySheet(
                         .testTag("object_buy_cancel"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
                 ThemedButton(
                     onClick = {
