@@ -212,7 +212,7 @@ class InventoryMutationsSessionTest {
                         HttpResponse(aisWebDavStatusOverride, "Unsupported".toByteArray())
                     } else if (method == "POST") {
                         val reqText = body?.toString(Charsets.UTF_8).orEmpty()
-                        if (reqText.contains("\"links\"")) {
+                        if (reqText.contains("\"links\"") || reqText.contains("<key>links</key>")) {
                             HttpResponse(
                                 201,
                                 """{"_embedded":{"links":[{"item_id":"${UUID.randomUUID()}"}]}}"""

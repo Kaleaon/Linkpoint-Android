@@ -368,4 +368,34 @@ class AisClientTest {
             assertEquals(405, e.statusCode)
         }
     }
+
+    @Test
+    fun createLinkExtractsNewLinkIdAndRejectsBlankOrTargetIdResponses() = runBlocking {
+        val targetId = "11111111-2222-3333-4444-555555555555"
+        val serverLinkId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        val responses = mutableListOf(
+            AisHttpResponse(201, """{"_embedded":{"links":[{"item_id":"$serverLinkId","target_id":"$targetId"}]}}"""),
+            AisHttpResponse(201, ""),
+            AisHttpResponse(200, "{}"),
+            AisHttpResponse(200, """{"item_id":"$targetId"}"""),
+        )
+        val client = AisClient(
+            OkHttpAisTransport { _, _, _, _ -> responses.removeAt(0) },
+            "http://grid.example/ais",
+        )
+
+        val created = client.createLink("cof-folder-1", targetId, name = "Red Shirt")
+        assertEquals(serverLinkId, created)
+
+        val expectedStatuses = listOf(201, 200, 200)
+        for (expectedStatus in expectedStatuses) {
+            try {
+                client.createLink("cof-folder-1", targetId, name = "Red Shirt")
+                fail("createLink must reject responses that omit a distinct new link ID")
+            } catch (e: AisHttpException) {
+                assertEquals(expectedStatus, e.statusCode)
+                assertTrue(e.message!!.contains("new link ID"))
+            }
+        }
+    }
 }
