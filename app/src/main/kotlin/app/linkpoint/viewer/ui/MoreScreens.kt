@@ -32,14 +32,15 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +76,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
@@ -99,6 +99,28 @@ import java.time.format.DateTimeParseException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
+internal data class MoreBackResult<T>(
+    val stack: List<T>,
+    val restoredTab: Tab?,
+)
+
+internal object MoreRouteStack {
+    fun <T> push(stack: List<T>, target: T): List<T> =
+        if (stack.lastOrNull() == target) stack else stack + target
+
+    fun <T> stepBack(stack: List<T>, returnTab: Tab?): MoreBackResult<T> {
+        if (stack.isEmpty()) return MoreBackResult(emptyList(), null)
+        val popped = stack.dropLast(1)
+        val restored = if (popped.isEmpty()) returnTab else null
+        return MoreBackResult(popped, restored)
+    }
+
+    fun <T : Enum<T>> encode(stack: List<T>): List<String> = stack.map { it.name }
+
+    fun <T : Enum<T>> decode(names: List<String>, entries: List<T>): List<T> =
+        names.mapNotNull { name -> entries.firstOrNull { it.name == name } }
+}
 
 private enum class MoreSection(val title: String) {
     AVATAR_CREATION("Avatar & Creation"),
@@ -162,14 +184,8 @@ private enum class MoreScreen(
     ),
     AREA_SEARCH(
         label = "Area search",
-        subtitle = "Find objects across the region",
+        subtitle = "Find, inspect, touch & sit on nearby objects",
         icon = Icons.Filled.Radar,
-        section = MoreSection.WORLD_SOCIAL,
-    ),
-    OBJECTS(
-        label = "Nearby objects",
-        subtitle = "Inspect, touch, sit or edit prims",
-        icon = Icons.Filled.ViewInAr,
         section = MoreSection.WORLD_SOCIAL,
     ),
     PARCEL(
@@ -228,14 +244,22 @@ private enum class MoreScreen(
 }
 
 @Composable
-fun MoreScreen(host: ViewerHost) {
-    var screen by rememberSaveable { mutableStateOf<MoreScreen?>(null) }
-    var returnScreen by rememberSaveable { mutableStateOf<MoreScreen?>(null) }
+fun MoreScreen(
+    host: ViewerHost,
+    returnTab: Tab? = null,
+    onReturnToTab: (Tab) -> Unit = {},
+    onClearReturnTab: () -> Unit = {},
+) {
+    var backStack by rememberSaveable(
+        stateSaver = listSaver(
+            save = { stack -> MoreRouteStack.encode(stack) },
+            restore = { names -> MoreRouteStack.decode(names, MoreScreen.entries) },
+        ),
+    ) { mutableStateOf<List<MoreScreen>>(emptyList()) }
     val openSettingsRequested by host.openSettingsRequested.collectAsState()
     LaunchedEffect(openSettingsRequested) {
         if (openSettingsRequested) {
-            returnScreen = null
-            screen = MoreScreen.SETTINGS
+            backStack = listOf(MoreScreen.SETTINGS)
             host.openSettingsRequested.value = false
         }
     }
@@ -244,24 +268,24 @@ fun MoreScreen(host: ViewerHost) {
         val req = mcpMoreReq ?: return@LaunchedEffect
         val targetName = req.second
         if (targetName == null) {
-            returnScreen = null
-            screen = null
+            onClearReturnTab()
+            backStack = emptyList()
         } else {
             MoreScreen.entries.firstOrNull { it.name.equals(targetName, ignoreCase = true) }?.let { target ->
-                returnScreen = null
-                screen = target
+                onClearReturnTab()
+                backStack = listOf(target)
             }
         }
         host.consumeMoreNavigation(req.first)
     }
-    LaunchedEffect(screen) {
-        host.reportMoreSubscreen(screen?.name)
+    val s = backStack.lastOrNull()
+    LaunchedEffect(s) {
+        host.reportMoreSubscreen(s?.name)
     }
-    val s = screen
     val navigateBack: () -> Unit = {
-        val parent = returnScreen
-        returnScreen = null
-        screen = parent
+        val result = MoreRouteStack.stepBack(backStack, returnTab)
+        backStack = result.stack
+        result.restoredTab?.let(onReturnToTab)
     }
     BackHandler(enabled = s != null, onBack = navigateBack)
     if (s == null) {
@@ -271,8 +295,8 @@ fun MoreScreen(host: ViewerHost) {
         val presence by host.session.presenceConfig.collectAsState()
         val quickTiles = remember { MoreScreen.entries.filter { it.isQuickTile } }
         val openItem: (MoreScreen) -> Unit = { target ->
-            returnScreen = null
-            screen = target
+            onClearReturnTab()
+            backStack = MoreRouteStack.push(backStack, target)
         }
 
         val hubSpacing = SettingsThemeStyle.listSpacing(layout)
@@ -642,14 +666,50 @@ fun MoreScreen(host: ViewerHost) {
         return
     }
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             IconButton(
                 onClick = navigateBack,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("more_back_button"),
-            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text(s.label, style = MaterialTheme.typography.titleMedium)
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = if (backStack.size == 1 && returnTab != null) {
+                        "Back to ${returnTab.label}"
+                    } else {
+                        "Back"
+                    },
+                )
+            }
+            Text(
+                text = s.label,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (returnTab != null && backStack.size == 1) {
+                AssistChip(
+                    onClick = navigateBack,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Public,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    label = { Text(returnTab.label) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("more_return_tab_chip"),
+                )
+            }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         when (s) {
@@ -663,30 +723,22 @@ fun MoreScreen(host: ViewerHost) {
             MoreScreen.GROUPS -> GroupsScreen(host)
             MoreScreen.PARCEL -> ParcelAdminScreen(host)
             MoreScreen.SOUND -> SoundScreen(host)
-            MoreScreen.OBJECTS -> ObjectsScreen(host)
             MoreScreen.BLOCKED -> BlockedListScreen(host)
             MoreScreen.CONTACTS -> ContactsScreen(host)
             MoreScreen.CALENDAR -> CalendarScreen()
             MoreScreen.SETTINGS -> SettingsScreen(
                 host = host,
                 onOpenControls = {
-                    returnScreen = MoreScreen.SETTINGS
-                    screen = MoreScreen.CONTROLS
-                },
-                onOpenBugReports = {
-                    returnScreen = MoreScreen.SETTINGS
-                    screen = MoreScreen.DIAGNOSTICS
+                    backStack = MoreRouteStack.push(backStack, MoreScreen.CONTROLS)
                 },
                 onOpenDeveloperSettings = {
-                    returnScreen = MoreScreen.SETTINGS
-                    screen = MoreScreen.DEVELOPER_SETTINGS
+                    backStack = MoreRouteStack.push(backStack, MoreScreen.DEVELOPER_SETTINGS)
                 },
             )
             MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
                 host = host,
                 onOpenBugReports = {
-                    returnScreen = MoreScreen.DEVELOPER_SETTINGS
-                    screen = MoreScreen.DIAGNOSTICS
+                    backStack = MoreRouteStack.push(backStack, MoreScreen.DIAGNOSTICS)
                 },
             )
             MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
@@ -838,7 +890,6 @@ internal fun shareCalendarIcs(ctx: Context, name: String, ics: String) {
 internal fun SettingsScreen(
     host: ViewerHost,
     onOpenControls: () -> Unit = {},
-    onOpenBugReports: () -> Unit = {},
     onOpenDeveloperSettings: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
@@ -877,11 +928,10 @@ internal fun SettingsScreen(
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
     val developerMode by host.developerModeEnabled.collectAsState()
     val performanceMonitor by host.performanceMonitorEnabled.collectAsState()
-    val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
     val reportCount by host.bugReporter.reports.collectAsState()
     val settingsView = LocalView.current
     var showRlvaAudit by remember { mutableStateOf(false) }
-    var family by rememberSaveable { mutableStateOf(PaletteFamily.ALL) }
+    var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
 
     val graphicsLabel = remember(
         drawDistanceMeters,
@@ -942,18 +992,11 @@ internal fun SettingsScreen(
             }
             item(key = "settings_appearance_panel") {
                 val crtEnabled by host.crtEffectsEnabled.collectAsState()
-                val glassEnabled by host.glassEffectsEnabled.collectAsState()
-                AppearanceSettingsPanel(
+                AppearanceStudioLauncherCard(
                     currentLayoutKey = currentLayout,
                     currentPaletteKey = currentPalette,
-                    selectedFamily = family,
-                    onSelectFamily = { family = it },
-                    onSelectLayout = host::setLayout,
-                    onSelectPalette = host::setPalette,
                     crtEffectsEnabled = crtEnabled,
-                    onToggleCrtEffects = host::setCrtEffectsEnabled,
-                    glassEffectsEnabled = glassEnabled,
-                    onToggleGlassEffects = host::setGlassEffectsEnabled,
+                    onOpenStudio = { showAppearanceSheet = true },
                 )
             }
             item(key = "settings_graphics_panel") {
@@ -1286,61 +1329,57 @@ internal fun SettingsScreen(
             storageAndCacheSettingsItems(host)
             item(key = "settings_diagnostics_panel") {
                 ThemedToolPanel(
-                    title = "Developer Settings, Diagnostics & Bug Reporting",
+                    title = "Developer & Diagnostics",
                     subtitle = "${reportCount.size} recorded · ${if (autoCapture) "auto-capture on" else "auto-capture off"}",
                     accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.DIAGNOSTICS, activeGroup, cs, lp),
                 ) {
                     FilledTonalButton(
                         onClick = onOpenDeveloperSettings,
                         shape = buttonShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
+                            .defaultMinSize(minHeight = 56.dp)
                             .testTag("settings_open_developer_settings"),
                     ) {
-                        Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Developer Settings (3D HUD: ${if (developerMode) "On" else "Off"} · Log Export: ${if (autoSaveDownloads) "On" else "Off"} · Perf: ${if (performanceMonitor) "On" else "Off"})",
-                        )
-                    }
-                    ThemedSwitchRow(
-                        title = "Automatic Crash & Error Capture",
-                        summary = if (autoCapture) "Active — sanitizes & records crashes, ANRs, and shader errors (${reportCount.size} stored)"
-                        else "Disabled — crashes will not be automatically recorded",
-                        checked = autoCapture,
-                        onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
-                        modifier = Modifier.testTag("settings_bug_capture_toggle"),
-                    )
-                    ThemedSwitchRow(
-                        title = "Developer Mode (3D Scene Inspector)",
-                        summary = if (developerMode) "Active — shows the floating Inspect 3D & self-diagnostic sweep tool on the World view"
-                        else "Off — hides the floating 3D object inspector & layer debugger from the World view",
-                        checked = developerMode,
-                        onCheckedChange = { host.setDeveloperModeEnabled(it) },
-                        modifier = Modifier.testTag("settings_developer_mode_toggle"),
-                    )
-                    ThemedSwitchRow(
-                        title = "Hide Self in Mouselook",
-                        summary = if (hideSelfMouselook) "Active — hides your own avatar and worn attachments in first-person Mouselook"
-                        else "Off — keeps your avatar & attachments visible in Mouselook (also controllable live in Inspect 3D)",
-                        checked = hideSelfMouselook,
-                        onCheckedChange = { host.setHideSelfInMouselook(it) },
-                        modifier = Modifier.testTag("settings_hide_self_mouselook_toggle"),
-                    )
-                    OutlinedButton(
-                        onClick = onOpenBugReports,
-                        shape = buttonShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_open_bug_reports"),
-                    ) {
-                        Text("Open Bug Reports & Mobile .filamat Shader Diagnostics (${reportCount.size})")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Developer Settings",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "3D HUD: ${if (developerMode) "On" else "Off"} · Log Export: ${if (autoSaveDownloads) "On" else "Off"} · Perf: ${if (performanceMonitor) "On" else "Off"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showAppearanceSheet) {
+        AppearanceBottomSheet(
+            host = host,
+            onDismiss = { showAppearanceSheet = false },
+        )
     }
 }
 
