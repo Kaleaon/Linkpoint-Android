@@ -59,6 +59,10 @@
     <string name="world_build_studio_edit">Edit</string>
     <string name="world_build_studio_read">Read</string>
     <string name="world_build_studio_close">Close</string>
+    <string name="world_build_studio_copy_to_inventory">Copy to Inventory</string>
+    <string name="world_build_studio_copy_and_wear">Copy &amp; Wear</string>
+    <string name="world_build_studio_remove_from_object_title">Remove from object?</string>
+    <string name="world_build_studio_remove_from_object_body">Permanently remove \"%1$s\" from this object\'s contents?</string>
     <string name="world_eep_editor_eep_environment_studio">EEP Environment Studio</string>
     <string name="world_eep_editor_fixed_sky_water">Fixed Sky + Water</string>
     <string name="world_eep_editor_4_phase_day_cycle">4-Phase Day Cycle</string>
