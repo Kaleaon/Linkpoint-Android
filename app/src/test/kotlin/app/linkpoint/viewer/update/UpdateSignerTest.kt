@@ -88,4 +88,22 @@ class UpdateSignerTest {
             ),
         )
     }
+
+    @Test
+    fun `release signer rejects apk signed with a different or retired debug certificate`() {
+        val releaseCert = sig("private-release-signing-cert")
+        val retiredDebugCert = sig("retired-debug-keystore-cert")
+        assertFalse(
+            UpdateSigner.signaturesMatch(
+                installed = listOf(releaseCert),
+                apk = listOf(retiredDebugCert),
+            ),
+        )
+        assertFalse(
+            UpdateSigner.signaturesMatch(
+                installed = listOf(retiredDebugCert),
+                apk = listOf(releaseCert),
+            ),
+        )
+    }
 }
