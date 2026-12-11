@@ -50,6 +50,7 @@ import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -59,7 +60,9 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
 import androidx.compose.material.icons.filled.CloudUpload
@@ -94,6 +97,8 @@ fun PhototoolsDrawer(
     val auroraSettings by host.auroraSettings.collectAsState()
     val weatherSettings by host.weatherSettings.collectAsState()
     val cinematicLook by host.cinematicLook.collectAsState()
+    val skyState by host.phototoolsSkyState.collectAsState()
+    val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val glowOn by host.glowOn.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -102,10 +107,11 @@ fun PhototoolsDrawer(
     }
     val cs = MaterialTheme.colorScheme
 
-    var activePreset by remember { mutableStateOf("Region") }
-    var sunAzimuthDeg by remember { mutableFloatStateOf(45f) }
-    var sunElevationDeg by remember { mutableFloatStateOf(55f) }
+    val activePreset = skyState.activePreset
+    val sunAzimuthDeg = skyState.sunAzimuthDeg
+    val sunElevationDeg = skyState.sunElevationDeg
     var fovDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.fovDegrees ?: 60f) }
+    var rollDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.rollDegrees ?: 0f) }
     var camMode by remember(cameraRig) { mutableStateOf(cameraRig?.mode ?: CameraMode.ORBIT) }
 
     fun applyCustomSun(azimuthDeg: Float, elevationDeg: Float, base: Sky = Env.DEFAULT_SKY) {
@@ -133,6 +139,14 @@ fun PhototoolsDrawer(
         ) {
             // Snapshot capture actions
             ThemedSectionTitle("Capture & Export")
+            if (renderBackendStatus.activeBackend == RenderEngineBackend.OPENGL_ES) {
+                Text(
+                    text = stringResource(R.string.world_phototools_gles_notice),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.tertiary,
+                    modifier = Modifier.testTag("phototools_gles_notice"),
+                )
+            }
             if (!captureStatus.isNullOrBlank()) {
                 Text(
                     text = captureStatus,
@@ -179,14 +193,18 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedHudChip(
-                    label = if (capturing) "Saving…" else "2D Photo",
+                    label = stringResource(
+                        if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
+                    ),
                     icon = Icons.Filled.CameraAlt,
                     active = true,
                     onClick = { if (!capturing) onCapture2d() },
                     modifier = Modifier.weight(1f).testTag("phototools_capture_2d"),
                 )
                 ThemedHudChip(
-                    label = if (capturing) "Stitching…" else "360° Pano",
+                    label = stringResource(
+                        if (capturing) R.string.phototools_action_stitching else R.string.phototools_action_360_pano,
+                    ),
                     icon = Icons.Filled.PanoramaPhotosphere,
                     active = true,
                     accent = cs.tertiary,
@@ -199,13 +217,15 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedHudChip(
-                    label = if (capturing) "Uploading…" else "Upload to SL",
+                    label = stringResource(
+                        if (capturing) R.string.phototools_action_uploading else R.string.phototools_action_upload_sl,
+                    ),
                     icon = Icons.Filled.CloudUpload,
                     onClick = { if (!capturing) onUploadSnapshotToSl() },
                     modifier = Modifier.weight(1f).testTag("phototools_upload_sl"),
                 )
                 ThemedHudChip(
-                    label = "Hide HUD",
+                    label = stringResource(R.string.phototools_action_hide_hud),
                     icon = Icons.Filled.VisibilityOff,
                     onClick = onHideHud,
                     modifier = Modifier.weight(1f).testTag("phototools_hide_hud"),
@@ -222,7 +242,9 @@ fun PhototoolsDrawer(
             ) {
                 ThemedSectionTitle("EEP Sky & Lighting")
                 ThemedHudChip(
-                    label = if (envLockedByRlva) "Locked (RLVa)" else "Full EEP Studio",
+                    label = stringResource(
+                        if (envLockedByRlva) R.string.phototools_action_locked_rlva else R.string.phototools_action_full_eep_studio,
+                    ),
                     icon = Icons.Filled.Tune,
                     active = !envLockedByRlva,
                     onClick = { if (!envLockedByRlva) onOpenEepEditor() },
@@ -250,23 +272,25 @@ fun PhototoolsDrawer(
                         enabled = !envLockedByRlva,
                         onClick = {
                             if (envLockedByRlva) return@FilterChip
-                            activePreset = preset
                             when (preset) {
-                                "Region" -> host.session.clearFixedEnvironment()
+                                "Region" -> {
+                                    host.setPhototoolsSkyPreset("Region")
+                                    host.session.clearFixedEnvironment()
+                                }
                                 "Midday" -> {
-                                    sunAzimuthDeg = 20f; sunElevationDeg = 76f
+                                    host.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
                                     host.session.setFixedEnvironment(middaySky(), Env.DEFAULT_WATER)
                                 }
                                 "Golden Hour" -> {
-                                    sunAzimuthDeg = 245f; sunElevationDeg = 18f
+                                    host.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
                                     host.session.setFixedEnvironment(goldenHourSky(), Env.DEFAULT_WATER)
                                 }
                                 "Sunset" -> {
-                                    sunAzimuthDeg = 265f; sunElevationDeg = 6f
+                                    host.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
                                     host.session.setFixedEnvironment(sunsetSky(), Env.DEFAULT_WATER)
                                 }
                                 "Midnight" -> {
-                                    sunAzimuthDeg = 180f; sunElevationDeg = -28f
+                                    host.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
                                     host.session.setFixedEnvironment(midnightSky(), Env.DEFAULT_WATER)
                                 }
                             }
@@ -283,9 +307,8 @@ fun PhototoolsDrawer(
                     value = sunAzimuthDeg,
                     onValueChange = {
                         if (envLockedByRlva) return@ThemedLabeledSlider
-                        sunAzimuthDeg = it
-                        activePreset = "Custom"
-                        applyCustomSun(sunAzimuthDeg, sunElevationDeg)
+                        host.setPhototoolsSkyPreset("Custom", azimuthDeg = it, elevationDeg = sunElevationDeg)
+                        applyCustomSun(it, sunElevationDeg)
                     },
                     valueRange = 0f..360f,
                     unit = SliderValueUnit.DEGREES,
@@ -296,9 +319,8 @@ fun PhototoolsDrawer(
                     value = sunElevationDeg,
                     onValueChange = {
                         if (envLockedByRlva) return@ThemedLabeledSlider
-                        sunElevationDeg = it
-                        activePreset = "Custom"
-                        applyCustomSun(sunAzimuthDeg, sunElevationDeg)
+                        host.setPhototoolsSkyPreset("Custom", azimuthDeg = sunAzimuthDeg, elevationDeg = it)
+                        applyCustomSun(sunAzimuthDeg, it)
                     },
                     valueRange = -35f..88f,
                     unit = SliderValueUnit.DEGREES,
@@ -566,9 +588,22 @@ fun PhototoolsDrawer(
                         cameraRig.fovDegrees = it
                         onCameraChanged()
                     },
-                    valueRange = 25f..110f,
+                    valueRange = CameraRig.MIN_FOV_DEGREES..CameraRig.MAX_FOV_DEGREES,
                     unit = SliderValueUnit.DEGREES,
                     sliderModifier = Modifier.testTag("phototools_fov_slider"),
+                )
+
+                ThemedLabeledSlider(
+                    label = "Camera Roll",
+                    value = rollDeg,
+                    onValueChange = {
+                        rollDeg = it
+                        cameraRig.rollDegrees = it
+                        onCameraChanged()
+                    },
+                    valueRange = CameraRig.MIN_ROLL_DEGREES..CameraRig.MAX_ROLL_DEGREES,
+                    unit = SliderValueUnit.DEGREES,
+                    sliderModifier = Modifier.testTag("phototools_roll_slider"),
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -586,6 +621,9 @@ fun PhototoolsDrawer(
                                     distance = cameraRig.distance,
                                     fovDegrees = cameraRig.fovDegrees,
                                     mode = cameraRig.mode,
+                                    focusTarget = cameraRig.focusTarget,
+                                    freeOffset = cameraRig.freeOffset,
+                                    rollDegrees = cameraRig.rollDegrees,
                                 ),
                             )
                         },
@@ -598,6 +636,7 @@ fun PhototoolsDrawer(
                             cameraRig.resetToDefault(host.session.bodyYawRadians)
                             cameraRig.fovDegrees = 60f
                             fovDeg = 60f
+                            rollDeg = 0f
                             camMode = cameraRig.mode
                             onCameraChanged()
                         },
@@ -618,6 +657,7 @@ fun PhototoolsDrawer(
                                 onClick = {
                                     cameraRig.applyBookmark(b)
                                     fovDeg = cameraRig.fovDegrees
+                                    rollDeg = cameraRig.rollDegrees
                                     camMode = cameraRig.mode
                                     onCameraChanged()
                                 },
@@ -736,3 +776,73 @@ private fun midnightSky(): Sky = buildPhototoolsSky(
     hazeHorizon = 0.20,
     starBrightness = 500.0,
 )
+
+internal fun canOpenEepEditor(
+    rlvaEnabled: Boolean,
+    canSetEnvironment: Boolean,
+): Boolean = !rlvaEnabled || canSetEnvironment
+
+internal suspend fun runPhototools2dSnapshot(
+    format: SnapshotFormat,
+    resolution: SnapshotResolution,
+    saveSnapshot: suspend (SnapshotFormat, SnapshotResolution) -> String?,
+    onCapturingChanged: (Boolean) -> Unit,
+    onHaptic: (HapticEffect) -> Unit,
+    onStatus: (String) -> Unit,
+    statusCapturing: String,
+    statusSaved: (String) -> String,
+    statusFailed: String,
+) {
+    onCapturingChanged(true)
+    onStatus(statusCapturing)
+    try {
+        val saved = saveSnapshot(format, resolution)
+        onHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
+        onStatus(if (saved != null) statusSaved(saved) else statusFailed)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        onHaptic(HapticEffect.REJECT)
+        onStatus(statusFailed)
+    } finally {
+        onCapturingChanged(false)
+    }
+}
+
+internal suspend fun runPhototoolsUploadSnapshot(
+    format: SnapshotFormat,
+    resolution: SnapshotResolution,
+    captureBytes: suspend (SnapshotFormat, SnapshotResolution) -> ByteArray?,
+    uploadTexture: suspend (String, ByteArray) -> UUID,
+    assetNameFactory: () -> String,
+    onCapturingChanged: (Boolean) -> Unit,
+    onHaptic: (HapticEffect) -> Unit,
+    onStatus: (String) -> Unit,
+    statusUploading: String,
+    statusCaptureFailed: String,
+    statusUploaded: (UUID) -> String,
+    statusUploadFailed: (String) -> String,
+    unknownError: String,
+) {
+    onCapturingChanged(true)
+    onStatus(statusUploading)
+    try {
+        val bytes = captureBytes(format, resolution)
+        if (bytes == null) {
+            onHaptic(HapticEffect.REJECT)
+            onStatus(statusCaptureFailed)
+            return
+        }
+        val assetId = uploadTexture(assetNameFactory(), bytes)
+        onHaptic(HapticEffect.CONFIRM)
+        onStatus(statusUploaded(assetId))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        onHaptic(HapticEffect.REJECT)
+        val reason = e.message?.takeIf { it.isNotBlank() } ?: unknownError
+        onStatus(statusUploadFailed(reason))
+    } finally {
+        onCapturingChanged(false)
+    }
+}

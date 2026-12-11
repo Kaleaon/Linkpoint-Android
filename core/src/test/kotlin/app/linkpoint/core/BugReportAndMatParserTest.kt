@@ -66,6 +66,78 @@ class BugReportAndMatParserTest {
     }
 
     @Test
+    fun sanitizerRedactsVoiceCredentialsBareXmlValuesCdataMd5HashesAisv3AndEncodedCapUrls() {
+        val aisAgentUrl = "https://ais.agni.lindenlab.com:12043/agent/11112222-3333-4444-5555-666677778888/inventory"
+        val aisCategoryUrl = "https://ais.agni.lindenlab.com:12043/category/aaaabbbb-cccc-dddd-eeee-ffff00001111/items"
+        val encodedCapUrl1 = "https://simhost-02.agni.lindenlab.com:12043/%63ap/encoded-cap-secret-111"
+        val encodedCapUrl2 = "https://simhost-02.agni.lindenlab.com:12043%2Fcap%2Fencoded-slash-secret-222"
+        val encodedCapUrl3 = "https%3A%2F%2Fsimhost-02.agni.lindenlab.com%2Fcaps%2Ffull-encoded-secret-333"
+        val md5Digest = "${'$'}1${'$'}0123456789abcdef0123456789abcdef"
+
+        val raw = """
+            voice={"viewer_session": "vs-marker-secret-01", "channel_credentials": "cc-marker-secret-02", "credential": "turn-cred-secret-03"}
+            kv viewer_session=vs-kv-secret-04 channel_credentials=cc-kv-secret-05 credential=turn-kv-secret-06
+            bareXml=<member><name>passwd</name><value>bare-xml-secret-07</value></member>
+            bareCdata=<member><name>passwd</name><value><![CDATA[cdata-bare-secret-08]]></value></member>
+            llsdCdata=<key>channel_credentials</key><string><![CDATA[cdata-llsd-secret-09]]></string>
+            standaloneHash=digest $md5Digest failed
+            aisAgent=$aisAgentUrl
+            aisCategory=$aisCategoryUrl
+            enc1=$encodedCapUrl1 enc2=$encodedCapUrl2 enc3=$encodedCapUrl3
+            safe fingerprint=abcd1234ef56 region_name=Ahern connectionState=CONNECTED status=503 host=127.0.0.1
+        """.trimIndent()
+
+        val clean = BugReportSanitizer.sanitize(raw)
+
+        // All sensitive markers must be completely removed
+        assertFalse("viewer_session JSON must be redacted: $clean", clean.contains("vs-marker-secret-01"))
+        assertFalse("channel_credentials JSON must be redacted: $clean", clean.contains("cc-marker-secret-02"))
+        assertFalse("credential JSON must be redacted: $clean", clean.contains("turn-cred-secret-03"))
+        assertFalse("viewer_session kv must be redacted: $clean", clean.contains("vs-kv-secret-04"))
+        assertFalse("channel_credentials kv must be redacted: $clean", clean.contains("cc-kv-secret-05"))
+        assertFalse("credential kv must be redacted: $clean", clean.contains("turn-kv-secret-06"))
+        assertFalse("bare XML-RPC <value> must be redacted: $clean", clean.contains("bare-xml-secret-07"))
+        assertFalse("bare XML-RPC CDATA must be redacted: $clean", clean.contains("cdata-bare-secret-08"))
+        assertFalse("LLSD CDATA must be redacted: $clean", clean.contains("cdata-llsd-secret-09"))
+        assertFalse("standalone MD5 digest must be redacted: $clean", clean.contains("0123456789abcdef0123456789abcdef"))
+        assertFalse("AISv3 /agent/<uuid> must be redacted: $clean", clean.contains("11112222-3333-4444-5555-666677778888"))
+        assertFalse("AISv3 /category/<uuid> must be redacted: $clean", clean.contains("aaaabbbb-cccc-dddd-eeee-ffff00001111"))
+        assertFalse("percent-encoded /%63ap/ must be redacted: $clean", clean.contains("encoded-cap-secret-111"))
+        assertFalse("percent-encoded %2Fcap%2F must be redacted: $clean", clean.contains("encoded-slash-secret-222"))
+        assertFalse("fully percent-encoded cap URL must be redacted: $clean", clean.contains("full-encoded-secret-333"))
+
+        assertTrue("bare XML-RPC <value> must become [REDACTED]: $clean", clean.contains("<name>passwd</name><value>[REDACTED]</value>"))
+        assertTrue("standalone MD5 digest must become [REDACTED]: $clean", clean.contains("digest [REDACTED] failed"))
+        assertTrue("capability URLs must become [REDACTED_CAP_URL]: $clean", clean.contains("[REDACTED_CAP_URL]"))
+
+        // Non-sensitive diagnostic fields must be preserved
+        assertTrue("fingerprint must be preserved", clean.contains("fingerprint=abcd1234ef56"))
+        assertTrue("region_name must be preserved", clean.contains("region_name=Ahern"))
+        assertTrue("connectionState must be preserved", clean.contains("connectionState=CONNECTED"))
+        assertTrue("HTTP status code must be preserved", clean.contains("status=503"))
+        assertTrue("loopback IP must be preserved", clean.contains("127.0.0.1"))
+
+        // Verify BugReportFormatter.toEndpointV1Json inherits all new redactions automatically
+        val report = BugReport(
+            fingerprint = "abcd1234ef56",
+            severity = BugReportSeverity.NETWORK_ERROR,
+            title = "Voice signaling error",
+            message = raw,
+            regionName = "Ahern",
+            connectionState = "CONNECTED",
+        )
+        val endpointJson = BugReportFormatter.toEndpointV1Json(report)
+        assertFalse(endpointJson.contains("vs-marker-secret-01"))
+        assertFalse(endpointJson.contains("cc-marker-secret-02"))
+        assertFalse(endpointJson.contains("turn-cred-secret-03"))
+        assertFalse(endpointJson.contains("bare-xml-secret-07"))
+        assertFalse(endpointJson.contains("0123456789abcdef0123456789abcdef"))
+        assertFalse(endpointJson.contains("11112222-3333-4444-5555-666677778888"))
+        assertTrue(endpointJson.contains("abcd1234ef56"))
+        assertTrue(endpointJson.contains("Ahern"))
+    }
+
+    @Test
     fun githubBugReportBuilderGeneratesValidUrlEncodedIssueAndTruncatesHugeStackTracesSafely() {
         val shortReport = BugReport(
             fingerprint = "abcd1234ef56",

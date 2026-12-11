@@ -1,8 +1,12 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import org.junit.Assert.assertEquals
@@ -250,11 +254,24 @@ class WorldRenderOptimizationTest {
         )
 
         // Fallback to CPU skinning only when the corresponding skinned shader variant failed to compile.
+        // Partial-alpha BoM without an explicit mask mode routes to alpha blending (unlit skinned shader).
         assertTrue(
             WorldRenderOptimization.faceRequiresCpuSkinning(
                 fullbright = false, alpha = 1f, isInvisible = false, isBom = true,
                 textureHasAlpha = true, textureFullyTransparent = false,
+                hasMaskedSkinnedShader = true,
+                hasUnlitSkinnedShader = false,
+            ),
+        )
+        // Explicit legacy PRIM_ALPHA_MODE_MASK routes to the masked skinned shader.
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 1f, isInvisible = false, isBom = true,
+                textureHasAlpha = true, textureFullyTransparent = false,
+                legacyAlphaMode = LegacyAlphaMode.MASK,
+                legacyAlphaCutoff = 128f / 255f,
                 hasMaskedSkinnedShader = false,
+                hasUnlitSkinnedShader = true,
             ),
         )
         assertTrue(
@@ -378,13 +395,23 @@ class WorldRenderOptimizationTest {
                 hasUnlitSkinnedShader = false,
             ),
         )
-        assertTrue(
+        // Fullbright BoM face routes to the unlit skinned shader under the unified alpha policy.
+        assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
                 fullbright = true, alpha = 1f, isInvisible = false, isBom = true,
                 textureHasAlpha = true, textureFullyTransparent = false,
                 alphaMode = null,
                 hasMaskedSkinnedShader = false,
                 hasUnlitSkinnedShader = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = true, alpha = 1f, isInvisible = false, isBom = true,
+                textureHasAlpha = true, textureFullyTransparent = false,
+                alphaMode = null,
+                hasMaskedSkinnedShader = true,
+                hasUnlitSkinnedShader = false,
             ),
         )
         // PBR AlphaMode.MASK with glow > 0 routes to unlit skinned shader (matching LitMaterial.litVariant).
@@ -469,6 +496,116 @@ class WorldRenderOptimizationTest {
                 textureFullyTransparent = true,
             ),
         )
+        // Legacy PRIM_ALPHA_MODE_NONE and EMISSIVE ignore texture alpha so fully transparent textures do not hide.
+        assertFalse(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false, isInvisibleTexture = false, alpha = 1f, isBom = false, pbrAlphaMode = null,
+                textureFullyTransparent = true,
+                legacyAlphaMode = LegacyAlphaMode.NONE,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false, isInvisibleTexture = false, alpha = 1f, isBom = false, pbrAlphaMode = null,
+                textureFullyTransparent = true,
+                legacyAlphaMode = LegacyAlphaMode.EMISSIVE,
+            ),
+        )
+    }
+
+    @Test
+    fun `faceRequiresCpuSkinning agrees with Filament shader selection and GLES alpha policy across all mode combinations`() {
+        val pbrModes: List<AlphaMode?> = listOf(null, AlphaMode.OPAQUE, AlphaMode.BLEND, AlphaMode.MASK)
+        val legacyModes: List<LegacyAlphaMode?> = listOf(
+            null,
+            LegacyAlphaMode.NONE,
+            LegacyAlphaMode.BLEND,
+            LegacyAlphaMode.MASK,
+            LegacyAlphaMode.EMISSIVE,
+        )
+        for (isBom in listOf(false, true)) {
+            for (pbrMode in pbrModes) {
+                for (legacyMode in legacyModes) {
+                    for (texHasAlpha in listOf(false, true)) {
+                        for (texFullyTransparent in listOf(false, true)) {
+                            if (!texHasAlpha && texFullyTransparent) continue
+                            for (fullbright in listOf(false, true)) {
+                                for (glow in listOf(0f, 0.3f)) {
+                                    val resolved = AlphaResolver.resolve(
+                                        hud = false,
+                                        isInvisibleTexture = false,
+                                        faceAlpha = 1f,
+                                        isBom = isBom,
+                                        textureHasAlpha = texHasAlpha,
+                                        textureFullyTransparent = texFullyTransparent,
+                                        pbrAlphaMode = pbrMode,
+                                        pbrAlphaCutoff = 0.42f,
+                                        legacyAlphaMode = legacyMode,
+                                        legacyAlphaCutoff = 100f / 255f,
+                                    )
+                                    val filamentShader = WorldRenderOptimization.selectFilamentFaceShader(
+                                        resolvedAlpha = resolved,
+                                        fullbright = fullbright,
+                                        glow = glow,
+                                        hud = false,
+                                    )
+                                    val expectedNeedsMask = filamentShader == WorldRenderOptimization.FilamentFaceShader.HIDDEN ||
+                                        filamentShader == WorldRenderOptimization.FilamentFaceShader.MASKED_LIT
+                                    val expectedNeedsUnlit = filamentShader == WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ||
+                                        filamentShader == WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND
+
+                                    val reqWhenNoMask = WorldRenderOptimization.faceRequiresCpuSkinning(
+                                        fullbright = fullbright,
+                                        alpha = 1f,
+                                        isInvisible = false,
+                                        isBom = isBom,
+                                        textureHasAlpha = texHasAlpha,
+                                        textureFullyTransparent = texFullyTransparent,
+                                        alphaMode = pbrMode,
+                                        glow = glow,
+                                        hasMaskedSkinnedShader = false,
+                                        hasUnlitSkinnedShader = true,
+                                        legacyAlphaMode = legacyMode,
+                                        legacyAlphaCutoff = 100f / 255f,
+                                        pbrAlphaCutoff = 0.42f,
+                                    )
+                                    val reqWhenNoUnlit = WorldRenderOptimization.faceRequiresCpuSkinning(
+                                        fullbright = fullbright,
+                                        alpha = 1f,
+                                        isInvisible = false,
+                                        isBom = isBom,
+                                        textureHasAlpha = texHasAlpha,
+                                        textureFullyTransparent = texFullyTransparent,
+                                        alphaMode = pbrMode,
+                                        glow = glow,
+                                        hasMaskedSkinnedShader = true,
+                                        hasUnlitSkinnedShader = false,
+                                        legacyAlphaMode = legacyMode,
+                                        legacyAlphaCutoff = 100f / 255f,
+                                        pbrAlphaCutoff = 0.42f,
+                                    )
+                                    val ctx = "isBom=$isBom pbr=$pbrMode legacy=$legacyMode hasAlpha=$texHasAlpha fullTrans=$texFullyTransparent fb=$fullbright glow=$glow"
+                                    assertEquals("Mask shader agreement failed for $ctx", expectedNeedsMask, reqWhenNoMask)
+                                    assertEquals("Unlit shader agreement failed for $ctx", expectedNeedsUnlit, reqWhenNoUnlit)
+
+                                    // Verify GLES draw-item alpha flags match the exact same ResolvedFaceAlpha decision.
+                                    val glesHidden = WorldRenderOptimization.shouldHideTransparentFace(
+                                        hud = false,
+                                        isInvisibleTexture = false,
+                                        alpha = 1f,
+                                        isBom = isBom,
+                                        pbrAlphaMode = pbrMode,
+                                        textureFullyTransparent = texFullyTransparent,
+                                        legacyAlphaMode = legacyMode,
+                                    )
+                                    assertEquals("Hidden parity failed for $ctx", resolved.kind == ResolvedAlphaKind.HIDDEN, glesHidden)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Test
