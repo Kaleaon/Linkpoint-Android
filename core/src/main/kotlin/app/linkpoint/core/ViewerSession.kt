@@ -2736,12 +2736,12 @@ class ViewerSession(
                     val nextSerial = m.serialNum + 1L
                     wearableSerial.updateAndGet { cur -> if (nextSerial > cur) nextSerial else cur }
                     val existing = _wornWearables.value
-                    val invItemsById = _inventory.value.items.values.asSequence().flatten().associateBy { it.id }
+                    val inv = _inventory.value
                     val updated = LinkedHashMap<WearableType, WornWearable>()
                     for (entry in m.wearables) {
                         if (entry.itemId == Messages.NULL_UUID) continue
                         val resolvedName = entry.name.ifBlank {
-                            invItemsById[entry.itemId]?.name
+                            inv.findItem(entry.itemId)?.name
                                 ?: existing[entry.wearableType]?.takeIf { it.itemId == entry.itemId }?.name
                                 ?: entry.wearableType.label
                         }
@@ -9055,8 +9055,8 @@ class ViewerSession(
             val returnedChildren = folderUpdates.groupBy { it.parentId }.mapValues { (_, children) -> children.map { it.id }.toSet() }
             val removedFolders = refreshedParents
                 .flatMap { parentId ->
-                    st.folders.values
-                        .filter { it.parentId == parentId && it.id !in returnedChildren[parentId].orEmpty() }
+                    st.children(parentId)
+                        .filter { it.id !in returnedChildren[parentId].orEmpty() }
                         .flatMap { st.subtreeFolderIds(it.id) }
                 }
                 .toSet()
