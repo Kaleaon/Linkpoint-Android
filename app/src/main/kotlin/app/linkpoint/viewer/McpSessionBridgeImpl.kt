@@ -886,7 +886,16 @@ class McpSessionBridgeImpl(
                         inv.folders.values.firstOrNull { it.name.contains(q, ignoreCase = true) }
                     }
                     ?: return McpExecutionResult(isError = true, text = "Matching outfit folder not found.")
-                val ok = session.wearOutfitFolder(folder.id, replace = replaceOutfit)
+                val ok = try {
+                    session.wearOutfitFolder(folder.id, replace = replaceOutfit)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    return McpExecutionResult(
+                        isError = true,
+                        text = e.message?.takeIf { it.isNotBlank() } ?: "Could not wear outfit '${folder.name}'.",
+                    )
+                }
                 if (ok) McpExecutionResult(text = "Wearing outfit folder '${folder.name}' (replace=$replaceOutfit).")
                 else McpExecutionResult(isError = true, text = "Could not wear outfit '${folder.name}' (empty or RLVa restricted).")
             }
