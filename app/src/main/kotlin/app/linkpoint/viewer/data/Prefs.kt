@@ -10,6 +10,8 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
+import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import java.util.UUID
 
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
@@ -241,6 +243,7 @@ class Prefs(private val sp: SharedPreferences) {
     private companion object {
         const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
         const val MCP_BEARER_TOKEN = "mcp_bearer_token"
+        const val MCP_RELAY_TOKEN = "mcp_relay_token"
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -278,6 +281,28 @@ class Prefs(private val sp: SharedPreferences) {
     var rlvaEnabled: Boolean
         get() = sp.getBoolean("rlva_enabled", false)
         set(v) = sp.edit().putBoolean("rlva_enabled", v).apply()
+
+    /** Policy controlling which object owners may issue RLVa `@commands` (defaults to [RlvaOwnerVerificationMode.OWNER_ONLY]). */
+    var rlvaOwnerVerificationMode: RlvaOwnerVerificationMode
+        get() = RlvaOwnerVerificationMode.fromKey(sp.getString("rlva_owner_verification_mode", null))
+        set(v) = sp.edit { putString("rlva_owner_verification_mode", v.name) }
+
+    fun loadRlvaTrustedOwners(): Set<UUID> {
+        val raw = sp.getString("rlva_trusted_owners", null).orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',')
+            .mapNotNull { token -> runCatching { UUID.fromString(token.trim()) }.getOrNull() }
+            .filterTo(LinkedHashSet()) { it != RlvaEngine.NULL_UUID }
+    }
+
+    fun saveRlvaTrustedOwners(owners: Set<UUID>) {
+        val encoded = owners
+            .filter { it != RlvaEngine.NULL_UUID }
+            .map { it.toString() }
+            .sorted()
+            .joinToString(",")
+        sp.edit { putString("rlva_trusted_owners", encoded) }
+    }
 
     // ---- Lovense Standard API local bridge (strictly opt-in, OFF by default) ----
     var lovenseEnabled: Boolean
@@ -881,6 +906,30 @@ class Prefs(private val sp: SharedPreferences) {
         val generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
         secrets.put(MCP_BEARER_TOKEN, generated)
         return secrets.get(MCP_BEARER_TOKEN).takeIf { it.length >= 16 } ?: generated
+    }
+
+    /**
+     * Dedicated registration/session token sent in the outbound `wss://` relay WebSocket handshake.
+     * Kept strictly separate from [mcpBearerToken] so the relay server never receives the local MCP
+     * client authorization secret.
+     */
+    val mcpRelayToken: String
+        get() {
+            val existingBearer = secrets.get(MCP_BEARER_TOKEN)
+            secrets.get(MCP_RELAY_TOKEN)
+                .takeIf { it.length >= 16 && it != existingBearer }
+                ?.let { return it }
+            return rotateMcpRelayToken()
+        }
+
+    fun rotateMcpRelayToken(): String {
+        val existingBearer = secrets.get(MCP_BEARER_TOKEN)
+        var generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
+        while (generated == existingBearer) {
+            generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
+        }
+        secrets.put(MCP_RELAY_TOKEN, generated)
+        return secrets.get(MCP_RELAY_TOKEN).takeIf { it.length >= 16 && it != existingBearer } ?: generated
     }
 
     fun loadMcpToolPermissions(): Map<String, String> {

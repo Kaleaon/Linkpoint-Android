@@ -17,12 +17,14 @@ import kotlinx.serialization.json.Json
 data class AvatarShapeMorph(
     /** Per-joint non-uniform scale multipliers relative to rest scale (default 1, 1, 1). */
     val jointScales: Map<String, Vec3> = emptyMap(),
-    /** Per-joint local position offset deltas in meters (applied before height scale). */
+    /** Per-joint local position offset deltas in meters. */
     val jointOffsets: Map<String, Vec3> = emptyMap(),
     /** Extra vertical hover offset from the Hover visual param (meters). */
     val extraHoverZ: Float = 0f,
     /** Overall height scale multiplier from the Height visual param (default 1.0). */
     val heightScale: Float = 1f,
+    /** True when decoded from a non-empty `AvatarAppearance.visualParams` payload that drives height. */
+    val hasVisualParams: Boolean = false,
 ) {
     fun scaleFor(jointName: String): Vec3 = jointScales[jointName] ?: ONE
     fun offsetFor(jointName: String): Vec3 = jointOffsets[jointName] ?: Vec3.ZERO
@@ -289,7 +291,13 @@ object VisualParams {
             }
         }
 
-        val scales = HashMap<String, Vec3>(scaleDeltas.size)
+        // Second Life's `avatar_lad.xml` specifies non-hierarchical per-joint scales (`LLJoint::mScale`),
+        // whereas `AvatarRig.computePose()` propagates `worldScale[child] = worldScale[parent] * scaleFor(child)`
+        // for standard/Bento joints (and keeps collision volumes unpropagated). Converting standard/Bento
+        // target scales to `target[joint] / target[parent]` guarantees `worldScale[joint] == target[joint]`
+        // so e.g. `Head Size` does not multiply across `mHead -> mFaceRoot -> mFace*` and `Height` spine
+        // Z-scales do not leak into `mCollar*` or `mFace*`.
+        val targetScales = HashMap<String, Vec3>(scaleDeltas.size)
         for ((jointName, d) in scaleDeltas) {
             val baseScale = AvatarRig.JOINT_INDEX[jointName]?.let { AvatarRig.JOINTS[it].scale } ?: ONE
             val bx = if (abs(baseScale.x) > 1e-5f) baseScale.x else 1f
@@ -299,7 +307,35 @@ object VisualParams {
             val sy = (1f + d[1] / by).coerceIn(0.20f, 3.0f)
             val sz = (1f + d[2] / bz).coerceIn(0.20f, 3.0f)
             if (abs(sx - 1f) > 1e-5f || abs(sy - 1f) > 1e-5f || abs(sz - 1f) > 1e-5f) {
-                scales[jointName] = Vec3(sx, sy, sz)
+                targetScales[jointName] = Vec3(sx, sy, sz)
+            }
+        }
+
+        val scales = HashMap<String, Vec3>(targetScales.size * 2)
+        if (targetScales.isNotEmpty()) {
+            for (j in AvatarRig.JOINTS) {
+                val isCollisionVolume = j.scale.x != 1f || j.scale.y != 1f || j.scale.z != 1f
+                val selfTarget = targetScales[j.name]
+                if (isCollisionVolume || j.parent == null) {
+                    if (selfTarget != null) scales[j.name] = selfTarget
+                } else {
+                    val parentTarget = targetScales[j.parent]
+                    if (selfTarget != null || parentTarget != null) {
+                        val s = selfTarget ?: ONE
+                        val p = parentTarget ?: ONE
+                        val lx = s.x / p.x
+                        val ly = s.y / p.y
+                        val lz = s.z / p.z
+                        if (abs(lx - 1f) > 1e-5f || abs(ly - 1f) > 1e-5f || abs(lz - 1f) > 1e-5f) {
+                            scales[j.name] = Vec3(lx, ly, lz)
+                        }
+                    }
+                }
+            }
+            for ((jointName, target) in targetScales) {
+                if (jointName !in AvatarRig.JOINT_INDEX) {
+                    scales[jointName] = target
+                }
             }
         }
 
@@ -321,11 +357,15 @@ object VisualParams {
             (1f + heightSigned * 0.25f).coerceIn(0.75f, 1.25f)
         }
 
-        val extraHoverZ = if (IDX_HOVER in visualParams.indices) {
-            val u = (visualParams[IDX_HOVER].toInt() and 0xFF) / 255f
-            ((u - 0.5f) * 4.0f).coerceIn(-2.0f, 2.0f)
+        val hoverSigned = if (IDX_HOVER in visualParams.indices) {
+            ((visualParams[IDX_HOVER].toInt() and 0xFF) / 255f - 0.5f) * 2f
         } else {
             0f
+        }
+        val extraHoverZ = if (abs(hoverSigned) < 0.005f) {
+            0f
+        } else {
+            (hoverSigned * 2.0f).coerceIn(-2.0f, 2.0f)
         }
 
         return AvatarShapeMorph(
@@ -333,6 +373,7 @@ object VisualParams {
             jointOffsets = offsets,
             extraHoverZ = extraHoverZ,
             heightScale = heightScale,
+            hasVisualParams = true,
         )
     }
 
