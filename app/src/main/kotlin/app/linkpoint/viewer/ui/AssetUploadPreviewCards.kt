@@ -854,7 +854,12 @@ internal fun ServerFeeQuoteTray(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
 
-    val quote: AssetUploadQuote? = (quoteState as? UploadQuoteState.Quoted)?.quote
+    val quote: AssetUploadQuote? = when (quoteState) {
+        is UploadQuoteState.Quoted -> quoteState.quote
+        is UploadQuoteState.Confirming -> quoteState.quote
+        is UploadQuoteState.Uploading -> quoteState.quote
+        else -> null
+    }
     val quoting = quoteState is UploadQuoteState.Quoting
     val shortfall = AssetUploadLogic.balanceShortfall(balanceLinden, quote)
     val remaining = AssetUploadLogic.remainingBalance(balanceLinden, quote)
@@ -869,7 +874,7 @@ internal fun ServerFeeQuoteTray(
         border = BorderStroke(
             width = 1.dp,
             color = when {
-                shortfall > 0 || quoteState is UploadQuoteState.Failed -> cs.error.copy(alpha = 0.65f)
+                shortfall > 0 || quoteState is UploadQuoteState.Failed || quoteState is UploadQuoteState.Expired -> cs.error.copy(alpha = 0.65f)
                 quote != null -> lp.ok.copy(alpha = 0.55f)
                 else -> cs.outlineVariant
             },
@@ -903,6 +908,9 @@ internal fun ServerFeeQuoteTray(
                     } else {
                         "Quoted" to lp.ok
                     }
+                    is UploadQuoteState.Confirming -> "Confirming…" to cs.primary
+                    is UploadQuoteState.Uploading -> "Uploading…" to cs.primary
+                    is UploadQuoteState.Expired -> "Quote Expired" to cs.error
                     is UploadQuoteState.Failed -> "Quote Failed" to cs.error
                 }
                 Surface(
@@ -965,6 +973,13 @@ internal fun ServerFeeQuoteTray(
             }
 
             if (quoteState is UploadQuoteState.Failed) {
+                Text(
+                    text = quoteState.message,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                    modifier = Modifier.testTag("quote_error_text"),
+                )
+            } else if (quoteState is UploadQuoteState.Expired) {
                 Text(
                     text = quoteState.message,
                     style = MaterialTheme.typography.labelSmall,
