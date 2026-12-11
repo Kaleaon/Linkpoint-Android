@@ -71,7 +71,9 @@ class MapRadarLogoAccessibilityTest {
         assertTrue(source.contains("map_center_reticle"))
         assertTrue(source.contains("map_center_badge"))
         assertTrue(source.contains("ImeAction.Go"))
-        assertTrue(source.contains("label = { Text(\"Teleport to region or SLurl\") }"))
+        val worldStrings = resolveAppFile("src/main/res/values/strings_world.xml").readText()
+        assertTrue(source.contains("label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) }"))
+        assertTrue(worldStrings.contains("Teleport to region or SLurl"))
     }
 
     @Test

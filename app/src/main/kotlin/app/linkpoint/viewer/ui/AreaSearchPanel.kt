@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -67,7 +70,6 @@ fun AreaSearchPanel(
     modifier: Modifier = Modifier,
 ) {
     val session = host.session
-    val region by session.region.collectAsState()
     val activeBeacon by host.activeBeacon.collectAsState()
     val cs = MaterialTheme.colorScheme
 
@@ -87,9 +89,8 @@ fun AreaSearchPanel(
         }
     }
 
-    val refPos = remember(region, tick) {
-        val p = region?.position
-        if (p != null && p.size >= 3) Vec3(p[0], p[1], p[2]) else Vec3(128f, 128f, 30f)
+    val refPos = remember(tick) {
+        session.agentPosition.value ?: Vec3(128f, 128f, 30f)
     }
 
     val results = remember(
@@ -126,8 +127,8 @@ fun AreaSearchPanel(
         OutlinedTextField(
             value = queryText,
             onValueChange = { queryText = it },
-            label = { Text("Search nearby objects & avatars") },
-            placeholder = { Text("Search name, hover text, owner, UUID…") },
+            label = { Text(stringResource(R.string.world_area_search_search_nearby_objects_avatars)) },
+            placeholder = { Text(stringResource(R.string.world_area_search_search_name_hover_text_owner)) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (queryText.isNotEmpty()) {
@@ -152,31 +153,31 @@ fun AreaSearchPanel(
             FilterChip(
                 selected = includeObjects,
                 onClick = { includeObjects = !includeObjects },
-                label = { Text("Objects") },
+                label = { Text(stringResource(R.string.world_area_search_objects)) },
                 modifier = Modifier.testTag("area_filter_objects"),
             )
             FilterChip(
                 selected = includeAvatars,
                 onClick = { includeAvatars = !includeAvatars },
-                label = { Text("Avatars") },
+                label = { Text(stringResource(R.string.world_area_search_avatars)) },
                 modifier = Modifier.testTag("area_filter_avatars"),
             )
             FilterChip(
                 selected = onlyScripted,
                 onClick = { onlyScripted = !onlyScripted },
-                label = { Text("Scripted") },
+                label = { Text(stringResource(R.string.world_area_search_scripted)) },
                 modifier = Modifier.testTag("area_filter_scripted"),
             )
             FilterChip(
                 selected = onlyHoverText,
                 onClick = { onlyHoverText = !onlyHoverText },
-                label = { Text("Hover Text") },
+                label = { Text(stringResource(R.string.world_area_search_hover_text)) },
                 modifier = Modifier.testTag("area_filter_hover"),
             )
             FilterChip(
                 selected = onlyLights,
                 onClick = { onlyLights = !onlyLights },
-                label = { Text("Lights") },
+                label = { Text(stringResource(R.string.world_area_search_lights)) },
                 modifier = Modifier.testTag("area_filter_lights"),
             )
         }
@@ -194,7 +195,7 @@ fun AreaSearchPanel(
 
         if (results.isEmpty()) {
             Text(
-                text = "No matching objects or residents nearby.",
+                text = stringResource(R.string.world_area_search_no_matching_objects_or_residents),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier

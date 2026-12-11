@@ -22,7 +22,7 @@ material {
     culling : none,
     depthWrite : false,
     depthCulling : true,
-    vertexDomain : device,
+    vertexDomain : world,
     variables : [
         starScreenPos
     ],
@@ -59,9 +59,9 @@ vertex {
         float s = sin(materialParams.uStarAngle);
         vec3 p = getPosition().xyz;
         p.xy = mat2(c, s, -s, c) * p.xy;
-        // follow the camera on a 1050m sky dome (< CAMERA_FAR = 1100m) via Filament's projection matrix so depth testing is exact on both GLES and Vulkan
-        vec4 clip = getClipFromWorldMatrix() * vec4(getWorldCameraPosition() + p * 1050.0, 1.0);
-        material.worldPosition = clip;
+        // Camera-centered world-space dome at 1050m (< CAMERA_FAR = 1100m, inside sky dome 1060m)
+        // so Filament's native projection and reversed-Z depth buffer occlude stars cleanly.
+        material.worldPosition = vec4(getWorldCameraPosition() + p * 1050.0, 1.0);
     }
 }
 
@@ -79,9 +79,12 @@ fragment {
         // star_brightness / 500, set by the renderer (renderStarsDeferred:230);
         // there is no uniform named star_alpha in the viewer shaders.
         float factor = smoothstep(0.0, 0.9, materialParams.uCustomAlpha);
-        col.a = (col.a * factor) * 32.0;
+        col.a = clamp((col.a * factor) * 32.0, 0.0, 1.0);
         float d = fract(variable_starScreenPos.x + variable_starScreenPos.y);
         col.a *= abs(d);
+        if (col.a <= 0.001) {
+            discard;
+        }
         // Filament's `add` blending is ONE/ONE, so premultiply by alpha to
         // reproduce the viewer's BT_ADD_WITH_ALPHA (src.rgb * src.a + dst).
         // NO toneMapSky: the star term is a small additive term over the

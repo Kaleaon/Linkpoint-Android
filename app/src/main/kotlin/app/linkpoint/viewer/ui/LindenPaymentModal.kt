@@ -366,7 +366,7 @@ fun LindenPaymentModal(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(
-                                        text = "Your Balance",
+                                        text = stringResource(R.string.commerce_linden_payment_modal_your_balance),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cs.onSurfaceVariant,
                                     )
@@ -401,7 +401,7 @@ fun LindenPaymentModal(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "Owner",
+                                    text = stringResource(R.string.commerce_linden_payment_modal_owner),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = cs.onSurfaceVariant,
                                 )
@@ -442,7 +442,7 @@ fun LindenPaymentModal(
                             TextButton(
                                 onClick = onDismiss,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            ) { Text("Close") }
+                            ) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
                             Spacer(Modifier.width(8.dp))
                             OutlinedButton(
                                 onClick = { retryToken++ },
@@ -455,7 +455,7 @@ fun LindenPaymentModal(
 
                     !target.isResident && payPrice?.isPayable == false -> {
                         Text(
-                            text = "This object has hidden all L$ payment buttons and custom input.",
+                            text = stringResource(R.string.commerce_linden_payment_modal_this_object_has_hidden_all),
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
                             modifier = Modifier.testTag("payment_not_payable_message"),
@@ -467,7 +467,7 @@ fun LindenPaymentModal(
                             TextButton(
                                 onClick = onDismiss,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            ) { Text("Close") }
+                            ) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
                         }
                     }
 
@@ -506,8 +506,8 @@ fun LindenPaymentModal(
                                     if (customInput.isNotEmpty()) selectedPreset = null
                                     submitError = null
                                 },
-                                label = { Text("Custom L$ Amount") },
-                                placeholder = { Text("Enter positive L$ integer") },
+                                label = { Text(stringResource(R.string.commerce_linden_payment_modal_custom_l_amount)) },
+                                placeholder = { Text(stringResource(R.string.commerce_linden_payment_modal_enter_positive_l_integer)) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 isError = customInput.isNotEmpty() && evaluation.validation !is PaymentValidationResult.Valid,
@@ -524,7 +524,7 @@ fun LindenPaymentModal(
                                 onValueChange = {
                                     paymentNote = it.take(PaymentValidator.MAX_DESCRIPTION_BYTES)
                                 },
-                                label = { Text("Payment note (optional)") },
+                                label = { Text(stringResource(R.string.commerce_linden_payment_modal_payment_note_optional)) },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -558,7 +558,7 @@ fun LindenPaymentModal(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("payment_cancel_button"),
                             ) {
-                                Text("Cancel")
+                                Text(stringResource(R.string.commerce_grid_search_cancel))
                             }
                             Spacer(Modifier.width(8.dp))
                             Button(
@@ -592,7 +592,7 @@ fun LindenPaymentModal(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = "Please confirm exact payment details",
+                                    text = stringResource(R.string.commerce_linden_payment_modal_please_confirm_exact_payment_details),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = cs.primary,
                                     fontWeight = FontWeight.Bold,
@@ -652,7 +652,7 @@ fun LindenPaymentModal(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("payment_back_button"),
                             ) {
-                                Text("Back")
+                                Text(stringResource(R.string.commerce_linden_payment_modal_back))
                             }
                             Spacer(Modifier.width(8.dp))
                             Button(
@@ -682,7 +682,7 @@ fun LindenPaymentModal(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("payment_confirm_send_button"),
                             ) {
-                                Text("Confirm Pay L$ $confirmedAmount")
+                                Text(stringResource(R.string.commerce_linden_payment_modal_confirm_pay_l, confirmedAmount))
                             }
                         }
                     }
@@ -770,7 +770,7 @@ fun BalanceAndPaymentsDialog(
                 ) {
                     Column {
                         Text(
-                            text = "Current Balance",
+                            text = stringResource(R.string.commerce_linden_payment_modal_current_balance),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                         )
@@ -794,7 +794,7 @@ fun BalanceAndPaymentsDialog(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("Refresh")
+                        Text(stringResource(R.string.commerce_linden_payment_modal_refresh))
                     }
                 }
             }
@@ -832,7 +832,7 @@ fun BalanceAndPaymentsDialog(
                     onClick = onDismiss,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Text("Close")
+                    Text(stringResource(R.string.commerce_inventory_shopping_too_close))
                 }
             }
         }

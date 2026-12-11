@@ -5,7 +5,6 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * Articulated, anatomically proportioned humanoid system avatar body mesh aligned to
@@ -96,7 +95,7 @@ object AvatarBodyMesh {
         fun build(): MeshFace {
             val pArr = pos.toFloatArray()
             val iArr = idx.toIntArray()
-            val nArr = computeSmoothNormals(pArr, iArr)
+            val nArr = computeSmoothNormals(pArr, iArr, eps = 1e-8f)
             return MeshFace(
                 faceIndex = faceIndex,
                 positions = pArr,
@@ -107,34 +106,6 @@ object AvatarBodyMesh {
                 skinWeights = weights.toFloatArray(),
             )
         }
-    }
-
-    private fun computeSmoothNormals(p: FloatArray, idx: IntArray): FloatArray {
-        val n = FloatArray(p.size)
-        var i = 0
-        while (i + 2 < idx.size) {
-            val a = idx[i] * 3; val b = idx[i + 1] * 3; val c = idx[i + 2] * 3
-            val ux = p[b] - p[a]; val uy = p[b + 1] - p[a + 1]; val uz = p[b + 2] - p[a + 2]
-            val vx = p[c] - p[a]; val vy = p[c + 1] - p[a + 1]; val vz = p[c + 2] - p[a + 2]
-            val nx = uy * vz - uz * vy
-            val ny = uz * vx - ux * vz
-            val nz = ux * vy - uy * vx
-            for (q in intArrayOf(a, b, c)) {
-                n[q] += nx; n[q + 1] += ny; n[q + 2] += nz
-            }
-            i += 3
-        }
-        var k = 0
-        while (k < n.size) {
-            val l = sqrt(n[k] * n[k] + n[k + 1] * n[k + 1] + n[k + 2] * n[k + 2])
-            if (l > 1e-8f) {
-                n[k] /= l; n[k + 1] /= l; n[k + 2] /= l
-            } else {
-                n[k + 2] = 1f
-            }
-            k += 3
-        }
-        return n
     }
 
     private data class Ring(

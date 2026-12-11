@@ -81,6 +81,10 @@ interface AisOperations {
         throw AisCapabilityUnavailableException(501, "moveItem not implemented by ${this::class.simpleName}")
     }
 
+    suspend fun copyItem(itemId: String, targetFolderId: String, newName: String = ""): String {
+        throw AisCapabilityUnavailableException(501, "copyItem not implemented by ${this::class.simpleName}")
+    }
+
     suspend fun purgeFolder(folderId: String): Boolean {
         throw AisCapabilityUnavailableException(501, "purgeFolder not implemented by ${this::class.simpleName}")
     }
@@ -259,6 +263,20 @@ class AisClient(
         val resolvedId = extractIdFromResponse(response.body, itemId)
         if (newName.isNotBlank()) {
             renameItem(resolvedId, newName)
+        }
+        return resolvedId
+    }
+
+    override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String {
+        val response = transport.execute(
+            method = "COPY",
+            url = "$baseUrl/item/$itemId",
+            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
+        )
+        val copiedId = extractIdFromResponse(response.body, "")
+        val resolvedId = copiedId.ifBlank { itemId }
+        if (newName.isNotBlank() && copiedId.isNotBlank() && !copiedId.equals(itemId, ignoreCase = true)) {
+            renameItem(copiedId, newName)
         }
         return resolvedId
     }

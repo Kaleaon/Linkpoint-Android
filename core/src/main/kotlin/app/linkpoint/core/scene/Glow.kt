@@ -227,11 +227,6 @@ fun glowBlurDelta(width: Float, resolutionPow: Int): Float {
     return if (resolutionPow < 9) delta * 0.5f else delta
 }
 
-private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
-    val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
-}
-
 /**
  * The extract's luminance term (`glowExtractF.glsl:48`): `lum =
  * smoothstep(minLuminance, minLuminance + 1, dot(col.rgb, lumWeights))`.

@@ -1,7 +1,6 @@
 package app.linkpoint.core.scene
 
 import kotlin.math.abs
-import kotlin.math.sqrt
 import kotlin.math.tan
 
 /**
@@ -81,9 +80,9 @@ class FrustumCuller private constructor(
             near: Float = 0.1f,
             far: Float = 256f,
         ): FrustumCuller {
-            val fwd = normalize(pose.center - pose.eye)
-            val right = normalize(cross(fwd, pose.up))
-            val up = normalize(cross(right, fwd))
+            val fwd = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+            val right = fwd.cross(pose.up).normalized(1e-6f, Vec3(1f, 0f, 0f))
+            val up = right.cross(fwd).normalized(1e-6f, Vec3(1f, 0f, 0f))
 
             val halfTan = tan(Math.toRadians((pose.fovYDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
             val safeAspect = aspect.coerceAtLeast(0.2f)
@@ -99,10 +98,10 @@ class FrustumCuller private constructor(
             val data = FloatArray(24)
             writePlane(data, 0, nearCenter, fwd)
             writePlane(data, 4, farCenter, Vec3(-fwd.x, -fwd.y, -fwd.z))
-            writePlane(data, 8, pose.eye, normalize(cross(frontFar - right * halfH, up)))
-            writePlane(data, 12, pose.eye, normalize(cross(up, frontFar + right * halfH)))
-            writePlane(data, 16, pose.eye, normalize(cross(frontFar + up * halfV, right)))
-            writePlane(data, 20, pose.eye, normalize(cross(right, frontFar - up * halfV)))
+            writePlane(data, 8, pose.eye, (frontFar - right * halfH).cross(up).normalized(1e-6f, Vec3(1f, 0f, 0f)))
+            writePlane(data, 12, pose.eye, up.cross(frontFar + right * halfH).normalized(1e-6f, Vec3(1f, 0f, 0f)))
+            writePlane(data, 16, pose.eye, (frontFar + up * halfV).cross(right).normalized(1e-6f, Vec3(1f, 0f, 0f)))
+            writePlane(data, 20, pose.eye, right.cross(frontFar - up * halfV).normalized(1e-6f, Vec3(1f, 0f, 0f)))
 
             val absRx = abs(right.x); val absRy = abs(right.y); val absRz = abs(right.z)
             val absUx = abs(up.x); val absUy = abs(up.y); val absUz = abs(up.z)
@@ -125,22 +124,11 @@ class FrustumCuller private constructor(
         }
 
         private fun writePlane(out: FloatArray, offset: Int, point: Vec3, normal: Vec3) {
-            val n = normalize(normal)
+            val n = normal.normalized(1e-6f, Vec3(1f, 0f, 0f))
             out[offset] = n.x
             out[offset + 1] = n.y
             out[offset + 2] = n.z
             out[offset + 3] = -(n.x * point.x + n.y * point.y + n.z * point.z)
-        }
-
-        private fun cross(a: Vec3, b: Vec3) = Vec3(
-            a.y * b.z - a.z * b.y,
-            a.z * b.x - a.x * b.z,
-            a.x * b.y - a.y * b.x,
-        )
-
-        private fun normalize(v: Vec3): Vec3 {
-            val l = sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-            return if (l > 1e-6f) Vec3(v.x / l, v.y / l, v.z / l) else Vec3(1f, 0f, 0f)
         }
     }
 }

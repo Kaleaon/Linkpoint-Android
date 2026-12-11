@@ -2,6 +2,7 @@ package app.linkpoint.core.net
 
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
@@ -15,13 +16,57 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.Dispatchers
 
+/**
+ * Computes the effective response body byte cap for an HTTP [status] and caller [maxResponseBytes].
+ * Error responses (`status >= 400`) are capped at [Http.MAX_ERROR_RESPONSE_BYTES] (64 KiB) so
+ * diagnostic error bodies from untrusted servers cannot exhaust memory.
+ */
+fun effectiveResponseCap(status: Int, maxResponseBytes: Int): Int {
+    require(maxResponseBytes >= 0) { "maxResponseBytes must be non-negative: $maxResponseBytes" }
+    return if (status >= 400) minOf(maxResponseBytes, Http.MAX_ERROR_RESPONSE_BYTES) else maxResponseBytes
+}
+
+/**
+ * Reads at most [maxBytes] bytes from [stream] in 8 KiB chunks without pre-allocating untrusted
+ * [declaredLength] buffers. Throws [IOException] if [declaredLength] or the streamed byte count
+ * exceeds [maxBytes].
+ */
+fun readBoundedBytes(
+    stream: InputStream,
+    declaredLength: Long = -1L,
+    maxBytes: Int,
+): ByteArray {
+    require(maxBytes >= 0) { "maxBytes must be non-negative: $maxBytes" }
+    if (declaredLength > maxBytes.toLong()) {
+        throw IOException("HTTP response body length $declaredLength exceeds limit of $maxBytes bytes")
+    }
+    val initialCapacity = if (declaredLength > 0L) {
+        minOf(declaredLength, 65_536L).toInt()
+    } else {
+        minOf(maxBytes, 8_192)
+    }
+    val out = ByteArrayOutputStream(initialCapacity)
+    val buf = ByteArray(8 * 1024)
+    var total = 0L
+    while (true) {
+        val read = stream.read(buf)
+        if (read == -1) break
+        total += read
+        if (total > maxBytes.toLong()) {
+            throw IOException("HTTP response body exceeded limit of $maxBytes bytes")
+        }
+        out.write(buf, 0, read)
+    }
+    return out.toByteArray()
+}
+
 class HttpResponse(val status: Int, val body: ByteArray) {
     val text: String get() = body.toString(Charsets.UTF_8)
     val ok: Boolean get() = status in 200..299
 }
 
 /** HTTP failure carrying the server status code so callers can distinguish permanent 4xx from transient errors. */
-class HttpStatusException(val status: Int, message: String) : java.io.IOException(message) {
+class HttpStatusException(val status: Int, message: String) : IOException(message) {
     /** True for 4xx statuses that will not succeed on blind retry (excludes 408 Request Timeout and 429 Too Many Requests). */
     val isPermanentClientError: Boolean
         get() = status in 400..499 && status != 408 && status != 429
@@ -29,12 +74,37 @@ class HttpStatusException(val status: Int, message: String) : java.io.IOExceptio
 
 /** Minimal HTTP surface the viewer needs; a fake is used in tests. */
 interface Http {
-    suspend fun get(url: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = 30_000): HttpResponse
-    suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = 30_000): HttpResponse
-    suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = 30_000): HttpResponse =
-        post(url, body, contentType, headers, timeoutMs)
-    suspend fun delete(url: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = 30_000): HttpResponse =
-        HttpResponse(405, ByteArray(0))
+    suspend fun get(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutMs: Int = 30_000,
+        maxResponseBytes: Int = DEFAULT_MAX_RESPONSE_BYTES,
+    ): HttpResponse
+
+    suspend fun post(
+        url: String,
+        body: ByteArray,
+        contentType: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutMs: Int = 30_000,
+        maxResponseBytes: Int = DEFAULT_MAX_RESPONSE_BYTES,
+    ): HttpResponse
+
+    suspend fun put(
+        url: String,
+        body: ByteArray,
+        contentType: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutMs: Int = 30_000,
+        maxResponseBytes: Int = DEFAULT_MAX_RESPONSE_BYTES,
+    ): HttpResponse = post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+    suspend fun delete(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutMs: Int = 30_000,
+        maxResponseBytes: Int = DEFAULT_MAX_RESPONSE_BYTES,
+    ): HttpResponse = HttpResponse(405, ByteArray(0))
 
     suspend fun request(
         method: String,
@@ -43,28 +113,55 @@ interface Http {
         contentType: String? = null,
         headers: Map<String, String> = emptyMap(),
         timeoutMs: Int = 30_000,
+        maxResponseBytes: Int = DEFAULT_MAX_RESPONSE_BYTES,
     ): HttpResponse = when (method.uppercase()) {
-        "GET" -> get(url, headers, timeoutMs)
-        "POST" -> post(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs)
-        "PUT" -> put(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs)
-        "DELETE" -> delete(url, headers, timeoutMs)
+        "GET" -> get(url, headers, timeoutMs, maxResponseBytes)
+        "POST" -> post(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs, maxResponseBytes)
+        "PUT" -> put(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs, maxResponseBytes)
+        "DELETE" -> delete(url, headers, timeoutMs, maxResponseBytes)
         else -> throw UnsupportedOperationException("HTTP method $method is not supported by ${this::class.simpleName}")
+    }
+
+    companion object {
+        const val DEFAULT_MAX_RESPONSE_BYTES: Int = 16 * 1024 * 1024
+        const val MAX_ERROR_RESPONSE_BYTES: Int = 64 * 1024
+        const val MAX_HEADER_BYTES: Int = 64 * 1024
     }
 }
 
 /** [Http] over java.net, which is available on every Android version without extra dependencies. */
 class UrlConnectionHttp : Http {
-    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int) =
-        request("GET", url, null, null, headers, timeoutMs)
+    override suspend fun get(
+        url: String,
+        headers: Map<String, String>,
+        timeoutMs: Int,
+        maxResponseBytes: Int,
+    ) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
 
-    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int) =
-        request("POST", url, body, contentType, headers, timeoutMs)
+    override suspend fun post(
+        url: String,
+        body: ByteArray,
+        contentType: String,
+        headers: Map<String, String>,
+        timeoutMs: Int,
+        maxResponseBytes: Int,
+    ) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
-    override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int) =
-        request("PUT", url, body, contentType, headers, timeoutMs)
+    override suspend fun put(
+        url: String,
+        body: ByteArray,
+        contentType: String,
+        headers: Map<String, String>,
+        timeoutMs: Int,
+        maxResponseBytes: Int,
+    ) = request("PUT", url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
-    override suspend fun delete(url: String, headers: Map<String, String>, timeoutMs: Int) =
-        request("DELETE", url, null, null, headers, timeoutMs)
+    override suspend fun delete(
+        url: String,
+        headers: Map<String, String>,
+        timeoutMs: Int,
+        maxResponseBytes: Int,
+    ) = request("DELETE", url, null, null, headers, timeoutMs, maxResponseBytes)
 
     override suspend fun request(
         method: String,
@@ -73,7 +170,12 @@ class UrlConnectionHttp : Http {
         contentType: String?,
         headers: Map<String, String>,
         timeoutMs: Int,
+        maxResponseBytes: Int,
     ): HttpResponse = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+        if (maxResponseBytes < 0) {
+            cont.resumeWith(Result.failure(IllegalArgumentException("maxResponseBytes must be non-negative: $maxResponseBytes")))
+            return@suspendCancellableCoroutine
+        }
         val upperMethod = method.uppercase()
         val u = try {
             URI(url).toURL()
@@ -89,7 +191,7 @@ class UrlConnectionHttp : Http {
             return@suspendCancellableCoroutine
         }
         val activeConn = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>(null)
-        val activeSocket = java.util.concurrent.atomic.AtomicReference<java.net.Socket?>(null)
+        val activeSocket = java.util.concurrent.atomic.AtomicReference<Socket?>(null)
         cont.invokeOnCancellation {
             runCatching { activeSocket.getAndSet(null)?.close() }
             val conn = activeConn.getAndSet(null)
@@ -118,17 +220,30 @@ class UrlConnectionHttp : Http {
                     conn.outputStream.use { it.write(body) }
                 }
                 val status = conn.responseCode
+                val effectiveCap = effectiveResponseCap(status, maxResponseBytes)
+                val declaredLength = conn.contentLengthLong
+                if (upperMethod != "HEAD" && declaredLength > effectiveCap.toLong()) {
+                    throw IOException("HTTP response body length $declaredLength exceeds limit of $effectiveCap bytes")
+                }
                 val stream = if (status >= 400) conn.errorStream else conn.inputStream
-                val out = ByteArrayOutputStream()
-                stream?.use { it.copyTo(out) }
-                val response = HttpResponse(status, out.toByteArray())
+                val respBytes = stream?.use { readBoundedBytes(it, declaredLength, effectiveCap) } ?: ByteArray(0)
+                val response = HttpResponse(status, respBytes)
                 if (cont.isActive) cont.resumeWith(Result.success(response))
             } catch (_: ProtocolException) {
                 activeConn.set(null)
                 runCatching { conn?.disconnect() }
                 if (!cont.isActive) return@dispatch
                 try {
-                    val response = rawSocketRequest(u, upperMethod, body, contentType, headers, timeoutMs, activeSocket) { cont.isActive }
+                    val response = rawSocketRequest(
+                        u = u,
+                        method = upperMethod,
+                        body = body,
+                        contentType = contentType,
+                        headers = headers,
+                        timeoutMs = timeoutMs,
+                        maxResponseBytes = maxResponseBytes,
+                        activeSocket = activeSocket,
+                    ) { cont.isActive }
                     if (cont.isActive) cont.resumeWith(Result.success(response))
                 } catch (t: Throwable) {
                     if (cont.isActive) cont.resumeWith(Result.failure(t))
@@ -153,6 +268,7 @@ class UrlConnectionHttp : Http {
         contentType: String?,
         headers: Map<String, String>,
         timeoutMs: Int,
+        maxResponseBytes: Int,
         activeSocket: java.util.concurrent.atomic.AtomicReference<Socket?>? = null,
         isActive: () -> Boolean = { true },
     ): HttpResponse {
@@ -166,7 +282,7 @@ class UrlConnectionHttp : Http {
         val rawSocket = Socket()
         activeSocket?.set(rawSocket)
         try {
-            if (!isActive()) throw java.io.IOException("Request cancelled")
+            if (!isActive()) throw IOException("Request cancelled")
             rawSocket.connect(InetSocketAddress(u.host, port), timeoutMs)
             val socket: Socket = if (isHttps) {
                 ((SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(rawSocket, u.host, port, true) as SSLSocket).apply {
@@ -197,27 +313,37 @@ class UrlConnectionHttp : Http {
                 out.flush()
 
                 val input = BufferedInputStream(s.getInputStream())
-                val statusLine = readAsciiLine(input)
-                    ?: throw java.io.IOException("Empty HTTP response from ${u.host}")
+                var remainingHeaderBytes = Http.MAX_HEADER_BYTES
+                val (statusLine, statusLineBytes) = readAsciiLine(input, remainingHeaderBytes)
+                    ?: throw IOException("Empty HTTP response from ${u.host}")
+                remainingHeaderBytes -= statusLineBytes
                 val status = statusLine.split(' ').getOrNull(1)?.toIntOrNull()
-                    ?: throw java.io.IOException("Malformed HTTP status line: $statusLine")
+                    ?: throw IOException("Malformed HTTP status line: $statusLine")
                 val respHeaders = LinkedHashMap<String, String>()
                 while (true) {
-                    val line = readAsciiLine(input) ?: break
+                    val (line, lineBytes) = readAsciiLine(input, remainingHeaderBytes) ?: break
+                    remainingHeaderBytes -= lineBytes
                     if (line.isEmpty()) break
                     val colon = line.indexOf(':')
                     if (colon > 0) {
                         respHeaders[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
                     }
                 }
+                val effectiveCap = effectiveResponseCap(status, maxResponseBytes)
                 val respBody = when {
-                    respHeaders["transfer-encoding"]?.contains("chunked", ignoreCase = true) == true -> readChunkedBody(input)
+                    method == "HEAD" || status == 204 || status == 304 -> ByteArray(0)
+                    respHeaders["transfer-encoding"]?.contains("chunked", ignoreCase = true) == true ->
+                        readChunkedBody(input, effectiveCap)
                     respHeaders["content-length"] != null -> {
-                        val len = respHeaders["content-length"]!!.toIntOrNull() ?: 0
-                        input.readNBytes(len.coerceAtLeast(0))
+                        val lenHeader = respHeaders["content-length"]!!.trim()
+                        val len = lenHeader.toLongOrNull()
+                            ?: throw IOException("Malformed Content-Length header: $lenHeader")
+                        if (len < 0L) {
+                            throw IOException("Negative Content-Length header: $len")
+                        }
+                        readBoundedFixedLength(input, len, effectiveCap)
                     }
-                    status == 204 || status == 304 -> ByteArray(0)
-                    else -> input.readBytes()
+                    else -> readBoundedBytes(input, declaredLength = -1L, maxBytes = effectiveCap)
                 }
                 return HttpResponse(status, respBody)
             }
@@ -227,30 +353,83 @@ class UrlConnectionHttp : Http {
         }
     }
 
-    private fun readAsciiLine(input: InputStream): String? {
+    private fun readBoundedFixedLength(input: InputStream, declaredLength: Long, maxBytes: Int): ByteArray {
+        if (declaredLength > maxBytes.toLong()) {
+            throw IOException("HTTP response body length $declaredLength exceeds limit of $maxBytes bytes")
+        }
+        if (declaredLength == 0L) return ByteArray(0)
+        val initialCapacity = minOf(declaredLength, 65_536L).toInt()
+        val out = ByteArrayOutputStream(initialCapacity)
+        val buf = ByteArray(8 * 1024)
+        var remaining = declaredLength
+        while (remaining > 0L) {
+            val toRead = minOf(buf.size.toLong(), remaining).toInt()
+            val read = input.read(buf, 0, toRead)
+            if (read == -1) break
+            out.write(buf, 0, read)
+            remaining -= read
+        }
+        return out.toByteArray()
+    }
+
+    private fun readAsciiLine(input: InputStream, maxLineBytes: Int): Pair<String, Int>? {
         val buf = ByteArrayOutputStream()
         var sawAny = false
+        var bytesRead = 0
         while (true) {
             val b = input.read()
-            if (b == -1) return if (sawAny) buf.toString(Charsets.ISO_8859_1.name()).trimEnd('\r') else null
+            if (b == -1) {
+                return if (sawAny) buf.toString(Charsets.ISO_8859_1.name()).trimEnd('\r') to bytesRead else null
+            }
             sawAny = true
-            if (b == '\n'.code) return buf.toString(Charsets.ISO_8859_1.name()).trimEnd('\r')
+            bytesRead++
+            if (bytesRead > maxLineBytes) {
+                throw IOException("HTTP response header exceeded limit of ${Http.MAX_HEADER_BYTES} bytes")
+            }
+            if (b == '\n'.code) {
+                return buf.toString(Charsets.ISO_8859_1.name()).trimEnd('\r') to bytesRead
+            }
             buf.write(b)
         }
     }
 
-    private fun readChunkedBody(input: InputStream): ByteArray {
-        val out = ByteArrayOutputStream()
+    private fun readChunkedBody(input: InputStream, maxBytes: Int): ByteArray {
+        val out = ByteArrayOutputStream(minOf(maxBytes, 8_192))
+        val buf = ByteArray(8 * 1024)
+        var totalRead = 0L
         while (true) {
-            val sizeLine = readAsciiLine(input)?.substringBefore(';')?.trim() ?: break
-            val chunkSize = sizeLine.toIntOrNull(16) ?: break
-            if (chunkSize == 0) {
-                readAsciiLine(input)
+            val sizeLine = readAsciiLine(input, Http.MAX_HEADER_BYTES)?.first?.substringBefore(';')?.trim()
+                ?: break
+            if (sizeLine.isEmpty() || sizeLine.startsWith('-') || sizeLine.startsWith('+')) {
+                throw IOException("Invalid HTTP chunk size: '$sizeLine'")
+            }
+            val chunkSize = sizeLine.toLongOrNull(16)
+                ?: throw IOException("Invalid or overflowed HTTP chunk size: '$sizeLine'")
+            if (chunkSize < 0L) {
+                throw IOException("Negative HTTP chunk size: $chunkSize")
+            }
+            if (chunkSize == 0L) {
+                var trailerRemaining = Http.MAX_HEADER_BYTES
+                while (true) {
+                    val (trailer, trailerBytes) = readAsciiLine(input, trailerRemaining) ?: break
+                    trailerRemaining -= trailerBytes
+                    if (trailer.isEmpty()) break
+                }
                 break
             }
-            val chunk = input.readNBytes(chunkSize)
-            out.write(chunk)
-            readAsciiLine(input)
+            if (chunkSize > maxBytes.toLong() - totalRead) {
+                throw IOException("Chunked HTTP response exceeded limit of $maxBytes bytes")
+            }
+            var remaining = chunkSize
+            while (remaining > 0L) {
+                val toRead = minOf(buf.size.toLong(), remaining).toInt()
+                val read = input.read(buf, 0, toRead)
+                if (read == -1) throw IOException("Unexpected EOF while reading HTTP chunk")
+                out.write(buf, 0, read)
+                totalRead += read
+                remaining -= read
+            }
+            readAsciiLine(input, Http.MAX_HEADER_BYTES)
         }
         return out.toByteArray()
     }

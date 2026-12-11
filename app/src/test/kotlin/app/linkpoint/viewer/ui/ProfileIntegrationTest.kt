@@ -119,22 +119,32 @@ class ProfileIntegrationTest {
         assertTrue("Root must collect host.profileTarget", rootSrc.contains("host.profileTarget.collectAsState()"))
         assertTrue("Root must mount ProfileDialog for profileTarget", rootSrc.contains("ProfileDialog("))
         assertTrue("HeaderActionIcons must expose topbar_my_profile_button", rootSrc.contains("topbar_my_profile_button"))
+        assertTrue(
+            "HeaderActionIcons(ShellChromeState) must forward state.onOpenMyProfile",
+            rootSrc.contains("onOpenMyProfile = state.onOpenMyProfile"),
+        )
+        assertTrue(
+            "ShellHeaderRow must default trailingActions to HeaderActionIcons(state)",
+            rootSrc.contains("trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) }"),
+        )
+        val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""")
+        val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
         assertEquals(
-            "All 8 Root Layout Pack shells must forward onOpenMyProfile to HeaderActionIcons",
+            "All 8 Root Layout Pack shells must render ShellHeaderRow or HeaderActionIcons(state)",
             8,
-            Regex("""HeaderActionIcons\(\s*balance\s*,\s*onOpenBalance\s*,\s*onOpenMyProfile""").findAll(rootSrc).count(),
+            shellHeaderOrActions.findAll(rootShellsSrc).count(),
         )
         val designShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
         assertEquals(
-            "All 4 DesignPackShells must forward onOpenMyProfile to HeaderActionIcons",
+            "All 4 DesignPackShells must render ShellHeaderRow or HeaderActionIcons(state)",
             4,
-            Regex("""HeaderActionIcons\(\s*balance\s*,\s*onOpenBalance\s*,\s*onOpenMyProfile""").findAll(designShellsSrc).count(),
+            shellHeaderOrActions.findAll(designShellsSrc).count(),
         )
         val classicShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt").readText()
         assertEquals(
-            "All 5 ClassicAppShells must forward onOpenMyProfile to HeaderActionIcons",
+            "All 5 ClassicAppShells must render ShellHeaderRow or HeaderActionIcons(state)",
             5,
-            Regex("""HeaderActionIcons\(\s*balance\s*,\s*onOpenBalance\s*,\s*onOpenMyProfile""").findAll(classicShellsSrc).count(),
+            shellHeaderOrActions.findAll(classicShellsSrc).count(),
         )
 
         val moreSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt").readText()
@@ -161,8 +171,23 @@ class ProfileIntegrationTest {
         assertTrue("WorldActionSheet details must expose Creator Profile button", worldSheetSrc.contains("world_details_creator_profile"))
 
         val searchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt").readText()
+        assertTrue("GridSearchScreen must open parcel details", searchSrc.contains("requestParcelInfo("))
+        assertTrue("GridSearchScreen must expose parcel detail dialog", searchSrc.contains("grid_search_place_dialog"))
+        assertTrue("GridSearchScreen must allow teleporting to parcels", searchSrc.contains("grid_search_place_teleport"))
+        assertTrue("GridSearchScreen must allow opening parcel owner profile", searchSrc.contains("grid_search_place_owner_profile"))
+        assertTrue("GridSearchScreen must open event details", searchSrc.contains("requestEventInfo("))
+        assertTrue("GridSearchScreen must expose event detail dialog", searchSrc.contains("grid_search_event_dialog"))
+        assertTrue("GridSearchScreen must allow teleporting to events", searchSrc.contains("grid_search_event_teleport"))
+        assertTrue("GridSearchScreen must allow opening event host profile", searchSrc.contains("grid_search_event_host_profile"))
+        assertTrue("GridSearchScreen must open group details", searchSrc.contains("requestGroupProfileAsync("))
+        assertTrue("GridSearchScreen must expose group detail dialog", searchSrc.contains("grid_search_group_dialog"))
+        assertTrue("GridSearchScreen must expose group founder profile action", searchSrc.contains("grid_search_group_founder_profile"))
+        assertTrue("GridSearchScreen must allow joining open groups", searchSrc.contains("grid_search_group_join"))
+        assertTrue("GridSearchScreen must confirm positive group membership fees", searchSrc.contains("grid_search_group_join_confirm"))
+        assertTrue("GridSearchScreen must disable joins for invite-only groups", searchSrc.contains("grid_search_group_invite_only"))
         assertTrue("GridSearchScreen must open classified details", searchSrc.contains("requestClassifiedDetail("))
         assertTrue("GridSearchScreen must allow teleporting to classifieds", searchSrc.contains("grid_search_classified_teleport"))
         assertTrue("GridSearchScreen must allow opening classified creator profile", searchSrc.contains("grid_search_classified_creator_profile"))
+        assertTrue("GridSearchScreen result buttons must meet 48dp minimum height", !searchSrc.contains("minHeight = 40.dp"))
     }
 }

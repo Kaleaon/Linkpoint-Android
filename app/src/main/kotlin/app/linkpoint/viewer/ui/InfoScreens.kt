@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -11,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RemoveCircleOutline
@@ -68,6 +72,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SculptKind
@@ -96,6 +101,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun InventoryScreen(host: ViewerHost) {
     val inv by host.session.inventory.collectAsState()
+    val wornWearables by host.session.wornWearables.collectAsState()
     val uiScope = rememberCoroutineScope()
     var path by remember { mutableStateOf<List<UUID>>(emptyList()) }
     var filterQuery by remember { mutableStateOf("") }
@@ -113,6 +119,8 @@ fun InventoryScreen(host: ViewerHost) {
     var renameText by remember { mutableStateOf("") }
     var movingTarget by remember { mutableStateOf<InventoryTarget?>(null) }
     var moveSearchQuery by remember { mutableStateOf("") }
+    var copyingTarget by remember { mutableStateOf<InventoryItem?>(null) }
+    var copySearchQuery by remember { mutableStateOf("") }
     var confirmPermanentDelete by remember { mutableStateOf<InventoryTarget?>(null) }
     var confirmEmptyTrash by remember { mutableStateOf(false) }
     // Primary tap modals: Landmark teleport confirmation & Notecard UTF-8 reader
@@ -448,6 +456,7 @@ fun InventoryScreen(host: ViewerHost) {
                     item = i,
                     inv = inv,
                     showLocation = visible.isGlobalSearch,
+                    wornWearable = wornWearables.values.firstOrNull { it.itemId == i.id },
                     onPrimaryTap = { handlePrimaryItemTap(i) },
                     onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
                 )
@@ -517,6 +526,11 @@ fun InventoryScreen(host: ViewerHost) {
                 activeSheetTarget = null
                 moveSearchQuery = ""
                 movingTarget = t
+            },
+            onCopy = { item ->
+                activeSheetTarget = null
+                copySearchQuery = ""
+                copyingTarget = item
             },
             onMoveToTrash = { t ->
                 activeSheetTarget = null
@@ -706,6 +720,87 @@ fun InventoryScreen(host: ViewerHost) {
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { movingTarget = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    // Copy Item Destination Picker Dialog (reuses folder picker pattern)
+    copyingTarget?.let { item ->
+        val destinations = remember(inv, copySearchQuery) {
+            val q = copySearchQuery.trim()
+            inv.eligibleMoveTargets(movingFolderId = null).filter { dest ->
+                q.isEmpty() ||
+                    dest.name.contains(q, ignoreCase = true) ||
+                    inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { copyingTarget = null },
+            title = { Text("Copy \"${item.name}\"") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = copySearchQuery,
+                        onValueChange = { copySearchQuery = it },
+                        label = { Text("Filter destination folders") },
+                        placeholder = { Text("Filter destination folders…") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("inventory_copy_folder_filter"),
+                    )
+                    if (destinations.isEmpty()) {
+                        Text(
+                            text = "No matching destination folders.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                    } else {
+                        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                            items(destinations, key = { it.id }) { dest ->
+                                val isCurrentParent = dest.id == item.parentId
+                                SafeListItem(
+                                    headlineContent = {
+                                        Text(
+                                            text = dest.name.ifBlank { "My Inventory" },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    supportingContent = {
+                                        Text(
+                                            text = if (isCurrentParent) {
+                                                "${inv.folderBreadcrumb(dest.id)} · Current folder"
+                                            } else {
+                                                inv.folderBreadcrumb(dest.id)
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
+                                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                                        copyingTarget = null
+                                        val destLabel = dest.name.ifBlank { "My Inventory" }
+                                        runMutation("copy") {
+                                            host.session.copyInventoryItemAsync(item.id, dest.id)
+                                            outfitNotice = "Copied \"${item.name}\" to $destLabel."
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { copyingTarget = null }) { Text("Cancel") }
             },
         )
     }
@@ -1000,19 +1095,34 @@ private fun ItemRow(
     item: InventoryItem,
     inv: InventoryState,
     showLocation: Boolean,
+    wornWearable: WornWearable? = null,
     onPrimaryTap: () -> Unit,
     onOpenActions: () -> Unit,
 ) {
-    val subtitle = remember(item, inv, showLocation) {
-        buildString {
-            append(InventoryActionLogic.assetTypeLabel(item.assetType))
-            if (showLocation) {
-                append(" · ")
-                append(inv.folderBreadcrumb(item.parentId))
+    val subtitle = remember(item, inv, showLocation, wornWearable) {
+        if (wornWearable != null) {
+            buildString {
+                append("Worn · ${wornWearable.wearableType.label} layer")
+                if (showLocation) {
+                    append(" · ")
+                    append(inv.folderBreadcrumb(item.parentId))
+                }
             }
-            if (item.description.isNotBlank()) {
-                append(" · ")
-                append(item.description)
+        } else {
+            buildString {
+                append(InventoryActionLogic.assetTypeLabel(item.assetType))
+                item.wearableType?.let { wt ->
+                    append(" · ")
+                    append(wt.label)
+                }
+                if (showLocation) {
+                    append(" · ")
+                    append(inv.folderBreadcrumb(item.parentId))
+                }
+                if (item.description.isNotBlank()) {
+                    append(" · ")
+                    append(item.description)
+                }
             }
         }
     }
@@ -1021,15 +1131,28 @@ private fun ItemRow(
         InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
         InventoryActionLogic.ASSET_TEXTURE -> Icons.Filled.Image
         InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
+        InventoryActionLogic.ASSET_CLOTHING,
+        InventoryActionLogic.ASSET_BODY_PART -> Icons.Filled.Checkroom
         else -> null
     }
     SafeListItem(
         headlineContent = { Text(item.name) },
         supportingContent = {
-            Text(subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = subtitle,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = if (wornWearable != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         },
         leadingContent = if (leadingIcon != null) {
-            { Icon(leadingIcon, contentDescription = null) }
+            {
+                Icon(
+                    leadingIcon,
+                    contentDescription = null,
+                    tint = if (wornWearable != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         } else {
             null
         },
@@ -1065,6 +1188,7 @@ private fun InventoryActionBottomSheet(
     onCreateSubfolder: (UUID) -> Unit,
     onRename: (InventoryTarget) -> Unit,
     onMove: (InventoryTarget) -> Unit,
+    onCopy: (InventoryItem) -> Unit,
     onMoveToTrash: (InventoryTarget) -> Unit,
     onDeletePermanentlyRequest: (InventoryTarget) -> Unit,
     onEmptyTrashRequest: () -> Unit,
@@ -1106,7 +1230,12 @@ private fun InventoryActionBottomSheet(
                         }
                     }
                     is InventoryTarget.Item -> {
-                        "${InventoryActionLogic.assetTypeLabel(target.item.assetType)} · ${inv.folderBreadcrumb(target.item.parentId)}"
+                        val wt = target.item.wearableType
+                        if (wt != null) {
+                            "${InventoryActionLogic.assetTypeLabel(target.item.assetType)} · ${wt.label} · ${inv.folderBreadcrumb(target.item.parentId)}"
+                        } else {
+                            "${InventoryActionLogic.assetTypeLabel(target.item.assetType)} · ${inv.folderBreadcrumb(target.item.parentId)}"
+                        }
                     }
                 }
                 Text(
@@ -1116,6 +1245,36 @@ private fun InventoryActionBottomSheet(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val wornHeaderEntry = (target as? InventoryTarget.Item)?.let { t ->
+                    wornWearables.values.firstOrNull { it.itemId == t.item.id }
+                }
+                if (wornHeaderEntry != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .testTag("inventory_sheet_worn_badge"),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+                            )
+                            Text(
+                                text = "Currently worn on ${wornHeaderEntry.wearableType.label} layer",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -1193,11 +1352,22 @@ private fun InventoryActionBottomSheet(
                     }
                     InventoryActionLogic.ASSET_CLOTHING,
                     InventoryActionLogic.ASSET_BODY_PART -> {
+                        val wt = item.wearableType
                         val wornEntry = wornWearables.values.firstOrNull { it.itemId == item.id }
                         SafeListItem(
-                            headlineContent = { Text("Wear") },
-                            supportingContent = item.wearableType?.let { wt -> { Text(wt.label) } },
-                            leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                            headlineContent = {
+                                Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
+                            },
+                            supportingContent = wt?.let { slot ->
+                                { Text("Updates ${slot.label} wearable layer & Current Outfit") }
+                            },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Filled.Checkroom,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            },
                             modifier = Modifier
                                 .clickable(role = Role.Button) {
                                     onDismiss()
@@ -1205,6 +1375,19 @@ private fun InventoryActionBottomSheet(
                                 }
                                 .testTag("inventory_sheet_wear_item"),
                         )
+                        if (wt != null && !wt.isBodyPart) {
+                            SafeListItem(
+                                headlineContent = { Text("Add Layer") },
+                                supportingContent = { Text("Wear on top of existing ${wt.label} layers") },
+                                leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) {
+                                        onDismiss()
+                                        host.session.wearItem(item)
+                                    }
+                                    .testTag("inventory_sheet_add_layer"),
+                            )
+                        }
                         if (wornEntry != null) {
                             val isMandatory = wornEntry.isMandatoryBodyPart
                             SafeListItem(
@@ -1263,6 +1446,16 @@ private fun InventoryActionBottomSheet(
                 }
             }
 
+            if (caps.canCopy && target is InventoryTarget.Item) {
+                SafeListItem(
+                    headlineContent = { Text("Copy to Folder…") },
+                    leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+                    modifier = Modifier
+                        .clickable(role = Role.Button) { onCopy(target.item) }
+                        .testTag("inventory_sheet_copy_item"),
+                )
+            }
+
             if (caps.canCreateSubfolder) {
                 val parentForNew = when (target) {
                     is InventoryTarget.Folder -> target.folder.id
@@ -1293,8 +1486,14 @@ private fun InventoryActionBottomSheet(
 
             if (caps.canMoveToTrash) {
                 SafeListItem(
-                    headlineContent = { Text("Move to Trash") },
-                    leadingContent = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                    headlineContent = { Text("Move to Trash", color = MaterialTheme.colorScheme.error) },
+                    leadingContent = {
+                        Icon(
+                            Icons.Filled.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
                     modifier = Modifier.clickable(role = Role.Button) { onMoveToTrash(target) },
                 )
             }

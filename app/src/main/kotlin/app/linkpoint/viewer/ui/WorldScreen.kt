@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -109,6 +110,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -134,16 +137,17 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
+import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
@@ -155,6 +159,7 @@ import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
+import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldSurfaceView
@@ -168,6 +173,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
+
+@Composable
+internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
+    is RenderFallbackReason.GlesVersionTooLow ->
+        stringResource(R.string.render_fallback_gles_too_low, major, minor)
+    is RenderFallbackReason.FilamentInitFailed ->
+        stringResource(R.string.render_fallback_filament_init_failed, detail)
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -247,7 +260,6 @@ fun WorldScreen(
     val miniMapState by host.miniMapState.collectAsState()
     val nearbyAvatars by host.session.nearby.collectAsState()
     val autoPilotState by host.session.autoPilot.collectAsState()
-    val currentRegion by host.session.region.collectAsState()
     val mcpStatus by host.mcpStatus.collectAsState()
     val mcpPendingApprovals by host.mcpPendingApprovals.collectAsState()
     val mcpKillSwitchEngaged by host.mcpKillSwitchEngaged.collectAsState()
@@ -338,6 +350,7 @@ fun WorldScreen(
     val quickTouch by host.quickTouchEnabled.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val rlvaVisionSphere by host.session.rlvaVisionSphere.collectAsState()
     val pendingTeleportPrompt by host.pendingTeleportPrompt.collectAsState()
     val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
     val activeTeleport by host.session.teleportSession.collectAsState()
@@ -479,17 +492,26 @@ fun WorldScreen(
                 host.session.requestAgentName(targetId)
             }
             if (!hit.isAvatar && host.quickTouchEnabled.value) {
-                LinkpointHaptics.perform(
-                    view = surfaceViewRef ?: hostWindowView,
-                    effect = HapticEffect.VIEWPORT_QUICK_TOUCH,
-                    enabled = host.hapticFeedbackEnabled.value,
-                )
-                host.session.touchObject(hit.obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
-                val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
-                val label = props?.name?.takeIf { it.isNotBlank() }
-                    ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                    ?: "Object #${hit.obj.localId}"
-                quickTouchBanner = hit to "Touched $label · Face ${hit.faceIndex}"
+                val maxTouch = if (host.rlvaEnabled.value) host.session.rlva.maxTouchDistanceMeters() else null
+                if (maxTouch != null && hit.distance > maxTouch + 1e-3f) {
+                    quickTouchBanner = hit to "Too far to touch (RLVa limit: %.1f m)".format(maxTouch)
+                } else {
+                    LinkpointHaptics.perform(
+                        view = surfaceViewRef ?: hostWindowView,
+                        effect = HapticEffect.VIEWPORT_QUICK_TOUCH,
+                        enabled = host.hapticFeedbackEnabled.value,
+                    )
+                    val touched = host.session.touchObject(hit.obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                    val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
+                    val label = props?.name?.takeIf { it.isNotBlank() }
+                        ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+                        ?: "Object #${hit.obj.localId}"
+                    quickTouchBanner = hit to if (touched) {
+                        "Touched $label · Face ${hit.faceIndex}"
+                    } else {
+                        "Touch blocked by RLVa"
+                    }
+                }
             } else {
                 LinkpointHaptics.perform(
                     view = surfaceViewRef ?: hostWindowView,
@@ -1044,7 +1066,7 @@ fun WorldScreen(
     }
 
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
+    val layout by host.activeLayoutPack.collectAsState()
     val hudInsetModifier = if (zenMode) Modifier.systemBarsPadding() else Modifier
 
     Box(Modifier.fillMaxSize()) {
@@ -1104,6 +1126,35 @@ fun WorldScreen(
         }
 
         if (isActive) {
+            // RLVa @setsphere vision-sphere vignette drawn over the 3D viewport and strictly beneath HUD / emergency controls.
+            if (rlvaEnabled && rlvaVisionSphere.active) {
+                val sphereAlpha = rlvaVisionSphere.computeOverlayAlpha(renderer.cameraRig.distance)
+                val tintColor = Color(
+                    red = rlvaVisionSphere.tintRed.coerceIn(0f, 1f),
+                    green = rlvaVisionSphere.tintGreen.coerceIn(0f, 1f),
+                    blue = rlvaVisionSphere.tintBlue.coerceIn(0f, 1f),
+                )
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("rlva_vision_sphere_overlay"),
+                ) {
+                    val maxRadius = maxOf(size.width, size.height) * 0.75f
+                    val centerAlpha = (sphereAlpha * 0.45f).coerceIn(0f, 0.85f)
+                    val edgeAlpha = maxOf(sphereAlpha, 0.25f).coerceIn(0f, 0.94f)
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                tintColor.copy(alpha = centerAlpha),
+                                tintColor.copy(alpha = edgeAlpha),
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.5f),
+                            radius = maxRadius.coerceAtLeast(1f),
+                        ),
+                    )
+                }
+            }
+
             // Subtle center reticle crosshair in Mouselook or when using a game controller.
             if (!capturing360 && (renderer.cameraRig.mode == CameraMode.MOUSELOOK || axes.hardwareActive)) {
                 Box(
@@ -1158,7 +1209,7 @@ fun WorldScreen(
                                     else -> ""
                                 }
                                 Text(
-                                    "[${stats.engineLabel}] ${stats.drawn}/${stats.objectsInRegion} objs$cullSuffix · ${stats.fps} fps$syncSuffix · ${stats.vramUsedMb}MB",
+                                    stringResource(R.string.world_world_objs_fps_mb, stats.engineLabel, stats.drawn, stats.objectsInRegion, cullSuffix, stats.fps, syncSuffix, stats.vramUsedMb),
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                                 val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
@@ -1166,12 +1217,12 @@ fun WorldScreen(
                                 val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} GPU-skin" else ""
                                 val shadowSuffix = if (stats.sunShadowsActive) " · CSM" else ""
                                 Text(
-                                    "${stats.avatars} avatars$attachSuffix$gpuSuffix$jellySuffix · ${stats.particles} ptcl$shadowSuffix",
+                                    stringResource(R.string.world_world_avatars_ptcl, stats.avatars, attachSuffix, gpuSuffix, jellySuffix, stats.particles, shadowSuffix),
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                                 if (stats.meshesPending > 0 || stats.texturesPending > 0) {
                                     Text(
-                                        "loading: ${stats.meshesPending} meshes, ${stats.texturesPending} textures",
+                                        stringResource(R.string.world_world_loading_meshes_textures, stats.meshesPending, stats.texturesPending),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cs.onSurfaceVariant,
                                     )
@@ -1217,8 +1268,11 @@ fun WorldScreen(
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     Text(
-                                        text = renderBackendStatus.fallbackReason
-                                            ?: "Running on OpenGL ES (${renderBackendStatus.detectedGlesLabel}).",
+                                        text = renderBackendStatus.fallbackReason?.formatLocalized()
+                                            ?: stringResource(
+                                                R.string.render_fallback_running_gles,
+                                                renderBackendStatus.detectedGlesLabel,
+                                            ),
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
@@ -1481,7 +1535,7 @@ fun WorldScreen(
                                 .background(cs.primary, CircleShape),
                         )
                         Text(
-                            text = "Adjusting $activeHudLabel",
+                            text = stringResource(R.string.world_world_adjusting, activeHudLabel),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -1510,7 +1564,7 @@ fun WorldScreen(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("world_hud_adjust_reset"),
                         ) {
-                            Text("Reset", color = cs.onSurfaceVariant)
+                            Text(stringResource(R.string.world_lsl_script_editor_reset), color = cs.onSurfaceVariant)
                         }
                         FilledTonalButton(
                             onClick = {
@@ -1527,7 +1581,7 @@ fun WorldScreen(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("world_hud_adjust_done"),
                         ) {
-                            Text("Done", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.world_world_ao_done), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -1552,7 +1606,7 @@ fun WorldScreen(
                     ) {
                         Icon(Icons.Filled.TouchApp, contentDescription = null)
                         Text(
-                            text = "Tap any 3D object or attachment to inspect",
+                            text = stringResource(R.string.world_world_tap_any_3d_object_or),
                             style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.weight(1f, fill = false),
                         )
@@ -1562,7 +1616,7 @@ fun WorldScreen(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_diagnostic_pick_cancel"),
                         ) {
-                            Text("Cancel")
+                            Text(stringResource(R.string.world_world_ao_cancel))
                         }
                     }
                 }
@@ -1684,7 +1738,7 @@ fun WorldScreen(
                                 leadingIcon = {
                                     Icon(Icons.Filled.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
-                                label = { Text("Adjust HUD") },
+                                label = { Text(stringResource(R.string.world_world_adjust_hud)) },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("world_hud_adjust_toggle"),
@@ -2101,7 +2155,7 @@ fun WorldScreen(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .semantics { contentDescription = "Up" }
                                     .testTag("world_fly_up"),
-                            ) { Text("Up") }
+                            ) { Text(stringResource(R.string.world_world_up)) }
                             FilledTonalButton(
                                 onClick = { pulseVerticalStep(-1) },
                                 interactionSource = downInteraction,
@@ -2111,7 +2165,7 @@ fun WorldScreen(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .semantics { contentDescription = "Down" }
                                     .testTag("world_fly_down"),
-                            ) { Text("Down") }
+                            ) { Text(stringResource(R.string.world_world_down)) }
                         }
                     }
 
@@ -2131,7 +2185,7 @@ fun WorldScreen(
                             leadingIcon = {
                                 Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
-                            label = { Text("Cam") },
+                            label = { Text(stringResource(R.string.world_world_cam)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_cam_controls_toggle"),
@@ -2148,7 +2202,7 @@ fun WorldScreen(
                                 }
                             },
                             shape = MaterialTheme.shapes.small,
-                            label = { Text("Fly") },
+                            label = { Text(stringResource(R.string.world_world_fly)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_fly_chip"),
@@ -2189,7 +2243,7 @@ fun WorldScreen(
                                         )
                                     }
                                     DropdownMenuItem(
-                                        text = { Text("None") },
+                                        text = { Text(stringResource(R.string.world_world_none)) },
                                         onClick = {
                                             renderer.selectHud(null)
                                             displayedHud = null
@@ -2241,7 +2295,7 @@ fun WorldScreen(
                                 contentDescription = null,
                                 modifier = Modifier.padding(end = 6.dp),
                             )
-                            Text("Stand", style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.world_world_action_stand), style = MaterialTheme.typography.titleSmall)
                         }
                     }
 
@@ -2269,7 +2323,7 @@ fun WorldScreen(
                                         activeTool = ActiveWorldTool.NONE
                                     },
                                     modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("world_quick_touch_open_sheet"),
-                                ) { Text("Menu") }
+                                ) { Text(stringResource(R.string.world_world_menu)) }
                             }
                         }
                     }
@@ -2684,44 +2738,16 @@ fun WorldScreen(
                 }
             }
 
-            // Floating 3D Mini-Map HUD & Compass Waypoint Autopilot Strip
-            val selfPosVec = remember(currentRegion?.position) {
-                val p = currentRegion?.position
-                if (p != null && p.size >= 3) Vec3(p[0], p[1], p[2]) else Vec3(128f, 128f, 25f)
-            }
-            if (!zenMode && activeTool == ActiveWorldTool.NONE && pick == null) {
-                WorldMinimapOverlay(
-                    state = miniMapState,
-                    selfPos = selfPosVec,
-                    selfId = host.session.selfId,
-                    cameraYawRad = renderer.cameraRig.yaw,
-                    nearbyAvatars = nearbyAvatars,
-                    rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap(),
-                    rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation(),
-                    onTapWalk = { x, y ->
-                        host.startWalkToWaypoint(x, y, selfPosVec.z, label = "Mini-Map")
-                    },
-                    onLongPressTeleport = { x, y ->
-                        host.session.teleportLocal(x, y, selfPosVec.z)
-                    },
-                    onCycleZoom = host::cycleMiniMapZoom,
-                    onToggleRotate = host::toggleMiniMapRotation,
-                    onClose = { host.setMiniMapVisible(false) },
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 64.dp, end = 10.dp),
-                )
-            }
-
+            // Floating 3D Mini-Map HUD & Compass Waypoint Autopilot Strip (scoped so WorldScreen skips 10 Hz position recompositions)
             if (!zenMode) {
-                WaypointAutopilotStrip(
-                    selfPos = selfPosVec,
-                    waypoint = miniMapState.activeWaypoint,
+                WorldMinimapAndAutopilotHud(
+                    host = host,
+                    miniMapState = miniMapState,
+                    nearbyAvatars = nearbyAvatars,
                     autoPilotState = autoPilotState,
-                    onStop = { host.stopWalkToWaypoint("Cancelled by user") },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 60.dp, start = 10.dp, end = 10.dp),
+                    cameraYawRad = renderer.cameraRig.yaw,
+                    rlvaEnabled = rlvaEnabled,
+                    showMinimap = activeTool == ActiveWorldTool.NONE && pick == null,
                 )
 
                 // Always-reachable Local MCP Server Kill Switch chip & live Agent Action Approval Card
@@ -2791,13 +2817,13 @@ fun WorldScreen(
                         modifier = Modifier.size(40.dp),
                     )
                     Text(
-                        text = "Capturing 360° Panorama",
+                        text = stringResource(R.string.world_world_capturing_360_panorama),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 12.dp),
                     )
                     Text(
-                        text = "Holding steady display while 6 cubemap views are rendered…",
+                        text = stringResource(R.string.world_world_holding_steady_display_while_6),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
@@ -2848,6 +2874,55 @@ private fun DirectionalPadButton(
     ) {
         Icon(imageVector = icon, contentDescription = label)
     }
+}
+
+@Composable
+private fun BoxScope.WorldMinimapAndAutopilotHud(
+    host: ViewerHost,
+    miniMapState: MiniMapState,
+    nearbyAvatars: List<NearbyAvatar>,
+    autoPilotState: AutoPilotState,
+    cameraYawRad: Float,
+    rlvaEnabled: Boolean,
+    showMinimap: Boolean,
+) {
+    val needsMinimap = showMinimap && miniMapState.visible
+    val needsAutopilot = miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle
+    if (!needsMinimap && !needsAutopilot) return
+    val agentPos by host.session.agentPosition.collectAsState()
+    val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
+    if (showMinimap) {
+        WorldMinimapOverlay(
+            state = miniMapState,
+            selfPos = selfPosVec,
+            selfId = host.session.selfId,
+            cameraYawRad = cameraYawRad,
+            nearbyAvatars = nearbyAvatars,
+            rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap(),
+            rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation(),
+            onTapWalk = { x, y ->
+                host.startWalkToWaypoint(x, y, selfPosVec.z, label = "Mini-Map")
+            },
+            onLongPressTeleport = { x, y ->
+                host.session.teleportLocal(x, y, selfPosVec.z)
+            },
+            onCycleZoom = host::cycleMiniMapZoom,
+            onToggleRotate = host::toggleMiniMapRotation,
+            onClose = { host.setMiniMapVisible(false) },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 64.dp, end = 10.dp),
+        )
+    }
+    WaypointAutopilotStrip(
+        selfPos = selfPosVec,
+        waypoint = miniMapState.activeWaypoint,
+        autoPilotState = autoPilotState,
+        onStop = { host.stopWalkToWaypoint("Cancelled by user") },
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .padding(top = 60.dp, start = 10.dp, end = 10.dp),
+    )
 }
 
 private const val STEP_NUDGE_MS = 350L

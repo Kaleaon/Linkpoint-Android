@@ -5,6 +5,7 @@ import app.linkpoint.core.net.Http
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -34,12 +35,15 @@ class SoundFetcher(
     private val entries = object : LinkedHashMap<UUID, Entry>(64, 0.75f, true) {}
     private var cachedBytes = 0L
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun peek(id: UUID): Sound? = synchronized(lock) { entries[id] }?.result?.let { if (it.isCompleted) it.getCompleted().getOrNull() else null }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun failure(id: UUID): Throwable? = synchronized(lock) { entries[id] }?.result?.let { if (it.isCompleted) it.getCompleted().exceptionOrNull() else null }
 
     override fun isReady(soundId: UUID) = peek(soundId) != null
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun request(soundId: UUID) {
         val cacheKey = "sound_$soundId"
         val cap = capability()
@@ -65,7 +69,12 @@ class SoundFetcher(
                     } else {
                         val activeCap = cap ?: capability() ?: throw java.io.IOException("No ViewerAsset capability for sound $soundId")
                         val sep = if (activeCap.contains('?')) '&' else '?'
-                        val r = http.get("$activeCap${sep}sound_id=$soundId", mapOf("Accept" to "application/ogg"), 30_000)
+                        val r = http.get(
+                            "$activeCap${sep}sound_id=$soundId",
+                            mapOf("Accept" to "application/ogg"),
+                            30_000,
+                            maxResponseBytes = maxBytesPerSound,
+                        )
                         if (!r.ok) throw java.io.IOException("Sound $soundId: HTTP ${r.status}")
                         if (r.body.size > maxBytesPerSound) throw java.io.IOException("Sound $soundId is ${r.body.size} bytes, more than the $maxBytesPerSound limit")
                         val parsed = OggInfo.parse(r.body)
@@ -82,6 +91,7 @@ class SoundFetcher(
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun evict(keep: UUID) {
         val it = entries.entries.iterator()
         while (cachedBytes > maxCacheBytes && it.hasNext()) {
@@ -93,6 +103,7 @@ class SoundFetcher(
     }
 
     /** Drop completed cached sounds from RAM under OS memory pressure (disk cache retains Ogg bytes). */
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun trimMemory() = synchronized(lock) {
         val it = entries.entries.iterator()
         while (it.hasNext()) {

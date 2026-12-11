@@ -234,7 +234,7 @@ class Materials(private val engine: Engine, private val context: Context) {
     }
 
     val prim = load("prim")
-    val primBlend = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_blend", preferSourceOverAsset = true) ?: load("prim_blend")
+    val primBlend = load("prim_blend")
     /** First lit material (design §6): Filament `lit`, metallic-roughness, compiled from materials/prim_lit.mat with matc 1.81.0 (same flags as prim). */
     val primLit = load("prim_lit")
     /**
@@ -246,34 +246,34 @@ class Materials(private val engine: Engine, private val context: Context) {
      * having no discard at all.
      */
     val primLitMask = load("prim_lit_mask")
-    val particle = MobileMaterialCompiler.loadOrCompile(engine, context, "particle", preferSourceOverAsset = true) ?: load("particle")
-    val particleAdd = MobileMaterialCompiler.loadOrCompile(engine, context, "particle_add", preferSourceOverAsset = true) ?: load("particle_add")
+    val particle = load("particle")
+    val particleAdd = load("particle_add")
     val flat = load("flat")
     /** Compiled from materials/terrain.mat (shared with the web renderer, same matc version and flags). */
     val terrain = load("terrain")
-    /** Atmospheric sky dome (mobile-compiled override fixes world-domain reversed-Z projection). */
-    val sky = MobileMaterialCompiler.loadOrCompile(engine, context, "sky", preferSourceOverAsset = true) ?: load("sky")
-    /** Animated water surface (mobile-compiled override fixes premultiplied alpha and clamped refraction UVs). */
-    val water = MobileMaterialCompiler.loadOrCompile(engine, context, "water", preferSourceOverAsset = true) ?: load("water")
-    /** Water surface seen from below (mobile-compiled override fixes premultiplied alpha output). */
-    val underwater = MobileMaterialCompiler.loadOrCompile(engine, context, "underwater", preferSourceOverAsset = true) ?: load("underwater")
-    /** Procedural cloud layer on the sky dome (mobile-compiled override fixes world-domain Z-up projection & premultiplied alpha). */
-    val clouds = MobileMaterialCompiler.loadOrCompile(engine, context, "clouds", preferSourceOverAsset = true) ?: load("clouds")
-    /** Star field on the sky dome (mobile-compiled override fixes world-domain depth culling). */
-    val stars = MobileMaterialCompiler.loadOrCompile(engine, context, "stars", preferSourceOverAsset = true) ?: load("stars")
-    /** Additive pulsing 3D beacon shader compiled natively on mobile via filamat-android (cached as .filamat). */
+    /** Atmospheric sky dome (precompiled from materials/sky.mat with world-domain reversed-Z projection). */
+    val sky = load("sky")
+    /** Animated water surface (precompiled from materials/water.mat with premultiplied alpha and clamped refraction UVs). */
+    val water = load("water")
+    /** Water surface seen from below (precompiled from materials/underwater.mat with premultiplied alpha). */
+    val underwater = load("underwater")
+    /** Procedural cloud layer on the sky dome (precompiled from materials/clouds.mat with world-domain Z-up projection & premultiplied alpha). */
+    val clouds = load("clouds")
+    /** Star field on the sky dome (precompiled from materials/stars.mat with world-domain depth culling). */
+    val stars = load("stars")
+    /** Additive pulsing 3D beacon shader (precompiled .filamat asset, with runtime compiler fallback). */
     val beacon: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "beacon")
-    /** GPU-skinned PBR lit material compiled natively on mobile via filamat-android (cached as .filamat). */
+    /** GPU-skinned PBR lit material (precompiled .filamat asset, with runtime compiler fallback). */
     val primLitSkinned: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned")
     /** GPU-skinned PBR lit masked material for alpha-cutout, BoM cutout, and hidden faces. */
     val primLitSkinnedMask: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned_mask")
     /** GPU-skinned unlit transparent material for alpha-blended and fullbright rigged faces. */
     val primUnlitSkinned: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_unlit_skinned")
-    /** Night/twilight sky aurora curtains compiled natively on mobile via filamat-android. */
+    /** Night/twilight sky aurora curtains (precompiled .filamat asset, with runtime compiler fallback). */
     val auroraSky: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "aurora_sky")
-    /** Sun/moon screen-space radial god rays compiled natively on mobile via filamat-android. */
+    /** Sun/moon screen-space radial god rays (precompiled .filamat asset, with runtime compiler fallback). */
     val godRays: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "god_rays")
-    /** World-space GPU precipitation volume (rain/snow/sleet) compiled natively via filamat-android. */
+    /** World-space GPU precipitation volume (rain/snow/sleet) (precompiled .filamat asset, with runtime compiler fallback). */
     val weatherPrecip: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "weather_precip")
 
     /** A 1x1 white texture bound to every sampler that has no real texture, so shaders can always sample. */

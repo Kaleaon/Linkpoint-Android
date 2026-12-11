@@ -79,6 +79,7 @@ class SceneStore {
     private val lightIds = ConcurrentHashMap.newKeySet<Long>()
     private val particleIds = ConcurrentHashMap.newKeySet<Long>()
     private val animeshIds = ConcurrentHashMap.newKeySet<Long>()
+    private val soundIds = ConcurrentHashMap.newKeySet<Long>()
     private val childrenByParent = ConcurrentHashMap<Long, MutableSet<Long>>()
     private val worldSpatialIndex = SpatialOctree()
     private val dirtyMediaLocalIds = ConcurrentHashMap.newKeySet<Long>()
@@ -95,11 +96,21 @@ class SceneStore {
     fun forEachObject(action: (SimObject) -> Unit) {
         for (obj in objects.values) action(obj)
     }
-    /** Objects that currently have a sound, without copying the whole scene (called several times a second). */
-    fun withSound(): List<SimObject> = objects.values.filter { it.sound != null }
+    /** Objects that currently have a sound, without copying the whole scene ($O(\text{sounds})$). */
+    fun withSound(): List<SimObject> {
+        if (soundIds.isEmpty()) return emptyList()
+        val out = ArrayList<SimObject>(soundIds.size)
+        for (id in soundIds) {
+            val obj = objects[id] ?: continue
+            if (obj.sound != null) out += obj
+        }
+        return out
+    }
     /** The object with this full id (e.g. our own avatar), in O(1) without scanning the whole scene. */
-    fun findByFullId(id: java.util.UUID): SimObject? =
-        fullIdToLocalId[id]?.let { objects[it] } ?: objects.values.firstOrNull { it.fullId == id }
+    fun findByFullId(id: java.util.UUID): SimObject? {
+        val localId = fullIdToLocalId[id] ?: return null
+        return objects[localId]?.takeIf { it.fullId == id }
+    }
 
     /** Live avatars in the current region ($O(\text{avatars})$). */
     fun avatars(): List<SimObject> = collectBucket(avatarIds)
@@ -232,8 +243,11 @@ class SceneStore {
 
     /** Apply an optimistic local edit (shape, texture entry, flags, transform) to [localId] and bump [version]. */
     fun updateObjectLocal(localId: Long, transform: (SimObject) -> SimObject) {
-        val prev = objects[localId]
-        val next = objects.computeIfPresent(localId) { _, obj -> transform(obj) }
+        var prev: SimObject? = null
+        val next = objects.computeIfPresent(localId) { _, obj ->
+            prev = obj
+            transform(obj)
+        }
         if (next != null) {
             onObjectReplaced(prev, next)
             recordMediaAndWaterDirty(prev, next)
@@ -249,6 +263,7 @@ class SceneStore {
         lightIds.clear()
         particleIds.clear()
         animeshIds.clear()
+        soundIds.clear()
         childrenByParent.clear()
         worldSpatialIndex.clear()
         dirtyMediaLocalIds.clear()
@@ -621,6 +636,7 @@ class SceneStore {
         if (next.isAvatar) avatarIds += next.localId else avatarIds.remove(next.localId)
         if (next.light != null) lightIds += next.localId else lightIds.remove(next.localId)
         if (next.particles != null) particleIds += next.localId else particleIds.remove(next.localId)
+        if (next.sound != null) soundIds += next.localId else soundIds.remove(next.localId)
         reindexSingleAndDescendants(next)
     }
 
@@ -630,6 +646,7 @@ class SceneStore {
         lightIds.remove(removed.localId)
         particleIds.remove(removed.localId)
         animeshIds.remove(removed.localId)
+        soundIds.remove(removed.localId)
         if (removed.parentId != 0L) {
             childrenByParent[removed.parentId]?.remove(removed.localId)
         }

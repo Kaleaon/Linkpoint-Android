@@ -2,6 +2,7 @@ package app.linkpoint.core.env
 
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.smoothstep
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
@@ -106,10 +107,10 @@ object AuroraAtmosphere {
         val lz = rawLz / lLen
 
         // Camera orthonormal basis in Z-up region coordinates.
-        val fwd = normalizeOrDefault(cameraPose.center - cameraPose.eye, Vec3(1f, 0f, 0f))
-        val upHint = normalizeOrDefault(cameraPose.up, Vec3(0f, 0f, 1f))
-        val right = normalizeOrDefault(cross(fwd, upHint), Vec3(0f, -1f, 0f))
-        val camUp = normalizeOrDefault(cross(right, fwd), Vec3(0f, 0f, 1f))
+        val fwd = (cameraPose.center - cameraPose.eye).normalized(1e-5f, Vec3(1f, 0f, 0f))
+        val upHint = cameraPose.up.normalized(1e-5f, Vec3(0f, 0f, 1f))
+        val right = fwd.cross(upHint).normalized(1e-5f, Vec3(0f, -1f, 0f))
+        val camUp = right.cross(fwd).normalized(1e-5f, Vec3(0f, 0f, 1f))
 
         val forwardDot = (fwd.x * lx + fwd.y * ly + fwd.z * lz)
         val rightDot = (right.x * lx + right.y * ly + right.z * lz)
@@ -239,22 +240,5 @@ object AuroraAtmosphere {
             bloomThreshold = bloomThreshold,
             exposure = exposure,
         )
-    }
-
-    internal fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
-        if (edge0 == edge1) return if (x < edge0) 0f else 1f
-        val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
-        return t * t * (3f - 2f * t)
-    }
-
-    private fun cross(a: Vec3, b: Vec3): Vec3 = Vec3(
-        a.y * b.z - a.z * b.y,
-        a.z * b.x - a.x * b.z,
-        a.x * b.y - a.y * b.x,
-    )
-
-    private fun normalizeOrDefault(v: Vec3, fallback: Vec3): Vec3 {
-        val len = sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-        return if (len > 1e-5f) Vec3(v.x / len, v.y / len, v.z / len) else fallback
     }
 }

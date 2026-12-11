@@ -10,9 +10,7 @@ material {
     ],
     requires : [
         uv0,
-        tangents,
-        boneIndices,
-        boneWeights
+        tangents
     ],
     parameters : [
         { type : float4,    name : uColor },

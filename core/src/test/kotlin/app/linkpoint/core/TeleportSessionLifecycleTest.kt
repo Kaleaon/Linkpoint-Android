@@ -14,10 +14,10 @@ import org.junit.Test
 class TeleportSessionLifecycleTest {
 
     private class DummyHttp : Http {
-        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
             return HttpResponse(200, ByteArray(0))
         }
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
             return HttpResponse(200, ByteArray(0))
         }
     }

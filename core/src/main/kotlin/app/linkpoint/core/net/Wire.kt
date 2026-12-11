@@ -169,6 +169,7 @@ object Msg {
     val LogoutRequest = low(252)
     val LogoutReply = low(253)
     val ImprovedInstantMessage = low(254)
+    val RetrieveInstantMessages = low(255)
     val EstateOwnerMessage = low(260)
     val GenericMessage = low(261)
     val MuteListRequest = low(262)
@@ -176,11 +177,13 @@ object Msg {
     val RemoveMuteListEntry = low(264)
     val UpdateCreateInventoryItem = low(267)
     val MoveInventoryItem = low(268)
+    val CopyInventoryItem = low(269)
     val RemoveInventoryItem = low(270)
     val CreateInventoryFolder = low(273)
     val UpdateInventoryFolder = low(274)
     val MoveInventoryFolder = low(275)
     val RemoveInventoryFolder = low(276)
+    val BulkUpdateInventory = low(281)
     val PurgeInventoryDescendents = low(285)
     val RemoveTaskInventory = low(287)
     val MoveTaskInventory = low(288)
@@ -401,6 +404,7 @@ class WireReader(bytes: ByteArray) {
         return f()
     }
     fun u8() = guard(1) { buf.get().toInt() and 0xFF }
+    fun s8() = guard(1) { buf.get().toInt() }
     fun bool() = u8() != 0
     fun u16() = guard(2) { buf.short.toInt() and 0xFFFF }
     fun s16() = guard(2) { buf.short.toInt() }
