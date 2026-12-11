@@ -26,7 +26,6 @@ release/
 captures/
 .navigation/
 *.keystore
-!debug.keystore
 google-services.json
 *.jks
 freeline.py
