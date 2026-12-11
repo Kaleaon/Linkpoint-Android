@@ -169,6 +169,7 @@ object Msg {
     val LogoutRequest = low(252)
     val LogoutReply = low(253)
     val ImprovedInstantMessage = low(254)
+    val RetrieveInstantMessages = low(255)
     val EstateOwnerMessage = low(260)
     val GenericMessage = low(261)
     val MuteListRequest = low(262)

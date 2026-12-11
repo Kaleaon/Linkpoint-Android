@@ -1151,22 +1151,22 @@ fun WorldScreen(
                             modifier = Modifier.testTag("world_render_stats_overlay"),
                         ) {
                             Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
-                                val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
+                                val hiddenSuffix = if (stats.culled > 0) " (${stats.culled} hidden)" else ""
                                 val syncSuffix = when {
                                     stats.batterySaverActive -> " · Eco ${stats.maxRenderScalePercent}%"
                                     stats.vsyncStatus.isNotBlank() -> " · ${stats.vsyncStatus}"
                                     else -> ""
                                 }
                                 Text(
-                                    "[${stats.engineLabel}] ${stats.drawn}/${stats.objectsInRegion} objs$cullSuffix · ${stats.fps} fps$syncSuffix · ${stats.vramUsedMb}MB",
+                                    "[${stats.engineLabel}] ${stats.drawn}/${stats.objectsInRegion} objects$hiddenSuffix · ${stats.fps} fps$syncSuffix · ${stats.vramUsedMb}MB",
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                                 val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
-                                val attachSuffix = if (stats.attachments > 0) " · ${stats.attachments} att" else ""
-                                val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} GPU-skin" else ""
-                                val shadowSuffix = if (stats.sunShadowsActive) " · CSM" else ""
+                                val attachSuffix = if (stats.attachments > 0) " · ${stats.attachments} attachments" else ""
+                                val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} skinned" else ""
+                                val shadowSuffix = if (stats.sunShadowsActive) " · Shadows" else ""
                                 Text(
-                                    "${stats.avatars} avatars$attachSuffix$gpuSuffix$jellySuffix · ${stats.particles} ptcl$shadowSuffix",
+                                    "${stats.avatars} avatars$attachSuffix$gpuSuffix$jellySuffix · ${stats.particles} Particles$shadowSuffix",
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                                 if (stats.meshesPending > 0 || stats.texturesPending > 0) {

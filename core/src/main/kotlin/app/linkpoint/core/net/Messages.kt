@@ -384,6 +384,12 @@ object Messages {
             true,
         )
 
+    fun retrieveInstantMessages(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(
+        Msg.RetrieveInstantMessages,
+        agentData(agentId, sessionId).toByteArray(),
+        true,
+    )
+
     fun instantMessage(
         agentId: UUID,
         sessionId: UUID,

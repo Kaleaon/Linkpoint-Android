@@ -210,4 +210,138 @@ class ColladaToGltfConverterTest {
             ColladaToGltfConverter.convert("<COLLADA><library_geometries/></COLLADA>".toByteArray(), "nogeom.dae")
         }
     }
+
+    @Test
+    fun forwardsNormalsAndUvsDeclaredInsideVerticesForBothParsers() {
+        // Triangle lies in the XY plane (geometric normal = (0, 0, 1)), while <vertices> supplies
+        // custom tilted normals and non-zero UVs so any dropped attribute is immediately detected.
+        val dae = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+              <asset>
+                <up_axis>Y_UP</up_axis>
+              </asset>
+              <library_geometries>
+                <geometry id="VertAttr-mesh" name="VertAttr">
+                  <mesh>
+                    <source id="pos-src">
+                      <float_array id="pos-arr" count="9">0 0 0  1 0 0  0 1 0</float_array>
+                      <technique_common><accessor source="#pos-arr" count="3" stride="3"/></technique_common>
+                    </source>
+                    <source id="nrm-src">
+                      <float_array id="nrm-arr" count="9">0 1 0  0 1 0  1 0 0</float_array>
+                      <technique_common><accessor source="#nrm-arr" count="3" stride="3"/></technique_common>
+                    </source>
+                    <source id="uv-src">
+                      <float_array id="uv-arr" count="6">0.25 0.5  0.75 0.5  0.5 0.9</float_array>
+                      <technique_common><accessor source="#uv-arr" count="3" stride="2"/></technique_common>
+                    </source>
+                    <vertices id="verts">
+                      <input semantic="POSITION" source="#pos-src"/>
+                      <input semantic="NORMAL" source="#nrm-src"/>
+                      <input semantic="TEXCOORD" source="#uv-src"/>
+                    </vertices>
+                    <triangles count="1">
+                      <input semantic="VERTEX" source="#verts" offset="0"/>
+                      <p>0 1 2</p>
+                    </triangles>
+                  </mesh>
+                </geometry>
+              </library_geometries>
+            </COLLADA>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val encoderParsed = MeshUploadEncoder.parseCollada(dae, "vert_attr.dae")
+        val converterResult = ColladaToGltfConverter.convert(
+            daeBytes = dae,
+            fileName = "vert_attr.dae",
+            options = ColladaToGltfOptions(convertToYUp = false, applyUnitScale = false),
+        )
+
+        for (submesh in listOf(encoderParsed.submeshes.single(), converterResult.parsedModel.submeshes.single())) {
+            assertEquals(3, submesh.positions.size / 3)
+            assertEquals(3, submesh.indices.size)
+            // Vertex 0 normal: (0, 1, 0) instead of computed (0, 0, 1)
+            assertEquals(0f, submesh.normals[0], 1e-4f)
+            assertEquals(1f, submesh.normals[1], 1e-4f)
+            assertEquals(0f, submesh.normals[2], 1e-4f)
+            // Vertex 2 normal: (1, 0, 0)
+            assertEquals(1f, submesh.normals[6], 1e-4f)
+            assertEquals(0f, submesh.normals[7], 1e-4f)
+            assertEquals(0f, submesh.normals[8], 1e-4f)
+            // UVs forwarded from <vertices>
+            assertEquals(0.25f, submesh.uvs[0], 1e-4f)
+            assertEquals(0.5f, submesh.uvs[1], 1e-4f)
+            assertEquals(0.75f, submesh.uvs[2], 1e-4f)
+            assertEquals(0.5f, submesh.uvs[3], 1e-4f)
+            assertEquals(0.5f, submesh.uvs[4], 1e-4f)
+            assertEquals(0.9f, submesh.uvs[5], 1e-4f)
+        }
+    }
+
+    @Test
+    fun fanTriangulatesPolylistWithPerPrimitiveAndVerticesInputsAndSkipsDegeneratePolygons() {
+        // Includes:
+        // - A quad (vcount=4) that fan-triangulates to 2 triangles
+        // - A degenerate 2-vertex polygon (vcount=2) that must be skipped
+        // - A trailing polygon (vcount=3) with incomplete corner indices that must be ignored cleanly
+        val dae = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+              <asset>
+                <up_axis>Y_UP</up_axis>
+              </asset>
+              <library_geometries>
+                <geometry id="Poly-mesh" name="PolyQuad">
+                  <mesh>
+                    <source id="pos-src">
+                      <float_array id="pos-arr" count="12">0 0 0  1 0 0  1 1 0  0 1 0</float_array>
+                      <technique_common><accessor source="#pos-arr" count="4" stride="3"/></technique_common>
+                    </source>
+                    <source id="nrm-src">
+                      <float_array id="nrm-arr" count="3">0 0 -1</float_array>
+                      <technique_common><accessor source="#nrm-arr" count="1" stride="3"/></technique_common>
+                    </source>
+                    <source id="uv-src">
+                      <float_array id="uv-arr" count="8">0 0  1 0  1 1  0 1</float_array>
+                      <technique_common><accessor source="#uv-arr" count="4" stride="2"/></technique_common>
+                    </source>
+                    <vertices id="verts">
+                      <input semantic="POSITION" source="#pos-src"/>
+                      <input semantic="TEXCOORD" source="#uv-src"/>
+                    </vertices>
+                    <polylist count="3">
+                      <input semantic="VERTEX" source="#verts" offset="0"/>
+                      <input semantic="NORMAL" source="#nrm-src" offset="1"/>
+                      <vcount>4 2 3</vcount>
+                      <p>0 0 1 0 2 0 3 0  0 0 1 0  0 0 1</p>
+                    </polylist>
+                  </mesh>
+                </geometry>
+              </library_geometries>
+            </COLLADA>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val encoderParsed = MeshUploadEncoder.parseCollada(dae, "poly_quad.dae")
+        val converterResult = ColladaToGltfConverter.convert(
+            daeBytes = dae,
+            fileName = "poly_quad.dae",
+            options = ColladaToGltfOptions(convertToYUp = false, applyUnitScale = false),
+        )
+
+        for (submesh in listOf(encoderParsed.submeshes.single(), converterResult.parsedModel.submeshes.single())) {
+            assertEquals("PolyQuad #0", submesh.name)
+            assertEquals(4, submesh.positions.size / 3)
+            assertEquals(6, submesh.indices.size) // 2 triangles from the quad; degenerate and truncated polygons skipped
+            // Per-primitive NORMAL (0, 0, -1) preserved
+            assertEquals(0f, submesh.normals[0], 1e-4f)
+            assertEquals(0f, submesh.normals[1], 1e-4f)
+            assertEquals(-1f, submesh.normals[2], 1e-4f)
+            // <vertices> TEXCOORD preserved for all 4 quad corners
+            assertEquals(1f, submesh.uvs[4], 1e-4f)
+            assertEquals(1f, submesh.uvs[5], 1e-4f)
+            assertEquals(0f, submesh.uvs[6], 1e-4f)
+            assertEquals(1f, submesh.uvs[7], 1e-4f)
+        }
+    }
 }
