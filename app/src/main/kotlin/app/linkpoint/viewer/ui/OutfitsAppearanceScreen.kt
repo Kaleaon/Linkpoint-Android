@@ -543,10 +543,14 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                 )
             }
             items(items, key = { it.id }) { item ->
-                val isWearable = item.assetType == 5 || item.assetType == 13
-                val isAttachable = item.assetType == 6 || isWearable
-                val activeWornSlot = remember(wornWearables, item.id) {
-                    wornWearables.values.firstOrNull { it.itemId == item.id }
+                val effectiveType = inv.effectiveAssetType(item)
+                val isWearable = effectiveType == InventoryActionLogic.ASSET_CLOTHING ||
+                    effectiveType == InventoryActionLogic.ASSET_BODY_PART
+                val isObject = effectiveType == InventoryActionLogic.ASSET_OBJECT
+                val isAttachable = isObject || isWearable
+                val linkTargetId = inv.linkTargetId(item)
+                val activeWornSlot = remember(wornWearables, item.id, linkTargetId) {
+                    wornWearables.values.firstOrNull { it.itemId == item.id || it.itemId == linkTargetId }
                 }
                 Surface(
                     shape = MaterialTheme.shapes.small,
@@ -561,11 +565,11 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                         if (isAttachable) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 ThemedHudChip(
-                                    label = if (item.assetType == 6) "Attach" else "Wear",
+                                    label = if (isObject) "Attach" else "Wear",
                                     icon = Icons.Filled.Checkroom,
                                     active = true,
                                     onClick = {
-                                        if (item.assetType == 6) {
+                                        if (isObject) {
                                             attachPickerItem = item
                                         } else {
                                             val ok = host.session.wearItem(item)
@@ -592,7 +596,7 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                                         label = "Detach",
                                         icon = Icons.Filled.RemoveCircleOutline,
                                         onClick = {
-                                            val ok = host.session.detachInventoryItem(item.id)
+                                            val ok = host.session.detachInventoryItem(linkTargetId)
                                             status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
                                         },
                                         modifier = Modifier.testTag("inv_detach_${item.id}"),
@@ -603,7 +607,7 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                                         accent = cs.secondary,
                                         onClick = {
                                             host.session.rezInventoryItem(item)
-                                            status = "Rezzed ${item.name} in front of avatar"
+                                            status = "Rez request sent for ${item.name}"
                                         },
                                         modifier = Modifier.testTag("inv_rez_${item.id}"),
                                     )

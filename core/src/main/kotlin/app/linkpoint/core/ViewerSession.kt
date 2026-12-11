@@ -4269,7 +4269,67 @@ class ViewerSession(
     fun takeObject(localId: Long) {
         requireConnected()
         val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
-        circuit!!.send(Messages.deRezObject(agentId, sessionId, listOf(localId), destination = 4, destFolderId = objFolder))
+        val activeGroup = _activeGroupId.value ?: UUID(0, 0)
+        circuit!!.send(
+            Messages.deRezObject(
+                agentId = agentId,
+                sessionId = sessionId,
+                localIds = listOf(localId),
+                destination = Messages.DEST_TAKE_TO_INVENTORY,
+                destFolderId = objFolder,
+                groupId = activeGroup,
+            ),
+        )
+    }
+
+    /** Take a copy of an in-world object into inventory (DeRezObject Low 291, destination 1). */
+    fun takeCopyObject(localId: Long) {
+        requireConnected()
+        val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
+        val activeGroup = _activeGroupId.value ?: UUID(0, 0)
+        circuit!!.send(
+            Messages.deRezObject(
+                agentId = agentId,
+                sessionId = sessionId,
+                localIds = listOf(localId),
+                destination = Messages.DEST_TAKE_COPY,
+                destFolderId = objFolder,
+                groupId = activeGroup,
+            ),
+        )
+    }
+
+    /** Return an in-world object to its owner (DeRezObject Low 291, destination 9). */
+    fun returnObject(localId: Long) {
+        requireConnected()
+        val activeGroup = _activeGroupId.value ?: UUID(0, 0)
+        circuit!!.send(
+            Messages.deRezObject(
+                agentId = agentId,
+                sessionId = sessionId,
+                localIds = listOf(localId),
+                destination = Messages.DEST_RETURN_TO_OWNER,
+                destFolderId = UUID(0, 0),
+                groupId = activeGroup,
+            ),
+        )
+    }
+
+    /** Move an in-world object to Trash (DeRezObject Low 291, destination 6). */
+    fun trashObject(localId: Long) {
+        requireConnected()
+        val trashFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 14 }?.id ?: UUID(0, 0)
+        val activeGroup = _activeGroupId.value ?: UUID(0, 0)
+        circuit!!.send(
+            Messages.deRezObject(
+                agentId = agentId,
+                sessionId = sessionId,
+                localIds = listOf(localId),
+                destination = Messages.DEST_TRASH,
+                destFolderId = trashFolder,
+                groupId = activeGroup,
+            ),
+        )
     }
 
     /** Edit an object's world position and/or scale (MultipleObjectUpdate Medium 2). */
@@ -5111,43 +5171,45 @@ class ViewerSession(
     /** Rez an inventory object 2 meters in front of our avatar with authentic metadata and CRC32. */
     fun rezInventoryItem(item: InventoryItem) {
         requireConnected()
+        val resolved = resolveLinkedItem(item)
         val p = _agentPosition.value
         val ox = p?.x ?: 128f
         val oy = p?.y ?: 128f
         val oz = p?.z ?: 30f
         val dx = kotlin.math.cos(bodyYaw) * 2.0f
         val dy = kotlin.math.sin(bodyYaw) * 2.0f
+        val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         circuit!!.send(
             Messages.rezObject(
                 agentId = agentId,
                 sessionId = sessionId,
-                itemId = item.id,
-                folderId = item.parentId,
-                assetId = item.assetId ?: UUID(0, 0),
-                invType = item.invType,
-                assetType = item.assetType,
+                itemId = resolved.id,
+                folderId = resolved.parentId,
+                assetId = resolved.assetId ?: UUID(0, 0),
+                invType = resolved.invType,
+                assetType = resolved.assetType,
                 rayStart = Vec3(ox, oy, oz + 0.5f),
                 rayEnd = Vec3(ox + dx, oy + dy, oz),
-                name = item.name,
-                description = item.description,
-                groupId = item.groupId,
-                creatorId = item.creatorId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-                ownerId = item.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-                lastOwnerId = item.lastOwnerId,
-                baseMask = item.baseMask,
-                ownerMask = item.ownerMask,
-                groupMask = item.groupMask,
-                everyoneMask = item.everyoneMask,
-                nextOwnerMask = item.nextOwnerMask,
-                groupOwned = item.groupOwned,
-                flags = item.flags,
-                saleType = item.saleType,
-                salePrice = item.salePrice,
-                creationDate = item.creationDate,
-                crc32 = item.effectiveCrc32,
+                name = resolved.name,
+                description = resolved.description,
+                groupId = activeGroup,
+                creatorId = resolved.creatorId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                lastOwnerId = resolved.lastOwnerId,
+                baseMask = resolved.baseMask,
+                ownerMask = resolved.ownerMask,
+                groupMask = resolved.groupMask,
+                everyoneMask = resolved.everyoneMask,
+                nextOwnerMask = resolved.nextOwnerMask,
+                groupOwned = resolved.groupOwned,
+                flags = resolved.flags,
+                saleType = resolved.saleType,
+                salePrice = resolved.salePrice,
+                creationDate = resolved.creationDate,
+                crc32 = resolved.effectiveCrc32,
             ),
         )
-        system("Rezzing ${item.name}…")
+        system("Rezzing ${resolved.name}…")
     }
 
     /**
@@ -7636,7 +7698,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y

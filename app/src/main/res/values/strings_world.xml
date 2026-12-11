@@ -101,6 +101,13 @@
     <string name="world_sound_close_player">Close Player</string>
     <string name="world_world_action_buy">Buy \"%1$s\"</string>
     <string name="world_world_action_confirm_l">Confirm L$%1$s</string>
+    <string name="world_world_action_delete_title">Remove \"%1$s\"?</string>
+    <string name="world_world_action_delete_desc">Move to Trash keeps a recoverable copy in your Trash folder. Delete Permanently removes the object without sending it to Trash.</string>
+    <string name="world_world_action_move_to_trash">Move to Trash</string>
+    <string name="world_world_action_delete_permanently">Delete Permanently</string>
+    <string name="world_world_action_cancel">Cancel</string>
+    <string name="world_inventory_rez_in_world">Rez in World</string>
+    <string name="world_inventory_rez_in_world_desc">Place object in front of your avatar</string>
     <string name="world_world_action_owner_profile">Owner Profile</string>
     <string name="world_world_action_creator_profile">Creator Profile</string>
     <string name="world_world_action_object_name">Object Name</string>

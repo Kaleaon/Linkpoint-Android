@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Badge
@@ -507,6 +508,10 @@ fun InventoryScreen(host: ViewerHost) {
             onUnpackBox = { item ->
                 activeSheetTarget = null
                 host.unpackBoxItem(item)
+            },
+            onRezItem = { item ->
+                activeSheetTarget = null
+                host.session.rezInventoryItem(item)
             },
             onAddAnimationToAo = { item ->
                 activeSheetTarget = null
@@ -1184,6 +1189,7 @@ private fun InventoryActionBottomSheet(
     onNewNotecard: (UUID) -> Unit,
     onWearFolderOutfit: (InventoryFolder) -> Unit,
     onUnpackBox: (InventoryItem) -> Unit,
+    onRezItem: (InventoryItem) -> Unit,
     onAddAnimationToAo: (InventoryItem) -> Unit,
     onCreateSubfolder: (UUID) -> Unit,
     onRename: (InventoryTarget) -> Unit,
@@ -1301,7 +1307,7 @@ private fun InventoryActionBottomSheet(
             // Primary / type-specific item actions
             if (target is InventoryTarget.Item) {
                 val item = target.item
-                when (item.assetType) {
+                when (inv.effectiveAssetType(item)) {
                     InventoryActionLogic.ASSET_TEXTURE -> {
                         SafeListItem(
                             headlineContent = { Text("Preview Texture") },
@@ -1333,6 +1339,14 @@ private fun InventoryActionBottomSheet(
                         )
                     }
                     InventoryActionLogic.ASSET_OBJECT -> {
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.world_inventory_rez_in_world)) },
+                            supportingContent = { Text(stringResource(R.string.world_inventory_rez_in_world_desc)) },
+                            leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
+                            modifier = Modifier
+                                .clickable(role = Role.Button) { onRezItem(item) }
+                                .testTag("inventory_sheet_rez_item"),
+                        )
                         SafeListItem(
                             headlineContent = { Text("Wear / Attach") },
                             leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
