@@ -8,34 +8,13 @@ set -euo pipefail
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
-# 1. Guard against AI Studio / importer stripping executable bits on gradlew or hooks.
-check_exec_file() {
-    local path="$1"
-    if [ ! -f "$path" ]; then
-        echo "pre-commit error: required file '$path' is missing." >&2
-        exit 1
-    fi
-    if [ ! -x "$path" ]; then
-        echo "pre-commit error: '$path' is not executable on disk." >&2
-        echo "Fix with: chmod +x $path && git update-index --chmod=+x $path" >&2
-        exit 1
-    fi
-    local stage_line
-    stage_line="$(git ls-files --stage -- "$path" || true)"
-    if [ -n "$stage_line" ]; then
-        local mode="${stage_line%% *}"
-        if [ "$mode" != "100755" ]; then
-            echo "pre-commit error: '$path' has git index mode $mode (expected 100755)." >&2
-            echo "Fix with: git update-index --chmod=+x $path" >&2
-            exit 1
-        fi
-    fi
-}
-
-check_exec_file "gradlew"
-check_exec_file ".githooks/pre-commit"
-check_exec_file "tools/compile_materials.sh"
-./tools/ci/check_pinned_actions.sh
+# 1. Verify required executable permissions, Git index modes, and SHA-pinned GitHub Actions workflows.
+if ! test -x tools/ci/check_repo_guardrails.sh; then
+    echo "pre-commit error: 'tools/ci/check_repo_guardrails.sh' is missing or not executable on disk." >&2
+    echo "Fix with: chmod +x tools/ci/check_repo_guardrails.sh && git update-index --chmod=+x tools/ci/check_repo_guardrails.sh" >&2
+    exit 1
+fi
+./tools/ci/check_repo_guardrails.sh
 
 # 2. Guard against UTF-8 replacement-character (EF BF BD) corruption in staged J2K PNM fixtures.
 STAGED_PNM_FILES="$(git diff --cached --name-only --diff-filter=ACMR -- 'core/src/test/resources/j2k/*.pgm' 'core/src/test/resources/j2k/*.ppm' || true)"

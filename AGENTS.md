@@ -11,6 +11,10 @@ published APKs and report they work well).
 
 CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build target, AAR metadata check, and Android Lint gate on every pull request and `main` push. Run the exact same suite locally before committing or opening a PR:
 
+- Repository guardrails & local tooling scripts:
+  - Unified repository guardrails (verifies existence, on-disk execute bits, and Git index mode `100755` for `gradlew`, `.githooks/pre-commit`, `.githooks/pre-push`, `tools/compile_materials.sh`, `tools/ci/check_pinned_actions.sh`, and `tools/ci/check_repo_guardrails.sh`, then runs the action-pinning check): `./tools/ci/check_repo_guardrails.sh`
+  - GitHub Actions SHA-pinning check (verifies all external `uses:` references in `.github/workflows/*.yml` are pinned to 40-character commit SHAs): `./tools/ci/check_pinned_actions.sh`
+  - Filament material compiler (compiles `materials/*.mat` into `app/src/main/assets/materials/*.filamat` using Filament `matc`): `MATC=/path/to/matc ./tools/compile_materials.sh` (or `./tools/compile_materials.sh` when `matc` is on `PATH`)
 - Full CI check suite (all modules + AAR metadata + lint + debug & release APKs):
   `./gradlew :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --build-cache`
 - Individual checks:
@@ -27,15 +31,16 @@ CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build t
   Needs `dotnet-sdk-8.0` and `libgdiplus`. Exit code is the result; `LIVE ...` lines in the Gradle output show what was measured.
 - Live tests are in `core/src/test/kotlin/app/linkpoint/core/OpenSimLiveTest.kt` and skip themselves unless `OPENSIM_LOGIN_URL` is set.
 
-## Pre-commit hook
+## Git hooks
 
-Enable the tracked Git pre-commit guardrail once per clone (configures `core.hooksPath = .githooks` and ensures `gradlew` + `.githooks/pre-commit` are executable):
+Enable the tracked Git hooks once per clone (configures `core.hooksPath = .githooks` and ensures `gradlew`, `.githooks/pre-commit`, and `.githooks/pre-push` are executable):
 
 ```sh
 ./gradlew installGitHooks   # or: git config core.hooksPath .githooks
 ```
 
-Run the pre-commit guardrail directly at any time: `./.githooks/pre-commit`
+- `.githooks/pre-commit` runs `./tools/ci/check_repo_guardrails.sh`, checks staged J2K PNM fixtures for UTF-8 replacement corruption, and runs the Gradle unit test, AAR metadata, and Android Lint guardrails. Run it directly at any time: `./.githooks/pre-commit`
+- `.githooks/pre-push` blocks direct pushes targeting `refs/heads/main` so changes go through pull requests.
 
 ## Conventions
 
