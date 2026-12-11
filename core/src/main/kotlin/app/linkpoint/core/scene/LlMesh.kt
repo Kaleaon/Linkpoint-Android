@@ -25,6 +25,11 @@ object LlMesh {
     ) {
         /** Joints this viewer's avatar skeleton does not know (custom or Bento bones); informational. */
         val unknownJoints: List<String> get() = jointNames.filterNot { AvatarSkeleton.isKnown(it) }
+
+        /** Lazily precomputed static bind invariants shared across posed frames. */
+        internal val prepared: MeshSkinner.PreparedSkin by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            MeshSkinner.prepareSkin(this)
+        }
     }
 
     class Decoded(val lod: String, val faces: List<MeshFace>, val hasSkin: Boolean, val skin: MeshSkin? = null)
