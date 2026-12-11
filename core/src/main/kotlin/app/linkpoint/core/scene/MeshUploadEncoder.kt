@@ -450,7 +450,7 @@ object MeshUploadEncoder {
     }
 
     fun parseCollada(xmlBytes: ByteArray, fileName: String = "mesh.dae"): ParsedModel {
-        val doc = ColladaDomParser.parseDocument(xmlBytes)
+        val doc = ColladaDomParser.parseDocument(xmlBytes, wrapErrors = false)
         val submeshes = ColladaDomParser.parseGeometries(doc).map { prim ->
             val normArr = prim.normals ?: ColladaDomParser.computeNormals(
                 prim.positions,
