@@ -151,10 +151,15 @@ class LindenPaymentModalTest {
         assertTrue("Top bar balance pill must be tappable", rootSrc.contains("topbar_balance_pill"))
         assertTrue("Root must mount BalanceAndPaymentsDialog", rootSrc.contains("BalanceAndPaymentsDialog("))
         assertTrue("Root must mount LindenPaymentModal", rootSrc.contains("LindenPaymentModal("))
+        assertTrue(
+            "HeaderActionIcons(ShellChromeState) must forward state.onOpenBalance",
+            rootSrc.contains("onOpenBalance = state.onOpenBalance"),
+        )
+        val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
         assertEquals(
-            "All 8 Layout Pack shells must pass onOpenBalance to HeaderActionIcons",
+            "All 8 Root Layout Pack shells must render ShellHeaderRow or HeaderActionIcons(state)",
             8,
-            Regex("""HeaderActionIcons\(\s*balance\s*,\s*onOpenBalance""").findAll(rootSrc).count(),
+            Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""").findAll(rootShellsSrc).count(),
         )
     }
 }

@@ -119,22 +119,32 @@ class ProfileIntegrationTest {
         assertTrue("Root must collect host.profileTarget", rootSrc.contains("host.profileTarget.collectAsState()"))
         assertTrue("Root must mount ProfileDialog for profileTarget", rootSrc.contains("ProfileDialog("))
         assertTrue("HeaderActionIcons must expose topbar_my_profile_button", rootSrc.contains("topbar_my_profile_button"))
+        assertTrue(
+            "HeaderActionIcons(ShellChromeState) must forward state.onOpenMyProfile",
+            rootSrc.contains("onOpenMyProfile = state.onOpenMyProfile"),
+        )
+        assertTrue(
+            "ShellHeaderRow must default trailingActions to HeaderActionIcons(state)",
+            rootSrc.contains("trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) }"),
+        )
+        val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""")
+        val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
         assertEquals(
-            "All 8 Root Layout Pack shells must forward onOpenMyProfile to HeaderActionIcons",
+            "All 8 Root Layout Pack shells must render ShellHeaderRow or HeaderActionIcons(state)",
             8,
-            Regex("""HeaderActionIcons\(\s*balance\s*,\s*onOpenBalance\s*,\s*onOpenMyProfile""").findAll(rootSrc).count(),
+            shellHeaderOrActions.findAll(rootShellsSrc).count(),
         )
         val designShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
         assertEquals(
-            "All 4 DesignPackShells must forward onOpenMyProfile to HeaderActionIcons",
+            "All 4 DesignPackShells must render ShellHeaderRow or HeaderActionIcons(state)",
             4,
-            Regex("""HeaderActionIcons\(\s*balance\s*,\s*onOpenBalance\s*,\s*onOpenMyProfile""").findAll(designShellsSrc).count(),
+            shellHeaderOrActions.findAll(designShellsSrc).count(),
         )
         val classicShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt").readText()
         assertEquals(
-            "All 5 ClassicAppShells must forward onOpenMyProfile to HeaderActionIcons",
+            "All 5 ClassicAppShells must render ShellHeaderRow or HeaderActionIcons(state)",
             5,
-            Regex("""HeaderActionIcons\(\s*balance\s*,\s*onOpenBalance\s*,\s*onOpenMyProfile""").findAll(classicShellsSrc).count(),
+            shellHeaderOrActions.findAll(classicShellsSrc).count(),
         )
 
         val moreSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt").readText()
