@@ -1708,6 +1708,7 @@ class ViewerSession(
                     val caps = seedResult.caps
                     reusedCaps = null
                     if (!wasReused) {
+                        configureRegionAppearanceSsa(caps, seedResult.simulatorFeatures)
                         _capabilities.value = caps
                         if (caps.containsKey("ObjectMedia")) {
                             scene.markAllMediaDirty()
@@ -1724,7 +1725,6 @@ class ViewerSession(
                                 seedAlreadyFetched = true,
                             )
                         }
-                        configureRegionAppearanceSsa(caps, seedResult.simulatorFeatures)
                         launch { fetchOfflineMsgs(caps) }
                         caps["ExtEnvironment"]?.let { url ->
                             environmentBaseUrl = url
@@ -1938,6 +1938,7 @@ class ViewerSession(
                                 try {
                                     val refreshedResult = Caps.fetchWithFeatures(http, seed).also { seedCapabilityConsumed = true }
                                     val refreshed = refreshedResult.caps
+                                    configureRegionAppearanceSsa(refreshed, refreshedResult.simulatorFeatures)
                                     _capabilities.value = refreshed
                                     if (refreshed.containsKey("ObjectMedia")) {
                                         scene.markAllMediaDirty()
@@ -1952,7 +1953,6 @@ class ViewerSession(
                                             seedAlreadyFetched = true,
                                         )
                                     }
-                                    configureRegionAppearanceSsa(refreshed, refreshedResult.simulatorFeatures)
                                     refreshed["ExtEnvironment"]?.let { url ->
                                         environmentBaseUrl = url
                                         if (!preserveEnvironment || regionEnvironment === RegionEnvironment.FALLBACK) {
