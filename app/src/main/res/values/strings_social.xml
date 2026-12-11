@@ -204,7 +204,6 @@
     <string name="social_voice_call_accept">Accept</string>
     <string name="social_voice_call_decline">Decline</string>
     <string name="social_info_detach">Detach</string>
-    <string name="social_info_add_layer">Add Layer</string>
     <string name="social_info_copy_to_folder">Copy to Folder…</string>
     <string name="social_info_create_link">Create Link…</string>
     <string name="social_info_create_link_for">Create Link for \"%1$s\"</string>
@@ -218,7 +217,6 @@
     <string name="social_info_outfit_items_in_folder">Outfit items in folder</string>
     <string name="social_info_inside_folder">Inside: %1$s</string>
     <string name="social_info_move_named">Move \"%1$s\"</string>
-    <string name="social_info_no_matching_destination_folders">No matching destination folders.</string>
     <string name="social_info_copy_named">Copy \"%1$s\"</string>
     <string name="social_info_permanently_delete_named">Permanently delete \"%1$s\"? This cannot be undone.</string>
     <string name="social_info_landmark_no_destination_asset">This landmark has no destination asset ID.</string>
@@ -227,7 +225,6 @@
     <string name="social_info_attach_to_slot">Attach to slot</string>
     <string name="social_info_rez_in_world">Rez in World</string>
     <string name="social_info_updates_wearable_layer_outfit">Updates %1$s wearable layer &amp; Current Outfit</string>
-    <string name="social_info_wear_on_top_of_layers">Wear on top of existing %1$s layers</string>
     <string name="social_info_remove_from_layer">Remove from %1$s</string>
     <string name="social_info_protected_system_folders">Protected system folders cannot be renamed, moved, or deleted.</string>
     <string name="social_info_from_sender">From %1$s</string>
@@ -240,4 +237,30 @@
     <string name="social_info_invited_by">Invited by %1$s</string>
     <string name="social_people_request_teleport">Request Teleport</string>
     <string name="social_people_pay_linden">Pay L$</string>
+    <string name="notif_channel_local_chat_name">Local Chat</string>
+    <string name="notif_channel_local_chat_desc">Nearby local chat and in-world object messages</string>
+    <string name="notif_channel_group_chat_name">Group Chat &amp; Notices</string>
+    <string name="notif_channel_group_chat_desc">Group chat conversations and group notices</string>
+    <string name="notif_channel_private_im_name">Private Instant Messages</string>
+    <string name="notif_channel_private_im_desc">Direct instant messages from residents</string>
+    <plurals name="notif_summary_local_chat">
+        <item quantity="one">%1$d new local chat message</item>
+        <item quantity="other">%1$d new local chat messages</item>
+    </plurals>
+    <plurals name="notif_summary_group_chat">
+        <item quantity="one">%1$d new group message</item>
+        <item quantity="other">%1$d new group messages</item>
+    </plurals>
+    <plurals name="notif_summary_private_im">
+        <item quantity="one">%1$d new instant message</item>
+        <item quantity="other">%1$d new instant messages</item>
+    </plurals>
+    <plurals name="notif_unread_messages">
+        <item quantity="one">%1$d unread message</item>
+        <item quantity="other">%1$d unread messages</item>
+    </plurals>
+    <plurals name="notif_conversation_count">
+        <item quantity="one">%1$d conversation</item>
+        <item quantity="other">%1$d conversations</item>
+    </plurals>
 </resources>
