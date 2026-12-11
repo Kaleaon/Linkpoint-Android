@@ -47,6 +47,8 @@ class MockGrid(
     val extraSkeletonFolders = java.util.concurrent.CopyOnWriteArrayList<MockInventoryFolderSpec>()
     val extraFolderItems = java.util.concurrent.ConcurrentHashMap<UUID, List<MockInventoryItemSpec>>()
     @Volatile var failInventoryFetch: Boolean = false
+    /** Whether to reply to `Msg.LinkInventoryItem` with `Msg.UpdateCreateInventoryItem`. */
+    @Volatile var replyToLinkInventoryItem: Boolean = true
     val packetsReceived = java.util.concurrent.CopyOnWriteArrayList<Int>()
     val lureAccepted = java.util.concurrent.CopyOnWriteArrayList<UUID>()
     val friendshipAccepted = java.util.concurrent.CopyOnWriteArrayList<UUID>()
@@ -389,6 +391,61 @@ class MockGrid(
                     Msg.TeleportLureRequest -> { val r = WireReader(p.body); r.uuid(); r.uuid(); lureAccepted += r.uuid() }
                     Msg.AcceptFriendship -> { val r = WireReader(p.body); r.uuid(); r.uuid(); friendshipAccepted += r.uuid() }
                     Msg.DeclineFriendship -> { val r = WireReader(p.body); r.uuid(); r.uuid(); friendshipDeclined += r.uuid() }
+                    Msg.LinkInventoryItem -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        val callbackId = r.u32()
+                        val folderId = r.uuid()
+                        val transactionId = r.uuid()
+                        val oldItemId = r.uuid()
+                        val assetType = r.u8()
+                        val invType = r.u8()
+                        val name = r.str1()
+                        val description = r.str1()
+                        val linkId = UUID.randomUUID()
+                        extraFolderItems[folderId] = extraFolderItems[folderId].orEmpty() + MockInventoryItemSpec(
+                            id = linkId,
+                            parentId = folderId,
+                            name = name,
+                            assetType = assetType,
+                            invType = invType,
+                            assetId = oldItemId,
+                        )
+                        send(
+                            Outgoing(
+                                Msg.UpdateCreateInventoryItem,
+                                WireWriter()
+                                    .uuid(agent)
+                                    .bool(true)
+                                    .uuid(transactionId)
+                                    .u8(1)
+                                    .uuid(linkId)
+                                    .uuid(folderId)
+                                    .u32(callbackId)
+                                    .uuid(agent)
+                                    .uuid(agent)
+                                    .uuid(Messages.NULL_UUID)
+                                    .u32(0x7FFFFFFFL)
+                                    .u32(0x7FFFFFFFL)
+                                    .u32(0L)
+                                    .u32(0L)
+                                    .u32(0x7FFFFFFFL)
+                                    .bool(false)
+                                    .uuid(oldItemId)
+                                    .u8(assetType and 0xFF)
+                                    .u8(invType and 0xFF)
+                                    .u32(0L)
+                                    .u8(0)
+                                    .s32(0)
+                                    .str1(name)
+                                    .str1(description)
+                                    .s32(0)
+                                    .u32(0L)
+                                    .toByteArray(),
+                                true,
+                            ),
+                        )
+                    }
                     Msg.ObjectGrab -> {
                         val r = WireReader(p.body)
                         r.uuid(); r.uuid()
@@ -608,69 +665,49 @@ class MockGrid(
                         val folderId = r.uuid()
                         val transactionId = r.uuid()
                         val oldItemId = r.uuid()
-                        val assetType = r.s8()
-                        val invType = r.s8()
+                        val assetType = r.u8()
+                        val invType = r.u8()
                         val name = r.str1()
                         val description = r.str1()
-                        val linkId = UUID.randomUUID()
-                        val spec = MockInventoryItemSpec(
-                            id = linkId,
-                            parentId = folderId,
-                            name = name,
-                            assetType = assetType,
-                            invType = invType,
-                            assetId = oldItemId,
-                            flags = 0,
-                            desc = description,
-                        )
-                        extraFolderItems.compute(folderId) { _, existing -> existing.orEmpty() + spec }
-                        send(
-                            Outgoing(
-                                Msg.UpdateCreateInventoryItem,
-                                WireWriter()
-                                    .uuid(agent)
-                                    .bool(true) // SimApproved
-                                    .uuid(transactionId)
-                                    .u8(1) // count
-                                    .uuid(linkId)
-                                    .uuid(folderId)
-                                    .u32(callbackId)
-                                    .uuid(agent) // CreatorID
-                                    .uuid(agent) // OwnerID
-                                    .uuid(Messages.NULL_UUID) // GroupID
-                                    .u32(0x7FFFFFFFL) // BaseMask
-                                    .u32(0x7FFFFFFFL) // OwnerMask
-                                    .u32(0L) // GroupMask
-                                    .u32(0L) // EveryoneMask
-                                    .u32(0x7FFFFFFFL) // NextOwnerMask
-                                    .bool(false) // GroupOwned
-                                    .uuid(oldItemId) // AssetID (link target)
-                                    .u8(assetType)
-                                    .u8(invType)
-                                    .u32(0L) // Flags
-                                    .u8(0) // SaleType
-                                    .s32(0) // SalePrice
-                                    .str1(name)
-                                    .str1(description)
-                                    .s32(0) // CreationDate
-                                    .u32(0L) // CRC
-                                    .toByteArray(),
-                                reliable = true,
-                            ),
-                        )
-                    }
-                    Msg.RemoveInventoryItem -> {
-                        val r = WireReader(p.body)
-                        r.uuid(); r.uuid() // AgentID, SessionID
-                        val count = r.u8()
-                        val ids = HashSet<UUID>(count)
-                        repeat(count) { ids += r.uuid() }
-                        if (ids.isNotEmpty()) {
-                            for (folderId in extraFolderItems.keys.toList()) {
-                                extraFolderItems.computeIfPresent(folderId) { _, existing ->
-                                    existing.filterNot { it.id in ids }
-                                }
+                        if (replyToLinkInventoryItem) {
+                            var linkId = UUID.randomUUID()
+                            while (linkId == oldItemId || linkId == Messages.NULL_UUID) {
+                                linkId = UUID.randomUUID()
                             }
+                            send(
+                                Outgoing(
+                                    Msg.UpdateCreateInventoryItem,
+                                    WireWriter()
+                                        .uuid(agent)
+                                        .bool(true)
+                                        .uuid(transactionId)
+                                        .u8(1)
+                                        .uuid(linkId)
+                                        .uuid(folderId)
+                                        .u32(callbackId)
+                                        .uuid(agent)
+                                        .uuid(agent)
+                                        .uuid(Messages.NULL_UUID)
+                                        .u32(0x7FFFFFFFL)
+                                        .u32(0x7FFFFFFFL)
+                                        .u32(0L)
+                                        .u32(0L)
+                                        .u32(0x7FFFFFFFL)
+                                        .bool(false)
+                                        .uuid(oldItemId)
+                                        .u8(assetType and 0xFF)
+                                        .u8(invType and 0xFF)
+                                        .u32(0L)
+                                        .u8(0)
+                                        .s32(0)
+                                        .str1(name)
+                                        .str1(description)
+                                        .s32(0)
+                                        .u32(0L)
+                                        .toByteArray(),
+                                    true,
+                                ),
+                            )
                         }
                     }
                     Msg.LogoutRequest -> send(Msg.LogoutReply, WireWriter().uuid(agent).uuid(session).u8(1).uuid(UUID(0, 0)).toByteArray())
