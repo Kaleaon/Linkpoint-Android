@@ -1,0 +1,339 @@
+package app.linkpoint.viewer
+
+import android.content.Context
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.PowerManager
+import app.linkpoint.core.model.ConnectionState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Foreground service capability flags resolved in pure Kotlin and mapped to Android
+ * [android.content.pm.ServiceInfo] constants behind API-level checks in [ViewerService].
+ */
+enum class ForegroundServiceCapability {
+    REMOTE_MESSAGING,
+    DATA_SYNC,
+    MEDIA_PLAYBACK,
+    MICROPHONE,
+}
+
+/**
+ * Resolves the required foreground service capabilities for [sdkInt].
+ *
+ * On Android 14+ (API 34+), [ForegroundServiceCapability.REMOTE_MESSAGING] is used as the
+ * primary type for persistent Second Life / OpenSimulator chat & session connections so the
+ * service is not subject to Android 15's 6-hour `dataSync` cap. Older API 29-33 devices fall
+ * back to [ForegroundServiceCapability.DATA_SYNC].
+ */
+internal fun resolveForegroundServiceCapabilities(
+    sdkInt: Int,
+    voiceActive: Boolean,
+    mediaActive: Boolean,
+    hasRecordAudioPermission: Boolean,
+): Set<ForegroundServiceCapability> {
+    if (sdkInt < Build.VERSION_CODES.Q) return emptySet()
+    val result = linkedSetOf<ForegroundServiceCapability>()
+    if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        result += ForegroundServiceCapability.REMOTE_MESSAGING
+    } else {
+        result += ForegroundServiceCapability.DATA_SYNC
+    }
+    if (mediaActive) {
+        result += ForegroundServiceCapability.MEDIA_PLAYBACK
+    }
+    if (voiceActive && hasRecordAudioPermission && sdkInt >= Build.VERSION_CODES.R) {
+        result += ForegroundServiceCapability.MICROPHONE
+    }
+    return result
+}
+
+/**
+ * Lumiya `OnlineNotificationInfo`-inspired immutable model that formats the ongoing
+ * foreground service notification title and status line from live grid/region state.
+ */
+data class ConnectionNotificationInfo(
+    val connectionState: ConnectionState = ConnectionState.CONNECTED,
+    val gridName: String? = null,
+    val regionName: String? = null,
+    val voiceActive: Boolean = false,
+    val mediaActive: Boolean = false,
+    val nowPlaying: String? = null,
+    val statusOverride: String? = null,
+    val masterMuted: Boolean = false,
+) {
+    fun formatTitle(
+        appName: String = "Linkpoint",
+        connectedFallbackTitle: String? = null,
+    ): String {
+        val cleanApp = appName.trim().ifBlank { "Linkpoint" }
+        val cleanGrid = gridName?.trim()?.takeIf { it.isNotBlank() }
+        val fallbackConnected = connectedFallbackTitle?.trim()?.takeIf { it.isNotBlank() } ?: "$cleanApp is connected"
+        return when (connectionState) {
+            ConnectionState.CONNECTED -> if (cleanGrid != null) "$cleanApp · $cleanGrid" else fallbackConnected
+            ConnectionState.CONNECTING -> if (cleanGrid != null) "$cleanApp · Connecting to $cleanGrid" else "$cleanApp · Connecting"
+            ConnectionState.RECONNECTING -> if (cleanGrid != null) "$cleanApp · Reconnecting ($cleanGrid)" else "$cleanApp · Reconnecting"
+            ConnectionState.LOGGING_OUT -> "$cleanApp · Disconnecting"
+            ConnectionState.DISCONNECTED -> cleanApp
+        }
+    }
+
+    fun formatContentText(): String {
+        val cleanRegion = regionName?.trim()?.takeIf { it.isNotBlank() }
+        val cleanStatus = statusOverride?.trim()?.takeIf { it.isNotBlank() }
+        val cleanNowPlaying = nowPlaying?.trim()?.takeIf { it.isNotBlank() }
+        val primary = cleanStatus ?: when (connectionState) {
+            ConnectionState.CONNECTED -> if (cleanRegion != null) "Region: $cleanRegion" else "Connected"
+            ConnectionState.CONNECTING -> if (cleanRegion != null) "Connecting to $cleanRegion…" else "Connecting to grid…"
+            ConnectionState.RECONNECTING -> if (cleanRegion != null) "Reconnecting to $cleanRegion…" else "Reconnecting…"
+            ConnectionState.LOGGING_OUT -> "Disconnecting…"
+            ConnectionState.DISCONNECTED -> "Disconnected"
+        }
+        val parts = buildList {
+            add(primary)
+            if (masterMuted) add("Audio muted")
+            if (voiceActive) add("Voice active")
+            if (mediaActive && !masterMuted) add(cleanNowPlaying ?: "Music playing")
+        }
+        return parts.joinToString(" • ")
+    }
+}
+
+/**
+ * Tracks visible UI Activity count so the application-scoped session layer can accurately
+ * observe foreground/background transitions without dropping the session on Activity stop,
+ * pause, or configuration recreation.
+ */
+class SessionLifecycleTracker(
+    initialVisibleCount: Int = 0,
+    private val onTransition: ((inForeground: Boolean) -> Unit)? = null,
+) {
+    private val lock = Any()
+    private val _visibleActivityCount = MutableStateFlow(initialVisibleCount.coerceAtLeast(0))
+    val visibleActivityCount: StateFlow<Int> = _visibleActivityCount.asStateFlow()
+
+    private val _appInForeground = MutableStateFlow(initialVisibleCount > 0)
+    val appInForeground: StateFlow<Boolean> = _appInForeground.asStateFlow()
+
+    fun onActivityStarted() {
+        val becameForeground = synchronized(lock) {
+            val prev = _visibleActivityCount.value
+            val next = prev + 1
+            _visibleActivityCount.value = next
+            val transitioned = prev == 0 && next > 0
+            if (transitioned) {
+                _appInForeground.value = true
+            }
+            transitioned
+        }
+        if (becameForeground) {
+            onTransition?.invoke(true)
+        }
+    }
+
+    fun onActivityStopped() {
+        val becameBackground = synchronized(lock) {
+            val prev = _visibleActivityCount.value
+            val next = (prev - 1).coerceAtLeast(0)
+            _visibleActivityCount.value = next
+            val transitioned = prev > 0 && next == 0
+            if (transitioned) {
+                _appInForeground.value = false
+            }
+            transitioned
+        }
+        if (becameBackground) {
+            onTransition?.invoke(false)
+        }
+    }
+
+    companion object {
+        /**
+         * Determines whether the foreground service and active session resources should be torn
+         * down. Sessions stay alive across backgrounding, active handshakes, reconnects, and
+         * scheduled auto-reconnect windows; teardown occurs only on explicit user disconnect or
+         * unrecoverable disconnect when auto-reconnect will not run.
+         */
+        fun shouldStopService(
+            state: ConnectionState,
+            willAutoReconnect: Boolean,
+            explicitDisconnect: Boolean,
+        ): Boolean {
+            if (explicitDisconnect) return true
+            return state == ConnectionState.DISCONNECTED && !willAutoReconnect
+        }
+    }
+}
+
+/** Minimal abstraction over Android [WifiManager.WifiLock] for JVM unit testing. */
+interface WifiLockHandle {
+    val isHeld: Boolean
+    fun acquire()
+    fun release()
+}
+
+/** Minimal abstraction over Android [PowerManager.WakeLock] for JVM unit testing. */
+interface WakeLockHandle {
+    val isHeld: Boolean
+    fun acquire(timeoutMs: Long)
+    fun release()
+}
+
+/**
+ * Coordinates Android `WifiLock` (bound to `keep_wifi_on` and active session state) and a
+ * safely bounded-timeout `PowerManager.PARTIAL_WAKE_LOCK` scoped to reconnect windows and
+ * critical background handshakes.
+ */
+class PowerAndWifiLockManager(
+    private val wifiLockFactory: () -> WifiLockHandle?,
+    private val wakeLockFactory: () -> WakeLockHandle?,
+) {
+    private val lock = Any()
+    private var wifiLock: WifiLockHandle? = null
+    private var wakeLock: WakeLockHandle? = null
+    private val activeWakeReasons = linkedSetOf<String>()
+
+    val isWifiLockHeld: Boolean
+        get() = synchronized(lock) { wifiLock?.isHeld == true }
+
+    val isWakeLockHeld: Boolean
+        get() = synchronized(lock) { wakeLock?.isHeld == true }
+
+    val activeWakeLockReasons: Set<String>
+        get() = synchronized(lock) { activeWakeReasons.toSet() }
+
+    /**
+     * Acquires the Wi-Fi lock iff [keepWifiOn] is enabled and [sessionActive] is true;
+     * otherwise releases it immediately.
+     */
+    fun syncWifiLock(keepWifiOn: Boolean, sessionActive: Boolean) {
+        synchronized(lock) {
+            val want = keepWifiOn && sessionActive
+            if (want) {
+                val handle = wifiLock ?: runCatching { wifiLockFactory() }.getOrNull()?.also { wifiLock = it }
+                if (handle != null && !handle.isHeld) {
+                    runCatching { handle.acquire() }
+                }
+            } else {
+                releaseWifiLockLocked()
+            }
+        }
+    }
+
+    /**
+     * Acquires a bounded-timeout `PARTIAL_WAKE_LOCK` for [reason] (e.g. reconnect window or
+     * background login handshake). Timeout is clamped to [MIN_WAKE_LOCK_TIMEOUT_MS]..[MAX_WAKE_LOCK_TIMEOUT_MS]
+     * so the wake lock can never be held indefinitely.
+     */
+    fun acquireHandshakeWakeLock(
+        reason: String,
+        timeoutMs: Long = DEFAULT_WAKE_LOCK_TIMEOUT_MS,
+    ) {
+        val cleanReason = reason.trim().ifBlank { "handshake" }
+        val boundedTimeoutMs = timeoutMs.coerceIn(MIN_WAKE_LOCK_TIMEOUT_MS, MAX_WAKE_LOCK_TIMEOUT_MS)
+        synchronized(lock) {
+            activeWakeReasons += cleanReason
+            val handle = wakeLock ?: runCatching { wakeLockFactory() }.getOrNull()?.also { wakeLock = it }
+            if (handle != null) {
+                runCatching { handle.acquire(boundedTimeoutMs) }
+            }
+        }
+    }
+
+    /** Releases the scoped wake lock reason; releases the underlying wake lock when no reasons remain. */
+    fun releaseHandshakeWakeLock(reason: String) {
+        val cleanReason = reason.trim().ifBlank { "handshake" }
+        synchronized(lock) {
+            activeWakeReasons -= cleanReason
+            if (activeWakeReasons.isEmpty()) {
+                releaseWakeLockLocked()
+            }
+        }
+    }
+
+    /** Runs [block] while holding a bounded-timeout wake lock for [reason], releasing in `finally`. */
+    suspend inline fun <T> withWakeLock(
+        reason: String,
+        timeoutMs: Long = DEFAULT_WAKE_LOCK_TIMEOUT_MS,
+        block: () -> T,
+    ): T {
+        acquireHandshakeWakeLock(reason, timeoutMs)
+        return try {
+            block()
+        } finally {
+            releaseHandshakeWakeLock(reason)
+        }
+    }
+
+    /** Unconditionally releases both Wi-Fi and partial wake locks. */
+    fun releaseAll() {
+        synchronized(lock) {
+            activeWakeReasons.clear()
+            releaseWakeLockLocked()
+            releaseWifiLockLocked()
+        }
+    }
+
+    private fun releaseWifiLockLocked() {
+        wifiLock?.let { handle ->
+            if (handle.isHeld) {
+                runCatching { handle.release() }
+            }
+        }
+        wifiLock = null
+    }
+
+    private fun releaseWakeLockLocked() {
+        wakeLock?.let { handle ->
+            if (handle.isHeld) {
+                runCatching { handle.release() }
+            }
+        }
+        wakeLock = null
+    }
+
+    companion object {
+        const val MIN_WAKE_LOCK_TIMEOUT_MS = 5_000L
+        const val DEFAULT_WAKE_LOCK_TIMEOUT_MS = 60_000L
+        const val MAX_WAKE_LOCK_TIMEOUT_MS = 120_000L
+
+        private const val WIFI_LOCK_TAG = "Linkpoint:GridWifiLock"
+        private const val WAKE_LOCK_TAG = "Linkpoint:ReconnectWakeLock"
+
+        fun create(context: Context): PowerAndWifiLockManager {
+            val appCtx = context.applicationContext
+            return PowerAndWifiLockManager(
+                wifiLockFactory = {
+                    val wm = appCtx.getSystemService(WifiManager::class.java) ?: return@PowerAndWifiLockManager null
+                    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                    } else {
+                        @Suppress("DEPRECATION")
+                        WifiManager.WIFI_MODE_FULL
+                    }
+                    val nativeLock = wm.createWifiLock(mode, WIFI_LOCK_TAG).apply {
+                        setReferenceCounted(false)
+                    }
+                    object : WifiLockHandle {
+                        override val isHeld: Boolean get() = nativeLock.isHeld
+                        override fun acquire() = nativeLock.acquire()
+                        override fun release() = nativeLock.release()
+                    }
+                },
+                wakeLockFactory = {
+                    val pm = appCtx.getSystemService(PowerManager::class.java) ?: return@PowerAndWifiLockManager null
+                    val nativeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG).apply {
+                        setReferenceCounted(false)
+                    }
+                    object : WakeLockHandle {
+                        override val isHeld: Boolean get() = nativeLock.isHeld
+                        override fun acquire(timeoutMs: Long) = nativeLock.acquire(timeoutMs)
+                        override fun release() = nativeLock.release()
+                    }
+                },
+            )
+        }
+    }
+}

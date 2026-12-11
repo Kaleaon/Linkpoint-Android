@@ -75,6 +75,7 @@ fun AreaSearchPanel(
     val knownNames by session.knownNames.collectAsState()
     val isSeated by session.isSeated.collectAsState()
     var resolvingCount by remember { mutableIntStateOf(0) }
+    var sitStandStatus by remember { mutableStateOf<String?>(null) }
     var detailsHit by remember { mutableStateOf<PickHit?>(null) }
 
     // Prefetch missing object names so rows resolve from placeholders to real names.
@@ -216,6 +217,15 @@ fun AreaSearchPanel(
             )
         }
 
+        sitStandStatus?.let { status ->
+            Text(
+                text = status,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
+
         if (results.isEmpty()) {
             Text(
                 text = stringResource(R.string.world_area_search_no_matching_objects_or_residents),
@@ -258,9 +268,15 @@ fun AreaSearchPanel(
                         },
                         isSeated = isSeated,
                         onSit = {
-                            item.fullId?.let { session.sitOn(it) }
+                            item.fullId?.let { id ->
+                                val ok = session.sitOn(id)
+                                sitStandStatus = if (ok) null else "Sit blocked by RLVa"
+                            }
                         },
-                        onStand = { session.standUp() },
+                        onStand = {
+                            val ok = session.standUp()
+                            sitStandStatus = if (ok) null else "Stand blocked by RLVa"
+                        },
                         onInspect = {
                             session.scene.get(item.localId)?.let { obj ->
                                 detailsHit = PickHit(
@@ -320,7 +336,7 @@ private fun AreaSearchResultRow(
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag("area_search_row_${item.localId}"),
         shape = MaterialTheme.shapes.small,
         color = if (isBeaconActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
         border = BorderStroke(1.dp, if (isBeaconActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
@@ -456,7 +472,9 @@ private fun AreaSearchResultRow(
             if (!item.isAvatar) {
                 IconButton(
                     onClick = onTouch,
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("area_search_touch_${item.localId}"),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.TouchApp,
