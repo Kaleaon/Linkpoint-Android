@@ -794,7 +794,10 @@ class ViewerHost(
                     } else {
                         bugReporter.captureEvent(
                             severity = BugReportSeverity.NETWORK_ERROR,
-                            title = "[${err.code}] ${err.category}: ${err.message.take(72)}",
+                            // Title is code+category only (matching ErrorRecoveryComponents): the
+                            // message suffix split one failure into two fingerprints/reports
+                            // ("[CAPS_FETCH] caps" vs "[CAPS_FETCH] caps: Operation failed…").
+                            title = "[${err.code}] ${err.category}",
                             message = err.message,
                             details = "attempts=${err.attempts}; details=${err.details ?: emptyMap<String, String>()}",
                         )

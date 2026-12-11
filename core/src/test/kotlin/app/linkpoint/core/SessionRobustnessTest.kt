@@ -161,6 +161,69 @@ class SessionRobustnessTest {
         }
     }
 
+    @Test fun malformedInventoryRecordsAreSkippedNotFatal() = runBlocking {
+        // 2.0.36 fatal (fingerprint 5f65089e…): one inventory item without an ID threw
+        // IOException out of the whole folder fetch. Bad records are dropped; good ones land.
+        FakeSim().use { sim ->
+            val sc = scope()
+            val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+            val goodItemId = UUID.fromString("10000000-0000-4000-8000-000000000001")
+            val goodChildId = UUID.fromString("00000000-0000-4000-8000-0000000000aa")
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://caps.test/inv")).toByteArray(),
+                    )
+                    url.endsWith("/inv") -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "folders" to listOf(
+                                    mapOf(
+                                        "folder_id" to rootId,
+                                        "categories" to listOf(
+                                            mapOf("category_id" to goodChildId, "parent_id" to rootId, "name" to "Good Folder"),
+                                            mapOf("parent_id" to rootId, "name" to "No ID Folder"),
+                                        ),
+                                        "items" to listOf(
+                                            mapOf(
+                                                "item_id" to goodItemId, "parent_id" to rootId,
+                                                "name" to "Good Item", "type" to "notecard", "inv_type" to "notecard",
+                                            ),
+                                            mapOf("parent_id" to rootId, "name" to "No ID Item", "type" to "notecard"),
+                                            mapOf(
+                                                "item_id" to UUID.randomUUID(),
+                                                "parent_id" to UUID.randomUUID(),
+                                                "name" to "Wrong Parent Item", "type" to "notecard",
+                                            ),
+                                        ),
+                                    ),
+                                    mapOf("categories" to emptyList<Any>(), "items" to emptyList<Any>()),
+                                ),
+                            ),
+                        ).toByteArray(),
+                    )
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val recovery = ErrorRecoveryManager(BasicNetworkMonitor(initialOnline = true), sc)
+            val s = ViewerSession(http, sc, errorRecoveryManager = recovery)
+            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            eventually { s.capabilities.value["FetchInventoryDescendents2"] }
+            s.fetchInventoryFolder(rootId) // must not throw
+            val items = s.inventory.value.items[rootId].orEmpty()
+            assertEquals(listOf("Good Item"), items.map { it.name })
+            assertEquals(goodItemId, items.single().id)
+            assertEquals("Good Folder", s.inventory.value.folders[goodChildId]?.name)
+            assertTrue(rootId in s.inventory.value.loaded)
+            assertTrue(
+                recovery.telemetryLogs.value.any { it.code == "INVENTORY_RECORD_SKIPPED" },
+            )
+            s.logout(); sc.cancel()
+        }
+    }
+
     @Test fun aGoneEventQueueIsReported() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()

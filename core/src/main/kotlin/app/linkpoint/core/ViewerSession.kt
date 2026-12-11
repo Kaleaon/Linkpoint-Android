@@ -6755,23 +6755,31 @@ class ViewerSession(
             ?: throw java.io.IOException("Inventory service returned no folder list.")
         val folderUpdates = ArrayList<InventoryFolder>()
         val newItems = HashMap<UUID, List<InventoryItem>>()
+        // One malformed record must not kill the whole fetch (2.0.36 fatal, fingerprint
+        // 5f65089e…: a single item without an ID threw out of the folder load). Skip and
+        // telemetry-log bad records; the rest of the inventory still lands. Only a response
+        // with no usable requested folder at all (checked below) stays an error.
+        var skippedRecords = 0
         for (record in folderRecords) {
             val fm = record.asLlsdMap()
-                ?: throw java.io.IOException("Inventory service returned an invalid folder.")
-            val fid = fm["folder_id"] as? UUID
-                ?: throw java.io.IOException("Inventory service returned a folder without an ID.")
-            val categories = fm["categories"].asLlsdList()
-                ?: throw java.io.IOException("Inventory service returned an incomplete folder listing.")
-            val items = fm["items"].asLlsdList()
-                ?: throw java.io.IOException("Inventory service returned an incomplete folder listing.")
+            val fid = fm?.get("folder_id") as? UUID
+            if (fm == null || fid == null) {
+                skippedRecords++
+                continue
+            }
+            val categories = fm["categories"].asLlsdList().orEmpty()
+            val items = fm["items"].asLlsdList().orEmpty()
             for (category in categories) {
                 val cm = category.asLlsdMap()
-                    ?: throw java.io.IOException("Inventory service returned an invalid child folder.")
-                val categoryId = cm["category_id"] as? UUID
-                    ?: throw java.io.IOException("Inventory service returned a child folder without an ID.")
+                val categoryId = cm?.get("category_id") as? UUID
+                if (cm == null || categoryId == null) {
+                    skippedRecords++
+                    continue
+                }
                 val categoryParentId = (cm["parent_id"] as? UUID) ?: fid
                 if (categoryParentId != fid) {
-                    throw java.io.IOException("Inventory service returned a child folder under the wrong parent.")
+                    skippedRecords++
+                    continue
                 }
                 val typeValue = if ("type_default" in cm) cm["type_default"] else cm["preferred_type"]
                 folderUpdates += InventoryFolder(
@@ -6782,14 +6790,17 @@ class ViewerSession(
                     (cm["version"] as? Number)?.toInt() ?: 0,
                 )
             }
-            newItems[fid] = items.map { item ->
+            newItems[fid] = items.mapNotNull { item ->
                 val im = item.asLlsdMap()
-                    ?: throw java.io.IOException("Inventory service returned an invalid item.")
-                val itemId = im["item_id"] as? UUID
-                    ?: throw java.io.IOException("Inventory service returned an item without an ID.")
+                val itemId = im?.get("item_id") as? UUID
+                if (im == null || itemId == null) {
+                    skippedRecords++
+                    return@mapNotNull null
+                }
                 val itemParentId = (im["parent_id"] as? UUID) ?: fid
                 if (itemParentId != fid) {
-                    throw java.io.IOException("Inventory service returned an item under the wrong parent.")
+                    skippedRecords++
+                    return@mapNotNull null
                 }
                 val assetType = parseInventoryType(im["type"], ::inventoryAssetType)
                 val inventoryType = parseInventoryType(im["inv_type"], ::inventoryType)
@@ -6805,6 +6816,13 @@ class ViewerSession(
                     flags = (im["flags"] as? Number)?.toInt() ?: 0,
                 )
             }.sortedBy { it.name.lowercase() }
+        }
+        if (skippedRecords > 0) {
+            errorRecoveryManager?.logTelemetry(
+                "inventory",
+                "INVENTORY_RECORD_SKIPPED",
+                "Skipped $skippedRecords malformed inventory record(s) without a usable ID/parent",
+            )
         }
         if (folderId !in newItems) {
             throw java.io.IOException("Inventory service did not return the requested folder.")
