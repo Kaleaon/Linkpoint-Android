@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -21,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AttachFile
@@ -42,16 +42,19 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -85,6 +88,7 @@ import app.linkpoint.core.tools.Ics
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -104,6 +108,11 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
 
+private val UuidListSaver = listSaver<List<UUID>, String>(
+    save = { list -> list.map(UUID::toString) },
+    restore = { saved -> saved.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() } },
+)
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryScreen(host: ViewerHost) {
@@ -112,8 +121,10 @@ fun InventoryScreen(host: ViewerHost) {
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val uiScope = rememberCoroutineScope()
-    var path by remember { mutableStateOf<List<UUID>>(emptyList()) }
-    var filterQuery by remember { mutableStateOf("") }
+    var path by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
+    var filterQuery by rememberSaveable { mutableStateOf("") }
+    var selectedAssetFilter by rememberSaveable { mutableStateOf<InventoryAssetFilter?>(null) }
+    var includeTrashInSearch by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var inventoryLoadAttempt by remember { mutableIntStateOf(0) }
@@ -131,6 +142,8 @@ fun InventoryScreen(host: ViewerHost) {
     var moveSearchQuery by remember { mutableStateOf("") }
     var copyingTarget by remember { mutableStateOf<InventoryItem?>(null) }
     var copySearchQuery by remember { mutableStateOf("") }
+    var linkingTarget by remember { mutableStateOf<InventoryItem?>(null) }
+    var linkSearchQuery by remember { mutableStateOf("") }
     var confirmPermanentDelete by remember { mutableStateOf<InventoryTarget?>(null) }
     var confirmEmptyTrash by remember { mutableStateOf(false) }
     // Primary tap modals: Landmark teleport confirmation & Notecard UTF-8 reader
@@ -140,13 +153,30 @@ fun InventoryScreen(host: ViewerHost) {
     var notecardLoading by remember { mutableStateOf(false) }
     var notecardError by remember { mutableStateOf<String?>(null) }
     var notecardReloadNonce by remember { mutableIntStateOf(0) }
+    var editingNotecardItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var editingNotecardLoading by remember { mutableStateOf(false) }
+    var editingNotecardError by remember { mutableStateOf<String?>(null) }
+    var editingNotecardReloadNonce by remember { mutableIntStateOf(0) }
     var previewingTexture by remember { mutableStateOf<InventoryItem?>(null) }
+    var editingScript by remember { mutableStateOf<InventoryItem?>(null) }
     var notecardEditorMode by remember { mutableStateOf<NotecardEditMode?>(null) }
     var addToAoItem by remember { mutableStateOf<InventoryItem?>(null) }
     var outfitNotice by remember { mutableStateOf<String?>(null) }
     var showAssetUpload by remember { mutableStateOf(false) }
     val root = inv.rootId
-    BackHandler(enabled = !showAssetUpload && path.isNotEmpty()) { path = path.dropLast(1) }
+    val hasActiveSearch = filterQuery.isNotBlank() || selectedAssetFilter != null || includeTrashInSearch
+    fun clearSearchAndFilters() {
+        filterQuery = ""
+        selectedAssetFilter = null
+        includeTrashInSearch = false
+    }
+    BackHandler(enabled = !showAssetUpload && (hasActiveSearch || path.isNotEmpty())) {
+        if (hasActiveSearch) {
+            clearSearchAndFilters()
+        } else {
+            path = path.dropLast(1)
+        }
+    }
     // RLVa @showinv=n locks the whole inventory screen; emergency release stays reachable.
     val inventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canOpenInventory()
@@ -172,18 +202,19 @@ fun InventoryScreen(host: ViewerHost) {
         return
     }
 
-    // Keep current navigation path valid if a parent folder was moved or deleted.
+    // Keep current navigation path valid with full parent ancestry if a folder was moved or deleted.
     LaunchedEffect(inv.folders, path) {
-        val validPrefix = path.takeWhile { it in inv.folders }
-        if (validPrefix.size != path.size) {
-            path = validPrefix
+        val reconciled = InventoryActionLogic.reconcileNavigationPath(inv, path)
+        if (reconciled != path) {
+            path = reconciled
         }
     }
 
     val current = path.lastOrNull() ?: root
     val currentFolder = inv.folders[current]
     val trashId = inv.trashFolderId()
-    val isTrash = currentFolder?.typeDefault == 14 || (trashId != null && current == trashId)
+    val isTrashRoot = currentFolder?.typeDefault == 14 || (trashId != null && current == trashId)
+    val isInTrashSubtree = isTrashRoot || (trashId != null && inv.isInSubtree(current, trashId))
     val defaultLoadError = stringResource(R.string.inventory_load_failed)
 
     fun runMutation(actionLabel: String, block: suspend () -> Unit) {
@@ -206,6 +237,7 @@ fun InventoryScreen(host: ViewerHost) {
     // Fetch a folder's contents the first time it is opened.
     LaunchedEffect(current, inventoryLoadAttempt) {
         if (current in inv.loaded) {
+            error = null
             canRetryInventoryLoad = false
             return@LaunchedEffect
         }
@@ -241,8 +273,32 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    val visible = remember(inv, current, filterQuery) {
-        InventoryActionLogic.resolveVisibleEntries(inv, current, filterQuery)
+    // Fetch existing notecard text before opening the editor so failures never overwrite with blank text.
+    LaunchedEffect(editingNotecardItem?.id, editingNotecardReloadNonce) {
+        val card = editingNotecardItem ?: return@LaunchedEffect
+        editingNotecardLoading = true
+        editingNotecardError = null
+        try {
+            val existing = host.session.fetchNotecardText(card)
+            editingNotecardItem = null
+            notecardEditorMode = NotecardEditMode.Edit(card, existing)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            editingNotecardError = e.message?.takeIf { it.isNotBlank() } ?: "Could not load notecard."
+        } finally {
+            editingNotecardLoading = false
+        }
+    }
+
+    val visible = remember(inv, current, filterQuery, selectedAssetFilter, includeTrashInSearch) {
+        InventoryActionLogic.resolveVisibleEntries(
+            state = inv,
+            currentFolderId = current,
+            query = filterQuery,
+            assetFilter = selectedAssetFilter,
+            includeTrash = includeTrashInSearch,
+        )
     }
     val folders = visible.folders
     val items = visible.items
@@ -250,13 +306,15 @@ fun InventoryScreen(host: ViewerHost) {
     val isLoaded = (visible.isGlobalSearch || current in inv.loaded) && !loading && error == null
 
     fun handlePrimaryItemTap(item: InventoryItem) {
-        when (InventoryActionLogic.primaryTapDecision(item)) {
-            InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> confirmLandmarkTeleport = item
+        val resolved = inv.resolveItem(item)
+        when (InventoryActionLogic.primaryTapDecision(inv, item)) {
+            InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> confirmLandmarkTeleport = resolved
             InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> {
                 notecardReloadNonce = 0
-                readingNotecard = item
+                readingNotecard = resolved
             }
-            InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> previewingTexture = item
+            InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> previewingTexture = resolved
+            InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> editingScript = resolved
             InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> activeSheetTarget = InventoryTarget.Item(item)
         }
     }
@@ -274,12 +332,21 @@ fun InventoryScreen(host: ViewerHost) {
                 .padding(start = 4.dp, end = 4.dp, top = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (path.isNotEmpty() && !visible.isGlobalSearch) {
+            if (hasActiveSearch || path.isNotEmpty()) {
                 IconButton(
-                    onClick = { path = path.dropLast(1) },
+                    onClick = {
+                        if (hasActiveSearch) {
+                            clearSearchAndFilters()
+                        } else {
+                            path = path.dropLast(1)
+                        }
+                    },
                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Up")
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = if (hasActiveSearch) "Clear search" else "Up",
+                    )
                 }
             }
             Column(
@@ -300,7 +367,8 @@ fun InventoryScreen(host: ViewerHost) {
                         label = stringResource(R.string.loading_folder_contents),
                     )
                 } else if (isLoaded) {
-                    val countAnnouncement = pluralStringResource(R.plurals.inventory_folder_item_count, totalCount, totalCount)
+                    val baseCount = pluralStringResource(R.plurals.inventory_folder_item_count, totalCount, totalCount)
+                    val countAnnouncement = if (visible.isGlobalSearch) "$baseCount (loaded folders)" else baseCount
                     Text(
                         text = countAnnouncement,
                         style = MaterialTheme.typography.labelSmall,
@@ -338,7 +406,7 @@ fun InventoryScreen(host: ViewerHost) {
             ) {
                 Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
             }
-            if (isTrash && !visible.isGlobalSearch) {
+            if (!visible.isGlobalSearch && isTrashRoot) {
                 IconButton(
                     onClick = { confirmEmptyTrash = true },
                     modifier = Modifier
@@ -347,7 +415,7 @@ fun InventoryScreen(host: ViewerHost) {
                 ) {
                     Icon(Icons.Filled.DeleteSweep, contentDescription = "Empty Trash")
                 }
-            } else if (!isTrash) {
+            } else if (!visible.isGlobalSearch && !isInTrashSubtree) {
                 IconButton(
                     onClick = { notecardEditorMode = NotecardEditMode.Create(current) },
                     modifier = Modifier
@@ -377,6 +445,57 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             }
         }
+        val breadcrumbFolders = remember(inv, current) { inv.folderBreadcrumbFolders(current) }
+        if (breadcrumbFolders.isNotEmpty()) {
+            val breadcrumbScroll = rememberScrollState()
+            LaunchedEffect(current, breadcrumbFolders.size) {
+                breadcrumbScroll.animateScrollTo(breadcrumbScroll.maxValue)
+            }
+            val breadcrumbText = remember(inv, current) { inv.folderBreadcrumb(current) }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(breadcrumbScroll)
+                    .padding(horizontal = 12.dp, vertical = 2.dp)
+                    .semantics { contentDescription = "Current folder path: $breadcrumbText" }
+                    .testTag("inventory_breadcrumb_row"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                breadcrumbFolders.forEachIndexed { index, folder ->
+                    val isCurrentSegment = index == breadcrumbFolders.lastIndex
+                    if (index > 0) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Text(
+                        text = folder.name.ifBlank { "My Inventory" },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isCurrentSegment) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isCurrentSegment) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clickable(role = Role.Button) {
+                                if (hasActiveSearch) {
+                                    clearSearchAndFilters()
+                                }
+                                path = inv.navigationPathTo(folder.id)
+                            }
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                            .testTag("inventory_breadcrumb_${folder.id}"),
+                    )
+                }
+            }
+        }
         ThemedTextField(
             value = filterQuery,
             onValueChange = { filterQuery = it },
@@ -390,7 +509,7 @@ fun InventoryScreen(host: ViewerHost) {
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (filterQuery.isNotEmpty()) {
-                    IconButton(onClick = { filterQuery = "" }) {
+                    IconButton(onClick = { clearSearchAndFilters() }) {
                         Icon(Icons.Filled.Clear, contentDescription = "Clear search")
                     }
                 }
@@ -403,6 +522,40 @@ fun InventoryScreen(host: ViewerHost) {
                 .worldTextInputFocus(host.worldInput)
                 .testTag("inventory_search_input"),
         )
+        if (visible.isGlobalSearch) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .testTag("inventory_search_filter_chips"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedChip(
+                    selected = selectedAssetFilter == null,
+                    onClick = { selectedAssetFilter = null },
+                    label = { Text(stringResource(R.string.social_info_filter_all)) },
+                    modifier = Modifier.testTag("inventory_filter_all"),
+                )
+                InventoryAssetFilter.entries.forEach { filter ->
+                    ThemedChip(
+                        selected = selectedAssetFilter == filter,
+                        onClick = {
+                            selectedAssetFilter = if (selectedAssetFilter == filter) null else filter
+                        },
+                        label = { Text(filter.label) },
+                        modifier = Modifier.testTag("inventory_filter_${filter.name.lowercase()}"),
+                    )
+                }
+                ThemedChip(
+                    selected = includeTrashInSearch,
+                    onClick = { includeTrashInSearch = !includeTrashInSearch },
+                    label = { Text(stringResource(R.string.social_info_include_trash)) },
+                    modifier = Modifier.testTag("inventory_filter_include_trash"),
+                )
+            }
+        }
         InventoryUnpackStatusBanner(host = host)
         val wearableCountInFolder = remember(items, visible.isGlobalSearch) {
             if (visible.isGlobalSearch) 0
@@ -412,7 +565,7 @@ fun InventoryScreen(host: ViewerHost) {
                     it.assetType == InventoryActionLogic.ASSET_OBJECT
             }
         }
-        if (wearableCountInFolder > 0 && !isTrash) {
+        if (wearableCountInFolder > 0 && !isInTrashSubtree) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -482,7 +635,15 @@ fun InventoryScreen(host: ViewerHost) {
         }
         if (folders.isEmpty() && items.isEmpty() && !loading && error == null) {
             val q = filterQuery.trim()
-            Empty(if (q.isNotEmpty()) "No loaded folders or items match \"$q\"." else stringResource(R.string.inventory_folder_empty))
+            val emptyMessage = when {
+                q.isNotEmpty() && selectedAssetFilter != null ->
+                    "No loaded ${selectedAssetFilter!!.label.lowercase()} match \"$q\"."
+                q.isNotEmpty() ->
+                    "No loaded folders or items match \"$q\"."
+                else ->
+                    stringResource(R.string.inventory_folder_empty)
+            }
+            Empty(emptyMessage)
             return@Column
         }
         LazyColumn(Modifier.fillMaxSize()) {
@@ -494,7 +655,7 @@ fun InventoryScreen(host: ViewerHost) {
                     onOpen = {
                         if (visible.isGlobalSearch) {
                             path = inv.navigationPathTo(f.id)
-                            filterQuery = ""
+                            clearSearchAndFilters()
                         } else {
                             path = path + f.id
                         }
@@ -537,10 +698,9 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onEditNotecard = { item ->
                 activeSheetTarget = null
-                uiScope.launch {
-                    val existing = runCatching { host.session.fetchNotecardText(item) }.getOrDefault("")
-                    notecardEditorMode = NotecardEditMode.Edit(item, existing)
-                }
+                editingNotecardReloadNonce = 0
+                editingNotecardError = null
+                editingNotecardItem = item
             },
             onNewNotecard = { folderId ->
                 activeSheetTarget = null
@@ -582,6 +742,22 @@ fun InventoryScreen(host: ViewerHost) {
                 activeSheetTarget = null
                 copySearchQuery = ""
                 copyingTarget = item
+            },
+            onCreateLink = { item ->
+                activeSheetTarget = null
+                linkSearchQuery = ""
+                linkingTarget = item
+            },
+            onRestoreFromTrash = { t ->
+                activeSheetTarget = null
+                runMutation("restore from Trash") {
+                    val destId = when (t) {
+                        is InventoryTarget.Folder -> host.session.restoreFolderFromTrashAsync(t.folder.id)
+                        is InventoryTarget.Item -> host.session.restoreFromTrashAsync(t.item.id)
+                    }
+                    val destLabel = host.session.inventory.value.folders[destId]?.name?.ifBlank { "My Inventory" } ?: "My Inventory"
+                    outfitNotice = "Restored \"${t.name}\" to $destLabel."
+                }
             },
             onMoveToTrash = { t ->
                 activeSheetTarget = null
@@ -856,6 +1032,87 @@ fun InventoryScreen(host: ViewerHost) {
         )
     }
 
+    // Create Link Destination Picker Dialog
+    linkingTarget?.let { item ->
+        val destinations = remember(inv, linkSearchQuery) {
+            val q = linkSearchQuery.trim()
+            inv.eligibleMoveTargets(movingFolderId = null).filter { dest ->
+                q.isEmpty() ||
+                    dest.name.contains(q, ignoreCase = true) ||
+                    inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { linkingTarget = null },
+            title = { Text(stringResource(R.string.social_info_create_link_for, item.name)) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedTextField(
+                        value = linkSearchQuery,
+                        onValueChange = { linkSearchQuery = it },
+                        label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
+                        placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("inventory_link_folder_filter"),
+                    )
+                    if (destinations.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.social_info_no_matching_destination_folders),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                    } else {
+                        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                            items(destinations, key = { it.id }) { dest ->
+                                val isCurrentParent = dest.id == item.parentId
+                                SafeListItem(
+                                    headlineContent = {
+                                        Text(
+                                            text = dest.name.ifBlank { "My Inventory" },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    supportingContent = {
+                                        Text(
+                                            text = if (isCurrentParent) {
+                                                "${inv.folderBreadcrumb(dest.id)} · Current folder"
+                                            } else {
+                                                inv.folderBreadcrumb(dest.id)
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
+                                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                                        linkingTarget = null
+                                        val destLabel = dest.name.ifBlank { "My Inventory" }
+                                        runMutation("create link") {
+                                            host.session.createInventoryLinkAsync(item.id, dest.id)
+                                            outfitNotice = "Created link to \"${item.name}\" in $destLabel."
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                ThemedButton(onClick = { linkingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+
     // Permanent Deletion Confirmation Dialog
     confirmPermanentDelete?.let { target ->
         AlertDialog(
@@ -1081,6 +1338,92 @@ fun InventoryScreen(host: ViewerHost) {
         )
     }
 
+    // Inventory LSL Script Editor Modal (compiles via UpdateScriptAgent)
+    editingScript?.let { scriptItem ->
+        LslScriptEditorDialog(
+            host = host,
+            inventoryItem = scriptItem,
+            onDismiss = { editingScript = null },
+        )
+    }
+
+    // Loading / Error gate before opening NotecardEditorDialog for existing notecards
+    editingNotecardItem?.let { card ->
+        AlertDialog(
+            onDismissRequest = {
+                editingNotecardItem = null
+                editingNotecardError = null
+            },
+            modifier = Modifier.testTag("inventory_notecard_edit_load_modal"),
+            icon = { Icon(Icons.Filled.EditNote, contentDescription = null) },
+            title = {
+                Text(
+                    text = card.name,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            text = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 100.dp, max = 260.dp),
+                ) {
+                    when {
+                        editingNotecardLoading -> {
+                            LinkpointLoadingState(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 24.dp),
+                                layout = LinkpointLoadingLayout.Block,
+                                label = "Loading notecard…",
+                            )
+                        }
+                        editingNotecardError != null -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics { liveRegion = LiveRegionMode.Polite }
+                                    .testTag("inventory_notecard_edit_load_error"),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = editingNotecardError!!,
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (editingNotecardError != null && !editingNotecardLoading) {
+                    ThemedButton(
+                        onClick = { editingNotecardReloadNonce++ },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_notecard_edit_retry"),
+                    ) {
+                        Text(stringResource(R.string.action_retry))
+                    }
+                }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = {
+                        editingNotecardItem = null
+                        editingNotecardError = null
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(stringResource(R.string.social_info_close))
+                }
+            },
+        )
+    }
+
     // Create / Edit Notecard Modal
     notecardEditorMode?.let { mode ->
         NotecardEditorDialog(
@@ -1161,7 +1504,7 @@ private fun ItemRow(
             }
         } else {
             buildString {
-                append(InventoryActionLogic.assetTypeLabel(item.assetType))
+                append(InventoryActionLogic.assetTypeLabel(inv, item))
                 item.wearableType?.let { wt ->
                     append(" · ")
                     append(wt.label)
@@ -1240,6 +1583,8 @@ private fun InventoryActionBottomSheet(
     onRename: (InventoryTarget) -> Unit,
     onMove: (InventoryTarget) -> Unit,
     onCopy: (InventoryItem) -> Unit,
+    onCreateLink: (InventoryItem) -> Unit,
+    onRestoreFromTrash: (InventoryTarget) -> Unit,
     onMoveToTrash: (InventoryTarget) -> Unit,
     onDeletePermanentlyRequest: (InventoryTarget) -> Unit,
     onEmptyTrashRequest: () -> Unit,
@@ -1331,7 +1676,7 @@ private fun InventoryActionBottomSheet(
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // Folder shopping & authoring actions
-            if (target is InventoryTarget.Folder && !caps.isTrashRootFolder) {
+            if (target is InventoryTarget.Folder && caps.canCreateSubfolder) {
                 SafeListItem(
                     headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
                     supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
@@ -1424,7 +1769,8 @@ private fun InventoryActionBottomSheet(
                             modifier = Modifier
                                 .clickable(role = Role.Button) {
                                     onDismiss()
-                                    host.session.detachInventoryItem(item.id)
+                                    val pointName = host.session.resolveAttachmentPointName(item.id).orEmpty()
+                                    host.session.detachInventoryItem(item.id, pointName)
                                 }
                                 .testTag("inventory_sheet_detach_item"),
                         )
@@ -1477,19 +1823,6 @@ private fun InventoryActionBottomSheet(
                                 }
                                 .testTag("inventory_sheet_wear_item"),
                         )
-                        if (wt != null && !wt.isBodyPart) {
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
-                                supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
-                                leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
-                                modifier = Modifier
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        host.session.wearItem(item)
-                                    }
-                                    .testTag("inventory_sheet_add_layer"),
-                            )
-                        }
                         if (wornEntry != null) {
                             val isMandatory = wornEntry.isMandatoryBodyPart
                             SafeListItem(
@@ -1555,6 +1888,26 @@ private fun InventoryActionBottomSheet(
                     modifier = Modifier
                         .clickable(role = Role.Button) { onCopy(target.item) }
                         .testTag("inventory_sheet_copy_item"),
+                )
+            }
+
+            if (caps.canCreateLink && target is InventoryTarget.Item) {
+                SafeListItem(
+                    headlineContent = { Text(stringResource(R.string.social_info_create_link)) },
+                    leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+                    modifier = Modifier
+                        .clickable(role = Role.Button) { onCreateLink(target.item) }
+                        .testTag("inventory_sheet_create_link"),
+                )
+            }
+
+            if (caps.canRestoreFromTrash) {
+                SafeListItem(
+                    headlineContent = { Text(stringResource(R.string.social_info_restore_from_trash)) },
+                    leadingContent = { Icon(Icons.Filled.RestoreFromTrash, contentDescription = null) },
+                    modifier = Modifier
+                        .clickable(role = Role.Button) { onRestoreFromTrash(target) }
+                        .testTag("inventory_sheet_restore_from_trash"),
                 )
             }
 
@@ -2043,15 +2396,20 @@ internal fun GroupNoticeCard(
             )
 
             if (notice.body.isNotBlank()) {
-                Text(
-                    text = notice.body,
+                val sourceLabel = notice.groupName.ifBlank { notice.senderName }.ifBlank { "Group Notice" }
+                LinkifiedMessageText(
+                    messageId = notice.id,
+                    rawText = notice.body,
+                    onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = sourceLabel) },
                     style = MaterialTheme.typography.bodyMedium,
+                    resolveAgentName = { host.session.knownName(it) },
+                    resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
                 )
             }
 
             if (notice.hasAttachment) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.fillMaxWidth(),
@@ -2244,7 +2602,7 @@ fun OffersBanner(host: ViewerHost) {
                     )
                     if (first is PendingOffer.InventoryOffer) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = MaterialTheme.shapes.extraSmall,
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                             contentColor = MaterialTheme.colorScheme.onSurface,
                         ) {
@@ -2298,7 +2656,7 @@ fun OffersBanner(host: ViewerHost) {
                     )
                     val paid = first.membershipFee > 0
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = if (paid) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
                         contentColor = if (paid) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
                         modifier = Modifier.testTag("group_invite_fee_badge"),

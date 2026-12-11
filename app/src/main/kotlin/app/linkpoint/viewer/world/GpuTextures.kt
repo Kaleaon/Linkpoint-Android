@@ -72,9 +72,6 @@ class GpuTextures(
     /** True when at least one already-decoded texture was deferred by the per-frame count/byte budget. */
     val uploadsDeferredThisFrame: Boolean
         get() = uploadBudget.deferredThisFrame
-    /** Total decoded texture bytes uploaded on the current frame. */
-    val bytesUploadedThisFrame: Long
-        get() = uploadBudget.bytesUploadedThisFrame
     /** Configurable GPU texture VRAM cap in bytes (updated live from Settings -> VRAM Budget). */
     @Volatile var budgetBytes: Long = TextureEviction.DEFAULT_BUDGET_BYTES
 
@@ -94,17 +91,11 @@ class GpuTextures(
     private val mediaLastUsed = HashMap<UUID, Long>()
     private var mediaBytesUsed = 0L
 
-    /** Uploaded textures currently held, for diagnostics ([WorldStats] does not carry this yet). */
-    val textureCount: Int get() = textures.size
     /** Exact GPU bytes currently held (sum of the uploaded mip chains). */
     val textureBytesUsed: Long get() = bytesUsed
-    /** Media textures currently held, for diagnostics. */
-    val mediaTextureCount: Int get() = mediaTextures.size
     /** Exact GPU bytes currently held by media textures (no mip chains). */
     val mediaTextureBytesUsed: Long get() = mediaBytesUsed
 
-    /** Number of predictive low-res preview mipmaps currently resident in VRAM awaiting full-res promotion. */
-    val previewMipCount: Int get() = textures.values.count { it.isPreviewMip }
     /** Total textures promoted in-place from a predictive preview mipmap to full resolution on the GPU. */
     var upgradedOnGpuCount: Int = 0
         private set

@@ -362,6 +362,7 @@ class FilamentSharedCoreTest {
         assertEquals(1L, initial!!.poseRevision)
 
         // Advance past idle cadence and verify pose revision increments cleanly.
+        val initialPose = initial.pose
         coordinator.updatePoses(
             all = listOf(avatarStanding.copy(position = Vec3(102f, 100f, 25f))),
             scene = scene,
@@ -370,6 +371,7 @@ class FilamentSharedCoreTest {
             ownAvatarId = avId,
         )
         assertTrue(coordinator.stateFor(50L)!!.poseRevision > 1L)
+        assertSame("Coordinator must reuse per-avatar AvatarPose workspace across updates", initialPose, coordinator.poseFor(50L))
 
         coordinator.clear()
         assertNull(coordinator.stateFor(50L))
