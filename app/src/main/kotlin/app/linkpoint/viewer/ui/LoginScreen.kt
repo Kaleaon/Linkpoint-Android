@@ -671,11 +671,12 @@ fun LoginScreen(host: ViewerHost) {
                             contentPadding = PaddingValues(0.dp),
                             labelColor = cs.onSecondaryContainer,
                             action = {
-                                TextButton(
+                                ThemedButton(
                                     onClick = { host.cancelLogin() },
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("login_auto_reconnect_cancel"),
+                                    variant = ThemedButtonVariant.TEXT,
                                 ) {
                                     Text(stringResource(R.string.login_auto_reconnecting_cancel))
                                 }
