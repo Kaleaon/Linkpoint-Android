@@ -41,5 +41,9 @@
     <string name="camera_snap_set_angle">Set Angle</string>
     <string name="camera_snap_my_angle">My Angle</string>
     <string name="camera_snap_reset_default">Reset Default</string>
+    <string name="world_release_keys_chip">Release Keys</string>
+    <string name="world_release_keys_cd">Release script-captured controls</string>
+    <string name="world_fire_button">Fire</string>
+    <string name="world_fire_button_cd">Hold to fire</string>
 </resources>
 

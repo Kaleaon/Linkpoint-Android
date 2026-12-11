@@ -266,6 +266,9 @@ class ViewerSession(
     private val _scriptPermissions = MutableStateFlow<List<ScriptPermissionPrompt>>(emptyList())
     /** Pending LSL llRequestPermissions prompts (ScriptQuestion Low 188). */
     val scriptPermissions: StateFlow<List<ScriptPermissionPrompt>> = _scriptPermissions
+    private val _scriptControls = MutableStateFlow(ScriptControlState.NONE)
+    /** Active script-captured avatar controls from simulator `ScriptControlChange` (Low 193). */
+    val scriptControls: StateFlow<ScriptControlState> = _scriptControls
     @Volatile
     private var notificationsAgentId: UUID? = null
     private val _notifications = MutableStateFlow<List<NotificationRecord>>(emptyList())
@@ -936,6 +939,7 @@ class ViewerSession(
         groupNames.clear(); requestedGroupNames.clear(); startedGroupSessions.clear()
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
         _parcel.value = null; _offers.value = emptyList(); _dialogs.value = emptyList(); _scriptPermissions.value = emptyList()
+        clearScriptControlState()
         _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
         _activeGestures.value = emptyList(); _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList(); _parcelBannedList.value = emptyList()
@@ -1299,6 +1303,7 @@ class ViewerSession(
         lastFetchedMediaVersion.clear(); mediaFetchJobs.values.forEach { it.cancel() }; mediaFetchJobs.clear(); mediaFetchCooldownUntil.clear()
         _waterPrims.value = emptyMap(); waterPrimTracker.clear()
         _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
+        clearScriptControlState()
         mediaImpls.clear(); mediaFrameQueue.clear()
         startedGroupSessions.clear()
 
@@ -2035,6 +2040,29 @@ class ViewerSession(
                     (queue + prompt).takeLast(MAX_PENDING_DIALOGS)
                 }
                 recordScriptPermissionNotification(prompt)
+            }
+            is Incoming.ScriptControlChange -> {
+                _scriptControls.update { current ->
+                    var captured = current.capturedMask
+                    var passOn = current.passOnMask
+                    for (entry in m.entries) {
+                        if (entry.takeControls) {
+                            captured = captured or entry.controls
+                            passOn = if (entry.passToAgent) {
+                                passOn or entry.controls
+                            } else {
+                                passOn and entry.controls.inv()
+                            }
+                        } else {
+                            captured = captured and entry.controls.inv()
+                            passOn = passOn and entry.controls.inv()
+                        }
+                    }
+                    ScriptControlState(
+                        capturedMask = captured,
+                        passOnMask = passOn and captured,
+                    )
+                }
             }
             is Incoming.ScriptDialog -> {
                 val ownerName = listOf(m.ownerFirstName, m.ownerLastName).filter { it.isNotBlank() }.joinToString(" ")
@@ -5373,6 +5401,29 @@ class ViewerSession(
         )
     }
 
+    /**
+     * Force-release all script-captured avatar controls (`ForceScriptControlRelease`, Low 192),
+     * clear local capture state immediately, and emit a nearby-chat audit entry.
+     */
+    fun releaseScriptControls() {
+        val wasConnected = _state.value == ConnectionState.CONNECTED
+        if (wasConnected) {
+            circuit?.send(Messages.forceScriptControlRelease(agentId, sessionId))
+        }
+        val hadControls = _scriptControls.value.hasCapturedControls
+        clearScriptControlState()
+        if (wasConnected || hadControls) {
+            system("[Script Permissions] Released all script-captured controls")
+        }
+    }
+
+    private fun clearScriptControlState() {
+        _scriptControls.value = ScriptControlState.NONE
+        primaryFireHeld = false
+        primaryFireMouselook = false
+        pendingFireUpFlags = 0L
+    }
+
     // ---- Persistent Notification Center & LoadURL ---------------------------------------------
 
     fun setDoNotDisturb(enabled: Boolean) {
@@ -8369,6 +8420,7 @@ class ViewerSession(
         startedGroupSessions.clear()
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
         _scriptPermissions.value = emptyList()
+        clearScriptControlState()
         _typingPeers.value = emptySet()
         expireSessionBoundNotifications()
         _activeGestures.value = emptyList()
@@ -8427,13 +8479,17 @@ class ViewerSession(
     @Volatile private var pendingSitState: Boolean? = null
     @Volatile private var pendingSitUntilMs = 0L
     @Volatile private var standUpLatchUntilMs = 0L
+    @Volatile private var primaryFireHeld = false
+    @Volatile private var primaryFireMouselook = false
+    @Volatile private var pendingFireUpFlags = 0L
     /** The way the avatar faces, in radians (0 faces east); the audio listener faces the same way. */
     val bodyYawRadians: Float get() = bodyYaw
 
     /**
      * Walk the avatar. [forward] and [strafe] are -1, 0 or 1 (strafe positive = left), [up] is 1 to
-     * rise or -1 to descend when flying, [turn] is 1 to turn left or -1 to turn right, and [yaw]
-     * is the heading in radians (0 faces +X, east).
+     * rise or -1 to descend when flying, [turn] is 1 to turn left or -1 to turn right, [yaw] is the
+     * heading in radians (0 faces +X, east), and [primaryFire] triggers edge-detected `LBUTTON` /
+     * `ML_LBUTTON` down and up flags for scripted weapons and attachments.
      */
     fun setMovement(
         forward: Int,
@@ -8445,32 +8501,68 @@ class ViewerSession(
         turn: Int = 0,
         mouselook: Boolean = false,
         fromAutoPilot: Boolean = false,
+        primaryFire: Boolean = false,
     ) {
         if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0) && _autoPilot.value !is AutoPilotState.Idle) {
             _autoPilot.value = AutoPilotState.Idle
         }
+        val scriptCtrl = _scriptControls.value
         var f = 0L
         if (forward > 0) f = f or AgentControl.AT_POS else if (forward < 0) f = f or AgentControl.AT_NEG
         if (strafe > 0) f = f or AgentControl.LEFT_POS else if (strafe < 0) f = f or AgentControl.LEFT_NEG
         if (up > 0) f = f or AgentControl.UP_POS else if (up < 0) f = f or AgentControl.UP_NEG
-        if (turn > 0) f = f or AgentControl.TURN_LEFT or AgentControl.YAW_POS
-        else if (turn < 0) f = f or AgentControl.TURN_RIGHT or AgentControl.YAW_NEG
+        if (turn > 0) {
+            f = f or AgentControl.YAW_POS
+            if (!scriptCtrl.isBlocked(AgentControl.YAW_POS)) f = f or AgentControl.TURN_LEFT
+        } else if (turn < 0) {
+            f = f or AgentControl.YAW_NEG
+            if (!scriptCtrl.isBlocked(AgentControl.YAW_NEG)) f = f or AgentControl.TURN_RIGHT
+        }
         if (fly) f = f or AgentControl.FLY
         if (mouselook) f = f or AgentControl.MOUSELOOK
+
+        val forwardBlocked = (forward > 0 && scriptCtrl.isBlocked(AgentControl.AT_POS)) ||
+            (forward < 0 && scriptCtrl.isBlocked(AgentControl.AT_NEG))
+        val strafeBlocked = (strafe > 0 && scriptCtrl.isBlocked(AgentControl.LEFT_POS)) ||
+            (strafe < 0 && scriptCtrl.isBlocked(AgentControl.LEFT_NEG))
+        val upBlocked = (up > 0 && scriptCtrl.isBlocked(AgentControl.UP_POS)) ||
+            (up < 0 && scriptCtrl.isBlocked(AgentControl.UP_NEG))
+        val turnBlocked = (turn > 0 && scriptCtrl.isBlocked(AgentControl.YAW_POS)) ||
+            (turn < 0 && scriptCtrl.isBlocked(AgentControl.YAW_NEG))
+
+        val localForward = if (forwardBlocked) 0 else forward
+        val localStrafe = if (strafeBlocked) 0 else strafe
+        val localUp = if (upBlocked) 0 else up
+        val localTurn = if (turnBlocked) 0 else turn
+
         val fastRequested = fast || _alwaysRun.value
-        val runActive = fastRequested && (forward != 0 || strafe != 0)
+        val runActive = fastRequested && (localForward != 0 || localStrafe != 0)
         if (fastRequested) {
-            if (forward != 0) f = f or AgentControl.FAST_AT
-            if (strafe != 0) f = f or AgentControl.FAST_LEFT
-            if (fly && up != 0) f = f or AgentControl.FAST_UP
+            if (localForward != 0) f = f or AgentControl.FAST_AT
+            if (localStrafe != 0) f = f or AgentControl.FAST_LEFT
+            if (fly && localUp != 0) f = f or AgentControl.FAST_UP
         }
+
+        if (primaryFire) {
+            if (!primaryFireHeld) {
+                primaryFireHeld = true
+                primaryFireMouselook = mouselook
+            }
+            pendingFireUpFlags = 0L
+            f = f or (if (primaryFireMouselook) AgentControl.ML_LBUTTON_DOWN else AgentControl.LBUTTON_DOWN)
+        } else if (primaryFireHeld) {
+            primaryFireHeld = false
+            pendingFireUpFlags = if (primaryFireMouselook) AgentControl.ML_LBUTTON_UP else AgentControl.LBUTTON_UP
+            primaryFireMouselook = false
+        }
+
         controlFlags = f
         bodyYaw = yaw
         _locomotion.value = AoLocomotionState(
-            forward = forward,
-            strafe = strafe,
-            up = up,
-            turn = turn,
+            forward = localForward,
+            strafe = localStrafe,
+            up = localUp,
+            turn = localTurn,
             isFlying = fly,
             isRunning = runActive,
             isSeated = _isSeated.value,
@@ -8484,6 +8576,11 @@ class ViewerSession(
         val p = _agentPosition.value
         val x = p?.x ?: 128f; val y = p?.y ?: 128f; val z = p?.z ?: 30f
         var effectiveFlags = if (clock() < standUpLatchUntilMs) controlFlags or AgentControl.STAND_UP else controlFlags
+        val fireUp = pendingFireUpFlags
+        if (fireUp != 0L) {
+            pendingFireUpFlags = 0L
+            effectiveFlags = effectiveFlags or fireUp
+        }
         if (_presenceConfig.value.status == PresenceStatus.AWAY) {
             effectiveFlags = effectiveFlags or AgentControl.AWAY
         }
