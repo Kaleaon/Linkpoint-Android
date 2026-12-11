@@ -819,20 +819,24 @@ class CameraRig {
             }
             val yawDelta = wrapAngle(targetAvatarYaw - lastDispatchedAvatarYaw)
             val yawThreshold = if (hasMovementInput) 0.02f else 0.03f
-            val avatarYawChanged = coupled && abs(yawDelta) > yawThreshold
+            val coupledYawChanged = coupled && abs(yawDelta) > yawThreshold
+            val decoupledYawChanged = !coupled && hasMovementInput && abs(yawDelta) > yawThreshold
 
             val effectiveTurn = when {
                 explicitTurn != 0 -> explicitTurn
-                avatarYawChanged && autoPilotIdle -> if (yawDelta > 0f) 1 else -1
+                coupledYawChanged && autoPilotIdle -> if (yawDelta > 0f) 1 else -1
                 else -> 0
             }
 
             // When a camera-driven turn pulse finishes, dispatch one clean turn=0 frame so the
             // simulator stops spinning the avatar and locks onto the final bodyYaw.
-            val turnSettled = !avatarYawChanged && !hasMovementInput && cameraTurnPulseActive
+            val turnSettled = !coupledYawChanged && !hasMovementInput && cameraTurnPulseActive
+            val coupledDragStarted = coupledYawChanged && autoPilotIdle && !hasMovementInput && !cameraTurnPulseActive
+            val continuousYawDue = ((coupledYawChanged && autoPilotIdle) || decoupledYawChanged) && moveRefreshDue
             val shouldDispatch = stateChanged ||
-                (hasMovementInput && (moveRefreshDue || avatarYawChanged)) ||
-                (avatarYawChanged && autoPilotIdle) ||
+                (hasMovementInput && moveRefreshDue) ||
+                coupledDragStarted ||
+                continuousYawDue ||
                 turnSettled
 
             return CameraMovementStep(

@@ -60,6 +60,7 @@ import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -752,6 +753,7 @@ class ViewerHost(
                     pendingWebLinkModal.value = null
                     miniMapState.update { it.copy(activeWaypoint = null) }
                     unpackProgress.value = UnpackProgressState.Idle
+                    miniMapState.update { it.copy(activeWaypoint = null) }
                     aoController.reset()
                     aoRuntime.value = AoRuntimeState(
                         enabled = aoProfile.value.enabled,
@@ -768,7 +770,7 @@ class ViewerHost(
             }
         }
         // Clear any floating Mini-Map waypoint beacon whenever session autopilot returns to Idle
-        // (arrival, manual movement, sit, disconnect, or /stop).
+        // (arrival, manual movement, sit, teleport, disconnect, or /stop).
         scope.launch {
             session.autoPilot.collect { ap ->
                 if (ap is AutoPilotState.Idle && miniMapState.value.activeWaypoint != null) {
@@ -1938,8 +1940,7 @@ class ViewerHost(
     fun startWalkToWaypoint(x: Float, y: Float, z: Float? = null, label: String? = null): Boolean {
         val cx = x.coerceIn(1f, 255f)
         val cy = y.coerceIn(1f, 255f)
-        val targetZ = z ?: session.agentPosition.value?.z ?: 25f
-        val ok = session.startAutoPilotTo(cx, cy, targetZ, label = label)
+        val ok = session.startAutoPilotTo(cx, cy, z, label = label)
         if (ok && session.autoPilot.value !is AutoPilotState.Idle) {
             miniMapState.update { it.copy(activeWaypoint = WaypointTarget(cx, cy, z, label)) }
         } else {

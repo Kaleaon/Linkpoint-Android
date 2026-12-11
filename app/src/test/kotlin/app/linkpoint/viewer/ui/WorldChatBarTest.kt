@@ -60,6 +60,104 @@ class WorldChatBarTest {
         assertTrue("WorldChatBar must suppress 3D WASD keys while focused", chatBar.contains(".worldTextInputFocus(host.worldInput)"))
         assertTrue("WorldChatBar must support keyboard Send", chatBar.contains("ImeAction.Send"))
         assertTrue("WorldChatBar must dispatch local chat via host.session.sendChat", chatBar.contains("host.session.sendChat("))
+        assertTrue("WorldScreen must restore viewport focus on chat dismissal", worldScreen.contains("onDismissed = {"))
+        assertTrue("WorldScreen must restore viewport focus after HUD touch clicks", worldScreen.contains("shouldRestoreViewportFocusAfterHudTouch("))
+        assertTrue("WorldScreen must guard SIT_OR_STAND against disconnected sessions", worldScreen.contains("host.session.state.value == ConnectionState.CONNECTED"))
+    }
+
+    @Test
+    fun focusRecoveryRestoresViewportOnHudTouchAndChatDismissalWhilePreservingKeyboardTraversal() {
+        // Touch click on non-text HUD button restores viewport focus when no overlay or text input is active.
+        assertTrue(
+            shouldRestoreViewportFocusAfterHudTouch(
+                isTouchMode = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+            ),
+        )
+        // Touching a text field or opening an overlay must NOT steal focus back to the 3D surface.
+        assertEquals(
+            false,
+            shouldRestoreViewportFocusAfterHudTouch(
+                isTouchMode = true,
+                anyOverlayOpen = false,
+                textInputFocused = true,
+            ),
+        )
+        assertEquals(
+            false,
+            shouldRestoreViewportFocusAfterHudTouch(
+                isTouchMode = true,
+                anyOverlayOpen = true,
+                textInputFocused = false,
+            ),
+        )
+        // Keyboard traversal (Shift+Tab -> InputMode.Keyboard) must NOT be overridden.
+        assertEquals(
+            false,
+            shouldRestoreViewportFocusAfterHudTouch(
+                isTouchMode = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+            ),
+        )
+
+        // Chat dismissal restores viewport focus in touch mode OR when keyboard Escape cleared HUD focus.
+        assertTrue(
+            shouldRestoreViewportFocusAfterChatDismissal(
+                isActive = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                isTouchMode = true,
+                composeHudFocused = true,
+            ),
+        )
+        assertTrue(
+            shouldRestoreViewportFocusAfterChatDismissal(
+                isActive = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                isTouchMode = false,
+                composeHudFocused = false,
+            ),
+        )
+        // Shift+Tab moving keyboard focus from chat bar to another HUD button must stay on that HUD button.
+        assertEquals(
+            false,
+            shouldRestoreViewportFocusAfterChatDismissal(
+                isActive = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                isTouchMode = false,
+                composeHudFocused = true,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveSitTargetIdFallsBackToObjectFullIdAndIgnoresAvatars() {
+        val objId = java.util.UUID.randomUUID()
+        val explicitId = java.util.UUID.randomUUID()
+        val simObj = app.linkpoint.core.scene.SimObject(localId = 10L, fullId = objId)
+
+        val fallbackHit = app.linkpoint.core.scene.PickHit(
+            obj = simObj,
+            distance = 3f,
+            worldPoint = app.linkpoint.core.scene.Vec3.ZERO,
+            localPoint = app.linkpoint.core.scene.Vec3.ZERO,
+            faceIndex = 0,
+            uv = app.linkpoint.core.scene.Vec3.ZERO,
+            isAvatar = false,
+            fullId = null,
+        )
+        assertEquals(objId, resolveSitTargetId(fallbackHit))
+
+        val explicitHit = fallbackHit.copy(fullId = explicitId)
+        assertEquals(explicitId, resolveSitTargetId(explicitHit))
+
+        val avatarHit = explicitHit.copy(isAvatar = true)
+        assertNull(resolveSitTargetId(avatarHit))
+        assertNull(resolveSitTargetId(null))
     }
 
     @Test
