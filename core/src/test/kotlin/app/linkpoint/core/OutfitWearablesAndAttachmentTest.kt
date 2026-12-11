@@ -326,20 +326,19 @@ class OutfitWearablesAndAttachmentTest {
                 }
                 assertEquals(listOf(newRingTargetId to 0x80), rezzedAttachments)
 
-                // Wearables must travel via AgentIsNowWearing preserving mandatory bodyparts (Shape, Skin),
-                // dropping replaced non-bodypart clothing (Undershirt), and wearing Tattoo (14).
+                // Wearables must travel via AgentIsNowWearing across all wearable slots, preserving mandatory bodyparts (Shape, Skin),
+                // clearing replaced non-bodypart clothing (Undershirt -> NULL_UUID), and wearing Tattoo (14).
                 val wearingPayload = eventually {
                     sim.packets.lastOrNull { it.first == Msg.AgentIsNowWearing }
                         ?.let { decodeAgentIsNowWearing(it.second) }
                 }
-                assertEquals(
-                    mapOf(
-                        WearableType.SHAPE.code to shapeTargetId,
-                        WearableType.SKIN.code to skinTargetId,
-                        WearableType.TATTOO.code to tattooTargetId,
-                    ),
-                    wearingPayload.associate { (id, code) -> code to id },
-                )
+                val wearingMap = wearingPayload.associate { (id, code) -> code to id }
+                assertEquals(WearableType.entries.size, wearingMap.size)
+                assertEquals(shapeTargetId, wearingMap[WearableType.SHAPE.code])
+                assertEquals(skinTargetId, wearingMap[WearableType.SKIN.code])
+                assertEquals(tattooTargetId, wearingMap[WearableType.TATTOO.code])
+                assertEquals(Messages.NULL_UUID, wearingMap[WearableType.UNDERSHIRT.code])
+                assertFalse(sim.packets.any { it.first == Msg.AgentWearablesUpdate })
 
                 // Taking off a linked bodypart must be blocked cleanly; taking off linked Tattoo routes via AgentIsNowWearing.
                 val cofItems = session.inventory.value.items[cofId]!!
@@ -356,10 +355,11 @@ class OutfitWearablesAndAttachmentTest {
                         ?.last()
                         ?.let { decodeAgentIsNowWearing(it.second) }
                 }
-                assertEquals(
-                    setOf(WearableType.SHAPE.code, WearableType.SKIN.code),
-                    afterTakeOff.map { it.second }.toSet(),
-                )
+                val afterTakeOffMap = afterTakeOff.associate { (id, code) -> code to id }
+                assertEquals(WearableType.entries.size, afterTakeOffMap.size)
+                assertEquals(shapeTargetId, afterTakeOffMap[WearableType.SHAPE.code])
+                assertEquals(skinTargetId, afterTakeOffMap[WearableType.SKIN.code])
+                assertEquals(Messages.NULL_UUID, afterTakeOffMap[WearableType.TATTOO.code])
 
                 // Saving current outfit unwraps AT_LINKs so new LinkInventoryItem never creates link-to-link chains.
                 val linkCountBeforeSave = sim.packets.count { it.first == Msg.LinkInventoryItem }
