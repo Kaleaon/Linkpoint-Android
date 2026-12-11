@@ -1241,16 +1241,19 @@ fun WorldScreen(
                             captureStatus = ctx.getString(R.string.phototools_status_uploading_sl)
                             scope.launch {
                                 try {
-                                    val assetId = host.session.uploadTexture(
+                                    val j2kBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                        ImageUploadEncoder.encodeToJ2k(bytes)
+                                    }
+                                    val result = host.session.uploadTexture(
                                         name = snapshotName,
-                                        imageBytes = bytes,
+                                        imageBytes = j2kBytes,
                                         description = "Snapshot captured in Linkpoint",
                                         quote = quote,
                                     )
                                     performHaptic(HapticEffect.CONFIRM)
                                     captureStatus = ctx.getString(
                                         R.string.phototools_status_uploaded_sl,
-                                        assetId.toString().take(8),
+                                        result.assetId.toString().take(8),
                                     )
                                 } catch (ce: CancellationException) {
                                     throw ce
