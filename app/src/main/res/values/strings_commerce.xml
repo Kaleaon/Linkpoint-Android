@@ -100,4 +100,8 @@
     <string name="commerce_upload_quoted_fee_remaining">Quoted Fee: %1$s  →  Remaining: %2$s</string>
     <string name="commerce_upload_refresh_balance">Refresh Balance</string>
     <string name="commerce_upload_balance_pill">Balance: %1$s</string>
+    <string name="commerce_object_buy_sale_type">"Sale type: %1$s · "</string>
+    <string name="commerce_object_buy_your_balance_label">"Your balance: "</string>
+    <string name="commerce_object_buy_remaining_label">"Remaining: "</string>
+    <string name="commerce_object_buy_insufficient_balance">Insufficient balance: you need %1$s but have %2$s.</string>
 </resources>
