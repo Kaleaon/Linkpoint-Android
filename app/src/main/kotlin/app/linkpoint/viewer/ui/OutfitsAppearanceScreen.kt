@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -83,6 +86,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
@@ -458,7 +462,9 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
                         onClick = {
-                            val ok = host.session.detachInventoryItem(item.assetId ?: item.id)
+                            val targetId = item.assetId ?: item.id
+                            val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
+                            val ok = host.session.detachInventoryItem(targetId, pointName)
                             status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
                         },
                         modifier = Modifier.testTag("cof_detach_${item.id}"),
@@ -565,9 +571,21 @@ private fun AppearanceEditorTab(host: ViewerHost) {
     var dirtySlots by remember(selfId) { mutableStateOf<Set<WearableType>>(emptySet()) }
     var savedVisualParams by remember(selfId) {
         val current = host.session.scene.avatarAppearance(selfId)?.visualParams
-        mutableStateOf(if (current != null && current.isNotEmpty()) current.copyOf() else VisualParams.defaultParams())
+        val initial = if (current != null && current.size >= VisualParams.STANDARD_PARAM_COUNT) {
+            current.copyOf()
+        } else {
+            VisualParams.defaultParams().also { padded ->
+                if (current != null && current.isNotEmpty()) {
+                    current.copyInto(padded, endIndex = minOf(current.size, padded.size))
+                }
+            }
+        }
+        mutableStateOf(initial)
     }
     var params by remember(selfId) { mutableStateOf(savedVisualParams.copyOf()) }
+    val shapeCategories = remember { VisualParams.SHAPE_CATEGORIES }
+    var selectedShapeCategory by rememberSaveable { mutableStateOf(shapeCategories.firstOrNull() ?: "Body") }
+    var shapeSearchQuery by rememberSaveable { mutableStateOf("") }
 
     var loadingWearable by remember { mutableStateOf(false) }
     var savingWearable by remember { mutableStateOf(false) }
@@ -679,6 +697,17 @@ private fun AppearanceEditorTab(host: ViewerHost) {
     }
 
     val groupedSliders = remember(selectedSlot) { VisualParams.slidersByCategory(selectedSlot) }
+    val trimmedShapeQuery = shapeSearchQuery.trim()
+    val visibleShapeSliders = remember(selectedShapeCategory, trimmedShapeQuery) {
+        if (trimmedShapeQuery.isNotEmpty()) {
+            VisualParams.EDITABLE_SLIDERS.filter { spec ->
+                spec.label.contains(trimmedShapeQuery, ignoreCase = true) ||
+                    spec.category.contains(trimmedShapeQuery, ignoreCase = true)
+            }
+        } else {
+            groupedSliders[selectedShapeCategory].orEmpty()
+        }
+    }
     val textureSlots = remember(selectedSlot) { VisualParams.textureSlotsFor(selectedSlot) }
     val inventoryTextures = remember(inv.items) {
         inv.items.values
@@ -855,36 +884,137 @@ private fun AppearanceEditorTab(host: ViewerHost) {
             }
         }
 
-        // 3. Curated Parameter Sliders Grouped by Category
-        for ((category, sliders) in groupedSliders) {
-            item(key = "appearance_cat_${selectedSlot.code}_$category") {
-                ThemedSectionTitle(category)
+        // 3. Curated Parameter Sliders Grouped by Category (with search + category filter for 83 Shape params)
+        if (selectedSlot == WearableType.SHAPE) {
+            item(key = "shape_search_box") {
+                ThemedTextField(
+                    value = shapeSearchQuery,
+                    onValueChange = { shapeSearchQuery = it },
+                    modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput).testTag("shape_search"),
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            pluralStringResource(
+                                R.plurals.settings_outfits_appearance_shape_search_placeholder,
+                                VisualParams.EDITABLE_SLIDERS.size,
+                                VisualParams.EDITABLE_SLIDERS.size,
+                            ),
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = if (shapeSearchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { shapeSearchQuery = "" }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.settings_outfits_appearance_shape_search_clear_cd),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                )
             }
-            item(key = "appearance_group_${selectedSlot.code}_$category") {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = cs.surfaceContainer,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
+            item(key = "shape_category_chips") {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().testTag("shape_category_row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    items(shapeCategories, key = { it }) { category ->
+                        val count = groupedSliders[category]?.size ?: 0
+                        ThemedChip(
+                            selected = trimmedShapeQuery.isEmpty() && selectedShapeCategory == category,
+                            onClick = {
+                                selectedShapeCategory = category
+                                if (shapeSearchQuery.isNotEmpty()) shapeSearchQuery = ""
+                            },
+                            label = { Text("$category ($count)") },
+                            modifier = Modifier.testTag("shape_cat_chip_$category"),
+                        )
+                    }
+                }
+            }
+            item(key = "shape_cat_title") {
+                val heading = if (trimmedShapeQuery.isNotEmpty()) {
+                    "Matches (${visibleShapeSliders.size})"
+                } else {
+                    "$selectedShapeCategory (${visibleShapeSliders.size})"
+                }
+                ThemedSectionTitle(heading)
+            }
+            if (visibleShapeSliders.isEmpty()) {
+                item(key = "shape_empty_search") {
+                    Text(
+                        text = stringResource(R.string.settings_outfits_appearance_shape_search_empty, trimmedShapeQuery),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                }
+            } else {
+                item(key = "appearance_shape_group_${selectedShapeCategory}_$trimmedShapeQuery") {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = cs.surfaceContainer,
+                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        for (spec in sliders) {
-                            val value = activeWearable.readSliderNormalized(spec)
-                            ThemedLabeledSlider(
-                                label = spec.label,
-                                value = value,
-                                onValueChange = { nextVal ->
-                                    val updatedWearable = activeWearable.withSliderNormalized(spec, nextVal)
-                                    val nextParams = VisualParams.writeSlider(params, spec, nextVal)
-                                    applyPreview(updatedWearable, nextParams)
-                                },
-                                valueRange = 0f..1f,
-                                unit = SliderValueUnit.PERCENT,
-                                sliderModifier = Modifier.testTag("appearance_slider_${spec.id}"),
-                            )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            for (spec in visibleShapeSliders) {
+                                val value = activeWearable.readSliderNormalized(spec)
+                                ThemedLabeledSlider(
+                                    label = if (trimmedShapeQuery.isNotEmpty()) "${spec.label} (${spec.category})" else spec.label,
+                                    value = value,
+                                    onValueChange = { nextVal ->
+                                        val updatedWearable = activeWearable.withSliderNormalized(spec, nextVal)
+                                        val nextParams = VisualParams.writeSlider(params, spec, nextVal)
+                                        applyPreview(updatedWearable, nextParams)
+                                    },
+                                    valueRange = 0f..1f,
+                                    unit = SliderValueUnit.PERCENT,
+                                    sliderModifier = Modifier.testTag("appearance_slider_${spec.id}"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            for ((category, sliders) in groupedSliders) {
+                item(key = "appearance_cat_${selectedSlot.code}_$category") {
+                    ThemedSectionTitle(category)
+                }
+                item(key = "appearance_group_${selectedSlot.code}_$category") {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = cs.surfaceContainer,
+                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            for (spec in sliders) {
+                                val value = activeWearable.readSliderNormalized(spec)
+                                ThemedLabeledSlider(
+                                    label = spec.label,
+                                    value = value,
+                                    onValueChange = { nextVal ->
+                                        val updatedWearable = activeWearable.withSliderNormalized(spec, nextVal)
+                                        val nextParams = VisualParams.writeSlider(params, spec, nextVal)
+                                        applyPreview(updatedWearable, nextParams)
+                                    },
+                                    valueRange = 0f..1f,
+                                    unit = SliderValueUnit.PERCENT,
+                                    sliderModifier = Modifier.testTag("appearance_slider_${spec.id}"),
+                                )
+                            }
                         }
                     }
                 }
