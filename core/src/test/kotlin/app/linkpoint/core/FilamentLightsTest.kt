@@ -118,8 +118,8 @@ class FilamentLightsTest {
         val rotY = Quat(0f, 0.70710678f, 0f, 0.70710678f)
         val turned = resolveFilamentLights(listOf(nearby(2, rotation = rotY, lightImage = image))).single()
         assertEquals(-1f, turned.direction!!.x, 0.001f)
-        assertEquals(0f, turned.direction!!.y, 0.001f)
-        assertEquals(0f, turned.direction!!.z, 0.001f)
+        assertEquals(0f, turned.direction.y, 0.001f)
+        assertEquals(0f, turned.direction.z, 0.001f)
         // Rotation about Z leaves −Z alone.
         val rotZ = Quat.aroundZ(PI.toFloat() / 2f)
         val spun = resolveFilamentLights(listOf(nearby(3, rotation = rotZ, lightImage = image))).single()

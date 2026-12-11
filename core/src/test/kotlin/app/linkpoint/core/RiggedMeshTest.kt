@@ -28,7 +28,7 @@ class RiggedMeshTest {
         assertEquals(joints.size, skin.inverseBind.size)
         skin.inverseBind.forEachIndexed { i, m -> assertEquals(16, m.size); assertEquals(-0.25f * i, m[14], 1e-6f) }
         assertEquals(joints.size, skin.altInverseBind!!.size)
-        assertEquals(-0.5f * 3, skin.altInverseBind!![3][14], 1e-6f)
+        assertEquals(-0.5f * 3, skin.altInverseBind[3][14], 1e-6f)
         assertEquals(0.125f, skin.pelvisOffset!!, 0f)
         assertTrue("all four are standard avatar joints", skin.unknownJoints.isEmpty())
     }
@@ -62,9 +62,9 @@ class RiggedMeshTest {
         assertEquals(12, face.vertexCount)
         assertEquals(12 * 4, face.skinJoints!!.size); assertEquals(12 * 4, face.skinWeights!!.size)
         for (v in 0 until 12) {
-            val sum = (0 until 4).sumOf { face.skinWeights!![v * 4 + it].toDouble() }
+            val sum = (0 until 4).sumOf { face.skinWeights[v * 4 + it].toDouble() }
             assertEquals("vertex $v weights sum to 1", 1.0, sum, 1e-4)
-            for (k in 0 until 4) assertTrue(face.skinJoints!![v * 4 + k] in joints.indices)
+            for (k in 0 until 4) assertTrue(face.skinJoints[v * 4 + k] in joints.indices)
         }
     }
 
@@ -96,7 +96,7 @@ class RiggedMeshTest {
         val f = LlMesh.decode(Wire.riggedLimbMesh(joints, weights = w.toByteArray())).faces.single()
         assertTrue(f.isRigged)
         assertEquals(1, f.skinJoints!![0]); assertEquals(1f, f.skinWeights!![0], 1e-4f)
-        for (k in 0 until 4) assertEquals("a vertex with no usable influence has no weight", 0f, f.skinWeights!![4 + k], 0f)
+        for (k in 0 until 4) assertEquals("a vertex with no usable influence has no weight", 0f, f.skinWeights[4 + k], 0f)
     }
 
     @Test fun fourInvalidInfluencesDoNotSpillIntoTheNextVertex() {
@@ -110,7 +110,7 @@ class RiggedMeshTest {
         assertTrue(f.isRigged)
         for (k in 0 until 4) assertEquals(0f, f.skinWeights!![k], 0f)
         assertEquals(2, f.skinJoints!![4]); assertEquals(1f, f.skinWeights!![4], 1e-4f)
-        assertEquals(0, f.skinJoints!![8]); assertEquals(1f, f.skinWeights!![8], 1e-4f)
+        assertEquals(0, f.skinJoints[8]); assertEquals(1f, f.skinWeights[8], 1e-4f)
     }
 
     @Test fun truncatedWeightsLeaveTheGeometryUsableButUnrigged() {

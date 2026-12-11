@@ -279,7 +279,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         Text("Allowed (${allowedList.size})", style = MaterialTheme.typography.labelLarge)
                         for (entry in allowedList) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(entry.name ?: entry.agentId.toString(), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                Text(entry.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                                 IconButton(onClick = {
                                     host.session.updateParcelAccessList(false, allowedList.filterNot { it.agentId == entry.agentId })
                                 }) { Icon(Icons.Filled.Delete, contentDescription = "Remove allowed") }
@@ -289,7 +289,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         Text("Banned (${bannedList.size})", style = MaterialTheme.typography.labelLarge)
                         for (entry in bannedList) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(entry.name ?: entry.agentId.toString(), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                Text(entry.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                                 IconButton(onClick = {
                                     host.session.updateParcelAccessList(true, bannedList.filterNot { it.agentId == entry.agentId })
                                 }) { Icon(Icons.Filled.Delete, contentDescription = "Unban") }

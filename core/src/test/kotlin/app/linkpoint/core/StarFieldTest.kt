@@ -73,7 +73,7 @@ class StarFieldTest {
             for (v in 0 until 6) {
                 val base = (i * 6 + v) * 3
                 val dot = quads.positions[base] * dir[0] + quads.positions[base + 1] * dir[1] + quads.positions[base + 2] * dir[2]
-                assertEquals(1.0, dot.toDouble(), 1e-5)
+                assertEquals(1.0, dot, 1e-5)
             }
             val edge = star.quadEdge / StarField.DOME_RADIUS
             val b0 = i * 6 * 3

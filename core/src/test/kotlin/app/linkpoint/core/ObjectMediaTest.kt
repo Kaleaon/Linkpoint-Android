@@ -165,7 +165,7 @@ class ObjectMediaTest {
         assertEquals(ObjectMedia.NULL_ID, applied.mediaTextureIds[1])
         assertEquals(version1, applied.mediaVersion)
         // A re-apply of the same entries keeps the ids stable.
-        store.applyObjectMedia(obj.fullId!!, listOf(MediaEntry(homeUrl = "https://example.com/a"), null), version1)
+        store.applyObjectMedia(obj.fullId, listOf(MediaEntry(homeUrl = "https://example.com/a"), null), version1)
         assertEquals(applied.mediaTextureIds, store.get(77)!!.mediaTextureIds)
     }
 

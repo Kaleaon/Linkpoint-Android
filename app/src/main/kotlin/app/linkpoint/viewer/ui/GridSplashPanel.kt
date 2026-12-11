@@ -264,7 +264,7 @@ private fun GridInfoDetails(
                 Text("Status: $statusText", style = MaterialTheme.typography.bodySmall, color = statusColor)
                 if (!info?.error.isNullOrBlank()) {
                     Text(
-                        "Note: ${info?.error}",
+                        "Note: ${info.error}",
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -274,7 +274,7 @@ private fun GridInfoDetails(
 
         if (!info?.activeIncidents.isNullOrEmpty()) {
             ThemedSectionTitle("Active Grid Notices & Incidents")
-            for (incident in info!!.activeIncidents) {
+            for (incident in info.activeIncidents) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = cs.errorContainer.copy(alpha = 0.35f),
@@ -294,8 +294,8 @@ private fun GridInfoDetails(
         InfoKeyValue("Login URI", grid.loginUrl)
         InfoKeyValue("Splash URL", info?.welcomeUrl?.ifBlank { null } ?: grid.splashUrl.ifBlank { "—" })
         InfoKeyValue("Destinations", grid.destinationsUrl.ifBlank { "—" })
-        if (!info?.helpUrl.isNullOrBlank()) InfoKeyValue("Help", info!!.helpUrl)
-        if (!info?.registerUrl.isNullOrBlank()) InfoKeyValue("Sign Up", info!!.registerUrl)
+        if (!info?.helpUrl.isNullOrBlank()) InfoKeyValue("Help", info.helpUrl)
+        if (!info?.registerUrl.isNullOrBlank()) InfoKeyValue("Sign Up", info.registerUrl)
 
         OutlinedButton(
             onClick = onRefresh,

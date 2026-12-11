@@ -38,7 +38,7 @@ class OpenSimLiveSessionTest {
         val end = System.currentTimeMillis() + 120_000
         while (true) {
             try { return login(http) } catch (e: LoginFailure) {
-                if (!(e.message ?: "").contains("already logged in") || System.currentTimeMillis() > end) throw e
+                if (!e.message.contains("already logged in") || System.currentTimeMillis() > end) throw e
                 delay(3000)
             }
         }
@@ -49,7 +49,6 @@ class OpenSimLiveSessionTest {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         val l = connected()
         try { body(l) } finally { l.finish() }
-        Unit
     }
 
     private class Live(val http: UrlConnectionHttp, val scope: CoroutineScope, val s: ViewerSession, val notices: MutableList<ViewerNotice>)
@@ -186,7 +185,7 @@ class OpenSimLiveSessionTest {
         val obj = eventually(what = "the rigged mesh object streamed") { s.scene.snapshot().firstOrNull { it.sculpt?.assetId == app.linkpoint.core.mock.Wire.RIGGED_LIMB_ID } }
         assertEquals(app.linkpoint.core.scene.SculptKind.MESH, obj.sculpt!!.kind)
         val fetcher = app.linkpoint.core.scene.MeshFetcher(l.http, l.scope, { caps["GetMesh2"] ?: caps["GetMesh"] })
-        val mesh = fetcher.request(obj.sculpt!!.assetId)!!.await().getOrThrow()
+        val mesh = fetcher.request(obj.sculpt.assetId)!!.await().getOrThrow()
         val skin = mesh.skin
         assertNotNull("the rig must survive the trip through OpenSim", skin)
         println("LIVE rigged mesh: joints=${skin!!.jointNames}, faces=${mesh.faces.size}, vertices=${mesh.faces.sumOf { it.vertexCount }}, unknown joints=${skin.unknownJoints}")
@@ -220,8 +219,8 @@ class OpenSimLiveSessionTest {
         val sounding = eventually(what = "two objects with sounds") { s.scene.withSound().filter { it.sound?.soundId == toneId }.takeIf { it.size >= 2 } }
         val speaker = sounding.single { it.sound!!.radius == 30f }
         val chime = sounding.single { it.sound!!.radius == 3f }
-        println("LIVE sounds: ${sounding.size} objects with sounds; speaker gain=${speaker.sound!!.gain} loops=${speaker.sound!!.loops} radius=${speaker.sound!!.radius}; chime radius=${chime.sound!!.radius}")
-        assertEquals(0.8f, speaker.sound!!.gain, 1e-5f); assertTrue(speaker.sound!!.loops)
+        println("LIVE sounds: ${sounding.size} objects with sounds; speaker gain=${speaker.sound!!.gain} loops=${speaker.sound.loops} radius=${speaker.sound.radius}; chime radius=${chime.sound!!.radius}")
+        assertEquals(0.8f, speaker.sound.gain, 1e-5f); assertTrue(speaker.sound.loops)
 
         // The data through the real ViewerAsset capability.
         val caps = eventually(what = "ViewerAsset") { s.capabilities.value.takeIf { "ViewerAsset" in it } }

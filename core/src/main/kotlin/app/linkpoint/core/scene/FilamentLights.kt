@@ -168,7 +168,7 @@ fun resolveFilamentLights(nearby: List<NearbyLight>): List<FilamentLightSpec> {
             radius = p.radius,
             spotInner = inner,
             spotOuter = outer,
-            projectionTexture = if (spot) n.lightImage?.texture else null,
+            projectionTexture = if (spot) n.lightImage.texture else null,
         )
     }
     return out
