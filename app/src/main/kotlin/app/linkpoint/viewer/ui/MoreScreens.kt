@@ -612,7 +612,7 @@ fun MoreScreen(
                 Spacer(Modifier.weight(1f))
                 ThemedChip(
                     onClick = navigateBack,
-                    label = { Text("Return to ${returnTab.name.lowercase().replaceFirstChar { it.uppercase() }}") },
+                    label = { Text(stringResource(R.string.shell_more_return_to_tab, returnTab.name.lowercase().replaceFirstChar { it.uppercase() })) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("more_return_tab_chip"),

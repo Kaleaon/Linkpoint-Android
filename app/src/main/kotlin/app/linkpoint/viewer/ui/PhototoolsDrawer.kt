@@ -252,7 +252,7 @@ fun PhototoolsDrawer(
             }
             if (envLockedByRlva) {
                 Text(
-                    text = "Sky & environment edits locked by RLVa (@setenv=n)",
+                    text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.tertiary,
                     modifier = Modifier.testTag("phototools_rlva_env_locked"),

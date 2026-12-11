@@ -486,7 +486,7 @@ fun FriendsScreen(host: ViewerHost) {
                 ) {
                     SafeListItem(
                         leadingContent = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
-                        headlineContent = { Text("Request Teleport") },
+                        headlineContent = { Text(stringResource(R.string.social_people_request_teleport)) },
                     )
                 }
                 Surface(
@@ -503,7 +503,7 @@ fun FriendsScreen(host: ViewerHost) {
                 ) {
                     SafeListItem(
                         leadingContent = { Icon(Icons.Filled.AttachMoney, contentDescription = null) },
-                        headlineContent = { Text("Pay L$") },
+                        headlineContent = { Text(stringResource(R.string.social_people_pay_linden)) },
                     )
                 }
                 Surface(
@@ -520,7 +520,7 @@ fun FriendsScreen(host: ViewerHost) {
                 ) {
                     SafeListItem(
                         leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
-                        headlineContent = { Text("Profile") },
+                        headlineContent = { Text(stringResource(R.string.social_people_profile)) },
                     )
                 }
                 Surface(
@@ -563,7 +563,7 @@ fun FriendsScreen(host: ViewerHost) {
                             )
                         },
                         headlineContent = {
-                            Text("Remove Friend", color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.social_people_remove_friend), color = MaterialTheme.colorScheme.error)
                         },
                     )
                 }
@@ -741,7 +741,7 @@ fun FriendsScreen(host: ViewerHost) {
                                         modifier = Modifier.testTag("friend_im_${f.id}"),
                                     )
                                     ThemedEntityActionButton(
-                                        actionLabel = "Offer TP",
+                                        actionLabel = stringResource(R.string.social_profile_extras_offer_tp),
                                         entityName = friendEntityName,
                                         fallbackEntity = "resident",
                                         style = EntityActionButtonStyle.OUTLINED,
