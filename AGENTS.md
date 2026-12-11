@@ -9,8 +9,10 @@ published APKs and report they work well).
 
 ## Run the tests, lint, and guardrails
 
-CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build target, AAR metadata check, and Android Lint gate on every pull request and `main` push. Run the exact same suite locally before committing or opening a PR:
+CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build target, AAR metadata check, Android Lint gate, and workflow SHA-pinning check (`./tools/ci/check_pinned_actions.sh`) on every pull request and `main` push. Run the exact same suite locally before committing or opening a PR:
 
+- Workflow SHA-pinning guardrail (verifies every external `uses:` in `.github/workflows/*.yml` pins a 40-character commit SHA; Dependabot in `.github/dependabot.yml` opens grouped weekly update PRs for `github-actions` and `gradle`):
+  `./tools/ci/check_pinned_actions.sh`
 - Full CI check suite (all modules + AAR metadata + lint + debug APK):
   `./gradlew :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug --build-cache`
 - Individual checks:
@@ -27,7 +29,7 @@ CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build t
 
 ## Pre-commit hook
 
-Enable the tracked Git pre-commit guardrail once per clone (configures `core.hooksPath = .githooks` and ensures `gradlew` + `.githooks/pre-commit` are executable):
+Enable the tracked Git pre-commit guardrail once per clone (configures `core.hooksPath = .githooks` and ensures `gradlew`, `.githooks/pre-commit`, and `tools/ci/check_pinned_actions.sh` are executable; runs `./tools/ci/check_pinned_actions.sh` before any docs-only skip):
 
 ```sh
 ./gradlew installGitHooks   # or: git config core.hooksPath .githooks
