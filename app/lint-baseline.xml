@@ -51,17 +51,6 @@
         errorLine1="    modifier: Modifier = Modifier,"
         errorLine2="    ~~~~~~~~">
         <location
-            file="src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt"
-            line="95"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="ModifierParameter"
-        message="Modifier parameter should be the first optional parameter"
-        errorLine1="    modifier: Modifier = Modifier,"
-        errorLine2="    ~~~~~~~~">
-        <location
             file="src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt"
             line="80"
             column="5"/>
@@ -75,17 +64,6 @@
         <location
             file="src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt"
             line="165"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="ModifierParameter"
-        message="Modifier parameter should be the first optional parameter"
-        errorLine1="    modifier: Modifier = Modifier,"
-        errorLine2="    ~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt"
-            line="82"
             column="5"/>
     </issue>
 
@@ -182,17 +160,6 @@
             file="src/main/res/mipmap-anydpi-v26/ic_launcher.xml"
             line="2"
             column="1"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `String.toUri` instead?"
-        errorLine1="        val viewIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))"
-        errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt"
-            line="310"
-            column="53"/>
     </issue>
 
     <issue
@@ -780,17 +747,6 @@
 
     <issue
         id="UseKtx"
-        message="Use the KTX extension function `Bitmap.scale` instead?"
-        errorLine1="            val scaled = Bitmap.createScaledBitmap(bmp, targetWidth, targetHeight, true)"
-        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/world/SnapshotCapture.kt"
-            line="65"
-            column="26"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
         message="Use the KTX extension function `String.toUri` instead?"
         errorLine1="                                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(media.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))"
         errorLine2="                                                                                         ~~~~~~~~~~~~~~~~~~~~">
@@ -820,28 +776,6 @@
             file="src/main/kotlin/app/linkpoint/viewer/audio/StreamPlayer.kt"
             line="472"
             column="43"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `String.toUri` instead?"
-        errorLine1="            Uri.parse(&quot;package:${ctx.packageName}&quot;),"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt"
-            line="42"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `String.toUri` instead?"
-        errorLine1="        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(launchUrl))"
-        errorLine2="                                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"
-            line="735"
-            column="49"/>
     </issue>
 
 </issues>

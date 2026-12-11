@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -353,7 +354,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                     .testTag("split_cockpit_expand"),
                                             ) {
-                                                Icon(Icons.Filled.ViewSidebar, contentDescription = "Open split-screen cockpit")
+                                                Icon(Icons.AutoMirrored.Filled.ViewSidebar, contentDescription = "Open split-screen cockpit")
                                             }
                                         }
                                     }

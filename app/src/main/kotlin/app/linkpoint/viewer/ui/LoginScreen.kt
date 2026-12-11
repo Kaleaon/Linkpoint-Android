@@ -12,12 +12,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -1451,7 +1451,7 @@ fun LoginScreen(host: ViewerHost) {
                 ) {
                     ThemedHudChip(
                         label = "Sign In",
-                        icon = Icons.Filled.Login,
+                        icon = Icons.AutoMirrored.Filled.Login,
                         active = compactPane == CompactLoginPane.SIGN_IN,
                         onClick = { compactPane = CompactLoginPane.SIGN_IN },
                         modifier = Modifier.weight(1f).testTag("login_pane_signin"),

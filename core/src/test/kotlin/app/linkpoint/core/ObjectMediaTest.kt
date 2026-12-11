@@ -131,7 +131,7 @@ class ObjectMediaTest {
 
     @Test fun requestPayloadRoundTripsThroughLlsdXml() {
         val xml = Llsd.toXml(ObjectMedia.requestPayload(UUID(1, 2), version1))
-        val parsed = Llsd.parseXml(xml) as Map<String, Any?>
+        val parsed = Llsd.parseXml(xml) as Map<*, *>
         assertEquals(UUID(1, 2), parsed["object_id"])
         assertEquals(version1, parsed["media_version"])
     }

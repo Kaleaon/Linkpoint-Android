@@ -454,7 +454,7 @@ fun BuildStudioSheet(
                         items == null -> Text(stringResource(R.string.world_build_studio_loading_object_contents_from_simulator), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         items.isEmpty() -> Text(stringResource(R.string.world_build_studio_object_contains_no_items), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         else -> for (item in items) {
-                            val runStatus = if (objId != null && item.isScript) scriptStatusMap[objId to item.itemId] else null
+                            val runStatus = if (item.isScript) scriptStatusMap[objId to item.itemId] else null
                             Surface(
                                 color = cs.surfaceContainerLow,
                                 shape = MaterialTheme.shapes.small,
@@ -475,7 +475,7 @@ fun BuildStudioSheet(
                                         val runSuffix = runStatus?.let { if (it.running) " · Running" else " · Stopped" }.orEmpty()
                                         Text("${item.typeLabel}$runSuffix", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                                     }
-                                    if (item.isScript && objId != null) {
+                                    if (item.isScript) {
                                         OutlinedButton(
                                             onClick = { editingScript = item },
                                             modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("contents_edit_script"),
@@ -492,16 +492,14 @@ fun BuildStudioSheet(
                                             modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("contents_read_notecard"),
                                         ) { Text(stringResource(R.string.world_build_studio_read)) }
                                     }
-                                    if (objId != null) {
-                                        IconButton(
-                                            onClick = {
-                                                session.removeTaskInventoryItem(selectedObject.localId, objId, item.itemId)
-                                                statusMsg = "Removed ${item.name}"
-                                            },
-                                            modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("contents_delete_item"),
-                                        ) {
-                                            Icon(Icons.Filled.Delete, contentDescription = "Remove item", tint = cs.error)
-                                        }
+                                    IconButton(
+                                        onClick = {
+                                            session.removeTaskInventoryItem(selectedObject.localId, objId, item.itemId)
+                                            statusMsg = "Removed ${item.name}"
+                                        },
+                                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("contents_delete_item"),
+                                    ) {
+                                        Icon(Icons.Filled.Delete, contentDescription = "Remove item", tint = cs.error)
                                     }
                                 }
                             }

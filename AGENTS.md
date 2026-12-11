@@ -9,30 +9,26 @@ published APKs and report they work well).
 
 ## Run the tests, lint, and guardrails
 
-CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build target, `:mockgrid:runOar` OAR archive generation check, AAR metadata check, and Android Lint gate on every pull request and `main` push. Run the exact same suite locally before committing or opening a PR:
+CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build target, AAR metadata check, and Android Lint gate on every pull request and `main` push. Run the exact same suite locally before committing or opening a PR:
 
 - Full CI check suite (all modules + AAR metadata + lint + debug APK):
   `./gradlew :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug --build-cache`
-- Filament shader compilation & freshness check (required whenever any file in `materials/` changes; CI downloads Filament v1.81.0 `matc` and fails if `app/src/main/assets/materials/*.filamat` is stale or missing):
-  `MATC=/path/to/filament-v1.81.0/filament/bin/matc ./tools/compile_materials.sh`
-  Verify freshness with `git diff --exit-code -- app/src/main/assets/materials`.
 - Individual checks:
-  - Workflow SHA-pinning guardrail: `./tools/ci/check_pinned_actions.sh`
   - Core JVM protocol & decoder unit tests (includes a fake grid over real sockets): `./gradlew :core:test`
   - App JVM unit tests: `./gradlew :app:testDebugUnitTest`
-  - MockGrid compilation & OAR archive generation check (exercises `/mock/` classpath assets and writes a non-empty `.oar`): `./gradlew :mockgrid:classes` and `./gradlew :mockgrid:runOar --args=/tmp/linkpoint-test.oar`
-  - Android Lint (strict: `abortOnError = true`, `warningsAsErrors = true`, `checkReleaseBuilds = true`, backed by `app/lint-baseline.xml`): `./gradlew :app:lintDebug`
+  - MockGrid compilation: `./gradlew :mockgrid:classes`
+  - Android Lint (strict: `abortOnError = true`, `warningsAsErrors = true`, `checkReleaseBuilds = true`, `error += "LintBaselineFixed"`, backed by `app/lint-baseline.xml`): `./gradlew :app:lintDebug`
+  - Kotlin compiler warnings: `allWarningsAsErrors = true` is enforced across `:core`, `:mockgrid`, and `:app` (`:app` downgrades only `DEPRECATION` via `-Xwarning-level=DEPRECATION:warning` so upstream SDK/Compose deprecations do not block builds). Do not add broad `@Suppress` annotations to hide real nullability, cast, or unreachable-code warnings.
   - AAR metadata compatibility checks (`compileSdk = 37`, `targetSdk = 35`, Filament 1.81.0): `./gradlew :app:checkDebugAarMetadata :app:checkReleaseAarMetadata`
   - Debug APK: `./gradlew :app:assembleDebug`
-- Against a REAL OpenSim, fully automated (downloads and configures OpenSim `0.9.3.0`, creates two accounts, builds and loads the generated OAR via `:mockgrid:runOar`, exports `OPENSIM_REGION="Test Isle"` alongside `OPENSIM_LOGIN_URL`, runs all four `*OpenSimLive*` suites, and stops it):
-  `python3 tools/opensim/live.py` (add `--big` for the 770 MB real-world OAR, `--oar PATH` for your own, `--keep` to leave OpenSim up, `--no-tests` to boot without running tests, or `--tests PATTERN` to filter).
-  Needs `dotnet-sdk-8.0` (or .NET 8 runtime) and `libgdiplus`. Exit code is the result; `LIVE ...` lines in the Gradle output show what was measured.
-- CI runs `tools/opensim/live.py` in `.github/workflows/opensim-live.yml` on pull requests and `main` pushes touching `core/`, `mockgrid/`, `tools/opensim/`, Gradle build configs, or the workflow file (with an always-running `OpenSim Live Gate` job so skipped UI/docs PRs still pass), and runs `--big` nightly and on manual dispatch (`big_oar: true`).
-- Live tests live in `core/src/test/kotlin/app/linkpoint/core/*OpenSimLive*.kt` (`OpenSimLiveTest`, `OpenSimLiveSessionTest`, `OpenSimLiveSocialTest`, `MaterialIdsOpenSimLiveTest`) and skip themselves unless `OPENSIM_LOGIN_URL` is set (`OPENSIM_REGION` defaults to `Test Isle` via `tools/opensim/live.py`).
+- Against a REAL OpenSim, fully automated (downloads and configures OpenSim, creates an account, loads an OAR, runs the tests, stops it):
+  `python3 tools/opensim/live.py` (add `--big` for a 770 MB real-world OAR, `--oar PATH` for your own, `--keep` to leave OpenSim up).
+  Needs `dotnet-sdk-8.0` and `libgdiplus`. Exit code is the result; `LIVE ...` lines in the Gradle output show what was measured.
+- Live tests are in `core/src/test/kotlin/app/linkpoint/core/OpenSimLiveTest.kt` and skip themselves unless `OPENSIM_LOGIN_URL` is set.
 
-## Git hooks (`pre-commit` & `pre-push`)
+## Pre-commit hook
 
-Enable the tracked Git guardrails once per clone (configures `core.hooksPath = .githooks` and ensures `gradlew`, `.githooks/pre-commit`, and `.githooks/pre-push` are executable; `pre-push` rejects direct pushes to `refs/heads/main`):
+Enable the tracked Git pre-commit guardrail once per clone (configures `core.hooksPath = .githooks` and ensures `gradlew` + `.githooks/pre-commit` are executable):
 
 ```sh
 ./gradlew installGitHooks   # or: git config core.hooksPath .githooks
@@ -45,6 +41,7 @@ Run the pre-commit guardrail directly at any time: `./.githooks/pre-commit`
 - Unknown values are shown as "—", never invented (repo FAKE_DATA_POLICY).
 - Do not claim rendering works without running it: only compile-verification exists for `app/.../world/`.
 - Do not suppress or baseline `RestrictedApi` or other `Error`/`Fatal` Android Lint checks; fix errors directly and keep `targetSdk = 35` unchanged unless Android 16/17 target behavior rules have been explicitly audited.
+- Keep `app/lint-baseline.xml` ratcheted downward: never add new entries, and prune resolved entries immediately whenever baselined issues are fixed (`error += "LintBaselineFixed"` fails `:app:lintDebug` if stale entries remain).
 - Do not `pkill -f` a pattern that appears in your own command line (it kills your shell); use `pkill -x name` or PIDs.
 
 ## Environment notes (learned the hard way)
