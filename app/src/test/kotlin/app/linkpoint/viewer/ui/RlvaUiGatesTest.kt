@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import android.content.SharedPreferences
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaOwnerVerificationMode
+import app.linkpoint.viewer.data.Prefs
 import java.io.File
 import java.util.UUID
 import org.junit.Assert.assertEquals
@@ -32,6 +35,7 @@ class RlvaUiGatesTest {
         val infoScreens = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
         assertTrue("InventoryScreen must check canOpenInventory()", infoScreens.contains("canOpenInventory()"))
         assertTrue("InventoryScreen must render RlvaLockedScreenPlaceholder", infoScreens.contains("RlvaLockedScreenPlaceholder"))
+        assertTrue("InventoryScreen must expose inventory_rlva_locked tag", infoScreens.contains("inventory_rlva_locked"))
         assertTrue("OffersBanner must check canAcceptTeleportLure", infoScreens.contains("canAcceptTeleportLure("))
         assertTrue("OffersBanner must respect canShowNames()", infoScreens.contains("canShowNames()"))
 
@@ -69,6 +73,73 @@ class RlvaUiGatesTest {
 
         val glesRenderer = readAppSource("app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertTrue("GlesWorldRenderer must apply RLVa min/max distance limits", glesRenderer.contains("applyDistanceLimits("))
+    }
+
+    @Test
+    fun `more screens exposes rlva owner verification mode and trusted owners controls`() {
+        val moreScreens = readAppSource("app/linkpoint/viewer/ui/MoreScreens.kt")
+        assertTrue("MoreScreens must expose OWNER_ONLY selector chip", moreScreens.contains("settings_rlva_mode_owner_only"))
+        assertTrue("MoreScreens must expose TRUSTED_OWNERS selector chip", moreScreens.contains("settings_rlva_mode_trusted_owners"))
+        assertTrue("MoreScreens must expose ALLOW_ALL selector chip", moreScreens.contains("settings_rlva_mode_allow_all"))
+        assertTrue("MoreScreens must expose trusted owner UUID input", moreScreens.contains("settings_rlva_trusted_owner_input"))
+        assertTrue("MoreScreens must expose trusted owner add button", moreScreens.contains("settings_rlva_trusted_owner_add"))
+    }
+
+    @Test
+    fun `prefs defaults rlva owner verification to owner only and persists mode and trusted owners`() {
+        val map = LinkedHashMap<String, Any?>()
+        val prefs = Prefs(
+            object : SharedPreferences {
+                override fun getAll(): MutableMap<String, *> = LinkedHashMap(map)
+                override fun getString(key: String?, defValue: String?): String? = map[key] as? String ?: defValue
+                override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = defValues
+                override fun getInt(key: String?, defValue: Int): Int = (map[key] as? Int) ?: defValue
+                override fun getLong(key: String?, defValue: Long): Long = (map[key] as? Long) ?: defValue
+                override fun getFloat(key: String?, defValue: Float): Float = (map[key] as? Float) ?: defValue
+                override fun getBoolean(key: String?, defValue: Boolean): Boolean = (map[key] as? Boolean) ?: defValue
+                override fun contains(key: String?): Boolean = map.containsKey(key)
+                override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+                override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+                override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+                    private val pending = LinkedHashMap<String, Any?>()
+                    private val removals = LinkedHashSet<String>()
+                    private var clearAll = false
+                    override fun putString(key: String?, value: String?) = apply { if (key != null) pending[key] = value }
+                    override fun putStringSet(key: String?, values: MutableSet<String>?) = this
+                    override fun putInt(key: String?, value: Int) = apply { if (key != null) pending[key] = value }
+                    override fun putLong(key: String?, value: Long) = apply { if (key != null) pending[key] = value }
+                    override fun putFloat(key: String?, value: Float) = apply { if (key != null) pending[key] = value }
+                    override fun putBoolean(key: String?, value: Boolean) = apply { if (key != null) pending[key] = value }
+                    override fun remove(key: String?) = apply { if (key != null) removals += key }
+                    override fun clear() = apply { clearAll = true }
+                    override fun commit(): Boolean {
+                        apply()
+                        return true
+                    }
+                    override fun apply() {
+                        if (clearAll) map.clear()
+                        for (k in removals) map.remove(k)
+                        for ((k, v) in pending) {
+                            if (v == null) map.remove(k) else map[k] = v
+                        }
+                    }
+                }
+            },
+        )
+
+        assertEquals(RlvaOwnerVerificationMode.OWNER_ONLY, prefs.rlvaOwnerVerificationMode)
+        assertTrue(prefs.loadRlvaTrustedOwners().isEmpty())
+
+        prefs.rlvaOwnerVerificationMode = RlvaOwnerVerificationMode.TRUSTED_OWNERS
+        assertEquals(RlvaOwnerVerificationMode.TRUSTED_OWNERS, prefs.rlvaOwnerVerificationMode)
+
+        val ownerA = UUID.randomUUID()
+        val ownerB = UUID.randomUUID()
+        prefs.saveRlvaTrustedOwners(setOf(ownerA, ownerB, RlvaEngine.NULL_UUID))
+        assertEquals(setOf(ownerA, ownerB), prefs.loadRlvaTrustedOwners())
+
+        prefs.rlvaOwnerVerificationMode = RlvaOwnerVerificationMode.ALLOW_ALL
+        assertEquals(RlvaOwnerVerificationMode.ALLOW_ALL, prefs.rlvaOwnerVerificationMode)
     }
 
     @Test

@@ -64,6 +64,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -361,8 +362,8 @@ fun WorldActionSheet(
                         active = true,
                         accent = cs.tertiary,
                         onClick = {
-                            session.standUp()
-                            statusMsg = "Standing up"
+                            val ok = session.standUp()
+                            statusMsg = if (ok) "Standing up" else "Stand blocked by RLVa"
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_stand"),
                     )
@@ -371,7 +372,8 @@ fun WorldActionSheet(
                         label = sitLabel,
                         icon = Icons.Filled.EventSeat,
                         onClick = {
-                            val ok = session.sitOn(targetId)
+                            val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
+                            val ok = session.sitOn(targetId, sitOffset)
                             statusMsg = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_sit"),
@@ -788,15 +790,16 @@ fun ObjectDetailsDialog(
                     if (isSeated) {
                         OutlinedButton(
                             onClick = {
-                                session.standUp()
-                                feedback = "Standing up"
+                                val ok = session.standUp()
+                                feedback = if (ok) "Standing up" else "Stand blocked by RLVa"
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_stand"),
                         ) { Text(stringResource(R.string.world_world_action_stand)) }
                     } else if (targetId != null) {
                         OutlinedButton(
                             onClick = {
-                                val ok = session.sitOn(targetId)
+                                val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
+                                val ok = session.sitOn(targetId, sitOffset)
                                 feedback = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_sit"),
@@ -823,7 +826,7 @@ fun ObjectDetailsDialog(
                                 )
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_pay"),
-                        ) { Text("Pay L$") }
+                        ) { Text(stringResource(R.string.social_people_pay_l)) }
                     }
 
                     OutlinedButton(

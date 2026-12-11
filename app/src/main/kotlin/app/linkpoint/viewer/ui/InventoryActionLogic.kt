@@ -148,7 +148,7 @@ object InventoryActionLogic {
 
     /**
      * Computes which organization actions are permitted for [target]:
-     * - Protected system folders (`typeDefault != -1` or `rootId`) can NEVER be renamed, moved, or deleted.
+     * - Protected system folders (`typeDefault != -1 && typeDefault != 47`, or `rootId`) can NEVER be renamed, moved, or deleted.
      * - Deleting user folders or items moves them to Trash first when Trash exists and they are not
      *   already in Trash; permanent deletion is only offered (with confirmation) once in Trash or
      *   when the grid has no Trash folder.
