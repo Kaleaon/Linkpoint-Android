@@ -161,6 +161,8 @@ sealed class UnpackProgressState {
     data object Idle : UnpackProgressState()
     data class Working(val itemName: String, val stepLabel: String) : UnpackProgressState()
     data class Done(val itemName: String, val summary: String) : UnpackProgressState()
+    /** Copy confirmation timed out; temporary rezzed box is kept in-world so no-copy items are not lost. */
+    data class Unconfirmed(val itemName: String, val reason: String, val boxLocalId: Long) : UnpackProgressState()
     data class Error(val itemName: String, val reason: String) : UnpackProgressState()
 }
 
@@ -2642,22 +2644,72 @@ class ViewerHost(
                     session.createInventoryFolderAsync(parentId, boxName)
                 }.getOrElse { parentId }
 
-                var copied = 0
-                for (entry in contents) {
-                    session.copyTaskInventoryToFolder(targetObj.localId, destFolderId, entry.itemId)
-                    copied++
-                    delay(60L)
+                val preExistingIds = session.inventory.value.items[destFolderId].orEmpty().map { it.id }.toSet()
+                val confirmedIds = java.util.Collections.synchronizedSet(LinkedHashSet<UUID>())
+                val deliveryCollector = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                    session.inventoryDeliveries.collect { event ->
+                        for (delivered in event.items) {
+                            if (delivered.parentId == destFolderId && delivered.id !in preExistingIds) {
+                                confirmedIds += delivered.id
+                            }
+                        }
+                    }
                 }
 
-                unpackProgress.value = UnpackProgressState.Working(boxName, "Cleaning up temporary box…")
-                delay(350L)
-                runCatching { session.deleteObject(targetObj.localId) }
-                runCatching { session.fetchInventoryFolder(destFolderId) }
+                try {
+                    var copied = 0
+                    for (entry in contents) {
+                        session.copyTaskInventoryToFolder(targetObj.localId, destFolderId, entry.itemId)
+                        copied++
+                        delay(60L)
+                    }
 
-                unpackProgress.value = UnpackProgressState.Done(
-                    boxName,
-                    "Copied $copied item${if (copied == 1) "" else "s"} into \"$boxName\".",
-                )
+                    unpackProgress.value = UnpackProgressState.Working(
+                        boxName,
+                        "Verifying $copied copied item${if (copied == 1) "" else "s"} from simulator…",
+                    )
+
+                    val expectedCount = copied
+                    val deadlineMs = System.currentTimeMillis() + 8_000L
+                    var lastArrivalCount = 0
+                    var stableTicks = 0
+                    while (System.currentTimeMillis() < deadlineMs) {
+                        val arrived = confirmedIds.size
+                        if (arrived >= expectedCount) break
+                        if (arrived > 0) {
+                            if (arrived == lastArrivalCount) {
+                                stableTicks++
+                                if (stableTicks >= 3) break
+                            } else {
+                                lastArrivalCount = arrived
+                                stableTicks = 0
+                            }
+                        }
+                        delay(250L)
+                    }
+
+                    val confirmedCount = confirmedIds.size
+                    if (confirmedCount == 0) {
+                        // Never delete a temporary rezzed box unless simulator confirms item arrival in destFolderId.
+                        unpackProgress.value = UnpackProgressState.Unconfirmed(
+                            itemName = boxName,
+                            reason = "Simulator did not confirm delivery into \"$boxName\" yet. Kept the box in-world so no-copy items are safe.",
+                            boxLocalId = targetObj.localId,
+                        )
+                        return@launch
+                    }
+
+                    unpackProgress.value = UnpackProgressState.Working(boxName, "Cleaning up temporary box…")
+                    runCatching { session.deleteObject(targetObj.localId) }
+                    runCatching { session.fetchInventoryFolder(destFolderId) }
+
+                    unpackProgress.value = UnpackProgressState.Done(
+                        boxName,
+                        "Verified $confirmedCount of $copied item${if (copied == 1) "" else "s"} in \"$boxName\".",
+                    )
+                } finally {
+                    deliveryCollector.cancel()
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -2667,5 +2719,13 @@ class ViewerHost(
                 )
             }
         }
+    }
+
+    /** Manually delete a temporary rezzed box that was kept in-world after an unconfirmed unpack. */
+    fun deleteUnpackedBox(localId: Long) {
+        if (session.state.value == ConnectionState.CONNECTED) {
+            runCatching { session.deleteObject(localId) }
+        }
+        unpackProgress.value = UnpackProgressState.Idle
     }
 }

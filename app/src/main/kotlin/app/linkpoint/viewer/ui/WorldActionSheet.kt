@@ -364,7 +364,7 @@ fun WorldActionSheet(
                         accent = cs.secondary,
                         active = showBuyConfirm,
                         onClick = {
-                            showBuyConfirm = !showBuyConfirm
+                            showBuyConfirm = true
                             showDetails = false
                             showEdit = false
                         },
@@ -495,40 +495,19 @@ fun WorldActionSheet(
             }
         }
 
-        // Inline Buy confirmation drawer
+        // Dedicated ObjectBuySheet purchase preview modal
         if (showBuyConfirm && props?.isForSale == true && !hit.isAvatar) {
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            Surface(
-                color = cs.secondaryContainer.copy(alpha = 0.6f),
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Buy \"${props.name.ifBlank { displayName }}\"",
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            "${props.saleTypeLabel} · L$${props.salePrice}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            session.buyObject(obj.localId, props.saleType, props.salePrice)
-                            statusMsg = "Purchase request sent (L$${props.salePrice})"
-                            showBuyConfirm = false
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_buy_confirm"),
-                    ) { Text("Confirm L$${props.salePrice}") }
-                }
-            }
+            ObjectBuySheet(
+                host = host,
+                hit = hit,
+                props = props,
+                displayName = displayName,
+                onDismiss = { showBuyConfirm = false },
+                onPurchased = { msg ->
+                    statusMsg = msg
+                    showBuyConfirm = false
+                },
+            )
         }
 
         // Inline Object Details inspection section
@@ -743,6 +722,7 @@ fun ObjectDetailsDialog(
         else knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
     } ?: "—"
     var feedback by remember(hit) { mutableStateOf<String?>(null) }
+    var showBuySheet by remember(hit) { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -798,6 +778,29 @@ fun ObjectDetailsDialog(
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_beacon"),
                     ) { Text("Beacon") }
+
+                    if (props?.isForSale == true) {
+                        Button(
+                            onClick = { showBuySheet = true },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_buy"),
+                        ) { Text("Buy L$${props.salePrice}") }
+                    }
+
+                    if (targetId != null) {
+                        OutlinedButton(
+                            onClick = {
+                                host.openPaymentModal(
+                                    PaymentTarget.InWorldObject(
+                                        id = targetId,
+                                        name = displayName,
+                                        localId = obj.localId,
+                                        ownerId = ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_pay"),
+                        ) { Text("Pay L$") }
+                    }
                 }
                 feedback?.let {
                     Text(
@@ -810,6 +813,20 @@ fun ObjectDetailsDialog(
             }
         },
     )
+
+    if (showBuySheet && props?.isForSale == true) {
+        ObjectBuySheet(
+            host = host,
+            hit = hit,
+            props = props,
+            displayName = displayName,
+            onDismiss = { showBuySheet = false },
+            onPurchased = { msg ->
+                feedback = msg
+                showBuySheet = false
+            },
+        )
+    }
 }
 
 private fun formatPermMask(mask: Long): String {

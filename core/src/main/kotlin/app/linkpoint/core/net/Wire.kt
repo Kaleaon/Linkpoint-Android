@@ -181,6 +181,7 @@ object Msg {
     val UpdateInventoryFolder = low(274)
     val MoveInventoryFolder = low(275)
     val RemoveInventoryFolder = low(276)
+    val BulkUpdateInventory = low(281)
     val PurgeInventoryDescendents = low(285)
     val RemoveTaskInventory = low(287)
     val MoveTaskInventory = low(288)
@@ -401,6 +402,7 @@ class WireReader(bytes: ByteArray) {
         return f()
     }
     fun u8() = guard(1) { buf.get().toInt() and 0xFF }
+    fun s8() = guard(1) { buf.get().toInt() }
     fun bool() = u8() != 0
     fun u16() = guard(2) { buf.short.toInt() and 0xFFFF }
     fun s16() = guard(2) { buf.short.toInt() }

@@ -220,6 +220,9 @@ class ViewerSession(
     val rawMessages: SharedFlow<Received> = _raw
     private val _inventory = MutableStateFlow(InventoryState())
     val inventory: StateFlow<InventoryState> = _inventory
+    private val _inventoryDeliveries = MutableSharedFlow<InventoryDeliveryEvent>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** Live inventory deliveries received via `UpdateCreateInventoryItem` (Low 267) and `BulkUpdateInventory` (Low 281). */
+    val inventoryDeliveries: SharedFlow<InventoryDeliveryEvent> = _inventoryDeliveries
     private val _wornWearables = MutableStateFlow<Map<WearableType, WornWearable>>(emptyMap())
     /** Currently active wearable slots (body parts & clothing layers) from `AgentWearablesUpdate` and local wear actions. */
     val wornWearables: StateFlow<Map<WearableType, WornWearable>> = _wornWearables
@@ -1974,8 +1977,8 @@ class ViewerSession(
                                 groupMask = if (item.groupMask != 0L) item.groupMask else existing.groupMask,
                                 everyoneMask = if (item.everyoneMask != 0L) item.everyoneMask else existing.everyoneMask,
                                 nextOwnerMask = if (item.nextOwnerMask != 0L) item.nextOwnerMask else existing.nextOwnerMask,
-                                saleType = if (item.saleType != 0) item.saleType else existing.saleType,
-                                salePrice = if (item.saleType != 0 || item.salePrice != 0) item.salePrice else existing.salePrice,
+                                saleType = item.saleType,
+                                salePrice = item.salePrice,
                                 touchName = item.touchName.ifBlank { existing.touchName },
                                 sitName = item.sitName.ifBlank { existing.sitName },
                             )
@@ -2064,8 +2067,8 @@ class ViewerSession(
                                 groupMask = if (m.groupMask != 0L) m.groupMask else existing.groupMask,
                                 everyoneMask = if (m.everyoneMask != 0L) m.everyoneMask else existing.everyoneMask,
                                 nextOwnerMask = if (m.nextOwnerMask != 0L) m.nextOwnerMask else existing.nextOwnerMask,
-                                saleType = if (m.saleType != 0) m.saleType else existing.saleType,
-                                salePrice = if (m.saleType != 0 || m.salePrice != 0) m.salePrice else existing.salePrice,
+                                saleType = m.saleType,
+                                salePrice = m.salePrice,
                             )
                         }
                         prev + (m.objectId to info)
@@ -2364,6 +2367,16 @@ class ViewerSession(
                         }
                         if (given != f.rightsGiven || has != f.rightsHas) f.copy(rightsGiven = given, rightsHas = has) else f
                     }
+                }
+            }
+            is Incoming.UpdateCreateInventoryItem -> {
+                if (m.items.isNotEmpty()) {
+                    mergeLiveInventoryUpdate(folders = emptyList(), items = m.items)
+                }
+            }
+            is Incoming.BulkUpdateInventory -> {
+                if (m.folders.isNotEmpty() || m.items.isNotEmpty()) {
+                    mergeLiveInventoryUpdate(folders = m.folders, items = m.items)
                 }
             }
             is Incoming.Unhandled -> Unit
@@ -4050,12 +4063,120 @@ class ViewerSession(
         circuit?.send(Messages.objectDeselect(agentId, sessionId, listOf(localId)))
     }
 
-    /** Buy an in-world object marked for sale (`ObjectBuy` Low 102). */
-    fun buyObject(localId: Long, saleType: Int, salePrice: Int) {
-        requireConnected()
-        val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
+    /** Resolve the preferred shopping delivery parent folder (Received Items `typeDefault == 50`, Objects `6`, or root). */
+    fun receivedItemsOrObjectsFolderId(): UUID {
+        val inv = _inventory.value
+        return inv.folders.values.firstOrNull { it.typeDefault == 50 }?.id
+            ?: inv.folders.values.firstOrNull { it.typeDefault == 6 }?.id
+            ?: inv.rootId
+            ?: UUID(0, 0)
+    }
+
+    /**
+     * Buy an in-world object marked for sale (`ObjectBuy`, Low 102) with local balance validation,
+     * `PaymentNotice` logging, `MoneyBalanceRequest` refresh, and named folder creation via
+     * `InventoryRepository` for `Contents` (`saleType == 3`) purchases.
+     */
+    suspend fun buyObjectAsync(
+        localId: Long,
+        saleType: Int,
+        salePrice: Int,
+        objectName: String = "",
+        objectId: UUID? = null,
+    ): BuyObjectResult {
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+            return BuyObjectResult.Disconnected
+        }
+        if (saleType !in 1..3 || salePrice < 0) {
+            return BuyObjectResult.InvalidSale("Object is not validly listed for sale.")
+        }
+        val currentBalance = _balance.value
+        if (salePrice > 0 && currentBalance != null && currentBalance < salePrice) {
+            _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance)."))
+            return BuyObjectResult.InsufficientBalance(currentBalance, salePrice)
+        }
+        val resolvedObjectId = objectId ?: scene.get(localId)?.fullId
+        val resolvedName = objectName.ifBlank {
+            resolvedObjectId?.let { _objectProperties.value[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
+        }
+        val baseFolder = receivedItemsOrObjectsFolderId()
+        val destFolderId = if (saleType == 3 && baseFolder != UUID(0, 0)) {
+            runCatching { createInventoryFolderAsync(baseFolder, resolvedName) }.getOrElse { baseFolder }
+        } else {
+            _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: baseFolder
+        }
+        val notice = if (salePrice > 0) {
+            PaymentNotice(
+                id = nextId(),
+                direction = PaymentDirection.OUTGOING,
+                status = PaymentStatus.SENT,
+                targetId = resolvedObjectId,
+                targetName = resolvedName,
+                isResident = false,
+                ownerName = resolvedObjectId?.let { knownObjectOwnerName(it) },
+                amount = salePrice,
+                description = "Object purchase (${when (saleType) { 1 -> "Original"; 2 -> "Copy"; 3 -> "Contents"; else -> "Sale" }})",
+                timestampMs = clock(),
+            ).also { created ->
+                _paymentNotices.update { (listOf(created) + it).take(MAX_PAYMENT_NOTICES) }
+            }
+        } else {
+            null
+        }
+        circuit!!.send(Messages.objectBuy(agentId, sessionId, localId, saleType, salePrice, categoryId = destFolderId))
+        circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
+        system("Purchase request sent for $resolvedName (L$$salePrice)")
+        return BuyObjectResult.Sent(destinationFolderId = destFolderId, notice = notice)
+    }
+
+    /** Buy an in-world object marked for sale (`ObjectBuy` Low 102). Validates `_balance` locally before sending. */
+    fun buyObject(localId: Long, saleType: Int, salePrice: Int, objectName: String = "", objectId: UUID? = null): BuyObjectResult {
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+            requireConnected()
+            return BuyObjectResult.Disconnected
+        }
+        if (saleType !in 1..3 || salePrice < 0) {
+            return BuyObjectResult.InvalidSale("Object is not validly listed for sale.")
+        }
+        val currentBalance = _balance.value
+        if (salePrice > 0 && currentBalance != null && currentBalance < salePrice) {
+            _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance)."))
+            return BuyObjectResult.InsufficientBalance(currentBalance, salePrice)
+        }
+        if (saleType == 3) {
+            val baseFolder = receivedItemsOrObjectsFolderId()
+            scope.launch {
+                runCatching { buyObjectAsync(localId, saleType, salePrice, objectName, objectId) }
+            }
+            return BuyObjectResult.Sent(destinationFolderId = baseFolder, notice = null)
+        }
+        val resolvedObjectId = objectId ?: scene.get(localId)?.fullId
+        val resolvedName = objectName.ifBlank {
+            resolvedObjectId?.let { _objectProperties.value[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
+        }
+        val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: receivedItemsOrObjectsFolderId()
+        val notice = if (salePrice > 0) {
+            PaymentNotice(
+                id = nextId(),
+                direction = PaymentDirection.OUTGOING,
+                status = PaymentStatus.SENT,
+                targetId = resolvedObjectId,
+                targetName = resolvedName,
+                isResident = false,
+                ownerName = resolvedObjectId?.let { knownObjectOwnerName(it) },
+                amount = salePrice,
+                description = "Object purchase (${when (saleType) { 1 -> "Original"; 2 -> "Copy"; else -> "Sale" }})",
+                timestampMs = clock(),
+            ).also { created ->
+                _paymentNotices.update { (listOf(created) + it).take(MAX_PAYMENT_NOTICES) }
+            }
+        } else {
+            null
+        }
         circuit!!.send(Messages.objectBuy(agentId, sessionId, localId, saleType, salePrice, categoryId = objFolder))
-        system("Purchase request sent (L$$salePrice)")
+        circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
+        system("Purchase request sent for $resolvedName (L$$salePrice)")
+        return BuyObjectResult.Sent(destinationFolderId = objFolder, notice = notice)
     }
 
     /** Rename or update description on a modifiable object (`ObjectName` / `ObjectDescription`). */
@@ -4753,7 +4874,7 @@ class ViewerSession(
         return true
     }
 
-    /** Rez an inventory object 2 meters in front of our avatar. */
+    /** Rez an inventory object 2 meters in front of our avatar with authentic metadata and CRC32. */
     fun rezInventoryItem(item: InventoryItem) {
         requireConnected()
         val p = _region.value?.position
@@ -4775,6 +4896,21 @@ class ViewerSession(
                 rayEnd = Vec3(ox + dx, oy + dy, oz),
                 name = item.name,
                 description = item.description,
+                groupId = item.groupId,
+                creatorId = item.creatorId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                ownerId = item.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                lastOwnerId = item.lastOwnerId,
+                baseMask = item.baseMask,
+                ownerMask = item.ownerMask,
+                groupMask = item.groupMask,
+                everyoneMask = item.everyoneMask,
+                nextOwnerMask = item.nextOwnerMask,
+                groupOwned = item.groupOwned,
+                flags = item.flags,
+                saleType = item.saleType,
+                salePrice = item.salePrice,
+                creationDate = item.creationDate,
+                crc32 = item.effectiveCrc32,
             ),
         )
         system("Rezzing ${item.name}…")
@@ -6805,15 +6941,71 @@ class ViewerSession(
                 val assetType = parseInventoryType(im["type"], ::inventoryAssetType)
                 val inventoryType = parseInventoryType(im["inv_type"], ::inventoryType)
                     .takeIf { it >= 0 } ?: defaultInventoryType(assetType)
+                val perms = im["permissions"].asLlsdMap()
+                val sale = im["sale_info"].asLlsdMap()
+                val creatorId = (perms?.get("creator_id") as? UUID) ?: Messages.NULL_UUID
+                val ownerId = (perms?.get("owner_id") as? UUID) ?: agentId
+                val lastOwnerId = (perms?.get("last_owner_id") as? UUID) ?: Messages.NULL_UUID
+                val groupId = (perms?.get("group_id") as? UUID) ?: Messages.NULL_UUID
+                val groupOwned = (perms?.get("is_owner_group") as? Boolean) ?: false
+                val baseMask = ((perms?.get("base_mask") as? Number)?.toLong() ?: 0x7FFFFFFFL) and 0xFFFFFFFFL
+                val ownerMask = ((perms?.get("owner_mask") as? Number)?.toLong() ?: 0x7FFFFFFFL) and 0xFFFFFFFFL
+                val groupMask = ((perms?.get("group_mask") as? Number)?.toLong() ?: 0L) and 0xFFFFFFFFL
+                val everyoneMask = ((perms?.get("everyone_mask") as? Number)?.toLong() ?: 0L) and 0xFFFFFFFFL
+                val nextOwnerMask = ((perms?.get("next_owner_mask") as? Number)?.toLong() ?: 0x7FFFFFFFL) and 0xFFFFFFFFL
+                val saleType = parseSaleType(sale?.get("sale_type"))
+                val salePrice = (sale?.get("sale_price") as? Number)?.toInt() ?: 0
+                val creationDate = parseCreationDate(im["created_at"])
+                val flags = (im["flags"] as? Number)?.toInt() ?: 0
+                val assetId = inventoryAssetId(im)
+                val parsedCrc = ((im["crc"] as? Number)?.toLong() ?: 0L) and 0xFFFFFFFFL
+                val computedCrc = if (parsedCrc != 0L) {
+                    parsedCrc
+                } else {
+                    InventoryItem.computeCrc32(
+                        itemId = itemId,
+                        parentId = itemParentId,
+                        creatorId = creatorId,
+                        ownerId = ownerId,
+                        lastOwnerId = lastOwnerId,
+                        groupId = groupId,
+                        baseMask = baseMask,
+                        ownerMask = ownerMask,
+                        everyoneMask = everyoneMask,
+                        groupMask = groupMask,
+                        nextOwnerMask = nextOwnerMask,
+                        assetId = assetId ?: Messages.NULL_UUID,
+                        assetType = assetType,
+                        invType = inventoryType,
+                        flags = flags,
+                        salePrice = salePrice,
+                        saleType = saleType,
+                        creationDate = creationDate,
+                    )
+                }
                 InventoryItem(
-                    itemId,
-                    itemParentId,
-                    im["name"]?.toString() ?: "",
-                    assetType,
-                    inventoryType,
-                    im["desc"]?.toString() ?: "",
-                    inventoryAssetId(im),
-                    flags = (im["flags"] as? Number)?.toInt() ?: 0,
+                    id = itemId,
+                    parentId = itemParentId,
+                    name = im["name"]?.toString() ?: "",
+                    assetType = assetType,
+                    invType = inventoryType,
+                    description = im["desc"]?.toString() ?: "",
+                    assetId = assetId,
+                    flags = flags,
+                    creatorId = creatorId,
+                    ownerId = ownerId,
+                    lastOwnerId = lastOwnerId,
+                    groupId = groupId,
+                    groupOwned = groupOwned,
+                    baseMask = baseMask,
+                    ownerMask = ownerMask,
+                    groupMask = groupMask,
+                    everyoneMask = everyoneMask,
+                    nextOwnerMask = nextOwnerMask,
+                    saleType = saleType,
+                    salePrice = salePrice,
+                    creationDate = creationDate,
+                    crc32 = computedCrc,
                 )
             }.sortedBy { it.name.lowercase() }
         }
@@ -6850,6 +7042,82 @@ class ViewerSession(
                 loaded = (st.loaded - removedFolders) + newItems.keys,
             )
         }
+    }
+
+    /**
+     * Merge live simulator inventory updates (`UpdateCreateInventoryItem` Low 267 and
+     * `BulkUpdateInventory` Low 281) into [_inventory] and broadcast an [InventoryDeliveryEvent].
+     */
+    private fun mergeLiveInventoryUpdate(
+        folders: List<InventoryFolder>,
+        items: List<InventoryItem>,
+    ) {
+        if (folders.isEmpty() && items.isEmpty()) return
+        val touchedFolders = LinkedHashSet<UUID>()
+        _inventory.update { st ->
+            val nextFolders = LinkedHashMap(st.folders)
+            for (folder in folders) {
+                if (folder.id == Messages.NULL_UUID) continue
+                val prior = nextFolders[folder.id]
+                val effectiveType = if (folder.typeDefault != -1) folder.typeDefault else (prior?.typeDefault ?: -1)
+                val effectiveParent = folder.parentId ?: prior?.parentId
+                nextFolders[folder.id] = folder.copy(
+                    parentId = effectiveParent,
+                    name = folder.name.ifBlank { prior?.name ?: "" },
+                    typeDefault = effectiveType,
+                    version = if (folder.version != 0) folder.version else (prior?.version ?: 0),
+                )
+                touchedFolders += folder.id
+                effectiveParent?.let { touchedFolders += it }
+            }
+            val nextItems = LinkedHashMap<UUID, List<InventoryItem>>(st.items)
+            for (raw in items) {
+                if (raw.id == Messages.NULL_UUID || raw.parentId == Messages.NULL_UUID) continue
+                val item = if (raw.crc32 != 0L) raw else raw.copy(crc32 = raw.computeCrc32())
+                // Remove from any previous folder if the item was moved.
+                for ((fid, list) in nextItems.entries.toList()) {
+                    if (fid != item.parentId && list.any { it.id == item.id }) {
+                        nextItems[fid] = list.filterNot { it.id == item.id }
+                    }
+                }
+                val existing = nextItems[item.parentId].orEmpty()
+                val updated = (existing.filterNot { it.id == item.id } + item)
+                    .sortedBy { it.name.lowercase() }
+                nextItems[item.parentId] = updated
+                touchedFolders += item.parentId
+            }
+            st.copy(
+                folders = nextFolders,
+                items = nextItems,
+            )
+        }
+        _inventoryDeliveries.tryEmit(
+            InventoryDeliveryEvent(
+                folderIds = touchedFolders,
+                folders = folders,
+                items = items,
+            ),
+        )
+    }
+
+    private fun parseSaleType(raw: Any?): Int = when (raw) {
+        is Number -> raw.toInt()
+        is String -> when (raw.trim().lowercase()) {
+            "not", "none", "0" -> 0
+            "orig", "original", "1" -> 1
+            "copy", "2" -> 2
+            "cntn", "contents", "3" -> 3
+            else -> raw.trim().toIntOrNull() ?: 0
+        }
+        else -> 0
+    }
+
+    private fun parseCreationDate(raw: Any?): Int = when (raw) {
+        is Number -> raw.toInt()
+        is java.util.Date -> (raw.time / 1000L).toInt()
+        is String -> raw.trim().toIntOrNull()
+            ?: runCatching { (java.time.Instant.parse(raw.trim()).epochSecond).toInt() }.getOrDefault(0)
+        else -> 0
     }
 
     /** Ask the grid for a resident's profile; null if it does not answer in time. */
