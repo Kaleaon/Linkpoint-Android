@@ -186,7 +186,15 @@
     <string name="social_profile_group_loading">Loading group profile…</string>
     <string name="social_profile_group_unavailable">Group profile unavailable for %1$s.</string>
     <string name="social_profile_group_charter_empty">No group charter provided.</string>
-    <string name="social_profile_group_stats">%1$d members · %2$d roles · %3$s · %4$s</string>
+    <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
+    <plurals name="social_profile_group_members">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <plurals name="social_profile_group_roles">
+        <item quantity="one">%1$d role</item>
+        <item quantity="other">%1$d roles</item>
+    </plurals>
     <string name="social_profile_group_open_enrollment">Open enrollment</string>
     <string name="social_profile_group_invite_only">Invite only</string>
     <string name="social_profile_group_free">Free</string>

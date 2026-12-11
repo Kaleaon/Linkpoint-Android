@@ -114,12 +114,8 @@ class OkHttpViewerHttp(
                         val httpResponse = response.use { resp ->
                             val effectiveCap = effectiveResponseCap(resp.code, maxResponseBytes)
                             val respBody = resp.body
-                            val bytes = if (respBody == null) {
-                                ByteArray(0)
-                            } else {
-                                respBody.byteStream().use { stream ->
-                                    readBoundedBytes(stream, respBody.contentLength(), effectiveCap)
-                                }
+                            val bytes = respBody.byteStream().use { stream ->
+                                readBoundedBytes(stream, respBody.contentLength(), effectiveCap)
                             }
                             val respHeaders = LinkedHashMap<String, String>()
                             for (i in 0 until resp.headers.size) {

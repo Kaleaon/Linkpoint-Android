@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -516,11 +517,21 @@ internal fun ProfileGroupInspectorDialog(
                             } else {
                                 stringResource(R.string.social_profile_group_fee, gp.membershipFee)
                             }
+                            val membersLabel = pluralStringResource(
+                                R.plurals.social_profile_group_members,
+                                gp.memberCount,
+                                gp.memberCount,
+                            )
+                            val rolesLabel = pluralStringResource(
+                                R.plurals.social_profile_group_roles,
+                                gp.roleCount,
+                                gp.roleCount,
+                            )
                             Text(
                                 text = stringResource(
                                     R.string.social_profile_group_stats,
-                                    gp.memberCount,
-                                    gp.roleCount,
+                                    membersLabel,
+                                    rolesLabel,
                                     enrollment,
                                     feeLabel,
                                 ),
