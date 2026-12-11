@@ -1060,7 +1060,7 @@ class OfflineImTest {
             ).toByteArray()
 
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                     if (url == "http://caps.test/read-offline") {
                         acceptHeaders += headers["Accept"]
                         return HttpResponse(200, offlineXml)
@@ -1074,6 +1074,7 @@ class OfflineImTest {
                     contentType: String,
                     headers: Map<String, String>,
                     timeoutMs: Int,
+                    maxResponseBytes: Int,
                 ): HttpResponse = when (url) {
                     "http://caps.test/seed" -> HttpResponse(
                         200,
