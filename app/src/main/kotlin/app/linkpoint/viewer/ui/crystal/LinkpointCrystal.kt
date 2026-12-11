@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui.crystal
 import android.provider.Settings
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,8 +13,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.theme.LocalLinkpoint
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -45,8 +42,6 @@ fun LinkpointCrystal(
     }
     val shouldAnimate = LinkpointCrystalDefaults.shouldAnimate(animated, animatorScale)
     val colorScheme = MaterialTheme.colorScheme
-    // LocalLinkpoint composition local subscription for dynamic brand token binding
-    val localLinkpoint = LocalLinkpoint.current
 
     val pri = colorScheme.primary
     val priC = colorScheme.primaryContainer
@@ -75,8 +70,8 @@ fun LinkpointCrystal(
     val face3Brush = remember(sec, surf2) {
         Brush.linearGradient(
             colors = listOf(sec, surf2),
-            start = Offset(256f, CrystalGeometry.MASTER_CANVAS_SIZE),
-            end = Offset(256f, 0f)
+            start = Offset(CrystalGeometry.CORE_CX, CrystalGeometry.MASTER_CANVAS_SIZE),
+            end = Offset(CrystalGeometry.CORE_CX, 0f)
         )
     }
     val face4Brush = remember(pri, sec2) {
@@ -93,7 +88,7 @@ fun LinkpointCrystal(
                 0.35f to pri.copy(alpha = 0.9f),
                 1.0f to sec.copy(alpha = 0f)
             ),
-            center = Offset(256f, 256f),
+            center = Offset(CrystalGeometry.CORE_CX, CrystalGeometry.CORE_CY),
             radius = CrystalGeometry.CORE_R
         )
     }
@@ -165,8 +160,8 @@ fun LinkpointCrystal(
                     val sinVal = sin(rad).toFloat()
                     if (sinVal < 0) { // Far side of orbit
                         val cosVal = cos(rad).toFloat()
-                        val cx = 256f + 200f * cosVal
-                        val cy = 256f + 65f * sinVal
+                        val cx = CrystalGeometry.CORE_CX + 200f * cosVal
+                        val cy = CrystalGeometry.CORE_CY + 65f * sinVal
                         val moteColor = when (m.token) {
                             "pri" -> pri
                             "sec" -> sec
@@ -235,8 +230,8 @@ fun LinkpointCrystal(
                     val sinVal = sin(rad).toFloat()
                     if (sinVal >= 0) { // Near side of orbit
                         val cosVal = cos(rad).toFloat()
-                        val cx = 256f + 200f * cosVal
-                        val cy = 256f + 65f * sinVal
+                        val cx = CrystalGeometry.CORE_CX + 200f * cosVal
+                        val cy = CrystalGeometry.CORE_CY + 65f * sinVal
                         val moteColor = when (m.token) {
                             "pri" -> pri
                             "sec" -> sec
@@ -263,7 +258,11 @@ fun LinkpointCrystal(
             }
 
             // ---- CORE NODE (Illuminated center diamond and glow) ----
-            drawCircle(brush = coreGlowBrush, radius = CrystalGeometry.CORE_R, center = Offset(256f, 256f))
+            drawCircle(
+                brush = coreGlowBrush,
+                radius = CrystalGeometry.CORE_R,
+                center = Offset(CrystalGeometry.CORE_CX, CrystalGeometry.CORE_CY),
+            )
             drawPath(path = paths.coreDiamond, color = ink)
         }
     }

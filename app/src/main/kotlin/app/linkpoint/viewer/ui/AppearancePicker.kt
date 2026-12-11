@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +56,7 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
+import app.linkpoint.viewer.ui.crystal.LinkpointCrystal
 
 private val PRESET_GROUP_ORDER = listOf(
     PaletteFamily.TERMINAL_NEON,
@@ -105,10 +105,12 @@ fun AppearanceBottomSheet(
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    Icons.Filled.Palette,
+                LinkpointCrystal(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("appearance_sheet_crystal"),
+                    animated = true,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
