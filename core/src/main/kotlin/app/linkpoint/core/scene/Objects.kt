@@ -134,6 +134,31 @@ data class SimObject(
     val isLight get() = light != null
     /** True when the light has a projection texture (design §6, E-3). */
     val isSpotlight get() = light != null && lightImage?.isSpotlight == true
+
+    /**
+     * Resolves the number of texture/material faces on this object:
+     * - When [meshFaceCount] is provided and positive (from decoded [LlMesh] geometry), uses it.
+     * - Sculpted prims always have 1 face.
+     * - Mesh objects without decoded geometry fall back to the highest observed face index
+     *   in [materialIds] / [textures], or [DEFAULT_MAX_FACES] (8) when unknown.
+     * - Parametric prims derive their exact face count from [PrimVolume.build].
+     */
+    fun resolvedFaceCount(meshFaceCount: Int? = null): Int {
+        if (meshFaceCount != null && meshFaceCount > 0) return meshFaceCount
+        return when (sculpt?.kind) {
+            SculptKind.SCULPT -> 1
+            SculptKind.MESH -> {
+                val explicitMax = textures?.explicitFaces?.maxOrNull()?.plus(1) ?: 0
+                val inferred = maxOf(materialIds.size, explicitMax)
+                if (inferred > 0) inferred else DEFAULT_MAX_FACES
+            }
+            else -> PrimVolume.build(params, detail = 4).faces.size.coerceAtLeast(1)
+        }
+    }
+
+    companion object {
+        const val DEFAULT_MAX_FACES: Int = 8
+    }
 }
 
 /** A change reported by a decoded update message. */
