@@ -82,8 +82,8 @@
     <string name="commerce_upload_balance_pill">Balance: %1$s</string>
     <string name="commerce_object_buy_sale_type">"Sale type: %1$s · "</string>
     <string name="commerce_object_buy_close_preview">Close purchase preview</string>
-    <string name="commerce_object_buy_your_balance">"Your balance: "</string>
-    <string name="commerce_object_buy_remaining">"Remaining: "</string>
+    <string name="commerce_object_buy_your_balance_label">"Your balance: "</string>
+    <string name="commerce_object_buy_remaining_label">"Remaining: "</string>
     <string name="commerce_object_buy_contents_loading">Contents (loading…)</string>
     <plurals name="commerce_object_buy_contents_count">
         <item quantity="one">Contents (%1$d item)</item>

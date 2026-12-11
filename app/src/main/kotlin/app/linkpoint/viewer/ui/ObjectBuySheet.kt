@@ -45,7 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -124,7 +124,7 @@ fun ObjectBuySheet(
     modifier: Modifier = Modifier,
 ) {
     val session = host.session
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val scope = rememberCoroutineScope()
@@ -227,7 +227,7 @@ fun ObjectBuySheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = stringResource(R.string.commerce_object_buy_your_balance),
+                        text = stringResource(R.string.commerce_object_buy_your_balance_label),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -240,7 +240,7 @@ fun ObjectBuySheet(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = stringResource(R.string.commerce_object_buy_remaining),
+                        text = stringResource(R.string.commerce_object_buy_remaining_label),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -455,7 +455,7 @@ fun ObjectBuySheet(
                                 ) {
                                     is BuyObjectResult.Sent -> {
                                         onPurchased(
-                                            context.getString(
+                                            resources.getString(
                                                 R.string.commerce_object_buy_purchased,
                                                 props.name.ifBlank { displayName },
                                                 priceFormatted,
@@ -464,7 +464,7 @@ fun ObjectBuySheet(
                                         onDismiss()
                                     }
                                     is BuyObjectResult.InsufficientBalance -> {
-                                        feedbackError = context.getString(
+                                        feedbackError = resources.getString(
                                             R.string.commerce_object_buy_insufficient_balance_short,
                                             result.balance,
                                             result.price,
@@ -474,13 +474,13 @@ fun ObjectBuySheet(
                                         feedbackError = result.reason
                                     }
                                     BuyObjectResult.Disconnected -> {
-                                        feedbackError = context.getString(R.string.commerce_object_buy_disconnected)
+                                        feedbackError = resources.getString(R.string.commerce_object_buy_disconnected)
                                     }
                                 }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                feedbackError = e.message ?: context.getString(R.string.commerce_object_buy_failed)
+                                feedbackError = e.message ?: resources.getString(R.string.commerce_object_buy_failed)
                             } finally {
                                 submitting = false
                             }

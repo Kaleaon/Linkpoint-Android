@@ -612,7 +612,7 @@ fun InventoryScreen(host: ViewerHost) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = stringResource(R.string.social_info_inside, parentName),
+                        text = stringResource(R.string.social_info_inside_folder, parentName),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -702,7 +702,7 @@ fun InventoryScreen(host: ViewerHost) {
         }
         AlertDialog(
             onDismissRequest = { movingTarget = null },
-            title = { Text(stringResource(R.string.social_info_move, target.name)) },
+            title = { Text(stringResource(R.string.social_info_move_named, target.name)) },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
@@ -787,7 +787,7 @@ fun InventoryScreen(host: ViewerHost) {
         }
         AlertDialog(
             onDismissRequest = { copyingTarget = null },
-            title = { Text(stringResource(R.string.shell_inventory_copy_title, item.name)) },
+            title = { Text(stringResource(R.string.social_info_copy_named, item.name)) },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
@@ -862,7 +862,7 @@ fun InventoryScreen(host: ViewerHost) {
             onDismissRequest = { confirmPermanentDelete = null },
             title = { Text(stringResource(R.string.social_info_delete_permanently)) },
             text = {
-                Text(stringResource(R.string.social_info_permanently_delete_this_cannot_be, target.name))
+                Text(stringResource(R.string.social_info_permanently_delete_named, target.name))
             },
             confirmButton = {
                 ThemedButton(
@@ -936,13 +936,13 @@ fun InventoryScreen(host: ViewerHost) {
                     }
                     if (assetId == null) {
                         Text(
-                            text = stringResource(R.string.social_info_this_landmark_has_no_destination),
+                            text = stringResource(R.string.social_info_landmark_no_destination_asset),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
                     } else {
                         Text(
-                            text = stringResource(R.string.social_info_confirm_to_start_teleporting_to),
+                            text = stringResource(R.string.social_info_landmark_confirm_teleport),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -1319,7 +1319,7 @@ private fun InventoryActionBottomSheet(
                                     .background(MaterialTheme.colorScheme.primary, CircleShape),
                             )
                             Text(
-                                text = stringResource(R.string.shell_inventory_currently_worn_layer, wornHeaderEntry.wearableType.label),
+                                text = stringResource(R.string.social_info_currently_worn_on_layer, wornHeaderEntry.wearableType.label),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -1393,7 +1393,7 @@ private fun InventoryActionBottomSheet(
                             },
                         )
                         Text(
-                            text = stringResource(R.string.shell_inventory_attach_to_slot),
+                            text = stringResource(R.string.social_info_attach_to_slot),
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         )
@@ -1431,7 +1431,7 @@ private fun InventoryActionBottomSheet(
                         SafeListItem(
                             headlineContent = {
                                 Text(
-                                    text = stringResource(R.string.shell_inventory_rez_in_world),
+                                    text = stringResource(R.string.social_info_rez_in_world),
                                     modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
                                 )
                             },
@@ -1461,7 +1461,7 @@ private fun InventoryActionBottomSheet(
                                 Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
                             },
                             supportingContent = wt?.let { slot ->
-                                { Text(stringResource(R.string.shell_inventory_updates_wearable_layer, slot.label)) }
+                                { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, slot.label)) }
                             },
                             leadingContent = {
                                 Icon(
@@ -1480,7 +1480,7 @@ private fun InventoryActionBottomSheet(
                         if (wt != null && !wt.isBodyPart) {
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
-                                supportingContent = { Text(stringResource(R.string.shell_inventory_wear_on_top_of_layers, wt.label)) },
+                                supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
                                 leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                                 modifier = Modifier
                                     .clickable(role = Role.Button) {
@@ -1497,7 +1497,7 @@ private fun InventoryActionBottomSheet(
                                 supportingContent = if (isMandatory) {
                                     { Text(stringResource(R.string.social_info_required_body_part_cannot_be)) }
                                 } else {
-                                    { Text(stringResource(R.string.social_info_remove_from, wornEntry.wearableType.label)) }
+                                    { Text(stringResource(R.string.social_info_remove_from_layer, wornEntry.wearableType.label)) }
                                 },
                                 leadingContent = {
                                     Icon(
@@ -1634,7 +1634,7 @@ private fun InventoryActionBottomSheet(
 
             if (caps.isProtectedSystemFolder && !caps.isTrashRootFolder) {
                 Text(
-                    text = stringResource(R.string.social_info_protected_system_folders_cannot_be),
+                    text = stringResource(R.string.social_info_protected_system_folders),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -1780,7 +1780,7 @@ fun GroupsScreen(host: ViewerHost) {
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(msg.subject, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Text(stringResource(R.string.social_info_from, msg.fromName), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                Text(stringResource(R.string.social_info_from_sender, msg.fromName), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                                 Text(msg.message, style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -1817,7 +1817,8 @@ fun GroupsScreen(host: ViewerHost) {
                                 Column(Modifier.weight(1f)) {
                                     Text(n.subject.ifBlank { "(No Subject)" }, style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        if (n.hasAttachment) stringResource(R.string.shell_group_notice_by_with_attachment, n.fromName) else stringResource(R.string.shell_group_notice_by, n.fromName),
+                                        stringResource(R.string.social_info_by_sender, n.fromName) +
+                                            if (n.hasAttachment) stringResource(R.string.social_info_has_attachment_suffix) else "",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cs.onSurfaceVariant,
                                     )
@@ -1910,7 +1911,7 @@ fun GroupsScreen(host: ViewerHost) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        stringResource(R.string.social_info_group_notices, liveNotices.size),
+                        stringResource(R.string.social_info_group_notices_count, liveNotices.size),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.primary,
@@ -1963,7 +1964,7 @@ fun GroupsScreen(host: ViewerHost) {
     confirmLeave?.let { grp ->
         AlertDialog(
             onDismissRequest = { confirmLeave = null },
-            title = { Text(stringResource(R.string.social_info_leave, grp.name)) },
+            title = { Text(stringResource(R.string.social_info_leave_group, grp.name)) },
             text = { Text(stringResource(R.string.social_info_you_will_forfeit_your_group)) },
             confirmButton = {
                 ThemedButton(
@@ -2257,7 +2258,7 @@ fun OffersBanner(host: ViewerHost) {
                 }
                 if (offers.size > 1) {
                     Text(
-                        text = stringResource(R.string.social_info_1_of, offers.size),
+                        text = stringResource(R.string.social_info_offer_position, offers.size),
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
@@ -2267,7 +2268,7 @@ fun OffersBanner(host: ViewerHost) {
                 is PendingOffer.InventoryOffer -> {
                     val senderLabel = senderDisplayName(first.fromName) + if (first.isTaskOffer) " (scripted object)" else ""
                     Text(
-                        text = stringResource(R.string.social_info_from_2, senderLabel),
+                        text = stringResource(R.string.social_info_from_sender_label, senderLabel),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
