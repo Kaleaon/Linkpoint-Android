@@ -58,7 +58,7 @@ class EnvSample(
  */
 class RegionEnvironment(
     private val cycle: Map<String, Any?>?,
-    private val dayLength: Double,
+    val dayLength: Double,
     private val dayOffset: Double,
     /**
      * A fixed sky/water pair (W-5): when set, [sample] returns it regardless of time — the

@@ -2723,12 +2723,6 @@ class WorldRenderer(
         // Bind (or unbind) the projector into every lit material instance —
         // null when no textured spot is resident, which clears the term.
         materials.reproject(projector, projectorTexture)
-        // Water fog (design §6, underwater bullet; session 247, E-4): push
-        // the per-sync fog parameters + the live eye position into every
-        // blend / masked-lit instance, every frame — the fog's eye terms
-        // (e0, the ray–plane entry) move with the camera, so the ~1/s
-        // environment cadence would lag them.
-        materials.refog(lighting, camPos)
         stats = stats.copy(lights = lightEntities.size)
     }
 
@@ -3449,11 +3443,7 @@ class WorldRenderer(
             val liveNormalTex = normalId?.let { gpuTextures.peekResident(it) } ?: normalTex
             val liveMrTex = mrId?.let { gpuTextures.peekResident(it) } ?: mrTex
             val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it) } ?: emissiveTex
-            val (mi, shaderLabel) = instanceForWithLabel(
-                o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud,
-                isBom = isBom,
-                legacyMaterial = legacyMat,
-            )
+            val (mi, shaderLabel) = instanceForWithLabel(o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud, isBom = isBom, legacyMaterial = legacyMat)
             rm.setMaterialInstanceAt(inst, i, mi)
             d.applied[i] = effectiveId
             d.desiredBase[i] = null
@@ -3725,6 +3715,7 @@ class WorldRenderer(
         bindWaterRefractionMap(activeMonoRefraction)
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
         materials.relight(lighting)
+        materials.refog(lighting)
         // Analytic amblit term (design §6, E-6 remainder, session 262): the
         // per-frame bind for the lit materials, resolved from the same sample
         // the EnvironmentRenderer just consumed — so the additive and the

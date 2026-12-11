@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -1337,7 +1336,7 @@ private fun TextureModeToggle(
     val cs = MaterialTheme.colorScheme
     Surface(
         color = cs.surfaceContainerLow,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth().testTag("build_texture_mode_toggle"),
     ) {
@@ -1351,7 +1350,7 @@ private fun TextureModeToggle(
             )
             modes.forEach { (entry, labelRes) ->
                 val active = mode == entry
-                val shape = RoundedCornerShape(8.dp)
+                val shape = MaterialTheme.shapes.small
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -1512,7 +1511,7 @@ private fun BuildStudioPbrSection(
     if (!hasModifyCap) {
         Surface(
             color = cs.errorContainer,
-            shape = RoundedCornerShape(10.dp),
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth().testTag("build_pbr_cap_unavailable"),
         ) {
             Text(
@@ -1527,7 +1526,7 @@ private fun BuildStudioPbrSection(
     // Base Material Card
     Surface(
         color = cs.surfaceContainerHigh,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth().testTag("build_pbr_base_card"),
     ) {
@@ -1548,7 +1547,7 @@ private fun BuildStudioPbrSection(
                 val isActiveBadge = editorState.faceState == MaterialFaceState.OVERRIDE || editorState.faceState == MaterialFaceState.BASE_ONLY
                 Surface(
                     color = if (isActiveBadge) cs.primaryContainer.copy(alpha = 0.18f) else cs.surfaceContainerHighest,
-                    shape = RoundedCornerShape(999.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     border = BorderStroke(
                         1.dp,
                         if (isActiveBadge) cs.primaryContainer.copy(alpha = 0.5f) else cs.outlineVariant.copy(alpha = 0.5f),
@@ -1688,7 +1687,7 @@ private fun BuildStudioPbrSection(
     if (!editorState.editable) {
         Surface(
             color = cs.surfaceContainerLow,
-            shape = RoundedCornerShape(10.dp),
+            shape = MaterialTheme.shapes.medium,
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
             modifier = Modifier.fillMaxWidth().testTag("build_pbr_disabled_prompt"),
         ) {
@@ -1903,7 +1902,7 @@ private fun PbrColorCard(
     val swatchColor = Color(r.coerceIn(0f, 1f), g.coerceIn(0f, 1f), b.coerceIn(0f, 1f), 1f)
     Surface(
         color = cs.surfaceContainerHigh,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
@@ -1925,12 +1924,13 @@ private fun PbrColorCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    val swatchShape = MaterialTheme.shapes.extraSmall
                     Box(
                         modifier = Modifier
                             .size(26.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(swatchShape)
                             .background(swatchColor)
-                            .border(1.dp, cs.outlineVariant, RoundedCornerShape(6.dp)),
+                            .border(1.dp, cs.outlineVariant, swatchShape),
                     )
                     Text(
                         text = "R ${BuildStudioTextureLogic.channelTo255(r)}  G ${BuildStudioTextureLogic.channelTo255(g)}  B ${BuildStudioTextureLogic.channelTo255(b)}",

@@ -1,17 +1,21 @@
 package app.linkpoint.viewer.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
@@ -22,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -33,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
@@ -50,7 +56,9 @@ import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
@@ -108,6 +116,20 @@ fun ChatScreen(host: ViewerHost) {
 
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
     var showLogsSheet by rememberSaveable { mutableStateOf(false) }
+    val incomingVoiceCall by host.session.incomingVoiceCall.collectAsState()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pendingCallAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val micPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!granted) {
+            host.session.voice.setMicrophoneMuted(true)
+        }
+        val action = pendingCallAction
+        pendingCallAction = null
+        action?.invoke()
+    }
 
     Box(Modifier.fillMaxSize()) {
         if (liveAnnouncement.isNotBlank()) {
@@ -118,6 +140,46 @@ fun ChatScreen(host: ViewerHost) {
             )
         }
         Column(Modifier.fillMaxSize()) {
+            val pendingCall = incomingVoiceCall
+            if (pendingCall != null) {
+                IncomingVoiceCallBanner(
+                    call = pendingCall,
+                    onAccept = {
+                        val acceptAction = {
+                            scope.launch {
+                                try {
+                                    host.session.acceptVoiceCall(pendingCall)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                }
+                            }
+                            Unit
+                        }
+                        val hasMic = ContextCompat.checkSelfPermission(
+                            ctx,
+                            Manifest.permission.RECORD_AUDIO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (hasMic) {
+                            acceptAction()
+                        } else {
+                            pendingCallAction = acceptAction
+                            micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    onDecline = {
+                        scope.launch {
+                            try {
+                                host.session.declineVoiceCall(pendingCall)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                            }
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
@@ -377,6 +439,28 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
     val peerIsTyping = id in typingPeers
     val blocked = id in mutedIds
     var text by remember { mutableStateOf("") }
+    val imCtx = LocalContext.current
+    val imScope = rememberCoroutineScope()
+    val imMicPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!granted) host.session.voice.setMicrophoneMuted(true)
+        if (sid != null) {
+            imScope.launch {
+                try {
+                    host.session.startVoiceCall(
+                        sessionId = sid,
+                        label = openName,
+                        isGroupCall = false,
+                        targetAgentId = id,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
@@ -384,6 +468,41 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
         ) {
             IconButton({ openId = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Text(openName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (id != me && sid != null) {
+                IconButton(
+                    onClick = {
+                        val hasMic = ContextCompat.checkSelfPermission(
+                            imCtx,
+                            Manifest.permission.RECORD_AUDIO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (hasMic) {
+                            imScope.launch {
+                                try {
+                                    host.session.startVoiceCall(
+                                        sessionId = sid,
+                                        label = openName,
+                                        isGroupCall = false,
+                                        targetAgentId = id,
+                                    )
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                }
+                            }
+                        } else {
+                            imMicPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("im_voice_call_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Call,
+                        contentDescription = stringResource(R.string.social_voice_start_call_cd, openName),
+                    )
+                }
+            }
             IconButton(
                 onClick = { host.openProfile(id, openName) },
                 modifier = Modifier
@@ -541,7 +660,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                             ) {
                                 if (noticeCount > 0) {
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = MaterialTheme.shapes.extraSmall,
                                         color = MaterialTheme.colorScheme.secondaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                     ) {
@@ -554,7 +673,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                                 }
                                 if (isActive) {
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = MaterialTheme.shapes.extraSmall,
                                         color = MaterialTheme.colorScheme.primaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     ) {
@@ -611,6 +730,25 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
     }
 
     var text by remember(gid) { mutableStateOf("") }
+    val groupCtx = LocalContext.current
+    val groupScope = rememberCoroutineScope()
+    val groupMicPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!granted) host.session.voice.setMicrophoneMuted(true)
+        groupScope.launch {
+            try {
+                host.session.startVoiceCall(
+                    sessionId = gid,
+                    label = resolvedGroupName,
+                    isGroupCall = true,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize().testTag("group_session_view")) {
         Row(
@@ -639,6 +777,38 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.linkpointPoliteStatus(),
+                )
+            }
+            IconButton(
+                onClick = {
+                    val hasMic = ContextCompat.checkSelfPermission(
+                        groupCtx,
+                        Manifest.permission.RECORD_AUDIO,
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (hasMic) {
+                        groupScope.launch {
+                            try {
+                                host.session.startVoiceCall(
+                                    sessionId = gid,
+                                    label = resolvedGroupName,
+                                    isGroupCall = true,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                            }
+                        }
+                    } else {
+                        groupMicPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("group_voice_call_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Call,
+                    contentDescription = stringResource(R.string.social_voice_start_call_cd, resolvedGroupName),
                 )
             }
             ThemedButton(
