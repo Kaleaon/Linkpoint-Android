@@ -401,6 +401,8 @@ class WorldRenderer(
 
     /** OpenXR-ready side-by-side stereo rendering preview (split viewport). */
     @Volatile override var stereoPreviewEnabled: Boolean = false
+    @Volatile override var stereoHeadTrackingPaused: Boolean = false
+    @Volatile private var lastStereoEyes: Pair<CameraPose, CameraPose>? = null
     /** Active 3D Area Search beacon rendered as a translucent glowing sky column. */
     @Volatile override var activeBeacon: WorldBeacon? = null
     /** Optional 360-degree cubemap face pose override while capturing a panorama. */
@@ -661,6 +663,37 @@ class WorldRenderer(
         attachedSurface?.invalidateVirtualNodes()
     }
 
+    /** Single-pointer camera pitch adjustment in radians. */
+    override fun nudgeCameraPitch(deltaRadians: Float) {
+        cameraRig.orbit(deltaYaw = 0f, deltaPitch = deltaRadians)
+        attachedSurface?.invalidateVirtualNodes()
+    }
+
+    /** Activate the currently accessibility-focused HUD prim or a HUD prim under the viewport center. */
+    override fun activateFocusedHudPrim(): Boolean {
+        if (destroyed || stereoPreviewEnabled) return false
+        if (displayedHudId == null) return false
+        val sv = attachedSurface ?: return false
+        val w = sv.width
+        val h = sv.height
+        if (w <= 0 || h <= 0) return false
+        val focused = sv.focusedVirtualNode()?.takeIf { it.isHudPrim }
+        if (focused != null) {
+            val handled = hudRenderer.activateVirtualPrim(focused.localId, focused.centerXPx, focused.centerYPx, w, h)
+            if (handled) LinkpointHaptics.perform(sv, HapticEffect.HUD_TAP, hapticsEnabled)
+            return handled
+        }
+        if (!hudEditLayoutMode && hudRenderer.onTap(w * 0.5f, h * 0.5f, w, h)) {
+            LinkpointHaptics.perform(sv, HapticEffect.HUD_TAP, hapticsEnabled)
+            return true
+        }
+        return false
+    }
+
+    internal fun notifyHudVirtualNodesChanged() {
+        attachedSurface?.invalidateVirtualNodes()
+    }
+
     /** Reset displayed HUD scale and pan offsets to default centered fit. */
     override fun resetHudLayout() {
         hudScaleFactor = 1f
@@ -914,20 +947,37 @@ class WorldRenderer(
         }
         val pose = lastCameraPose
         val fov = fovDegrees
-        val aspectRatio = w.toFloat() / h.coerceAtLeast(1).toFloat()
+        val stereoEyes = if (stereoPreviewEnabled && w >= 2) {
+            lastStereoEyes ?: cameraRig.resolveStereoEyes(
+                Vec3(targetX, targetY, targetZ),
+                headTrackingPaused = stereoHeadTrackingPaused,
+            )
+        } else {
+            null
+        }
+        val eyeMap = cameraRig.resolveEyeViewport(
+            xPx = tapX,
+            yPx = tapY,
+            viewWidth = w,
+            viewHeight = h,
+            stereoEnabled = stereoPreviewEnabled,
+            monoPose = pose,
+            stereoEyes = stereoEyes,
+        )
+        val activePose = eyeMap.pose
         if (isDiagPick) {
-            val entitiesSnapshot = buildDiagnosticRayTargetsOnMainThread(pose, fov)
+            val entitiesSnapshot = buildDiagnosticRayTargetsOnMainThread(activePose, fov)
             val gen = pickGeneration.incrementAndGet()
             pickExecutor.execute {
                 if (destroyed || pickGeneration.get() != gen) return@execute
                 val ray = WorldPicker.screenToRay(
-                    normX = (tapX / w).coerceIn(0f, 1f),
-                    normY = (tapY / h).coerceIn(0f, 1f),
-                    eye = pose.eye,
-                    lookAt = pose.center,
-                    upHint = pose.up,
+                    normX = eyeMap.normX,
+                    normY = eyeMap.normY,
+                    eye = activePose.eye,
+                    lookAt = activePose.center,
+                    upHint = activePose.up,
                     fovYDegrees = fov,
-                    aspect = aspectRatio,
+                    aspect = eyeMap.aspect,
                 )
                 val hydrated = entitiesSnapshot.map { (entity, simObj, distMeters) ->
                     val faces = if (simObj != null) cpuFacesForPick(simObj, distMeters) else null
@@ -947,13 +997,13 @@ class WorldRenderer(
         pickExecutor.execute {
             if (destroyed || pickGeneration.get() != gen) return@execute
             val ray = WorldPicker.screenToRay(
-                normX = (tapX / w).coerceIn(0f, 1f),
-                normY = (tapY / h).coerceIn(0f, 1f),
-                eye = pose.eye,
-                lookAt = pose.center,
-                upHint = pose.up,
+                normX = eyeMap.normX,
+                normY = eyeMap.normY,
+                eye = activePose.eye,
+                lookAt = activePose.center,
+                upHint = activePose.up,
                 fovYDegrees = fov,
-                aspect = aspectRatio,
+                aspect = eyeMap.aspect,
             )
             val hit = WorldPicker.pick(
                 ray = ray,
@@ -1103,7 +1153,11 @@ class WorldRenderer(
                     // OpenXR-ready stereoscopic side-by-side preview (dual eye pass).
                     val halfW = viewportWidth / 2
                     val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
-                    val (leftEye, rightEye) = cameraRig.resolveStereoEyes(Vec3(targetX, targetY, targetZ))
+                    val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
+                        Vec3(targetX, targetY, targetZ),
+                        headTrackingPaused = stereoHeadTrackingPaused,
+                    )
+                    lastStereoEyes = leftEye to rightEye
                     camera.setProjection(fovDegrees.toDouble(), stereoAspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
                     if (stereoRefractionWidth != viewportWidth || stereoRefractionHeight != viewportHeight) {
                         bindWaterRefractionMap(null)
@@ -1189,6 +1243,8 @@ class WorldRenderer(
                         lastAppliedFov = fovDegrees.toDouble()
                         if (lastStereoApplied) {
                             lastStereoApplied = false
+                            lastStereoEyes = null
+                            attachedSurface?.invalidateVirtualNodes()
                         }
                     }
                     val camForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
@@ -1277,17 +1333,31 @@ class WorldRenderer(
     /** Cast a picking ray from screen pixel coordinates ([xPx], [yPx]) against the live scene. */
     fun pickAtScreen(xPx: Float, yPx: Float, widthPx: Int = viewportWidth, heightPx: Int = viewportHeight): PickHit? {
         if (widthPx <= 0 || heightPx <= 0) return null
-        val pose = lastCameraPose
-        val normX = (xPx / widthPx).coerceIn(0f, 1f)
-        val normY = (yPx / heightPx).coerceIn(0f, 1f)
+        val stereoEyes = if (stereoPreviewEnabled && widthPx >= 2) {
+            lastStereoEyes ?: cameraRig.resolveStereoEyes(
+                Vec3(targetX, targetY, targetZ),
+                headTrackingPaused = stereoHeadTrackingPaused,
+            )
+        } else {
+            null
+        }
+        val eyeMap = cameraRig.resolveEyeViewport(
+            xPx = xPx,
+            yPx = yPx,
+            viewWidth = widthPx,
+            viewHeight = heightPx,
+            stereoEnabled = stereoPreviewEnabled,
+            monoPose = lastCameraPose,
+            stereoEyes = stereoEyes,
+        )
         val ray = WorldPicker.screenToRay(
-            normX = normX,
-            normY = normY,
-            eye = pose.eye,
-            lookAt = pose.center,
-            upHint = pose.up,
+            normX = eyeMap.normX,
+            normY = eyeMap.normY,
+            eye = eyeMap.pose.eye,
+            lookAt = eyeMap.pose.center,
+            upHint = eyeMap.pose.up,
             fovYDegrees = fovDegrees,
-            aspect = widthPx.toFloat() / heightPx.coerceAtLeast(1).toFloat(),
+            aspect = eyeMap.aspect,
         )
         return WorldPicker.pick(
             ray = ray,
@@ -1301,8 +1371,21 @@ class WorldRenderer(
 
     /** Cast a picking ray straight through the center reticle (Mouselook / Gamepad interact). */
     override fun pickCenter(): PickHit? {
-        val pose = lastCameraPose
-        val ray = WorldPicker.centerRay(pose.eye, pose.center, fovDegrees, aspect.toFloat().coerceAtLeast(0.2f))
+        val stereoEyes = if (stereoPreviewEnabled && viewportWidth >= 2) {
+            lastStereoEyes ?: cameraRig.resolveStereoEyes(
+                Vec3(targetX, targetY, targetZ),
+                headTrackingPaused = stereoHeadTrackingPaused,
+            )
+        } else {
+            null
+        }
+        val pose = stereoEyes?.first ?: lastCameraPose
+        val pickAspect = if (stereoEyes != null && viewportWidth >= 2) {
+            (viewportWidth / 2).toFloat() / viewportHeight.coerceAtLeast(1).toFloat()
+        } else {
+            aspect.toFloat()
+        }.coerceAtLeast(0.2f)
+        val ray = WorldPicker.centerRay(pose.eye, pose.center, fovDegrees, pickAspect)
         return WorldPicker.pick(
             ray = ray,
             scene = session.scene,
@@ -1311,6 +1394,23 @@ class WorldRenderer(
             transformProvider = ::pickTransformForObject,
             isRiggedProvider = ::isRiggedMeshObject,
         )
+    }
+
+    /** Cast a diagnostic ray through the active reticle center and deliver hits to [onDiagnosticPick]. */
+    override fun pickDiagnosticCenter(): Boolean {
+        val sv = attachedSurface ?: return false
+        val w = sv.width
+        val h = sv.height
+        if (w <= 0 || h <= 0) return false
+        val centerX = if (stereoPreviewEnabled && w >= 2) w * 0.25f else w * 0.5f
+        val centerY = h * 0.5f
+        val wasDiag = diagnosticPickMode
+        diagnosticPickMode = true
+        return try {
+            dispatchViewportTap(sv, centerX, centerY)
+        } finally {
+            diagnosticPickMode = wasDiag
+        }
     }
 
     /** Thread-safe check whether [o] renders as a rigged mesh (attachment or Animesh). */
@@ -1880,7 +1980,12 @@ class WorldRenderer(
         }
         if (now - lastA11yTargetsSyncNs >= A11Y_SYNC_INTERVAL_NS) {
             lastA11yTargetsSyncNs = now
-            nearbyInteractiveTargets = selectInteractiveTargets(candidates)
+            val nextTargets = selectInteractiveTargets(candidates)
+            val changed = interactiveTargetsChanged(nearbyInteractiveTargets, nextTargets)
+            nearbyInteractiveTargets = nextTargets
+            if (changed) {
+                attachedSurface?.invalidateVirtualNodes()
+            }
         }
         if (materials.retiredInstanceCount >= RETIRED_RECLAIM_THRESHOLD && now - lastRetiredReclaimNanos >= RETIRED_RECLAIM_INTERVAL_NS) {
             lastRetiredReclaimNanos = now
@@ -2145,19 +2250,48 @@ class WorldRenderer(
         return prioritized
     }
 
+    private fun interactiveTargetsChanged(
+        previous: List<InteractiveSceneTarget>,
+        next: List<InteractiveSceneTarget>,
+    ): Boolean {
+        if (previous.size != next.size) return true
+        for (i in previous.indices) {
+            val a = previous[i]
+            val b = next[i]
+            if (a.obj.localId != b.obj.localId || a.label != b.label) return true
+            if (abs(a.worldPos.x - b.worldPos.x) > 0.05f ||
+                abs(a.worldPos.y - b.worldPos.y) > 0.05f ||
+                abs(a.worldPos.z - b.worldPos.z) > 0.05f
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
     private fun buildVirtualAccessibilityNodes(viewWidth: Int, viewHeight: Int): List<VirtualWorldNode> {
         if (destroyed || viewWidth <= 0 || viewHeight <= 0) return emptyList()
-        val hudNodes = hudRenderer.virtualNodes(viewWidth, viewHeight)
+        val isStereo = stereoPreviewEnabled && viewWidth >= 2
+        val hudNodes = if (isStereo) emptyList() else hudRenderer.virtualNodes(viewWidth, viewHeight)
         val targets = nearbyInteractiveTargets
         if (targets.isEmpty()) return hudNodes
 
-        val pose = lastCameraPose
+        val stereoEyes = if (isStereo) {
+            lastStereoEyes ?: cameraRig.resolveStereoEyes(
+                Vec3(targetX, targetY, targetZ),
+                headTrackingPaused = stereoHeadTrackingPaused,
+            )
+        } else {
+            null
+        }
+        val vpWidth = if (isStereo) (viewWidth / 2).coerceAtLeast(1) else viewWidth
+        val pose = stereoEyes?.first ?: lastCameraPose
         val fwd = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
         val right = fwd.cross(pose.up).normalized(1e-6f, Vec3(1f, 0f, 0f))
         val camUp = right.cross(fwd).normalized(1e-6f, Vec3(1f, 0f, 0f))
         val tanHalfFov = tan(Math.toRadians((fovDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
-        val safeAspect = (viewWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.2f)
-        val minTargetPx = minOf(48, viewWidth, viewHeight).coerceAtLeast(1)
+        val safeAspect = (vpWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.2f)
+        val minTargetPx = minOf(48, vpWidth, viewHeight).coerceAtLeast(1)
         val cornerSigns = floatArrayOf(-1f, 1f)
 
         val sceneNodes = ArrayList<VirtualWorldNode>(targets.size)
@@ -2192,7 +2326,7 @@ class WorldRenderer(
                 anyInFront = true
                 val ndcX = v.dot(right) / (zCam * safeAspect * tanHalfFov)
                 val ndcY = v.dot(camUp) / (zCam * tanHalfFov)
-                val px = (ndcX + 1f) * 0.5f * viewWidth
+                val px = (ndcX + 1f) * 0.5f * vpWidth
                 val py = (1f - ndcY) * 0.5f * viewHeight
                 if (px < minPx) minPx = px
                 if (px > maxPx) maxPx = px
@@ -2200,7 +2334,7 @@ class WorldRenderer(
                 if (py > maxPy) maxPy = py
             }
 
-            if (!anyInFront || maxPx < 0f || minPx > viewWidth.toFloat() || maxPy < 0f || minPy > viewHeight.toFloat()) {
+            if (!anyInFront || maxPx < 0f || minPx > vpWidth.toFloat() || maxPy < 0f || minPy > viewHeight.toFloat()) {
                 continue
             }
 
@@ -2208,17 +2342,17 @@ class WorldRenderer(
             val centerNdcY = relCenter.dot(camUp) / (centerDepth * tanHalfFov)
             if (abs(centerNdcX) > 1.15f || abs(centerNdcY) > 1.15f) continue
 
-            val cx = ((centerNdcX + 1f) * 0.5f * viewWidth).coerceIn(0f, viewWidth.toFloat())
+            val cx = ((centerNdcX + 1f) * 0.5f * vpWidth).coerceIn(0f, vpWidth.toFloat())
             val cy = ((1f - centerNdcY) * 0.5f * viewHeight).coerceIn(0f, viewHeight.toFloat())
-            var left = minPx.roundToInt().coerceIn(0, viewWidth - 1)
-            var rightPx = maxPx.roundToInt().coerceIn(left + 1, viewWidth)
+            var left = minPx.roundToInt().coerceIn(0, vpWidth - 1)
+            var rightPx = maxPx.roundToInt().coerceIn(left + 1, vpWidth)
             var top = minPy.roundToInt().coerceIn(0, viewHeight - 1)
             var bottom = maxPy.roundToInt().coerceIn(top + 1, viewHeight)
 
             if (rightPx - left < minTargetPx) {
                 val halfSpan = minTargetPx / 2
-                left = (cx.roundToInt() - halfSpan).coerceIn(0, (viewWidth - minTargetPx).coerceAtLeast(0))
-                rightPx = (left + minTargetPx).coerceAtMost(viewWidth)
+                left = (cx.roundToInt() - halfSpan).coerceIn(0, (vpWidth - minTargetPx).coerceAtLeast(0))
+                rightPx = (left + minTargetPx).coerceAtMost(vpWidth)
             }
             if (bottom - top < minTargetPx) {
                 val halfSpan = minTargetPx / 2
@@ -2251,9 +2385,13 @@ class WorldRenderer(
         if (node.isHudPrim) {
             return hudRenderer.activateVirtualPrim(node.localId, node.centerXPx, node.centerYPx, viewWidth, viewHeight)
         }
+        if (diagnosticPickMode) {
+            val sv = attachedSurface ?: return false
+            return dispatchViewportTap(sv, node.centerXPx, node.centerYPx)
+        }
         val obj = session.scene.get(node.localId) ?: return false
         val wt = session.scene.worldTransform(obj) ?: return false
-        val eye = lastCameraPose.eye
+        val eye = (if (stereoPreviewEnabled) lastStereoEyes?.first else null)?.eye ?: lastCameraPose.eye
         val dx = wt.first.x - eye.x
         val dy = wt.first.y - eye.y
         val dz = wt.first.z - eye.z
