@@ -42,8 +42,13 @@ jobs:
     steps:
       - name: Check out main
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
 
-      # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
+      - name: Fetch origin/main for Spotless ratchet
+        run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+
+      # Filament 1.81+ AAR classes target Java 21 bytecode (class file version 65),
       # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
@@ -111,57 +116,38 @@ jobs:
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
 
-      - name: Verify executable permissions on gradlew and material compiler
-        # AI Studio imports have stripped +x before; keep gradlew executable and require compile_materials.sh to be executable.
+      - name: Verify executable permissions on gradlew, git hooks, and material compiler
         run: |
-          chmod +x gradlew
+          test -x gradlew
+          test -x .githooks/pre-commit
+          test -x .githooks/pre-push
           test -x tools/compile_materials.sh
 
-      - name: Cache Filament 1.81.0 matc toolchain
-        id: cache-filament-matc
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ${{ runner.temp }}/filament-1.81.0
-          key: filament-matc-linux-1.81.0-ce4ee046
+      - name: Verify workflow actions are SHA-pinned
+        run: ./tools/ci/check_pinned_actions.sh
 
-      - name: Download and verify Filament 1.81.0 matc
-        if: steps.cache-filament-matc.outputs.cache-hit != 'true'
-        run: |
-          FILAMENT_DIR="${RUNNER_TEMP}/filament-1.81.0"
-          FILAMENT_TGZ="${FILAMENT_DIR}/filament-v1.81.0-linux.tgz"
-          EXPECTED_SHA256="ce4ee046c9ed7254448bca2a08fd25afce5481ec48d8c457391d19bfddda3a1f"
-          mkdir -p "$FILAMENT_DIR"
-          curl -fsSL -o "$FILAMENT_TGZ" "https://github.com/google/filament/releases/download/v1.81.0/filament-v1.81.0-linux.tgz"
-          echo "${EXPECTED_SHA256}  ${FILAMENT_TGZ}" | sha256sum -c -
-          tar -xzf "$FILAMENT_TGZ" -C "$FILAMENT_DIR"
-          rm -f "$FILAMENT_TGZ"
-          test -x "${FILAMENT_DIR}/filament/bin/matc"
-
-      - name: Compile Filament materials and verify .filamat freshness
-        run: |
-          MATC="${RUNNER_TEMP}/filament-1.81.0/filament/bin/matc" ./tools/compile_materials.sh
-          git diff --exit-code -- app/src/main/assets/materials
-          if [ -n "$(git status --porcelain -- app/src/main/assets/materials)" ]; then
-            echo "ERROR: Untracked or modified files detected in app/src/main/assets/materials after matc compilation." >&2
-            git status --short -- app/src/main/assets/materials >&2
-            exit 1
-          fi
+      - name: Set up Filament matc and verify .filamat freshness
+        uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
-      - name: Run tests, lint, and build release APK
+      - name: Run Spotless, tests, AAR metadata checks, lint, and build release APK
         env:
           VERSION_CODE: ${{ steps.version.outputs.code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
           BUG_REPORT_KEY: ${{ secrets.BUG_REPORT_KEY }}
         run: >-
           ./gradlew
+          spotlessCheck
           :core:test
           :app:testDebugUnitTest
           :mockgrid:classes
+          :app:checkDebugAarMetadata
+          :app:checkReleaseAarMetadata
           :app:lintDebug
           :app:assembleRelease
+          --continue
           --build-cache
           --no-daemon
           --stacktrace

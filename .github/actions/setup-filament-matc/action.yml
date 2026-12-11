@@ -1,0 +1,74 @@
+name: Set up Filament matc and verify materials
+description: >-
+  Resolves the pinned Filament version from gradle/libs.versions.toml, caches
+  and verifies the Linux matc toolchain, compiles .mat shaders, and checks
+  app/src/main/assets/materials for uncommitted diffs or untracked files.
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve pinned Filament version and checksum
+      id: resolve
+      shell: bash
+      run: |
+        set -euo pipefail
+        FILAMENT_VERSION="$(sed -nE 's/^[[:space:]]*filament[[:space:]]*=[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' gradle/libs.versions.toml | head -n 1)"
+        if [ -z "$FILAMENT_VERSION" ]; then
+          echo "ERROR: Could not parse filament version from gradle/libs.versions.toml." >&2
+          exit 1
+        fi
+
+        case "$FILAMENT_VERSION" in
+          1.81.1)
+            EXPECTED_SHA256="1ef1d493f43a992d7d3540dbc1974f50df8d17359850f12393e96d1ad4cefc1e"
+            ;;
+          *)
+            echo "ERROR: No pinned Linux tarball SHA-256 configured for Filament ${FILAMENT_VERSION} in .github/actions/setup-filament-matc/action.yml." >&2
+            echo "Update the checksum mapping in .github/actions/setup-filament-matc/action.yml to match gradle/libs.versions.toml." >&2
+            exit 1
+            ;;
+        esac
+
+        echo "version=${FILAMENT_VERSION}" >> "$GITHUB_OUTPUT"
+        echo "sha256=${EXPECTED_SHA256}" >> "$GITHUB_OUTPUT"
+        echo "sha256_prefix=${EXPECTED_SHA256:0:8}" >> "$GITHUB_OUTPUT"
+        echo "dir=${RUNNER_TEMP}/filament-${FILAMENT_VERSION}" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Filament matc toolchain
+      id: cache-filament-matc
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ steps.resolve.outputs.dir }}
+        key: filament-matc-linux-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.sha256_prefix }}
+
+    - name: Download and verify Filament matc
+      if: steps.cache-filament-matc.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        FILAMENT_VERSION: ${{ steps.resolve.outputs.version }}
+        EXPECTED_SHA256: ${{ steps.resolve.outputs.sha256 }}
+        FILAMENT_DIR: ${{ steps.resolve.outputs.dir }}
+      run: |
+        set -euo pipefail
+        FILAMENT_TGZ="${FILAMENT_DIR}/filament-v${FILAMENT_VERSION}-linux.tgz"
+        mkdir -p "$FILAMENT_DIR"
+        curl -fsSL -o "$FILAMENT_TGZ" "https://github.com/google/filament/releases/download/v${FILAMENT_VERSION}/filament-v${FILAMENT_VERSION}-linux.tgz"
+        echo "${EXPECTED_SHA256}  ${FILAMENT_TGZ}" | sha256sum -c -
+        tar -xzf "$FILAMENT_TGZ" -C "$FILAMENT_DIR"
+        rm -f "$FILAMENT_TGZ"
+        printf '%s\n' "${FILAMENT_VERSION}" > "${FILAMENT_DIR}/filament/.filament-version"
+        test -x "${FILAMENT_DIR}/filament/bin/matc"
+
+    - name: Compile Filament materials and verify .filamat freshness
+      shell: bash
+      env:
+        FILAMENT_DIR: ${{ steps.resolve.outputs.dir }}
+      run: |
+        set -euo pipefail
+        MATC="${FILAMENT_DIR}/filament/bin/matc" ./tools/compile_materials.sh
+        git diff --exit-code -- app/src/main/assets/materials
+        if [ -n "$(git status --porcelain -- app/src/main/assets/materials)" ]; then
+          echo "ERROR: Untracked or modified files detected in app/src/main/assets/materials after matc compilation." >&2
+          git status --short -- app/src/main/assets/materials >&2
+          exit 1
+        fi
