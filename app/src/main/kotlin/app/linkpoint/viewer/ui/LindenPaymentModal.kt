@@ -28,16 +28,12 @@ import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +76,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /** Target of an in-viewer L$ transfer opened via [ViewerHost.openPaymentModal]. */
 sealed class PaymentTarget {
@@ -439,16 +438,18 @@ fun LindenPaymentModal(
                             horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            TextButton(
+                            ThemedButton(
                                 onClick = onDismiss,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                variant = ThemedButtonVariant.TEXT,
                             ) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
                             Spacer(Modifier.width(8.dp))
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = { retryToken++ },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("payment_retry_pay_price"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) { Text(stringResource(R.string.action_retry)) }
                         }
                     }
@@ -464,9 +465,10 @@ fun LindenPaymentModal(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End,
                         ) {
-                            TextButton(
+                            ThemedButton(
                                 onClick = onDismiss,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                variant = ThemedButtonVariant.TEXT,
                             ) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
                         }
                     }
@@ -499,7 +501,7 @@ fun LindenPaymentModal(
                         }
 
                         if (customVisible) {
-                            OutlinedTextField(
+                            ThemedTextField(
                                 value = customInput,
                                 onValueChange = { raw ->
                                     customInput = LindenPaymentModalDefaults.sanitizeDigitsInput(raw)
@@ -519,7 +521,7 @@ fun LindenPaymentModal(
                         }
 
                         if (target.isResident) {
-                            OutlinedTextField(
+                            ThemedTextField(
                                 value = paymentNote,
                                 onValueChange = {
                                     paymentNote = it.take(PaymentValidator.MAX_DESCRIPTION_BYTES)
@@ -552,16 +554,17 @@ fun LindenPaymentModal(
                             horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            TextButton(
+                            ThemedButton(
                                 onClick = onDismiss,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("payment_cancel_button"),
+                                variant = ThemedButtonVariant.TEXT,
                             ) {
                                 Text(stringResource(R.string.commerce_grid_search_cancel))
                             }
                             Spacer(Modifier.width(8.dp))
-                            Button(
+                            ThemedButton(
                                 enabled = canReview,
                                 onClick = {
                                     submitError = null
@@ -643,7 +646,7 @@ fun LindenPaymentModal(
                             horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {
                                     submitError = null
                                     step = PaymentModalStep.ENTRY
@@ -651,11 +654,12 @@ fun LindenPaymentModal(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("payment_back_button"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.commerce_linden_payment_modal_back))
                             }
                             Spacer(Modifier.width(8.dp))
-                            Button(
+                            ThemedButton(
                                 enabled = canConfirmSend,
                                 onClick = {
                                     val result = session.submitConfirmedPayment(
@@ -794,11 +798,12 @@ fun BalanceAndPaymentsDialog(
                             modifier = Modifier.testTag("balance_dialog_amount"),
                         )
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = { session.refreshBalance() },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("balance_dialog_refresh_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
@@ -817,7 +822,7 @@ fun BalanceAndPaymentsDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (buyCurrencyUrl != null) {
-                        Button(
+                        ThemedButton(
                             onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
                             modifier = Modifier
                                 .weight(1f)
@@ -832,8 +837,9 @@ fun BalanceAndPaymentsDialog(
                         }
                     }
                     if (transactionHistoryUrl != null) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = { launchValidatedHttpsUrl(context, transactionHistoryUrl) },
+                            variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
@@ -878,9 +884,10 @@ fun BalanceAndPaymentsDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                TextButton(
+                ThemedButton(
                     onClick = onDismiss,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.commerce_inventory_shopping_too_close))
                 }
