@@ -238,6 +238,13 @@ class McpLocalServer(
         return verifyRawToken(authHeader.substring(7).trim())
     }
 
+    /**
+     * Constant-time check verifying whether [candidate] matches this server's local MCP Bearer token.
+     * Used by relay transport clients to guarantee the local MCP secret is never reused for relay
+     * WebSocket registration headers.
+     */
+    fun matchesBearerToken(candidate: String?): Boolean = verifyRawToken(candidate)
+
     internal fun verifyRawToken(rawToken: String?): Boolean {
         if (rawToken.isNullOrBlank()) return false
         val provided = rawToken.trim().toByteArray(Charsets.UTF_8)

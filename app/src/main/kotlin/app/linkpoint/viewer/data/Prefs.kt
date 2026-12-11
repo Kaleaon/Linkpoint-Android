@@ -191,6 +191,7 @@ class Prefs(private val sp: SharedPreferences) {
     private companion object {
         const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
         const val MCP_BEARER_TOKEN = "mcp_bearer_token"
+        const val MCP_RELAY_TOKEN = "mcp_relay_token"
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -813,6 +814,30 @@ class Prefs(private val sp: SharedPreferences) {
         val generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
         secrets.put(MCP_BEARER_TOKEN, generated)
         return secrets.get(MCP_BEARER_TOKEN).takeIf { it.length >= 16 } ?: generated
+    }
+
+    /**
+     * Dedicated registration/session token sent in the outbound `wss://` relay WebSocket handshake.
+     * Kept strictly separate from [mcpBearerToken] so the relay server never receives the local MCP
+     * client authorization secret.
+     */
+    val mcpRelayToken: String
+        get() {
+            val existingBearer = secrets.get(MCP_BEARER_TOKEN)
+            secrets.get(MCP_RELAY_TOKEN)
+                .takeIf { it.length >= 16 && it != existingBearer }
+                ?.let { return it }
+            return rotateMcpRelayToken()
+        }
+
+    fun rotateMcpRelayToken(): String {
+        val existingBearer = secrets.get(MCP_BEARER_TOKEN)
+        var generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
+        while (generated == existingBearer) {
+            generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
+        }
+        secrets.put(MCP_RELAY_TOKEN, generated)
+        return secrets.get(MCP_RELAY_TOKEN).takeIf { it.length >= 16 && it != existingBearer } ?: generated
     }
 
     fun loadMcpToolPermissions(): Map<String, String> {

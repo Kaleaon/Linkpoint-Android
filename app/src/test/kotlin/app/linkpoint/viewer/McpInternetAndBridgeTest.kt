@@ -93,6 +93,22 @@ class McpInternetAndBridgeTest {
     }
 
     @Test
+    fun `Prefs generates and rotates mcpRelayToken independently from mcpBearerToken`() {
+        val prefs = Prefs(McpTestSharedPreferences())
+        val bearer = prefs.mcpBearerToken
+        val relay = prefs.mcpRelayToken
+
+        assertTrue(bearer.length >= 16)
+        assertTrue(relay.length >= 16)
+        assertFalse("Relay registration token must differ from local MCP Bearer token", bearer == relay)
+
+        val rotatedRelay = prefs.rotateMcpRelayToken()
+        assertTrue(rotatedRelay.length >= 16)
+        assertFalse(rotatedRelay == relay)
+        assertFalse(rotatedRelay == bearer)
+    }
+
+    @Test
     fun `McpCatalog exposes full app control and testing tools and resources`() {
         val toolNames = McpCatalog.TOOLS.map { it.name }.toSet()
         assertTrue("get_app_state" in toolNames)

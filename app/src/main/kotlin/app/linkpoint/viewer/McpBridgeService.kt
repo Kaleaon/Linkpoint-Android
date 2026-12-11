@@ -187,9 +187,10 @@ open class McpBridgeService : Service() {
 
             var activeRelayUrl: String? = null
             if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                val relayToken = prefs.mcpRelayToken
                 val relay = McpOkHttpRelayClient(
                     rawRelayUrl = rawRelayUrl,
-                    bearerToken = token,
+                    relayRegistrationToken = relayToken,
                     mcpServer = instance,
                     onStateChanged = { st ->
                         McpRuntime.updateRelayState(st)
