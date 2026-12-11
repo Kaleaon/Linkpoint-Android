@@ -146,6 +146,7 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)
     testImplementation(libs.junit)
+    testImplementation(testFixtures(project(":core")))
     // Real org.json for JVM unit tests (android.jar's copy is a stub that
     // returns defaults); the app itself uses the platform's org.json.
     testImplementation(libs.org.json)
