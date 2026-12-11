@@ -309,6 +309,28 @@ class SessionRobustnessTest {
         }
     }
 
+    @Test fun malformedGenericStreamingMessageDoesNotBreakSubsequentPacketDelivery() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc)
+            s.connect(login(sim.socket.localPort, sim.agent))
+            sim.inject(Outgoing(
+                Msg.GenericStreamingMessage,
+                WireWriter().u16(0x4175).bin2("{'a':u123}".toByteArray()).toByteArray(),
+                true,
+            ))
+            sim.inject(Outgoing(
+                Msg.ChatFromSimulator,
+                WireWriter().str1("Someone").uuid(UUID.randomUUID()).uuid(UUID.randomUUID())
+                    .u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("marker-after").toByteArray(),
+                true,
+            ))
+            val msg = eventually { s.chat.value.firstOrNull { it.text == "marker-after" } }
+            assertEquals("marker-after", msg.text)
+            s.logout(); sc.cancel()
+        }
+    }
+
     @Test fun eventQueueEchoesTheLastEventIdAsAck() = runBlocking {
         val bodies = java.util.concurrent.CopyOnWriteArrayList<String>()
         val sc = scope()

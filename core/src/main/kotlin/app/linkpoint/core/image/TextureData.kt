@@ -683,23 +683,39 @@ object J2kHeader {
     fun size(b: ByteArray): Pair<Int, Int>? {
         fun u16(p: Int) = ((b[p].toInt() and 0xFF) shl 8) or (b[p + 1].toInt() and 0xFF)
         fun u32(p: Int) = (u16(p) shl 16) or u16(p + 2)
+        fun u32Long(p: Int) = u32(p).toLong() and 0xFFFFFFFFL
         var p = 0
+        var end = b.size
         if (b.size > 4 && u16(0) != 0xFF4F) {
             // JP2: find the codestream box.
+            var foundJp2c = false
             while (p + 8 <= b.size) {
-                var len = u32(p).toLong() and 0xFFFFFFFFL
+                val remaining = (b.size - p).toLong()
+                var len = u32Long(p)
                 val type = u32(p + 4)
-                val header = if (len == 1L) 16 else 8
-                if (len == 1L) len = ((u32(p + 8).toLong() and 0xFFFFFFFFL) shl 32) or (u32(p + 12).toLong() and 0xFFFFFFFFL)
-                if (len == 0L) len = (b.size - p).toLong()
+                var header = 8
+                if (len == 1L) {
+                    if (p + 16 > b.size) return null
+                    len = (u32Long(p + 8) shl 32) or u32Long(p + 12)
+                    header = 16
+                } else if (len == 0L) {
+                    len = remaining
+                }
                 if (len < header) return null
-                if (type == 0x6A703263) { p += header; break }
+                if (type == 0x6A703263) {
+                    end = p + minOf(len, remaining).toInt()
+                    p += header
+                    foundJp2c = true
+                    break
+                }
+                if (len > remaining) return null
                 p += len.toInt()
             }
+            if (!foundJp2c) return null
         }
-        if (p + 2 + 40 > b.size || u16(p) != 0xFF4F || u16(p + 2) != 0xFF51) return null
-        val xsiz = u32(p + 8); val ysiz = u32(p + 12); val xo = u32(p + 16); val yo = u32(p + 20)
+        if (p + 2 + 40 > end || u16(p) != 0xFF4F || u16(p + 2) != 0xFF51) return null
+        val xsiz = u32Long(p + 8); val ysiz = u32Long(p + 12); val xo = u32Long(p + 16); val yo = u32Long(p + 20)
         val w = xsiz - xo; val h = ysiz - yo
-        return if (w > 0 && h > 0) w to h else null
+        return if (w in 1L..Int.MAX_VALUE.toLong() && h in 1L..Int.MAX_VALUE.toLong()) w.toInt() to h.toInt() else null
     }
 }
