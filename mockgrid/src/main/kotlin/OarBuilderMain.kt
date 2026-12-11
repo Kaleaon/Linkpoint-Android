@@ -107,7 +107,7 @@ private fun landData(): String {
     return "<?xml version=\"1.0\" encoding=\"utf-8\"?><LandData>" +
         "<Area>65536</Area><AuctionID>0</AuctionID><AuthBuyerID>${u(UUID(0, 0))}</AuthBuyerID><Category>-1</Category><ClaimDate>1700000000</ClaimDate><ClaimPrice>0</ClaimPrice>" +
         "<GlobalID>${u(PARCEL_ID)}</GlobalID><GroupID>${u(UUID(0, 0))}</GroupID><IsGroupOwned>false</IsGroupOwned><Bitmap>$bitmap</Bitmap>" +
-        "<Description>Parcel with test media</Description><Flags>0</Flags><LandingType>0</LandingType><Name>Linkpoint media parcel</Name><Status>0</Status><LocalID>1</LocalID>" +
+        "<Description>Parcel with test media</Description><Flags>64</Flags><LandingType>0</LandingType><Name>Linkpoint media parcel</Name><Status>0</Status><LocalID>1</LocalID>" +
         "<MediaAutoScale>1</MediaAutoScale><MediaID>${u(TEX_CHECKER)}</MediaID><MediaURL>http://media.test/linkpoint-clip.mp4</MediaURL><MusicURL>http://radio.test/linkpoint-stream.mp3</MusicURL>" +
         "<MediaDesc>Linkpoint test media</MediaDesc><MediaType>video/mp4</MediaType><MediaW>320</MediaW><MediaH>240</MediaH><MediaLoop>true</MediaLoop>" +
         "<OwnerID>${u(OWNER)}</OwnerID><PassHours>0</PassHours><PassPrice>0</PassPrice><SalePrice>0</SalePrice><SnapshotID>${u(UUID(0, 0))}</SnapshotID>" +
