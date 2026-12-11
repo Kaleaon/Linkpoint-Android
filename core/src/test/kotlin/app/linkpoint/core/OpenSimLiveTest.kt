@@ -66,7 +66,7 @@ class OpenSimLiveTest {
             val te = o.textures
             te?.let { t -> texIds += t.default.textureId; for (i in 0 until 8) texIds += t.face(i).textureId }
             val geo = try {
-                if (o.sculpt == null) PrimVolume.build(o.params).let { "${it.faces.size} faces, ${it.faces.sumOf { f -> f.indices.size / 3 }} tris" } else "sculpt/mesh $kind ${o.sculpt!!.assetId}"
+                if (o.sculpt == null) PrimVolume.build(o.params).let { "${it.faces.size} faces, ${it.faces.sumOf { f -> f.indices.size / 3 }} tris" } else "sculpt/mesh $kind ${o.sculpt.assetId}"
             } catch (e: Exception) { failures += "${o.localId}: ${e.message}"; "FAILED ${e.message}" }
             println("LIVE  #${o.localId} pcode=${o.pcode} pos=${o.position} scale=${o.scale} parent=${o.parentId} text='${o.text}' particles=${o.particles != null} -> $geo")
         }

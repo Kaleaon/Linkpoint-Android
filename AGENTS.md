@@ -17,7 +17,8 @@ CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build t
   - Core JVM protocol & decoder unit tests (includes a fake grid over real sockets): `./gradlew :core:test`
   - App JVM unit tests: `./gradlew :app:testDebugUnitTest`
   - MockGrid compilation: `./gradlew :mockgrid:classes`
-  - Android Lint (strict: `abortOnError = true`, `warningsAsErrors = true`, `checkReleaseBuilds = true`, backed by `app/lint-baseline.xml`): `./gradlew :app:lintDebug`
+  - Android Lint (strict: `abortOnError = true`, `warningsAsErrors = true`, `checkReleaseBuilds = true`, `error += "LintBaselineFixed"`, backed by `app/lint-baseline.xml`): `./gradlew :app:lintDebug`
+  - Kotlin compiler warnings: `allWarningsAsErrors = true` is enforced across `:core`, `:mockgrid`, and `:app` (`:app` downgrades only `DEPRECATION` via `-Xwarning-level=DEPRECATION:warning` so upstream SDK/Compose deprecations do not block builds). Do not add broad `@Suppress` annotations to hide real nullability, cast, or unreachable-code warnings.
   - AAR metadata compatibility checks (`compileSdk = 37`, `targetSdk = 35`, Filament 1.81.0): `./gradlew :app:checkDebugAarMetadata :app:checkReleaseAarMetadata`
   - Debug APK: `./gradlew :app:assembleDebug`
 - Against a REAL OpenSim, fully automated (downloads and configures OpenSim, creates an account, loads an OAR, runs the tests, stops it):
@@ -40,6 +41,7 @@ Run the pre-commit guardrail directly at any time: `./.githooks/pre-commit`
 - Unknown values are shown as "—", never invented (repo FAKE_DATA_POLICY).
 - Do not claim rendering works without running it: only compile-verification exists for `app/.../world/`.
 - Do not suppress or baseline `RestrictedApi` or other `Error`/`Fatal` Android Lint checks; fix errors directly and keep `targetSdk = 35` unchanged unless Android 16/17 target behavior rules have been explicitly audited.
+- Keep `app/lint-baseline.xml` ratcheted downward: never add new entries, and prune resolved entries immediately whenever baselined issues are fixed (`error += "LintBaselineFixed"` fails `:app:lintDebug` if stale entries remain).
 - Do not `pkill -f` a pattern that appears in your own command line (it kills your shell); use `pkill -x name` or PIDs.
 
 ## Environment notes (learned the hard way)

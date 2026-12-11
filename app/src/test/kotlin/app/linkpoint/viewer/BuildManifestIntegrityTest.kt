@@ -37,7 +37,7 @@ import java.io.File
 class BuildManifestIntegrityTest {
 
     private fun repoRoot(): File {
-        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
+        var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {
             if (File(dir, "settings.gradle.kts").isFile &&
                 File(dir, "gradle/libs.versions.toml").isFile
@@ -129,7 +129,7 @@ class BuildManifestIntegrityTest {
         val resDir = File(root, "app/src/main/res")
         val definedRes = mutableSetOf<String>()
         resDir.walkTopDown().filter { it.isFile }.forEach { file ->
-            val type = file.parentFile.name.substringBefore("-")
+            val type = file.parentFile?.name?.substringBefore("-") ?: ""
             if (type == "values") {
                 Regex("""<(?:string|color|style|plurals|dimen|bool|integer)\s+name="([^"]+)"""")
                     .findAll(file.readText())
