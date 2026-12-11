@@ -1527,10 +1527,11 @@ private fun BugReportCard(
                 Text(if (uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint")
             }
         }
-        @OptIn(ExperimentalLayoutApi::class)
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             ThemedEntityActionButton(

@@ -1,13 +1,13 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsModifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.math.Vec3
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.NearbyAvatar
@@ -326,8 +326,8 @@ class AccessibleControlsTest {
                         onSurfaceVariant = scheme.onSurfaceVariant,
                         primary = scheme.primary,
                         error = scheme.error,
-                        ok = palette.ok,
-                        warn = palette.warn,
+                        ok = Color(palette.c.getValue("ok")),
+                        warn = Color(palette.c.getValue("warn")),
                         outlineVariant = scheme.outlineVariant,
                     )
                     val textRatio = ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground)
@@ -360,20 +360,20 @@ class AccessibleControlsTest {
         // Blocked status takes precedence over friend marker
         assertEquals(RadarMarkerKind.BLOCKED, RadarAccessibility.resolveMarkerKind(bothId, friends, muted))
 
-        val selfPos = Vec3(128f, 128f, 25f)
+        val selfPos = floatArrayOf(128f, 128f, 25f)
         val avatars = listOf(
-            NearbyAvatar(id = friendId, name = "Maya Vance", position = Vec3(128f, 140f, 25f)),
-            NearbyAvatar(id = blockedId, name = "Spam Bot", position = Vec3(148f, 128f, 25f)),
-            NearbyAvatar(id = residentId, name = "Alex Resident", position = Vec3(128f, 98f, 25f)),
+            NearbyAvatar(id = friendId, name = "Maya Vance", x = 128, y = 140, z = 25, distance = null),
+            NearbyAvatar(id = blockedId, name = "Spam Bot", x = 148, y = 128, z = 25, distance = null),
+            NearbyAvatar(id = residentId, name = "Alex Resident", x = 128, y = 98, z = 25, distance = null),
         )
         val summary = RadarAccessibility.summarizeRadar(
-            avatars = avatars,
-            selfPos = selfPos,
+            nearby = avatars,
+            selfPosition = selfPos,
             friendIds = friends,
             mutedIds = muted,
         )
         assertTrue("Summary should mention friend count: $summary", summary.contains("1 friend"))
         assertTrue("Summary should mention blocked count: $summary", summary.contains("1 blocked"))
-        assertTrue("Summary should mention nearest avatar: $summary", summary.contains("Maya Vance"))
+        assertTrue("Summary should mention nearest distance and direction: $summary", summary.contains("nearest 12 meters North"))
     }
 }

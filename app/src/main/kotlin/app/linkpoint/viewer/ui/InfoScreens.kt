@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.InventoryFolder
@@ -1350,6 +1351,52 @@ private fun InventoryActionBottomSheet(
                                 host.session.attachInventoryItem(item)
                             },
                         )
+                        Text(
+                            text = "Attach to slot",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            for ((slotId, slotName) in AttachmentPoints.ALL) {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        onDismiss()
+                                        host.session.attachInventoryItem(item, slotId)
+                                    },
+                                    label = { Text(slotName) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("inventory_sheet_attach_slot_$slotId"),
+                                )
+                            }
+                        }
+                        SafeListItem(
+                            headlineContent = { Text("Detach") },
+                            leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
+                            modifier = Modifier
+                                .clickable(role = Role.Button) {
+                                    onDismiss()
+                                    host.session.detachInventoryItem(item.id)
+                                }
+                                .testTag("inventory_sheet_detach_item"),
+                        )
+                        SafeListItem(
+                            headlineContent = { Text("Rez in World") },
+                            leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
+                            modifier = Modifier
+                                .clickable(role = Role.Button) {
+                                    onDismiss()
+                                    host.session.rezInventoryItem(item)
+                                }
+                                .testTag("inventory_sheet_rez_item"),
+                        )
                         SafeListItem(
                             headlineContent = { Text("Unpack Box (Rez & Copy Contents)") },
                             supportingContent = { Text("Rezzes box, copies contents into a folder, then cleans up") },
@@ -2050,209 +2097,6 @@ internal fun GroupNoticeCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-fun ParcelScreen(host: ViewerHost) {
-    val parcel by host.session.parcel.collectAsState()
-    val region by host.session.region.collectAsState()
-    val p = parcel
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Region: ${region?.name ?: "—"}", style = MaterialTheme.typography.titleSmall)
-        if (p == null) {
-            Text(
-                "Waiting for parcel data from the region.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.linkpointPoliteStatus(),
-            )
-            return@Column
-        }
-        Text(p.name.ifBlank { "Unnamed parcel" }, style = MaterialTheme.typography.titleLarge)
-        if (p.description.isNotBlank()) Text(p.description)
-        Text("Area: ${p.areaSqm} m²")
-        Text("Prims: ${p.totalPrims ?: "—"} of ${p.maxPrims ?: "—"}")
-        Text("Owner: ${p.ownerId ?: "—"}", style = MaterialTheme.typography.labelSmall)
-        if (p.musicUrl.isNotBlank()) Text("Music stream: ${p.musicUrl}")
-        if (p.mediaUrl.isNotBlank()) Text("Media: ${p.mediaUrl}")
-    }
-}
-
-@Composable
-fun ObjectsScreen(host: ViewerHost) {
-    val session = host.session
-    val isSeated by session.isSeated.collectAsState()
-    val propsMap by session.objectProperties.collectAsState()
-    val knownNames by session.knownNames.collectAsState()
-    var objects by remember { mutableStateOf(session.scene.snapshot()) }
-    var statusText by remember { mutableStateOf<String?>(null) }
-    var detailsHit by remember { mutableStateOf<PickHit?>(null) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            objects = session.scene.snapshot()
-            kotlinx.coroutines.delay(1000)
-        }
-    }
-
-    val selfId = session.selfId
-    val ownAvatarPos = remember(objects, selfId) {
-        selfId?.let { id -> objects.firstOrNull { it.isAvatar && it.fullId == id } }
-            ?.let { session.scene.worldTransform(it)?.first }
-    }
-    val me = ownAvatarPos ?: session.agentPosition.value
-
-    val rows = remember(objects, me) {
-        objects
-            .filter { !it.isAvatar && session.scene.attachmentRoot(it) == null }
-            .map { o ->
-                val wt = session.scene.worldTransform(o)?.first
-                val d = if (wt != null && me != null) {
-                    kotlin.math.sqrt(
-                        (wt.x - me.x) * (wt.x - me.x) +
-                            (wt.y - me.y) * (wt.y - me.y) +
-                            (wt.z - me.z) * (wt.z - me.z),
-                    )
-                } else {
-                    null
-                }
-                Triple(o, wt, d)
-            }
-            .sortedBy { it.third ?: Float.MAX_VALUE }
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "${rows.size} nearby objects · ${objects.count { it.isAvatar }} avatars · ${objects.count { it.sculpt?.kind == SculptKind.MESH }} meshes",
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.weight(1f),
-            )
-            if (isSeated) {
-                FilledTonalButton(
-                    onClick = {
-                        session.standUp()
-                        statusText = "Standing up"
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("objects_header_stand"),
-                ) { Text("Stand") }
-            }
-        }
-        statusText?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 2.dp)
-                    .linkpointPoliteStatus()
-                    .testTag("objects_status_banner"),
-            )
-        }
-        LazyColumn(Modifier.fillMaxSize().testTag("nearby_objects_list")) {
-            items(rows.take(300), key = { it.first.localId }) { (o, wt, d) ->
-                val targetId = o.fullId
-                val props = (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(o.localId, targetId)
-                val ownerId = props?.ownerId ?: o.ownerId
-                LaunchedEffect(o.localId, targetId) {
-                    session.requestObjectProperties(o.localId, targetId)
-                }
-                LaunchedEffect(ownerId) {
-                    if (ownerId != null) session.requestAgentName(ownerId)
-                }
-                val kind = objectGeometryKindLabel(o)
-                val name = resolveObjectDisplayName(o, props, knownNames)
-                val ownerName = resolveObjectOwnerName(o, props, knownNames)
-                val hitForRow = {
-                    WorldPicker.defaultTouchHit(
-                        obj = o,
-                        worldPos = wt ?: o.position,
-                        distance = d ?: 0f,
-                        faceIndex = 0,
-                    )
-                }
-
-                SafeListItem(
-                    modifier = Modifier
-                        .clickable(role = Role.Button) { detailsHit = hitForRow() }
-                        .testTag("objects_row_${o.localId}"),
-                    headlineContent = {
-                        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    },
-                    supportingContent = {
-                        Text(
-                            text = "Owner: $ownerName · $kind · %.1f × %.1f × %.1f m".format(o.scale.x, o.scale.y, o.scale.z) +
-                                (d?.let { " · %.1f m".format(it) } ?: ""),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    bottomContent = {
-                        @OptIn(ExperimentalLayoutApi::class)
-                        FlowRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            ThemedEntityActionButton(
-                                actionLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch",
-                                entityName = name,
-                                style = EntityActionButtonStyle.OUTLINED,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                onClick = {
-                                    val hit = hitForRow()
-                                    session.touchObject(o.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
-                                    statusText = "Touched $name"
-                                },
-                                modifier = Modifier.testTag("objects_touch_${o.localId}"),
-                            )
-                            if (isSeated) {
-                                ThemedEntityActionButton(
-                                    actionLabel = "Stand",
-                                    entityName = name,
-                                    style = EntityActionButtonStyle.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    onClick = {
-                                        session.standUp()
-                                        statusText = "Standing up"
-                                    },
-                                    modifier = Modifier.testTag("objects_stand_${o.localId}"),
-                                )
-                            } else {
-                                ThemedEntityActionButton(
-                                    actionLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit",
-                                    entityName = name,
-                                    enabled = targetId != null,
-                                    style = EntityActionButtonStyle.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    onClick = {
-                                        val id = targetId ?: return@ThemedEntityActionButton
-                                        val ok = session.sitOn(id)
-                                        statusText = if (ok) "Sitting on $name" else "Sit blocked by RLVa"
-                                    },
-                                    modifier = Modifier.testTag("objects_sit_${o.localId}"),
-                                )
-                            }
-                        }
-                    },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            }
-        }
-    }
-
-    detailsHit?.let { hit ->
-        ObjectDetailsDialog(
-            host = host,
-            hit = hit,
-            onDismiss = { detailsHit = null },
-        )
     }
 }
 
