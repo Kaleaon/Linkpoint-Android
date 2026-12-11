@@ -15,7 +15,6 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -71,6 +70,7 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import coil3.compose.AsyncImage
 import kotlin.math.ceil
@@ -78,6 +78,9 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 internal object MapScreenAccessibility {
     const val CENTER_BADGE_LABEL = "YOU"
@@ -317,7 +320,9 @@ fun MapScreen(host: ViewerHost) {
     }
 
     val cs = MaterialTheme.colorScheme
-    val okColor = LocalLinkpoint.current.ok
+    val lp = LocalLinkpoint.current
+    val layout = LocalLinkpointLayout.current
+    val okColor = lp.ok
     val density = LocalDensity.current
     val tileBitmapCache = remember { MapTileBitmapLruCache<ImageBitmap>(maxEntries = 64) }
 
@@ -383,8 +388,8 @@ fun MapScreen(host: ViewerHost) {
 
         Box(
             modifier = mod
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, cs.outlineVariant, RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.medium)
+                .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.medium)
                 .background(Color(MapTiles.WATER_COLOR))
                 .clipToBounds()
                 .testTag("world_map_canvas")
@@ -490,15 +495,15 @@ fun MapScreen(host: ViewerHost) {
                                         Text(
                                             text = regionLabel,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White.copy(alpha = 0.9f),
+                                            color = lp.onOverlayScrim,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier
                                                 .align(Alignment.TopStart)
                                                 .padding(4.dp)
                                                 .background(
-                                                    Color.Black.copy(alpha = 0.45f),
-                                                    RoundedCornerShape(4.dp),
+                                                    lp.overlayScrim.copy(alpha = 0.78f),
+                                                    MaterialTheme.shapes.extraSmall,
                                                 )
                                                 .padding(horizontal = 4.dp, vertical = 1.dp),
                                         )
@@ -606,7 +611,7 @@ fun MapScreen(host: ViewerHost) {
                         .testTag("map_destination_pin"),
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = cs.surfaceContainerHigh,
                         border = BorderStroke(1.dp, cs.primary),
                     ) {
@@ -641,7 +646,7 @@ fun MapScreen(host: ViewerHost) {
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(10.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = cs.surfaceContainer.copy(alpha = 0.94f),
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 tonalElevation = 4.dp,
@@ -688,7 +693,7 @@ fun MapScreen(host: ViewerHost) {
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(8.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = cs.surfaceContainer.copy(alpha = 0.90f),
                 border = BorderStroke(1.dp, cs.outlineVariant),
             ) {
@@ -756,7 +761,7 @@ fun MapScreen(host: ViewerHost) {
     val activeInspectorSheet: @Composable (Modifier) -> Unit = { mod ->
         Surface(
             modifier = mod,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 12.dp, bottomEnd = 12.dp),
+            shape = layout.topSheetShape(),
             color = cs.surfaceContainerLow,
             border = BorderStroke(1.dp, cs.outlineVariant),
         ) {
@@ -770,7 +775,7 @@ fun MapScreen(host: ViewerHost) {
                         .align(Alignment.CenterHorizontally)
                         .width(32.dp)
                         .height(4.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(layout.dragHandleShape())
                         .background(cs.outline.copy(alpha = 0.6f)),
                 )
 
@@ -808,7 +813,7 @@ fun MapScreen(host: ViewerHost) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = destination,
                         onValueChange = { destination = it },
                         modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).testTag("map_destination_input"),
@@ -841,7 +846,7 @@ fun MapScreen(host: ViewerHost) {
                             }
                         },
                     )
-                    Button(
+                    ThemedButton(
                         enabled = destination.isNotBlank(),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_teleport_button"),
@@ -859,7 +864,7 @@ fun MapScreen(host: ViewerHost) {
 
                 // Selected online region one-tap Teleport CTA
                 if (sel != null) {
-                    Button(
+                    ThemedButton(
                         onClick = {
                             val tz = host.session.agentPosition.value?.z ?: 30f
                             val label = "${sel.regionName} (${sel.localX.toInt()}, ${sel.localY.toInt()}, ${tz.toInt()})"
@@ -890,37 +895,40 @@ fun MapScreen(host: ViewerHost) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(
+                    ThemedButton(
                         enabled = teleportHistory.canGoBack,
                         onClick = { host.session.teleportBack() },
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_back_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.world_map_back))
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         enabled = teleportHistory.canGoForward,
                         onClick = { host.session.teleportForward() },
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_forward_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.world_map_fwd))
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = { host.session.teleportHome() },
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_home_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.Home, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -934,7 +942,7 @@ fun MapScreen(host: ViewerHost) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FilledTonalButton(
+                    ThemedButton(
                         onClick = {
                             val ok = host.session.setHomeHere()
                             scope.launch {
@@ -946,12 +954,13 @@ fun MapScreen(host: ViewerHost) {
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_set_home_button"),
+                        variant = ThemedButtonVariant.TONAL,
                     ) {
                         Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.world_map_set_home))
                     }
-                    FilledTonalButton(
+                    ThemedButton(
                         onClick = {
                             val id = host.session.createLandmarkHere()
                             scope.launch {
@@ -963,6 +972,7 @@ fun MapScreen(host: ViewerHost) {
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_create_landmark_button"),
+                        variant = ThemedButtonVariant.TONAL,
                     ) {
                         Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))

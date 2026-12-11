@@ -74,7 +74,7 @@ class AndroidSoundBackend internal constructor(
         dir = File(context.cacheDir, "sounds"),
         sounds = sounds,
         audioAttrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_GAME)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build(),
     )

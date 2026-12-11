@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -45,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
+import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -53,6 +53,9 @@ import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -225,6 +228,9 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
                 else host.session.muteEntity(id, name, isObject = isObject)
             },
             onOpenProfile = { id, name -> host.openProfile(id, name) },
+            onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
+            resolveAgentName = { host.session.knownName(it) },
+            resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
         )
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
@@ -338,11 +344,12 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
                     },
                     trailingContent = if (other != null && other != host.session.selfId) {
                         {
-                            TextButton(
+                            ThemedButton(
                                 onClick = {
                                     if (blocked) host.session.unmuteEntity(other, name)
                                     else host.session.muteEntity(other, name, isObject = false)
                                 },
+                                variant = ThemedButtonVariant.TEXT,
                             ) { Text(if (blocked) "Unblock" else "Block") }
                         }
                     } else null,
@@ -385,11 +392,12 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
                 Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.chat_open_profile_cd))
             }
             if (id != me) {
-                TextButton(
+                ThemedButton(
                     onClick = {
                         if (blocked) host.session.unmuteEntity(id, openName)
                         else host.session.muteEntity(id, openName, isObject = false)
                     },
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(
                         text = if (blocked) stringResource(R.string.chat_action_unblock) else stringResource(R.string.chat_action_block),
@@ -398,7 +406,13 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
                 }
             }
         }
-        Transcript(lines, Modifier.weight(1f))
+        Transcript(
+            lines = lines,
+            modifier = Modifier.weight(1f),
+            onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
+            resolveAgentName = { host.session.knownName(it) },
+            resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+        )
         if (peerIsTyping) {
             Text(
                 text = stringResource(R.string.social_chat_is_typing, openName),
@@ -526,7 +540,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                             ) {
                                 if (noticeCount > 0) {
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = MaterialTheme.shapes.extraSmall,
                                         color = MaterialTheme.colorScheme.secondaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                     ) {
@@ -539,7 +553,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                                 }
                                 if (isActive) {
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = MaterialTheme.shapes.extraSmall,
                                         color = MaterialTheme.colorScheme.primaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     ) {
@@ -626,18 +640,19 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                     modifier = Modifier.linkpointPoliteStatus(),
                 )
             }
-            TextButton(
+            ThemedButton(
                 onClick = { showNotices = !showNotices },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_session_notices_toggle"),
+                variant = ThemedButtonVariant.TEXT,
             ) {
                 Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(pluralStringResource(R.plurals.chat_group_notices_button, sessionNotices.size, sessionNotices.size))
             }
             if (gid in activeSessions) {
-                TextButton(
+                ThemedButton(
                     onClick = {
                         host.session.leaveGroupSession(gid)
                         openGroupId = null
@@ -645,6 +660,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("group_session_leave_button"),
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.social_chat_leave))
                 }
@@ -684,6 +700,9 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
             lines = lines,
             modifier = Modifier.weight(1f),
             onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
+            onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
+            resolveAgentName = { host.session.knownName(it) },
+            resolveGroupName = { id -> host.session.groups.value.firstOrNull { it.id == id }?.name },
         )
         Composer(
             text = text,
@@ -702,6 +721,9 @@ private fun GroupTranscript(
     lines: List<GroupChatEntry>,
     modifier: Modifier,
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
+    onLinkClick: ((uri: String, sender: String) -> Unit)? = null,
+    resolveAgentName: ((UUID) -> String?)? = null,
+    resolveGroupName: ((UUID) -> String?)? = null,
 ) {
     val state = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -729,11 +751,12 @@ private fun GroupTranscript(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics(mergeDescendants = true) {},
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.semantics(mergeDescendants = true) {},
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             text = header,
                             fontWeight = FontWeight.Bold,
@@ -746,7 +769,13 @@ private fun GroupTranscript(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(e.text)
+                    LinkifiedMessageText(
+                        messageId = e.id,
+                        rawText = e.text,
+                        onLinkClick = { uri -> onLinkClick?.invoke(uri, header) },
+                        resolveAgentName = resolveAgentName,
+                        resolveGroupName = resolveGroupName,
+                    )
                 }
                 if (onOpenProfile != null && speakerId != null) {
                     IconButton(
@@ -775,6 +804,9 @@ private fun Transcript(
     mutedIds: Set<UUID> = emptySet(),
     onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)? = null,
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
+    onLinkClick: ((uri: String, sender: String) -> Unit)? = null,
+    resolveAgentName: ((UUID) -> String?)? = null,
+    resolveGroupName: ((UUID) -> String?)? = null,
 ) {
     val state = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -796,11 +828,12 @@ private fun Transcript(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics(mergeDescendants = true) {},
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.semantics(mergeDescendants = true) {},
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             text = senderHeader,
                             fontWeight = FontWeight.Bold,
@@ -813,7 +846,13 @@ private fun Transcript(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(bodyText)
+                    LinkifiedMessageText(
+                        messageId = e.id,
+                        rawText = bodyText,
+                        onLinkClick = { uri -> onLinkClick?.invoke(uri, senderHeader) },
+                        resolveAgentName = resolveAgentName,
+                        resolveGroupName = resolveGroupName,
+                    )
                 }
                 if (canOpenProfile) {
                     IconButton(
@@ -831,7 +870,7 @@ private fun Transcript(
                 }
                 if (canBlock) {
                     val actionLabel = if (isMuted) "Unblock" else "Block"
-                    TextButton(
+                    ThemedButton(
                         onClick = {
                             onToggleBlock(senderId, e.fromName, e.kind == ChatKind.OBJECT_IM, isMuted)
                         },
@@ -840,6 +879,7 @@ private fun Transcript(
                             .semantics {
                                 contentDescription = "$actionLabel ${e.fromName}"
                             },
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Text(
                             text = actionLabel,
@@ -885,7 +925,7 @@ private fun Composer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 leadingControl?.invoke()
-                OutlinedTextField(
+                ThemedTextField(
                     value = text,
                     onValueChange = onText,
                     placeholder = {

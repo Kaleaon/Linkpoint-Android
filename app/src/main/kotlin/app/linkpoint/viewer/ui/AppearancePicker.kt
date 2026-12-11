@@ -61,6 +61,8 @@ import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.LinkpointCrystal
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 private val PRESET_GROUP_ORDER = listOf(
     PaletteFamily.TERMINAL_NEON,
@@ -225,13 +227,14 @@ internal fun AppearanceStudioLauncherCard(
                 }
             }
         }
-        FilledTonalButton(
+        ThemedButton(
             onClick = onOpenStudio,
             shape = buttonShape,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("settings_open_appearance_studio"),
+            variant = ThemedButtonVariant.TONAL,
         ) {
             Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
@@ -692,7 +695,7 @@ private fun AppearanceColourPackSection(
                 title = "Colour Presets (${Palettes.ALL.size})",
                 modifier = Modifier.weight(1f),
             )
-            TextButton(
+            ThemedButton(
                 onClick = {
                     performHaptic(HapticEffect.CHIP_TAP)
                     expandedGroupKeys = if (allVisibleExpanded) {
@@ -704,6 +707,7 @@ private fun AppearanceColourPackSection(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("colour_presets_expand_all_toggle"),
+                variant = ThemedButtonVariant.TEXT,
             ) {
                 Text(
                     text = if (allVisibleExpanded) "Minimize all" else "Expand all",
@@ -964,7 +968,7 @@ private fun LayoutWireframePreview(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val frameBg = if (chrome == NavChrome.LCARS_SPLIT_FRAME) Color.Black else cs.background
+    val frameBg = if (chrome == NavChrome.LCARS_SPLIT_FRAME) cs.scrim else cs.background
     val accent = if (selected) cs.primary else cs.secondary
     val muted = cs.outlineVariant
     val surface = cs.surfaceVariant
@@ -1061,7 +1065,7 @@ private fun LayoutWireframePreview(
             NavChrome.WINAMP_CLASSIC -> {
                 // Beveled dark player deck + glowing green LCD EQ spectrum + bottom transport keys
                 drawRect(color = muted, topLeft = Offset(2f, 2f), size = Size(w - 4f, 4f))
-                drawRect(color = Color.Black, topLeft = Offset(3f, 7f), size = Size(w - 6f, h - 15f))
+                drawRect(color = cs.scrim, topLeft = Offset(3f, 7f), size = Size(w - 6f, h - 15f))
                 val barW = (w - 14f) / 6f
                 val heights = floatArrayOf(0.55f, 0.85f, 0.65f, 0.95f, 0.50f, 0.72f)
                 for (i in 0..5) {
