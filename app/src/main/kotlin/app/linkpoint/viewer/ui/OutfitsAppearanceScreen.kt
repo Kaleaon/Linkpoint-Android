@@ -28,19 +28,15 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -73,6 +69,9 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Runs an outfit Wear/Add coroutine action at the UI boundary so recoverable inventory or network
@@ -529,7 +528,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             title = { Text(stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name)) },
             text = { Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and)) },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         try {
                             host.session.purgeInventoryFolder(pendingDelete.id)
@@ -544,7 +543,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 ) { Text(stringResource(R.string.settings_outfits_appearance_delete_2)) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+                ThemedButton(onClick = { deleteTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
         )
     }
@@ -736,7 +735,7 @@ private fun BodyShapeSlidersTab(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
+                    ThemedButton(
                         onClick = { executeSaveInPlace() },
                         enabled = saveEnabled,
                         modifier = Modifier
@@ -755,34 +754,20 @@ private fun BodyShapeSlidersTab(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (highlightSaveAs) {
-                        Button(
-                            onClick = { openSaveAsDialog() },
-                            enabled = !saving,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("shape_save_as_button"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_outfits_appearance_shape_save_as),
-                                maxLines = 1,
-                            )
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = { openSaveAsDialog() },
-                            enabled = !saving,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("shape_save_as_button"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_outfits_appearance_shape_save_as),
-                                maxLines = 1,
-                            )
-                        }
+                    ThemedButton(
+                        onClick = { openSaveAsDialog() },
+                        enabled = !saving,
+                        variant = if (highlightSaveAs) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("shape_save_as_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_outfits_appearance_shape_save_as),
+                            maxLines = 1,
+                        )
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = {
                             if (hasUnsavedChanges) {
                                 pendingLeaveAction = PendingShapeLeaveAction.ResetNeutral
@@ -793,6 +778,7 @@ private fun BodyShapeSlidersTab(
                             }
                         },
                         enabled = !saving,
+                        variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("shape_reset_defaults"),
@@ -879,7 +865,7 @@ private fun BodyShapeSlidersTab(
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = saveAsNameInput,
                         onValueChange = { saveAsNameInput = it.take(63) },
                         label = { Text(stringResource(R.string.settings_outfits_appearance_shape_name_label)) },
@@ -892,7 +878,7 @@ private fun BodyShapeSlidersTab(
                 }
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = { executeSaveAs(saveAsNameInput, afterSuccess = pendingAfterSaveAs) },
                     enabled = canConfirmSaveAs,
                     modifier = Modifier.testTag("shape_save_as_confirm"),
@@ -901,7 +887,10 @@ private fun BodyShapeSlidersTab(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showSaveAsDialog = false }) {
+                ThemedButton(
+                    onClick = { showSaveAsDialog = false },
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
                     Text(stringResource(R.string.settings_cache_settings_cancel))
                 }
             },
@@ -927,7 +916,7 @@ private fun BodyShapeSlidersTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (canModifyShape) {
-                            Button(
+                            ThemedButton(
                                 onClick = { executeSaveInPlace(afterSuccess = pendingAction) },
                                 enabled = !saving,
                                 modifier = Modifier
@@ -937,9 +926,10 @@ private fun BodyShapeSlidersTab(
                                 Text(stringResource(R.string.settings_outfits_appearance_shape_save))
                             }
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = { openSaveAsDialog() },
                             enabled = !saving,
+                            variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("shape_unsaved_save_as"),
@@ -950,7 +940,7 @@ private fun BodyShapeSlidersTab(
                 }
             },
             confirmButton = {
-                TextButton(
+                ThemedButton(
                     onClick = {
                         when (pendingAction) {
                             is PendingShapeLeaveAction.SwitchTab -> {
@@ -968,6 +958,7 @@ private fun BodyShapeSlidersTab(
                             }
                         }
                     },
+                    variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier.testTag("shape_unsaved_discard"),
                 ) {
                     Text(
@@ -977,11 +968,12 @@ private fun BodyShapeSlidersTab(
                 }
             },
             dismissButton = {
-                TextButton(
+                ThemedButton(
                     onClick = {
                         pendingLeaveAction = null
                         if (pendingAction is PendingShapeLeaveAction.SwitchTab) onCancelTabSwitch()
                     },
+                    variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier.testTag("shape_unsaved_cancel"),
                 ) {
                     Text(stringResource(R.string.settings_cache_settings_cancel))
