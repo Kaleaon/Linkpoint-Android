@@ -4,7 +4,6 @@ import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,7 +30,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import app.linkpoint.viewer.ui.components.SafeListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SecondaryScrollableTabRow
@@ -53,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.Vec3
@@ -82,22 +78,23 @@ fun OutfitsAppearanceScreen(
     modifier: Modifier = Modifier,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val activeTab = tab.coerceIn(0, 1)
     Column(modifier = modifier.fillMaxSize()) {
-        SecondaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
+        SecondaryScrollableTabRow(selectedTabIndex = activeTab, edgePadding = 8.dp) {
             Tab(
-                selected = tab == 0,
+                selected = activeTab == 0,
                 onClick = { tab = 0 },
                 text = { Text(stringResource(R.string.settings_outfits_appearance_outfits)) },
                 modifier = Modifier.testTag("outfits_tab_outfits"),
             )
             Tab(
-                selected = tab == 1,
+                selected = activeTab == 1,
                 onClick = { tab = 1 },
                 text = { Text(stringResource(R.string.settings_outfits_appearance_body_shape)) },
                 modifier = Modifier.testTag("outfits_tab_shape"),
             )
         }
-        when (tab) {
+        when (activeTab) {
             0 -> OutfitsAndWornTab(host)
             else -> BodyShapeSlidersTab(host)
         }
