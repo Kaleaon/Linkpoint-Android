@@ -345,23 +345,6 @@ class MockGrid(
 
     private fun send(id: Int, body: ByteArray) = send(Outgoing(id, body, false))
 
-    /** Inject an object owner-say (`ChatFromSimulator`, sourceType=2, chatType=8) to test RLVa commands end-to-end. */
-    fun sendOwnerSay(sourceId: UUID, fromName: String, message: String) {
-        send(
-            Msg.ChatFromSimulator,
-            WireWriter()
-                .str1(fromName)
-                .uuid(sourceId)
-                .uuid(agent)
-                .u8(2)
-                .u8(8)
-                .u8(1)
-                .vec3(128f, 128f, 25f)
-                .str2(message)
-                .toByteArray(),
-        )
-    }
-
     private fun udpLoop() {
         val buf = ByteArray(2048)
         var orbit = 0f
@@ -406,6 +389,64 @@ class MockGrid(
                     Msg.TeleportLureRequest -> { val r = WireReader(p.body); r.uuid(); r.uuid(); lureAccepted += r.uuid() }
                     Msg.AcceptFriendship -> { val r = WireReader(p.body); r.uuid(); r.uuid(); friendshipAccepted += r.uuid() }
                     Msg.DeclineFriendship -> { val r = WireReader(p.body); r.uuid(); r.uuid(); friendshipDeclined += r.uuid() }
+                    Msg.LinkInventoryItem -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid() // AgentID, SessionID
+                        val callbackId = r.u32()
+                        val folderId = r.uuid()
+                        val transactionId = r.uuid()
+                        val oldItemId = r.uuid()
+                        val assetType = r.u8()
+                        val invType = r.u8()
+                        val name = r.str1()
+                        val description = r.str1()
+                        val linkId = UUID.randomUUID()
+                        extraFolderItems.compute(folderId) { _, existing ->
+                            existing.orEmpty() + MockInventoryItemSpec(
+                                id = linkId,
+                                parentId = folderId,
+                                name = name,
+                                assetType = assetType,
+                                invType = invType,
+                                assetId = oldItemId,
+                                desc = description,
+                            )
+                        }
+                        send(
+                            Outgoing(
+                                Msg.UpdateCreateInventoryItem,
+                                WireWriter()
+                                    .uuid(agent)
+                                    .bool(true)
+                                    .uuid(transactionId)
+                                    .u8(1)
+                                    .uuid(linkId)
+                                    .uuid(folderId)
+                                    .u32(callbackId)
+                                    .uuid(agent)
+                                    .uuid(agent)
+                                    .uuid(Messages.NULL_UUID)
+                                    .u32(0x7FFFFFFFL)
+                                    .u32(0x7FFFFFFFL)
+                                    .u32(0L)
+                                    .u32(0L)
+                                    .u32(0x7FFFFFFFL)
+                                    .bool(false)
+                                    .uuid(oldItemId)
+                                    .u8(assetType and 0xFF)
+                                    .u8(invType and 0xFF)
+                                    .u32(0L)
+                                    .u8(0)
+                                    .s32(0)
+                                    .str1(name)
+                                    .str1(description)
+                                    .s32(0)
+                                    .u32(0L)
+                                    .toByteArray(),
+                                true,
+                            ),
+                        )
+                    }
                     Msg.ObjectGrab -> {
                         val r = WireReader(p.body)
                         r.uuid(); r.uuid()
