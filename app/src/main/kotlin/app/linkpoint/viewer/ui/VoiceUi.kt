@@ -33,7 +33,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +60,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -357,14 +357,13 @@ private fun ParticipantMixerRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                LinearProgressIndicator(
-                    progress = { participant.level.coerceIn(0f, 1f) },
+                ThemedLinearTrack(
+                    progress = participant.level.coerceIn(0f, 1f),
+                    fillColor = if (participant.speaking) cs.primary else cs.outlineVariant,
+                    height = 6.dp,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
                         .padding(top = 2.dp)
                         .semantics { contentDescription = "$displayName audio level" },
-                    color = if (participant.speaking) cs.primary else cs.outlineVariant,
                 )
             }
             IconButton(
