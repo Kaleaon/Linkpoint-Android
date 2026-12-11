@@ -29,6 +29,43 @@ data class AvatarShapeMorph(
     fun scaleFor(jointName: String): Vec3 = jointScales[jointName] ?: ONE
     fun offsetFor(jointName: String): Vec3 = jointOffsets[jointName] ?: Vec3.ZERO
 
+    /**
+     * Dense joint-indexed scale table (`AvatarRig.JOINTS.size * 3` floats, defaulting to `1f`),
+     * or `null` when [jointScales] is empty. Built once per morph so `AvatarRig.computePoseInto`
+     * avoids string-keyed map lookups across all 157 joints.
+     */
+    internal val indexedScales: FloatArray? = if (jointScales.isEmpty()) {
+        null
+    } else {
+        FloatArray(AvatarRig.JOINTS.size * 3) { 1f }.also { out ->
+            for ((name, s) in jointScales) {
+                val idx = AvatarRig.JOINT_INDEX[name] ?: continue
+                val i3 = idx * 3
+                out[i3] = s.x
+                out[i3 + 1] = s.y
+                out[i3 + 2] = s.z
+            }
+        }
+    }
+
+    /**
+     * Dense joint-indexed offset table (`AvatarRig.JOINTS.size * 3` floats, defaulting to `0f`),
+     * or `null` when [jointOffsets] is empty.
+     */
+    internal val indexedOffsets: FloatArray? = if (jointOffsets.isEmpty()) {
+        null
+    } else {
+        FloatArray(AvatarRig.JOINTS.size * 3).also { out ->
+            for ((name, o) in jointOffsets) {
+                val idx = AvatarRig.JOINT_INDEX[name] ?: continue
+                val i3 = idx * 3
+                out[i3] = o.x
+                out[i3 + 1] = o.y
+                out[i3 + 2] = o.z
+            }
+        }
+    }
+
     companion object {
         val IDENTITY = AvatarShapeMorph()
         private val ONE = Vec3(1f, 1f, 1f)
