@@ -256,8 +256,9 @@ fun ProfileExtrasDialog(
                 onClose = onDismiss,
                 headerActions = if (isOwnProfile && host.session.canSetDisplayName) {
                     {
-                        FilledTonalButton(
+                        ThemedButton(
                             onClick = { showEditDisplayName = true },
+                            variant = ThemedButtonVariant.TONAL,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -510,7 +511,7 @@ fun ProfileExtrasDialog(
                                                             style = MaterialTheme.typography.titleSmall,
                                                             fontWeight = FontWeight.SemiBold,
                                                         )
-                                                        FilledTonalButton(
+                                                        ThemedButton(
                                                             onClick = {
                                                                 editAbout = p?.about ?: editAbout
                                                                 editFlAbout = p?.flAbout ?: editFlAbout
@@ -524,6 +525,7 @@ fun ProfileExtrasDialog(
                                                                 editingBio = true
                                                                 activeTexturePickerSlot = ProfilePortraitSlot.SECOND_LIFE
                                                             },
+                                                            variant = ThemedButtonVariant.TONAL,
                                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                                             modifier = Modifier
                                                                 .defaultMinSize(minHeight = 48.dp)
@@ -652,8 +654,9 @@ fun ProfileExtrasDialog(
                                             onPick = { activeTexturePickerSlot = ProfilePortraitSlot.FIRST_LIFE },
                                             onClear = { editFlImageId = "" },
                                         )
-                                        TextButton(
+                                        ThemedButton(
                                             onClick = { showAdvancedUuidFields = !showAdvancedUuidFields },
+                                            variant = ThemedButtonVariant.TEXT,
                                             modifier = Modifier
                                                 .defaultMinSize(minHeight = 48.dp)
                                                 .testTag("profile_advanced_uuid_toggle"),
@@ -1638,8 +1641,9 @@ private fun ProfilePortraitEditCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FilledTonalButton(
+                    ThemedButton(
                         onClick = onPick,
+                        variant = ThemedButtonVariant.TONAL,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -1651,8 +1655,9 @@ private fun ProfilePortraitEditCard(
                         )
                     }
                     if (textureId != null) {
-                        TextButton(
+                        ThemedButton(
                             onClick = onClear,
+                            variant = ThemedButtonVariant.TEXT,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag(clearTag),

@@ -36,6 +36,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -141,7 +144,7 @@ internal fun InventoryTexturePickerDialog(
                     .heightIn(max = 600.dp)
                     .testTag("profile_texture_picker_dialog"),
             ) {
-                OutlinedTextField(
+                ThemedTextField(
                     value = query,
                     onValueChange = { query = it },
                     label = { Text(stringResource(R.string.social_texture_picker_search_label)) },
@@ -185,7 +188,7 @@ internal fun InventoryTexturePickerDialog(
                                 color = cs.onSurfaceVariant,
                             )
                             if (texturesFolder != null) {
-                                OutlinedButton(
+                                ThemedButton(
                                     onClick = {
                                         scope.launch {
                                             loadingFolder = true
@@ -193,6 +196,7 @@ internal fun InventoryTexturePickerDialog(
                                             loadingFolder = false
                                         }
                                     },
+                                    variant = ThemedButtonVariant.OUTLINED,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("profile_texture_picker_load_btn"),
@@ -274,16 +278,18 @@ internal fun InventoryTexturePickerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = { onSelectTexture(null) },
+                        variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("profile_texture_picker_clear_btn"),
                     ) {
                         Text(stringResource(R.string.social_profile_portrait_clear))
                     }
-                    TextButton(
+                    ThemedButton(
                         onClick = onDismiss,
+                        variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
                         Text(stringResource(R.string.social_info_cancel))
@@ -358,7 +364,7 @@ internal fun EditDisplayNameDialog(
                     .widthIn(max = 460.dp)
                     .testTag("profile_edit_display_name_dialog"),
             ) {
-                OutlinedTextField(
+                ThemedTextField(
                     value = input,
                     onValueChange = {
                         input = it
@@ -391,14 +397,15 @@ internal fun EditDisplayNameDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
-                    TextButton(
+                    ThemedButton(
                         onClick = onDismiss,
+                        variant = ThemedButtonVariant.TEXT,
                         enabled = !submitting,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
                         Text(stringResource(R.string.social_info_cancel))
                     }
-                    Button(
+                    ThemedButton(
                         onClick = {
                             scope.launch {
                                 submitting = true
@@ -557,8 +564,9 @@ internal fun ProfileGroupInspectorDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    TextButton(
+                    ThemedButton(
                         onClick = onDismiss,
+                        variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
                         Text(stringResource(R.string.social_info_close))
