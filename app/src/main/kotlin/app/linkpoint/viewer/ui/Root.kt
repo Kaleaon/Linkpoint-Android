@@ -419,19 +419,20 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         zenMode = false
     }
 
-    if (zenMode && tab == Tab.WORLD) {
-        Scaffold(
-            snackbarHost = { SnackbarHost(snack) },
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        ) { pad ->
-            Column(Modifier.keyboardSafeScaffoldBody(pad)) {
-                ErrorRecoveryBanner(host, modifier = Modifier.statusBarsPadding())
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    activeContent(tab, true) { zenMode = false }
+    Box(Modifier.fillMaxSize()) {
+        if (zenMode && tab == Tab.WORLD) {
+            Scaffold(
+                snackbarHost = { SnackbarHost(snack) },
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            ) { pad ->
+                Column(Modifier.keyboardSafeScaffoldBody(pad)) {
+                    ErrorRecoveryBanner(host, modifier = Modifier.statusBarsPadding())
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        activeContent(tab, true) { zenMode = false }
+                    }
                 }
             }
-        }
-    } else {
+        } else {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val isWide = maxWidth >= 680.dp
             val onOpenBalancePill: () -> Unit = {
@@ -741,6 +742,11 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
             }
             }
         }
+        }
+        AlertToastHost(
+            host = host,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
     }
 
     if (showAppearanceSheet) {
@@ -772,6 +778,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
             onDismiss = host::closeNotificationDrawer,
         )
     }
+    SimulatorAlertModalDialog(host)
     LoadUrlCautionModal(host)
 }
 

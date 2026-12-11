@@ -282,8 +282,6 @@ class ViewerHost(
     )
     /** Controls the top-level slide-over Notification Center drawer across all shells and Zen mode. */
     val notificationDrawerOpen = MutableStateFlow(false)
-    /** Pending `LoadURL` / `IM_GOTO_URL` notification awaiting user host confirmation in `LoadUrlCautionModal`. */
-    val pendingWebLinkModal = MutableStateFlow<app.linkpoint.core.model.NotificationRecord?>(null)
 
     fun openNotificationDrawer() {
         notificationDrawerOpen.value = true
@@ -291,14 +289,6 @@ class ViewerHost(
 
     fun closeNotificationDrawer() {
         notificationDrawerOpen.value = false
-    }
-
-    fun openWebLinkCaution(record: app.linkpoint.core.model.NotificationRecord) {
-        pendingWebLinkModal.value = record
-    }
-
-    fun dismissWebLinkCaution() {
-        pendingWebLinkModal.value = null
     }
     val textures = TextureFetcher(
         http = http,
@@ -334,6 +324,37 @@ class ViewerHost(
     val parcelAudio = ParcelAudioPlayer(app, session, prefs, scope, audioSettings, streamingCache)
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
     val uiSounds = LocalUiSounds(scope, audioSettings)
+    /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
+    val notificationPresentation = NotificationPresentationCoordinator(
+        scope = scope,
+        isDoNotDisturb = { session.doNotDisturb.value },
+        onPlayAlertSound = { uiSounds.play(UiSoundEffect.ALERT) },
+        onMarkNotificationRead = { session.markNotificationRead(it) },
+    )
+    /** Active floating non-modal simulator alert toasts (capped at 2). */
+    val activeAlertToasts = notificationPresentation.activeAlertToasts
+    /** Queued modal simulator alerts (`modal = true` or `ImDialog.MESSAGE_BOX`). */
+    val pendingModalAlerts = notificationPresentation.pendingModalAlerts
+    /** Currently presented modal simulator alert awaiting explicit `OK` acknowledgment. */
+    val activeModalAlert = notificationPresentation.activeModalAlert
+    /** Pending `LoadURL` / `IM_GOTO_URL` notification awaiting user host confirmation in `LoadUrlCautionModal`. */
+    val pendingWebLinkModal = notificationPresentation.pendingWebLinkModal
+
+    fun dismissAlertToast(id: String) {
+        notificationPresentation.dismissAlertToast(id)
+    }
+
+    fun acknowledgeModalAlert(id: String) {
+        notificationPresentation.acknowledgeModalAlert(id)
+    }
+
+    fun openWebLinkCaution(record: app.linkpoint.core.model.NotificationRecord) {
+        notificationPresentation.openWebLinkCaution(record)
+    }
+
+    fun dismissWebLinkCaution(markRead: Boolean = true) {
+        notificationPresentation.dismissWebLinkCaution(markRead = markRead)
+    }
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
     /** Last unexpected disconnect reason preserved across the transition back to LoginScreen. */
     val lastDisconnectNotice = MutableStateFlow<DisconnectNotice?>(null)
@@ -748,7 +769,7 @@ class ViewerHost(
                     groupTarget.value = null
                     peopleHubTab.value = null
                     notificationDrawerOpen.value = false
-                    pendingWebLinkModal.value = null
+                    notificationPresentation.reset()
                     unpackProgress.value = UnpackProgressState.Idle
                     aoController.reset()
                     aoRuntime.value = AoRuntimeState(
@@ -795,6 +816,12 @@ class ViewerHost(
                 if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
                     evaluateAoNow()
                 }
+            }
+        }
+        // Route live incoming simulator alerts and LoadURL records to toasts, modal dialogs, and sound cues.
+        scope.launch {
+            session.liveNotifications.collect { record ->
+                notificationPresentation.onLiveNotification(record)
             }
         }
         // Play UI sound cues for unmuted incoming 1-to-1 IMs (respecting Do Not Disturb).
@@ -1485,7 +1512,7 @@ class ViewerHost(
             peopleHubTab.value = null
             pendingTeleportPrompt.value = null
             notificationDrawerOpen.value = false
-            pendingWebLinkModal.value = null
+            notificationPresentation.reset()
             session.logout()
             stopSessionForegroundService()
         }
@@ -2880,7 +2907,7 @@ class ViewerHost(
         autoReconnectJob?.cancel()
         scope.launch {
             notificationDrawerOpen.value = false
-            pendingWebLinkModal.value = null
+            notificationPresentation.reset()
             peopleHubTab.value = null
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 activeBeacon.value = null

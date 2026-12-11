@@ -333,6 +333,9 @@ class ViewerSession(
     private val _notifications = MutableStateFlow<List<NotificationRecord>>(emptyList())
     /** Unified persistent Notification Center feed (alerts, links, offers, dialogs, script permissions), newest first. */
     val notifications: StateFlow<List<NotificationRecord>> = _notifications
+    private val _liveNotifications = MutableSharedFlow<NotificationRecord>(extraBufferCapacity = 64)
+    /** Live event stream of newly arrived simulator alerts and scripted web links (never replayed from stored history). */
+    val liveNotifications: SharedFlow<NotificationRecord> = _liveNotifications.asSharedFlow()
     private val _unreadNotificationCount = MutableStateFlow(0)
     /** Count of unread notifications in [notifications]. */
     val unreadNotificationCount: StateFlow<Int> = _unreadNotificationCount
@@ -6699,23 +6702,23 @@ class ViewerSession(
         val title = if (senderIsObject) "Object Alert" else "Simulator Alert"
         val subtitle = senderName.trim()
         system(if (subtitle.isNotEmpty()) "[$title · $subtitle] $clean" else "[$title] $clean")
-        addNotification(
-            NotificationRecord(
-                id = "alert:${nextId()}:${clock()}",
-                category = NotificationCategory.ALERTS,
-                kind = NotificationKind.SIMULATOR_ALERT,
-                title = title,
-                subtitle = subtitle,
-                body = clean,
-                timestampMs = clock(),
-                status = NotificationStatus.UNREAD,
-                modal = modal,
-                senderId = senderId?.toString(),
-                senderName = subtitle.ifEmpty { null },
-                senderIsObject = senderIsObject,
-                sessionBound = false,
-            ),
+        val record = NotificationRecord(
+            id = "alert:${nextId()}:${clock()}",
+            category = NotificationCategory.ALERTS,
+            kind = NotificationKind.SIMULATOR_ALERT,
+            title = title,
+            subtitle = subtitle,
+            body = clean,
+            timestampMs = clock(),
+            status = NotificationStatus.UNREAD,
+            modal = modal,
+            senderId = senderId?.toString(),
+            senderName = subtitle.ifEmpty { null },
+            senderIsObject = senderIsObject,
+            sessionBound = false,
         )
+        addNotification(record)
+        _liveNotifications.tryEmit(record)
     }
 
     private fun onMeanCollisionAlert(collisions: List<MeanCollisionEntry>) {
@@ -6786,24 +6789,24 @@ class ViewerSession(
                 "[Web Link] $senderLabel sent a link: $cleanUrl"
             },
         )
-        addNotification(
-            NotificationRecord(
-                id = "url:${nextId()}:${clock()}",
-                category = NotificationCategory.LINKS,
-                kind = NotificationKind.WEB_LINK,
-                title = "Web Link Request",
-                subtitle = senderLabel,
-                body = cleanMessage,
-                timestampMs = clock(),
-                status = NotificationStatus.UNREAD,
-                url = cleanUrl,
-                host = validHost,
-                senderId = objectId.takeIf { it != Messages.NULL_UUID }?.toString(),
-                senderName = senderLabel,
-                senderIsObject = true,
-                sessionBound = false,
-            ),
+        val record = NotificationRecord(
+            id = "url:${nextId()}:${clock()}",
+            category = NotificationCategory.LINKS,
+            kind = NotificationKind.WEB_LINK,
+            title = "Web Link Request",
+            subtitle = senderLabel,
+            body = cleanMessage,
+            timestampMs = clock(),
+            status = NotificationStatus.UNREAD,
+            url = cleanUrl,
+            host = validHost,
+            senderId = objectId.takeIf { it != Messages.NULL_UUID }?.toString(),
+            senderName = senderLabel,
+            senderIsObject = true,
+            sessionBound = false,
         )
+        addNotification(record)
+        _liveNotifications.tryEmit(record)
     }
 
     private fun recordScriptPermissionNotification(prompt: ScriptPermissionPrompt) {

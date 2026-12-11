@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -652,6 +653,138 @@ class NotificationCenterAndLoadUrlTest {
             assertEquals(1, legacyDecoded!!.items.size)
             assertEquals(null, legacyDecoded.items.first().offerSubtype)
 
+            session.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun liveNotificationsEmitForLiveAlertsAndLoadUrlWithoutReplayingRestoredHistory() = runBlocking {
+        FakeSim().use { sim ->
+            val store = InMemoryNotificationStore()
+            // Pre-populate store with unread historical SIMULATOR_ALERT and WEB_LINK records.
+            store.save(
+                sim.agent,
+                app.linkpoint.core.model.PersistedNotifications(
+                    items = listOf(
+                        NotificationRecord(
+                            id = "hist_alert_1",
+                            category = NotificationCategory.ALERTS,
+                            kind = NotificationKind.SIMULATOR_ALERT,
+                            title = "Simulator Alert",
+                            body = "Historical region notice",
+                            timestampMs = 1_000L,
+                            status = NotificationStatus.UNREAD,
+                            modal = true,
+                        ),
+                        NotificationRecord(
+                            id = "hist_link_1",
+                            category = NotificationCategory.LINKS,
+                            kind = NotificationKind.WEB_LINK,
+                            title = "Web Link Request",
+                            subtitle = "Old Sign",
+                            body = "Old link",
+                            timestampMs = 900L,
+                            status = NotificationStatus.UNREAD,
+                            url = "https://example.com/old",
+                            host = "example.com",
+                        ),
+                    ),
+                    doNotDisturb = false,
+                ),
+            )
+
+            val sc = scope()
+            val session = ViewerSession(noHttp, sc, notificationStore = store)
+            val liveEvents = java.util.Collections.synchronizedList(mutableListOf<NotificationRecord>())
+            val collector = sc.launch {
+                session.liveNotifications.collect { liveEvents.add(it) }
+            }
+            // Give collector a moment to subscribe before connecting.
+            delay(50)
+
+            session.connect(login(sim))
+            // Restored history must populate session.notifications without emitting liveEvents.
+            eventually { session.notifications.value.takeIf { it.size == 2 } }
+            delay(100)
+            assertTrue("Restored notification history must not emit live events", liveEvents.isEmpty())
+
+            // Inject live non-modal AlertMessage, modal AgentAlertMessage, IM MESSAGE_BOX,
+            // IM FROM_TASK_AS_ALERT, LoadURL, and IM GOTO_URL.
+            val objId = UUID.randomUUID()
+            sim.inject(Outgoing(Msg.AlertMessage, alertMessageBody("Parcel entry: Welcome!"), true))
+            sim.inject(Outgoing(Msg.AgentAlertMessage, agentAlertMessageBody(sim.agent, modal = true, message = "Region restarts in 5 minutes."), true))
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    imBody(objId, dialog = ImDialog.MESSAGE_BOX, fromName = "Estate Manager", message = "Estate notice"),
+                    true,
+                ),
+            )
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    imBody(objId, dialog = ImDialog.FROM_TASK_AS_ALERT, fromName = "Tip Jar", message = "Thank you for your tip!"),
+                    true,
+                ),
+            )
+            sim.inject(
+                Outgoing(
+                    Msg.LoadURL,
+                    loadUrlBody(
+                        objectName = "Info Kiosk Sign",
+                        objectId = objId,
+                        ownerId = UUID.randomUUID(),
+                        ownerIsGroup = false,
+                        message = "Visit orientation guide",
+                        url = "https://wiki.secondlife.com/wiki/Getting_started",
+                    ),
+                    true,
+                ),
+            )
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    imBody(
+                        fromAgentId = objId,
+                        dialog = ImDialog.GOTO_URL,
+                        fromName = "Store Board",
+                        message = "View catalog",
+                        binaryBucket = "https://example.org/catalog\u0000".toByteArray(Charsets.UTF_8),
+                    ),
+                    true,
+                ),
+            )
+
+            eventually { liveEvents.takeIf { it.size == 6 } }
+            val snapshot = synchronized(liveEvents) { liveEvents.toList() }
+            assertEquals(6, snapshot.size)
+            assertTrue(snapshot.none { it.id.startsWith("hist_") })
+
+            val byBody = snapshot.associateBy { it.body }
+            assertEquals(NotificationKind.SIMULATOR_ALERT, byBody["Parcel entry: Welcome!"]?.kind)
+            assertFalse(byBody["Parcel entry: Welcome!"]!!.modal)
+
+            assertEquals(NotificationKind.SIMULATOR_ALERT, byBody["Region restarts in 5 minutes."]?.kind)
+            assertTrue(byBody["Region restarts in 5 minutes."]!!.modal)
+
+            assertEquals(NotificationKind.SIMULATOR_ALERT, byBody["Estate notice"]?.kind)
+            assertTrue(byBody["Estate notice"]!!.modal)
+
+            assertEquals(NotificationKind.SIMULATOR_ALERT, byBody["Thank you for your tip!"]?.kind)
+            assertFalse(byBody["Thank you for your tip!"]!!.modal)
+
+            val loadUrlEvent = byBody["Visit orientation guide"]
+            assertNotNull(loadUrlEvent)
+            assertEquals(NotificationKind.WEB_LINK, loadUrlEvent!!.kind)
+            assertEquals("wiki.secondlife.com", loadUrlEvent.host)
+
+            val gotoUrlEvent = byBody["View catalog"]
+            assertNotNull(gotoUrlEvent)
+            assertEquals(NotificationKind.WEB_LINK, gotoUrlEvent!!.kind)
+            assertEquals("example.org", gotoUrlEvent.host)
+
+            collector.cancel()
             session.logout()
             sc.cancel()
         }
