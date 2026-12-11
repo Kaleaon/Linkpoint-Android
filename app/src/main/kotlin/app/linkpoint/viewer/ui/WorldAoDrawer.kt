@@ -250,8 +250,15 @@ fun WorldAoDrawer(
                         if (animFolder != null && animFolder.id !in inv.loaded) {
                             scope.launch {
                                 loadingAnimFolder = true
-                                val _ = runCatching { host.session.fetchInventoryFolder(animFolder.id) }
-                                loadingAnimFolder = false
+                                try {
+                                    host.session.fetchInventoryFolder(animFolder.id)
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    // Best-effort folder load.
+                                } finally {
+                                    loadingAnimFolder = false
+                                }
                             }
                         }
                     },
@@ -402,8 +409,15 @@ fun WorldAoDrawer(
                                     onClick = {
                                         scope.launch {
                                             loadingAnimFolder = true
-                                            val _ = runCatching { host.session.fetchInventoryFolder(animFolder.id) }
-                                            loadingAnimFolder = false
+                                            try {
+                                                host.session.fetchInventoryFolder(animFolder.id)
+                                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                                throw e
+                                            } catch (_: Exception) {
+                                                // Best-effort folder load.
+                                            } finally {
+                                                loadingAnimFolder = false
+                                            }
                                         }
                                     },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),

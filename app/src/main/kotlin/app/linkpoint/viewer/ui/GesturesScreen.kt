@@ -36,7 +36,13 @@ fun GesturesScreen(host: ViewerHost) {
     LaunchedEffect(inv.folders.size) {
         val gestureFolder = inv.folders.values.firstOrNull { it.typeDefault == 21 }?.id
         if (gestureFolder != null && gestureFolder !in inv.loaded) {
-            val _ = runCatching { host.session.fetchInventoryFolder(gestureFolder) }
+            try {
+                host.session.fetchInventoryFolder(gestureFolder)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort folder load; existing gestures remain usable.
+            }
         }
     }
 

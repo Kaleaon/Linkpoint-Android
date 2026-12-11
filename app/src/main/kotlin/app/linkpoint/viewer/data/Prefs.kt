@@ -10,6 +10,8 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
+import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import java.util.UUID
 
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
@@ -99,6 +101,56 @@ class Prefs(private val sp: SharedPreferences) {
     var customMusicUrl: String
         get() = sp.getString("custom_music_url", "") ?: ""
         set(v) = sp.edit { putString("custom_music_url", v.trim()) }
+
+    // WebRTC voice audio processing settings (AEC, AGC, 5-level noise suppression).
+    var voiceEchoCancellation: Boolean
+        get() = sp.getBoolean(
+            "voice_echo_cancellation",
+            app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.echoCancellation,
+        )
+        set(v) = sp.edit { putBoolean("voice_echo_cancellation", v) }
+    var voiceAutomaticGainControl: Boolean
+        get() = sp.getBoolean(
+            "voice_automatic_gain_control",
+            app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.automaticGainControl,
+        )
+        set(v) = sp.edit { putBoolean("voice_automatic_gain_control", v) }
+    var voiceNoiseSuppressionLevel: Int
+        get() = sp.getInt(
+            "voice_noise_suppression_level",
+            app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.noiseSuppressionLevel,
+        ).coerceIn(
+            app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
+            app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
+        )
+        set(v) = sp.edit {
+            putInt(
+                "voice_noise_suppression_level",
+                v.coerceIn(
+                    app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
+                    app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
+                ),
+            )
+        }
+
+    fun loadVoiceProcessingSettings(): app.linkpoint.core.voice.VoiceProcessingSettings =
+        app.linkpoint.core.voice.VoiceProcessingSettings(
+            echoCancellation = voiceEchoCancellation,
+            automaticGainControl = voiceAutomaticGainControl,
+            noiseSuppressionLevel = voiceNoiseSuppressionLevel,
+        )
+
+    fun saveVoiceProcessingSettings(settings: app.linkpoint.core.voice.VoiceProcessingSettings) {
+        val clampedNs = settings.noiseSuppressionLevel.coerceIn(
+            app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
+            app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
+        )
+        sp.edit {
+            putBoolean("voice_echo_cancellation", settings.echoCancellation)
+            putBoolean("voice_automatic_gain_control", settings.automaticGainControl)
+            putInt("voice_noise_suppression_level", clampedNs)
+        }
+    }
 
     // Dynamic-sky IBL (Lumiya P3 s31 splice, design §6): the scene's IndirectLight +
     // reflections cubemap + skybox follow the resolved region sky. Default on; off
@@ -191,6 +243,7 @@ class Prefs(private val sp: SharedPreferences) {
     private companion object {
         const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
         const val MCP_BEARER_TOKEN = "mcp_bearer_token"
+        const val MCP_RELAY_TOKEN = "mcp_relay_token"
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -229,6 +282,28 @@ class Prefs(private val sp: SharedPreferences) {
     var rlvaEnabled: Boolean
         get() = sp.getBoolean("rlva_enabled", false)
         set(v) = sp.edit { putBoolean("rlva_enabled", v) }
+
+    /** Policy controlling which object owners may issue RLVa `@commands` (defaults to [RlvaOwnerVerificationMode.OWNER_ONLY]). */
+    var rlvaOwnerVerificationMode: RlvaOwnerVerificationMode
+        get() = RlvaOwnerVerificationMode.fromKey(sp.getString("rlva_owner_verification_mode", null))
+        set(v) = sp.edit { putString("rlva_owner_verification_mode", v.name) }
+
+    fun loadRlvaTrustedOwners(): Set<UUID> {
+        val raw = sp.getString("rlva_trusted_owners", null).orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',')
+            .mapNotNull { token -> runCatching { UUID.fromString(token.trim()) }.getOrNull() }
+            .filterTo(LinkedHashSet()) { it != RlvaEngine.NULL_UUID }
+    }
+
+    fun saveRlvaTrustedOwners(owners: Set<UUID>) {
+        val encoded = owners
+            .filter { it != RlvaEngine.NULL_UUID }
+            .map { it.toString() }
+            .sorted()
+            .joinToString(",")
+        sp.edit { putString("rlva_trusted_owners", encoded) }
+    }
 
     // ---- Lovense Standard API local bridge (strictly opt-in, OFF by default) ----
     var lovenseEnabled: Boolean
@@ -745,6 +820,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("presence_busy_auto_decline_tp", true)
         set(v) = sp.edit { putBoolean("presence_busy_auto_decline_tp", v) }
 
+    /** Automatically decline live inventory offers while in Busy mode. */
+    var busyAutoDeclineInventory: Boolean
+        get() = sp.getBoolean("presence_busy_auto_decline_inventory", true)
+        set(v) = sp.edit { putBoolean("presence_busy_auto_decline_inventory", v) }
+
     /** Per-account client-side Animation Overrider (AO) sets & toggle. */
     fun loadAoProfile(accountKey: String): app.linkpoint.core.tools.AoProfile {
         val safe = ChatLogStore.sanitizeKey(accountKey)
@@ -827,6 +907,30 @@ class Prefs(private val sp: SharedPreferences) {
         val generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
         secrets.put(MCP_BEARER_TOKEN, generated)
         return secrets.get(MCP_BEARER_TOKEN).takeIf { it.length >= 16 } ?: generated
+    }
+
+    /**
+     * Dedicated registration/session token sent in the outbound `wss://` relay WebSocket handshake.
+     * Kept strictly separate from [mcpBearerToken] so the relay server never receives the local MCP
+     * client authorization secret.
+     */
+    val mcpRelayToken: String
+        get() {
+            val existingBearer = secrets.get(MCP_BEARER_TOKEN)
+            secrets.get(MCP_RELAY_TOKEN)
+                .takeIf { it.length >= 16 && it != existingBearer }
+                ?.let { return it }
+            return rotateMcpRelayToken()
+        }
+
+    fun rotateMcpRelayToken(): String {
+        val existingBearer = secrets.get(MCP_BEARER_TOKEN)
+        var generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
+        while (generated == existingBearer) {
+            generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
+        }
+        secrets.put(MCP_RELAY_TOKEN, generated)
+        return secrets.get(MCP_RELAY_TOKEN).takeIf { it.length >= 16 && it != existingBearer } ?: generated
     }
 
     fun loadMcpToolPermissions(): Map<String, String> {

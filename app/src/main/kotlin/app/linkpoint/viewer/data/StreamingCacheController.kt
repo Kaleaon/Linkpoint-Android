@@ -12,12 +12,12 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache as CoilDiskCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import java.io.File
-import java.util.concurrent.TimeUnit
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
@@ -58,13 +58,7 @@ class StreamingCacheController(
     private var coilDiskCache: CoilDiskCache? = null
 
     /** Direct OkHttp client for live audio/video transport (no double HTTP body caching on media chunks). */
-    val directOkHttpClient: OkHttpClient = OkHttpClient.Builder()
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .build()
+    val directOkHttpClient: OkHttpClient = ParcelMediaHttpGuard.newMediaOkHttpClientBuilder().build()
 
     /** OkHttp client with optional persistent HTTP response cache for playlists, downloads, and map tiles. */
     @Volatile

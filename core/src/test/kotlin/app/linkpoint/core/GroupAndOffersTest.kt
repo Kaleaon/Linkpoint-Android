@@ -5,6 +5,7 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.Http
@@ -19,6 +20,8 @@ import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.tools.Ics
+import app.linkpoint.core.tools.PresenceConfig
+import app.linkpoint.core.tools.PresenceStatus
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -52,6 +55,7 @@ class GroupAndOffersTest {
         val imsReceived = CopyOnWriteArrayList<Incoming.InstantMessage>()
         val movedItems = CopyOnWriteArrayList<Pair<UUID, UUID>>()
         val movedFolders = CopyOnWriteArrayList<Pair<UUID, UUID>>()
+        val createdItemTxIds = CopyOnWriteArrayList<Pair<UUID, UUID>>()
         val groupNameRequests = CopyOnWriteArrayList<UUID>()
         val agentDataUpdateRequests = AtomicInteger(0)
         val moneyBalanceRequests = AtomicInteger(0)
@@ -132,6 +136,14 @@ class GroupAndOffersTest {
                             movedFolders += folderId to destParent
                         }
                     }
+                    Msg.CreateInventoryItem -> {
+                        val r = WireReader(pkt.body)
+                        r.uuid(); r.uuid() // AgentID, SessionID
+                        r.u32() // CallbackID
+                        val folderId = r.uuid()
+                        val txId = r.uuid()
+                        createdItemTxIds += folderId to txId
+                    }
                     Msg.UUIDGroupNameRequest -> {
                         val r = WireReader(pkt.body)
                         val count = r.u8()
@@ -178,6 +190,7 @@ class GroupAndOffersTest {
             binaryBucket: ByteArray = ByteArray(0),
             fromGroup: Boolean = false,
             timestampSec: Long = 1_765_000_000L,
+            offline: Int = 0,
         ) {
             val body = WireWriter()
                 .uuid(fromId)
@@ -187,7 +200,7 @@ class GroupAndOffersTest {
                 .u32(0)
                 .uuid(UUID(0, 0))
                 .vec3(0f, 0f, 0f)
-                .u8(0)
+                .u8(offline)
                 .u8(dialog)
                 .uuid(sessionId)
                 .u32(timestampSec)
@@ -197,6 +210,82 @@ class GroupAndOffersTest {
                 .u32(0)
                 .toByteArray()
             send(Outgoing(Msg.ImprovedInstantMessage, body, true))
+        }
+
+        fun injectBulkUpdateInventory(
+            folders: List<InventoryFolder> = emptyList(),
+            items: List<Triple<UUID, UUID, String>> = emptyList(),
+            assetType: Int = 6,
+            targetAgent: UUID = agent,
+            transactionId: UUID = UUID.randomUUID(),
+        ) {
+            val w = WireWriter()
+                .uuid(targetAgent)
+                .uuid(transactionId)
+                .u8(folders.size)
+            for (folder in folders) {
+                w.uuid(folder.id)
+                    .uuid(folder.parentId ?: Messages.NULL_UUID)
+                    .u8(folder.typeDefault and 0xFF)
+                    .str1(folder.name)
+            }
+            w.u8(items.size)
+            for ((itemId, parentFolderId, name) in items) {
+                w.uuid(itemId)
+                    .u32(0L) // CallbackID precedes FolderID in BulkUpdateInventory.ItemData
+                    .uuid(parentFolderId)
+                    .uuid(UUID.randomUUID()) // CreatorID
+                    .uuid(targetAgent) // OwnerID
+                    .uuid(Messages.NULL_UUID) // GroupID
+                    .u32(0x7FFFFFFFL).u32(0x7FFFFFFFL).u32(0L).u32(0L).u32(0x7FFFFFFFL)
+                    .bool(false)
+                    .uuid(UUID.randomUUID()) // AssetID
+                    .u8(assetType and 0xFF)
+                    .u8(assetType and 0xFF)
+                    .u32(0L)
+                    .u8(0)
+                    .s32(0)
+                    .str1(name)
+                    .str1("")
+                    .s32(1_765_000_000)
+                    .u32(0x12345678L)
+            }
+            send(Outgoing(Msg.BulkUpdateInventory, w.toByteArray(), true))
+        }
+
+        fun injectUpdateCreateInventoryItem(
+            itemId: UUID,
+            parentFolderId: UUID,
+            name: String,
+            assetType: Int = 6,
+            targetAgent: UUID = agent,
+            transactionId: UUID = UUID.randomUUID(),
+        ) {
+            val body = WireWriter()
+                .uuid(targetAgent)
+                .bool(true)
+                .uuid(transactionId)
+                .u8(1)
+                .uuid(itemId)
+                .uuid(parentFolderId)
+                .u32(0L) // CallbackID follows FolderID in UpdateCreateInventoryItem
+                .uuid(UUID.randomUUID()) // CreatorID
+                .uuid(targetAgent) // OwnerID
+                .uuid(Messages.NULL_UUID) // GroupID
+                .u32(0x7FFFFFFFL).u32(0x7FFFFFFFL).u32(0L).u32(0L).u32(0x7FFFFFFFL)
+                .bool(false)
+                .uuid(UUID.randomUUID()) // AssetID
+                .u8(assetType and 0xFF)
+                .u8(assetType and 0xFF)
+                .u32(0L)
+                .u8(0)
+                .s32(0)
+                .str1(name)
+                .str1("")
+                .s32(1_765_000_000)
+                .u32(0x12345678L)
+                .toByteArray()
+            send(Outgoing(Msg.UpdateCreateInventoryItem, body, true))
         }
 
         override fun close() {
@@ -286,11 +375,21 @@ class GroupAndOffersTest {
             val acceptMsg = eventually { sim.imsReceived.firstOrNull { it.sessionId == offer1Id } }
             assertEquals(ImDialog.INVENTORY_ACCEPTED, acceptMsg.dialog)
             assertEquals(giver, acceptMsg.toAgentId)
+            assertArrayEquals(
+                "Avatar accept binaryBucket must carry Objects folder UUID",
+                Messages.uuidBytes(objectsFolder),
+                acceptMsg.binaryBucket,
+            )
             assertTrue(s.offers.value.none { it.id == offer1Id })
 
-            // Decline a regular item offer -> sends IM_INVENTORY_DECLINED (6) and moves item to Trash.
+            // Decline a simulator-delivered item offer -> sends IM_INVENTORY_DECLINED (6) and moves item to Trash.
             val offer2Id = UUID.randomUUID()
             val unwantedItem = UUID.randomUUID()
+            sim.injectBulkUpdateInventory(
+                items = listOf(Triple(unwantedItem, notecardsFolder, "Promo Flyer")),
+                assetType = 7,
+            )
+            eventually { s.inventory.value.findItem(unwantedItem) }
             sim.injectIm(
                 fromId = giver,
                 fromName = "Creator Friend",
@@ -308,19 +407,24 @@ class GroupAndOffersTest {
             val movedItem = eventually { sim.movedItems.firstOrNull { it.first == unwantedItem } }
             assertEquals(trashFolder, movedItem.second)
 
-            // Decline a non-system folder offer (typeDefault = -1) -> moves custom folder to Trash.
+            // Decline a simulator-delivered non-system folder offer (typeDefault = -1) -> moves delivered folder to Trash.
             val offer3Id = UUID.randomUUID()
+            val deliveredGiftFolder = UUID.randomUUID()
+            sim.injectBulkUpdateInventory(
+                folders = listOf(InventoryFolder(deliveredGiftFolder, invRoot, "Gift Box Folder", -1, 1)),
+            )
+            eventually { s.inventory.value.folders[deliveredGiftFolder] }
             sim.injectIm(
                 fromId = giver,
                 fromName = "Creator Friend",
                 dialog = ImDialog.INVENTORY_OFFERED,
                 sessionId = offer3Id,
                 message = "Gift Box Folder",
-                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = customUserFolder),
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = deliveredGiftFolder),
             )
             val offer3 = eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == offer3Id } }
             s.declineOffer(offer3)
-            val movedFolder = eventually { sim.movedFolders.firstOrNull { it.first == customUserFolder } }
+            val movedFolder = eventually { sim.movedFolders.firstOrNull { it.first == deliveredGiftFolder } }
             assertEquals(trashFolder, movedFolder.second)
 
             // Guardrail: declining an offer referencing a system folder (typeDefault >= 0) or rootId NEVER moves or mutates it.
@@ -345,6 +449,243 @@ class GroupAndOffersTest {
             assertEquals(invRoot, preservedObjects.parentId)
 
             s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun spoofedInventoryOfferCannotTrashPreExistingFoldersOrItems() = runBlocking {
+        GroupTestSim().use { sim ->
+            val userExistingItem = UUID.fromString("e0e0e0e0-0000-4000-8000-000000000123")
+            val aisMovedItems = CopyOnWriteArrayList<Pair<String, String>>()
+            val capHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
+                    request("GET", url, null, null, headers, timeoutMs)
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
+                    request("POST", url, body, contentType, headers, timeoutMs)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    return when {
+                        url == "http://127.0.0.1/seed" -> HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "FetchInventoryDescendents2" to "http://127.0.0.1/fetch",
+                                    "InventoryAPIv3" to "http://127.0.0.1/ais",
+                                ),
+                            ).toByteArray(),
+                        )
+                        url == "http://127.0.0.1/fetch" -> HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to customUserFolder,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to listOf(
+                                                mapOf(
+                                                    "item_id" to userExistingItem,
+                                                    "parent_id" to customUserFolder,
+                                                    "name" to "Precious Attachment",
+                                                    "desc" to "",
+                                                    "type" to 6,
+                                                    "inv_type" to 6,
+                                                ),
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ).toByteArray(),
+                        )
+                        url.startsWith("http://127.0.0.1/ais/item/") && method == "PATCH" -> {
+                            val itemId = url.substringAfter("/ais/item/")
+                            val parentId = body?.toString(Charsets.UTF_8)
+                                ?.let { Regex("\"parent_id\"\\s*:\\s*\"([^\"]+)\"").find(it)?.groupValues?.get(1) }
+                                .orEmpty()
+                            aisMovedItems += itemId to parentId
+                            HttpResponse(200, "{}".toByteArray())
+                        }
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+            }
+
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(capHttp, sc)
+            session.connect(login(sim, seedCap = "http://127.0.0.1/seed"))
+            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            session.fetchInventoryFolder(customUserFolder)
+            assertNotNull(session.inventory.value.findItem(userExistingItem))
+
+            val foreignSender = UUID.randomUUID()
+            val spoofFolderOfferId = UUID.randomUUID()
+            val spoofItemOfferId = UUID.randomUUID()
+
+            sim.injectIm(
+                fromId = foreignSender,
+                fromName = "Foreign Peer",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = spoofFolderOfferId,
+                message = "INERT_FOLDER_OFFER",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = customUserFolder),
+            )
+            sim.injectIm(
+                fromId = foreignSender,
+                fromName = "Foreign Peer",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = spoofItemOfferId,
+                message = "INERT_ITEM_OFFER",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 6, objectId = userExistingItem),
+            )
+
+            val folderOffer = eventually {
+                session.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == spoofFolderOfferId }
+            }
+            val itemOffer = eventually {
+                session.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == spoofItemOfferId }
+            }
+
+            session.declineOffer(folderOffer)
+            session.declineOffer(itemOffer)
+
+            eventually { sim.imsReceived.firstOrNull { it.sessionId == spoofFolderOfferId && it.dialog == ImDialog.INVENTORY_DECLINED } }
+            eventually { sim.imsReceived.firstOrNull { it.sessionId == spoofItemOfferId && it.dialog == ImDialog.INVENTORY_DECLINED } }
+            assertTrue("Declined spoofed offers must still dismiss from banner", session.offers.value.isEmpty())
+
+            delay(150)
+            val folderMovedUdp = sim.movedFolders.any { it.first == customUserFolder && it.second == trashFolder }
+            val itemMovedAis = aisMovedItems.any {
+                it.first == userExistingItem.toString() && it.second == trashFolder.toString()
+            }
+            val itemMovedUdp = sim.movedItems.any { it.first == userExistingItem && it.second == trashFolder }
+            assertFalse("Pre-existing custom folder must never be moved to Trash by a spoofed offer", folderMovedUdp)
+            assertFalse("Pre-existing user item must never be moved to Trash over AIS by a spoofed offer", itemMovedAis)
+            assertFalse("Pre-existing user item must never be moved to Trash over UDP by a spoofed offer", itemMovedUdp)
+            assertEquals(invRoot, session.inventory.value.folders[customUserFolder]?.parentId)
+            assertEquals(customUserFolder, session.inventory.value.findItem(userExistingItem)?.parentId)
+
+            session.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun reorderedDeliveryAcceptedOfferAndLocalCreateProvenanceGuardrails() = runBlocking {
+        GroupTestSim().use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noHttp, sc)
+            session.connect(login(sim))
+
+            val sender = UUID.randomUUID()
+
+            // 1. Packet reordering: ImprovedInstantMessage arrives BEFORE BulkUpdateInventory.
+            val reorderedOfferId = UUID.randomUUID()
+            val reorderedItemId = UUID.randomUUID()
+            sim.injectIm(
+                fromId = sender,
+                fromName = "Giver",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = reorderedOfferId,
+                message = "Reordered Gift",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 6, objectId = reorderedItemId),
+            )
+            val reorderedOffer = eventually {
+                session.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == reorderedOfferId }
+            }
+            sim.injectBulkUpdateInventory(
+                items = listOf(Triple(reorderedItemId, objectsFolder, "Reordered Gift")),
+                assetType = 6,
+            )
+            eventually { session.inventory.value.findItem(reorderedItemId) }
+            session.declineOffer(reorderedOffer)
+            val reorderedMoved = eventually { sim.movedItems.firstOrNull { it.first == reorderedItemId } }
+            assertEquals(trashFolder, reorderedMoved.second)
+
+            // 2. Accepting a delivered gift removes it from the incoming set so a later spoofed offer cannot trash it.
+            val acceptedOfferId = UUID.randomUUID()
+            val acceptedItemId = UUID.randomUUID()
+            sim.injectUpdateCreateInventoryItem(
+                itemId = acceptedItemId,
+                parentFolderId = objectsFolder,
+                name = "Accepted Gift",
+                assetType = 6,
+            )
+            eventually { session.inventory.value.findItem(acceptedItemId) }
+            sim.injectIm(
+                fromId = sender,
+                fromName = "Giver",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = acceptedOfferId,
+                message = "Accepted Gift",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 6, objectId = acceptedItemId),
+            )
+            val acceptedOffer = eventually {
+                session.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == acceptedOfferId }
+            }
+            session.acceptOffer(acceptedOffer)
+            eventually { sim.imsReceived.firstOrNull { it.sessionId == acceptedOfferId && it.dialog == ImDialog.INVENTORY_ACCEPTED } }
+
+            val replaySpoofId = UUID.randomUUID()
+            sim.injectIm(
+                fromId = UUID.randomUUID(),
+                fromName = "Attacker",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = replaySpoofId,
+                message = "Replay Accepted Gift",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 6, objectId = acceptedItemId),
+            )
+            val replayOffer = eventually {
+                session.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == replaySpoofId }
+            }
+            session.declineOffer(replayOffer)
+            eventually { sim.imsReceived.firstOrNull { it.sessionId == replaySpoofId && it.dialog == ImDialog.INVENTORY_DECLINED } }
+            delay(150)
+            assertTrue("Accepted gift must never be trashed by a later spoofed offer", sim.movedItems.none { it.first == acceptedItemId })
+
+            // 3. Solicited local create (CreateInventoryItem -> UpdateCreateInventoryItem with matching txId)
+            //    is treated as known local inventory, not an unsolicited incoming offer.
+            eventually { session.region.value }
+            val landmarkTxId = session.createLandmarkHere("My Home")
+            assertNotNull(landmarkTxId)
+            eventually { sim.createdItemTxIds.firstOrNull { it.second == landmarkTxId } }
+            val serverLandmarkId = UUID.randomUUID()
+            sim.injectUpdateCreateInventoryItem(
+                itemId = serverLandmarkId,
+                parentFolderId = landmarksFolder,
+                name = "My Home",
+                assetType = 3,
+                transactionId = landmarkTxId!!,
+            )
+            eventually { session.inventory.value.findItem(serverLandmarkId) }
+
+            val spoofLocalCreateId = UUID.randomUUID()
+            sim.injectIm(
+                fromId = UUID.randomUUID(),
+                fromName = "Attacker",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = spoofLocalCreateId,
+                message = "Spoofed Landmark",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 3, objectId = serverLandmarkId),
+            )
+            val spoofLocalOffer = eventually {
+                session.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == spoofLocalCreateId }
+            }
+            session.declineOffer(spoofLocalOffer)
+            eventually { sim.imsReceived.firstOrNull { it.sessionId == spoofLocalCreateId && it.dialog == ImDialog.INVENTORY_DECLINED } }
+            delay(150)
+            assertTrue("Locally created item must never be trashed by a spoofed offer", sim.movedItems.none { it.first == serverLandmarkId })
+
+            session.logout()
             sc.cancel()
         }
     }
@@ -659,6 +1000,330 @@ class GroupAndOffersTest {
             assertTrue(icsText.contains("DTSTART:20261206T040000Z")) // 2026-12-05 20:00 PST (SLT) == 2026-12-06 04:00 UTC
             assertTrue(icsText.contains("LOCATION:secondlife://Mock%20Isle/128/64/40"))
             assertTrue(icsText.contains("TRIGGER:-PT15M"))
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun decliningFolderOfferRoutesThroughAisv3InventoryRepositoryWhenAvailable() = runBlocking {
+        GroupTestSim().use { sim ->
+            val aisRequests = CopyOnWriteArrayList<Pair<String, String>>()
+            val aisHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
+                    HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("InventoryAPIv3" to "http://127.0.0.1/ais")).toByteArray(),
+                    )
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    aisRequests += method to url
+                    return if (url.startsWith("http://127.0.0.1/ais/")) {
+                        HttpResponse(200, """{"status":"ok"}""".toByteArray(Charsets.UTF_8))
+                    } else {
+                        HttpResponse(404, ByteArray(0))
+                    }
+                }
+            }
+
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(aisHttp, sc)
+            s.connect(login(sim, seedCap = "http://127.0.0.1/seed"))
+            eventually { s.capabilities.value["InventoryAPIv3"] }
+
+            val giver = UUID.randomUUID()
+            val offerId = UUID.randomUUID()
+            val deliveredGiftFolder = UUID.randomUUID()
+            sim.injectBulkUpdateInventory(
+                folders = listOf(InventoryFolder(deliveredGiftFolder, invRoot, "Gift Box Folder", typeDefault = -1, version = 1)),
+            )
+            eventually { s.inventory.value.folders[deliveredGiftFolder] }
+            sim.injectIm(
+                fromId = giver,
+                fromName = "Creator Friend",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = offerId,
+                message = "Gift Box Folder",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = deliveredGiftFolder),
+            )
+
+            val offer = eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == offerId } }
+            s.declineOffer(offer)
+
+            val moveCall = eventually { aisRequests.firstOrNull { it.second.contains(deliveredGiftFolder.toString()) } }
+            assertEquals("MOVE", moveCall.first)
+            eventually { s.inventory.value.folders[deliveredGiftFolder]?.parentId?.takeIf { it == trashFolder } }
+            assertTrue("AISv3 folder move should not fall back to raw UDP MoveInventoryFolder", sim.movedFolders.isEmpty())
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun mutedInventoryOffersAutoDeclineAndTrashNonSystemAvatarItems() = runBlocking {
+        GroupTestSim().use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(noHttp, sc)
+            s.connect(login(sim))
+
+            val mutedAvatar = UUID.randomUUID()
+            val mutedGroup = UUID.randomUUID()
+            s.muteEntity(mutedAvatar, "Spam Resident", muteType = MuteType.AGENT)
+            s.muteEntity(mutedGroup, "Spam Group", muteType = MuteType.GROUP)
+
+            val itemOfferId = UUID.randomUUID()
+            val offeredItemId = UUID.randomUUID()
+            val folderOfferId = UUID.randomUUID()
+            val offeredFolderId = UUID.randomUUID()
+            sim.injectBulkUpdateInventory(
+                folders = listOf(InventoryFolder(offeredFolderId, invRoot, "Unwanted Folder", typeDefault = -1, version = 1)),
+                items = listOf(Triple(offeredItemId, objectsFolder, "Unwanted Notecard")),
+                assetType = 7,
+            )
+            eventually { s.inventory.value.folders[offeredFolderId] }
+            eventually { s.inventory.value.findItem(offeredItemId) }
+            sim.injectIm(
+                fromId = mutedAvatar,
+                fromName = "Spam Resident",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = itemOfferId,
+                message = "Unwanted Notecard",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 7, objectId = offeredItemId),
+            )
+
+            sim.injectIm(
+                fromId = mutedAvatar,
+                fromName = "Spam Resident",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = folderOfferId,
+                message = "Unwanted Folder",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = offeredFolderId),
+            )
+
+            val sysFolderOfferId = UUID.randomUUID()
+            sim.injectIm(
+                fromId = mutedAvatar,
+                fromName = "Spam Resident",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = sysFolderOfferId,
+                message = "Objects",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = objectsFolder),
+            )
+
+            val taskOfferId = UUID.randomUUID()
+            sim.injectIm(
+                fromId = mutedGroup,
+                fromName = "Group Vendor",
+                dialog = ImDialog.TASK_INVENTORY_OFFERED,
+                sessionId = taskOfferId,
+                message = "Group Ad",
+                binaryBucket = byteArrayOf(3),
+                fromGroup = true,
+            )
+
+            val declineItem = eventually { sim.imsReceived.firstOrNull { it.sessionId == itemOfferId } }
+            assertEquals(ImDialog.INVENTORY_DECLINED, declineItem.dialog)
+            assertEquals(mutedAvatar, declineItem.toAgentId)
+            val trashedItem = eventually { sim.movedItems.firstOrNull { it.first == offeredItemId } }
+            assertEquals(trashFolder, trashedItem.second)
+
+            val declineFolder = eventually { sim.imsReceived.firstOrNull { it.sessionId == folderOfferId } }
+            assertEquals(ImDialog.INVENTORY_DECLINED, declineFolder.dialog)
+            val trashedFolder = eventually { sim.movedFolders.firstOrNull { it.first == offeredFolderId } }
+            assertEquals(trashFolder, trashedFolder.second)
+
+            val declineSys = eventually { sim.imsReceived.firstOrNull { it.sessionId == sysFolderOfferId } }
+            assertEquals(ImDialog.INVENTORY_DECLINED, declineSys.dialog)
+
+            val declineTask = eventually { sim.imsReceived.firstOrNull { it.sessionId == taskOfferId } }
+            assertEquals(ImDialog.TASK_INVENTORY_DECLINED, declineTask.dialog)
+            assertEquals(mutedGroup, declineTask.toAgentId)
+
+            delay(150)
+            assertTrue("Muted offers must not appear in active offers", s.offers.value.isEmpty())
+            assertTrue("Protected system folder must never be trashed", sim.movedFolders.none { it.first == objectsFolder || it.first == invRoot })
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun busyModeAutoDeclinesLiveInventoryOffersButPreservesOfflineOffers() = runBlocking {
+        GroupTestSim().use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(noHttp, sc)
+            s.connect(login(sim))
+
+            s.updatePresenceConfig(
+                PresenceConfig(
+                    status = PresenceStatus.BUSY,
+                    busyMessage = "Do not disturb",
+                    busyAutoDeclineTp = true,
+                    busyAutoDeclineInventory = true,
+                ),
+            )
+
+            val giver = UUID.randomUUID()
+            val liveAvatarOfferId = UUID.randomUUID()
+            val liveAvatarItemId = UUID.randomUUID()
+            sim.injectBulkUpdateInventory(
+                items = listOf(Triple(liveAvatarItemId, objectsFolder, "Live Gift")),
+                assetType = 6,
+            )
+            eventually { s.inventory.value.findItem(liveAvatarItemId) }
+            sim.injectIm(
+                fromId = giver,
+                fromName = "Busy Tester",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = liveAvatarOfferId,
+                message = "Live Gift",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 6, objectId = liveAvatarItemId),
+                offline = 0,
+            )
+
+            val liveTaskOfferId = UUID.randomUUID()
+            sim.injectIm(
+                fromId = giver,
+                fromName = "Live Vendor",
+                dialog = ImDialog.TASK_INVENTORY_OFFERED,
+                sessionId = liveTaskOfferId,
+                message = "Live Vendor Item",
+                binaryBucket = byteArrayOf(7),
+                offline = 0,
+            )
+
+            val declinedAvatar = eventually { sim.imsReceived.firstOrNull { it.sessionId == liveAvatarOfferId } }
+            assertEquals(ImDialog.INVENTORY_DECLINED, declinedAvatar.dialog)
+            val trashedLiveItem = eventually { sim.movedItems.firstOrNull { it.first == liveAvatarItemId } }
+            assertEquals(trashFolder, trashedLiveItem.second)
+
+            val declinedTask = eventually { sim.imsReceived.firstOrNull { it.sessionId == liveTaskOfferId } }
+            assertEquals(ImDialog.TASK_INVENTORY_DECLINED, declinedTask.dialog)
+            assertTrue("Live offers while Busy must not surface in pending offers", s.offers.value.isEmpty())
+
+            // Offline inventory offer (offline != 0) must NOT be auto-declined while Busy and must keep isOffline = true.
+            val offlineOfferId = UUID.randomUUID()
+            val offlineItemId = UUID.randomUUID()
+            sim.injectIm(
+                fromId = giver,
+                fromName = "Offline Giver",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = offlineOfferId,
+                message = "Delivered While Offline",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 6, objectId = offlineItemId),
+                offline = 1,
+            )
+
+            val offlineOffer = eventually {
+                s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == offlineOfferId }
+            }
+            assertTrue("Offline offer must record isOffline = true", offlineOffer.isOffline)
+            assertEquals(offlineItemId, offlineOffer.objectId)
+            delay(100)
+            assertTrue(
+                "Offline offer must not be auto-declined when Busy",
+                sim.imsReceived.none { it.sessionId == offlineOfferId },
+            )
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun historicalGroupNoticeRequestedPopulatesGroupNoticesAndSupportsAttachmentAccept() = runBlocking {
+        GroupTestSim().use { sim ->
+            val groupId = UUID.randomUUID()
+            sim.knownGroupNames[groupId] = "Historical Guild"
+
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(noHttp, sc)
+            s.connect(login(sim))
+
+            val historicalNoticeId = UUID.randomUUID()
+            sim.injectIm(
+                fromId = groupId,
+                fromName = "Archivist",
+                dialog = ImDialog.GROUP_NOTICE_REQUESTED,
+                sessionId = historicalNoticeId,
+                message = "Archive Pack|Here is last week's landmark.",
+                binaryBucket = Messages.encodeGroupNoticeBucket(
+                    groupId = groupId,
+                    hasAttachment = true,
+                    assetType = 3,
+                    itemName = "Guild Hall LM",
+                ),
+                fromGroup = true,
+            )
+
+            val notice = eventually {
+                s.groupNotices.value.firstOrNull { it.id == historicalNoticeId && it.groupName == "Historical Guild" }
+            }
+            assertEquals("Archive Pack", notice.subject)
+            assertEquals("Here is last week's landmark.", notice.body)
+            assertTrue(notice.hasAttachment)
+            assertEquals("Guild Hall LM", notice.attachmentName)
+            assertEquals(3, notice.attachmentAssetType)
+            assertEquals(NoticeAttachmentState.AVAILABLE, notice.attachmentState)
+            assertTrue(
+                "Legacy receivedGroupNotices must remain populated for existing callers",
+                s.receivedGroupNotices.value.any { it.groupId == groupId && it.subject == "Archive Pack" },
+            )
+
+            s.acceptGroupNoticeAttachment(notice)
+            val accepted = eventually { sim.imsReceived.firstOrNull { it.sessionId == historicalNoticeId } }
+            assertEquals(ImDialog.GROUP_NOTICE_INVENTORY_ACCEPTED, accepted.dialog)
+            assertEquals(groupId, accepted.toAgentId)
+            assertArrayEquals(Messages.uuidBytes(landmarksFolder), accepted.binaryBucket)
+            assertEquals(NoticeAttachmentState.ACCEPTED, s.groupNotices.value.first { it.id == historicalNoticeId }.attachmentState)
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun muteEntitySupportsGroupAgentAndObjectMuteTypes() = runBlocking {
+        GroupTestSim().use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(noHttp, sc)
+            s.connect(login(sim))
+
+            val groupId = UUID.randomUUID()
+            val agentId = UUID.randomUUID()
+            val objId = UUID.randomUUID()
+
+            s.muteEntity(groupId, "Noisy Group", muteType = MuteType.GROUP)
+            s.muteEntity(agentId, "Noisy Resident", muteType = MuteType.AGENT)
+            s.muteEntity(objId, "Noisy Prim", isObject = true)
+
+            val byId = s.muteList.value.associateBy { it.id }
+            assertEquals(MuteType.GROUP, byId[groupId]?.type)
+            assertEquals(MuteType.AGENT, byId[agentId]?.type)
+            assertEquals(MuteType.OBJECT, byId[objId]?.type)
 
             s.logout()
             sc.cancel()

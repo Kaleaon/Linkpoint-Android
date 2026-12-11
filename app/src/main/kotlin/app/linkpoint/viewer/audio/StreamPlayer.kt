@@ -22,7 +22,9 @@ import androidx.media3.extractor.metadata.icy.IcyInfo
 import app.linkpoint.core.audio.ResolvedStream
 import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.viewer.data.StreamingCacheController
-import java.util.concurrent.TimeUnit
+import app.linkpoint.viewer.net.BlockedMediaTargetException
+import app.linkpoint.viewer.net.ParcelMediaHttpGuard
+import java.net.UnknownHostException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.ResponseBody
 
 enum class StreamStatus { IDLE, PREPARING, PLAYING, PAUSED, ERROR }
 
@@ -76,13 +79,8 @@ internal class StreamPlayer(
     private var reconnectAttempt = 0
     private var pendingSeekMs: Long? = null
 
-    private val okHttp: OkHttpClient = cacheController?.directOkHttpClient ?: OkHttpClient.Builder()
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .build()
+    internal val okHttp: OkHttpClient = cacheController?.directOkHttpClient
+        ?: ParcelMediaHttpGuard.newMediaOkHttpClientBuilder().build()
 
     private fun currentDataSourceFactory() =
         cacheController?.buildMediaDataSourceFactory(USER_AGENT)
@@ -224,11 +222,17 @@ internal class StreamPlayer(
         val queue = ArrayDeque(initialUrls)
         val visited = HashSet<String>()
         var lastHttpFailure: Int? = null
+        var sawBlockedTarget = false
         var discoveredTitle = initialTitle
 
         while (queue.isNotEmpty()) {
             val url = queue.removeFirst()
             if (!visited.add(url)) continue
+            if (!StreamUrlResolver.isPlayableHttpUrl(url)) {
+                sawBlockedTarget = true
+                Log.w(TAG, "Blocked non-public stream candidate: $url")
+                continue
+            }
 
             val req = Request.Builder()
                 .url(url)
@@ -253,10 +257,7 @@ internal class StreamPlayer(
                     } else if (StreamUrlResolver.looksLikePlaylistUrl(finalUrl) ||
                         StreamUrlResolver.looksLikePlaylistContentType(ct)
                     ) {
-                        val body = resp.body.source().let { src ->
-                            src.request(65_536L)
-                            src.buffer.clone().readUtf8(minOf(src.buffer.size, 65_536L))
-                        }
+                        val body = readBoundedPlaylistText(resp.body)
                         val parsed = StreamUrlResolver.parsePlaylistBody(body, finalUrl, ct)
                         if (parsed != null) {
                             if (parsed.isHls) {
@@ -296,8 +297,13 @@ internal class StreamPlayer(
                 }
             }.getOrElse { e ->
                 Log.w(TAG, "Stream preflight error for $url: ${e.message}")
-                // Transient IO errors may still succeed via ExoPlayer or next candidate.
-                if (queue.isEmpty() && lastHttpFailure == null) {
+                val blocked = e is BlockedMediaTargetException ||
+                    (e is UnknownHostException && e.message?.startsWith("Blocked non-public media") == true)
+                if (blocked) {
+                    sawBlockedTarget = true
+                    null
+                } else if (queue.isEmpty() && lastHttpFailure == null && !sawBlockedTarget) {
+                    // Transient IO errors may still succeed via ExoPlayer or next candidate.
                     ProbeOutcome.Playable(listOf(url), initialIsHls || StreamUrlResolver.isHlsUrl(url), discoveredTitle)
                 } else {
                     null
@@ -310,7 +316,7 @@ internal class StreamPlayer(
         val errMsg = when (val code = lastHttpFailure) {
             404, 410 -> "Stream offline (HTTP $code)"
             401, 403 -> "Stream access denied (HTTP $code)"
-            null -> "No playable stream URL found"
+            null -> if (sawBlockedTarget) "Blocked non-public stream URL" else "No playable stream URL found"
             else -> "Stream unavailable (HTTP $code)"
         }
         return ProbeOutcome.Failed(errMsg)
@@ -332,10 +338,7 @@ internal class StreamPlayer(
                 playlistHttp.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@use null
                     val ct = resp.header("Content-Type")
-                    val text = resp.body.source().let { src ->
-                        src.request(65_536L)
-                        src.buffer.clone().readUtf8(minOf(src.buffer.size, 65_536L))
-                    }
+                    val text = readBoundedPlaylistText(resp.body)
                     text to ct
                 }
             }.getOrNull()
@@ -494,6 +497,12 @@ internal class StreamPlayer(
         return null
     }
 
+    private fun readBoundedPlaylistText(body: ResponseBody, maxBytes: Long = MAX_PLAYLIST_BYTES): String {
+        val src = body.source()
+        src.request(maxBytes)
+        return src.buffer.clone().readUtf8(minOf(src.buffer.size, maxBytes))
+    }
+
     private fun emit(s: StreamStatus, message: String?, m: StreamMeta) {
         status = s
         onChange(s, message, m)
@@ -503,5 +512,6 @@ internal class StreamPlayer(
         const val TAG = "StreamPlayer"
         const val USER_AGENT = "Linkpoint-Android/2.0 (SecondLife; ExoPlayer/Media3)"
         const val MAX_RECONNECT_ATTEMPTS = 3
+        const val MAX_PLAYLIST_BYTES = 64L * 1024L
     }
 }

@@ -14,7 +14,9 @@ import kotlinx.serialization.json.put
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
+import java.io.IOException
 import java.io.OutputStream
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -26,6 +28,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import javax.net.ssl.SSLSocket
 
 /** Running endpoint info displayed in the MCP Agent Control Center. */
 data class McpServerEndpoint(
@@ -34,10 +37,13 @@ data class McpServerEndpoint(
     val port: Int,
     val scope: McpAccessScope = McpAccessScope.LOOPBACK,
     val publicEndpointUrl: String? = null,
+    val tlsEnabled: Boolean = false,
+    val tlsCertSha256Fingerprint: String? = null,
 ) {
     val mcpUrl: String
         get() = when {
             scope == McpAccessScope.REMOTE_PUBLIC && !publicEndpointUrl.isNullOrBlank() -> publicEndpointUrl
+            tlsEnabled -> "https://$advertisedHost:$port/mcp"
             else -> "http://$advertisedHost:$port/mcp"
         }
 }
@@ -46,7 +52,9 @@ data class McpServerEndpoint(
  * Pure-JVM embedded **MCP Streamable HTTP (`2025-03-26`) JSON-RPC 2.0** server.
  *
  * Security invariants:
- * - Binds strictly to `127.0.0.1` by default (optional RFC-1918 LAN, public tunnel, or outbound WSS relay)
+ * - Binds strictly to `127.0.0.1` in loopback / tunnel (`REMOTE_PUBLIC`) / WSS relay modes; never binds wildcard `0.0.0.0`
+ * - In `LAN` mode, binds strictly to the resolved private Wi-Fi IPv4 address over TLS (ephemeral self-signed cert + SHA-256 fingerprint)
+ * - Plaintext HTTP is permitted only on loopback addresses
  * - Constant-time Bearer token authentication (`MessageDigest.isEqual`)
  * - Per-source-IP brute-force auth rate limiter (`429 Too Many Requests` after repeated failures)
  * - Strict `Host` & `Origin` header validation (no wildcard CORS, blocks DNS rebinding)
@@ -62,6 +70,7 @@ class McpLocalServer(
     private val accessScope: McpAccessScope = McpAccessScope.LOOPBACK,
     private val allowedPublicHosts: Set<String> = emptySet(),
     private val publicEndpointUrl: String? = null,
+    private val requireTls: Boolean = false,
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) : Closeable {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -71,6 +80,7 @@ class McpLocalServer(
     @Volatile private var running = false
     @Volatile var lastActivityAtMs: Long = clock()
         private set
+    @Volatile private var activeTlsIdentity: McpTlsServerIdentity? = null
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
     private var workerPool: ExecutorService? = null
@@ -87,13 +97,22 @@ class McpLocalServer(
             port = serverSocket?.localPort ?: port,
             scope = accessScope,
             publicEndpointUrl = publicEndpointUrl,
+            tlsEnabled = activeTlsIdentity != null,
+            tlsCertSha256Fingerprint = activeTlsIdentity?.sha256Fingerprint,
         )
 
     fun start(): McpLocalServer {
         if (running) return this
         require(tokenBytes.size >= 16) { "Bearer token must be at least 16 bytes." }
-        val addr = InetAddress.getByName(bindAddress)
-        val ss = ServerSocket(port, 32, addr)
+        val addr = validateAndResolveBindAddress(bindAddress, advertisedHost, accessScope)
+        val useTls = requireTls || !addr.isLoopbackAddress
+        val tlsIdentity = if (useTls) McpSelfSignedTls.create(addr) else null
+        val ss: ServerSocket = if (tlsIdentity != null) {
+            tlsIdentity.createServerSocket(port, 32, addr)
+        } else {
+            ServerSocket(port, 32, addr)
+        }
+        activeTlsIdentity = tlsIdentity
         serverSocket = ss
         lastActivityAtMs = clock()
         running = true
@@ -113,6 +132,7 @@ class McpLocalServer(
         running = false
         val _ = runCatching { serverSocket?.close() }
         serverSocket = null
+        activeTlsIdentity = null
         val _ = runCatching { workerPool?.shutdownNow() }
         workerPool = null
         acceptThread = null
@@ -133,84 +153,93 @@ class McpLocalServer(
 
     private fun handleConnection(client: Socket) {
         val remoteIp = client.inetAddress?.hostAddress ?: "unknown"
-        client.use { sock ->
-            sock.soTimeout = SOCKET_TIMEOUT_MS
-            val input = BufferedInputStream(sock.getInputStream())
-            val req = readHttpRequest(input) ?: return
-            val out = sock.getOutputStream()
+        try {
+            client.use { sock ->
+                sock.soTimeout = SOCKET_TIMEOUT_MS
+                if (sock is SSLSocket) {
+                    // Rejects plaintext HTTP clients immediately during the TLS handshake.
+                    sock.startHandshake()
+                }
+                val input = BufferedInputStream(sock.getInputStream())
+                val req = readHttpRequest(input) ?: return
+                val out = sock.getOutputStream()
 
-            // 1. Anti-DNS-rebinding Host & Origin validation
-            val hostHeader = req.headers["host"]
-            if (!isAllowedHostHeader(hostHeader, advertisedHost, bindAddress, accessScope, allowedPublicHosts)) {
-                writeHttpResponse(out, 403, "Forbidden", """{"error":"Invalid Host header"}""")
-                return
-            }
-            val originHeader = req.headers["origin"]
-            if (originHeader != null && !isAllowedOriginHeader(originHeader, advertisedHost, allowedPublicHosts)) {
-                writeHttpResponse(out, 403, "Forbidden", """{"error":"Cross-origin access is not permitted"}""")
-                return
-            }
+                // 1. Anti-DNS-rebinding Host & Origin validation
+                val hostHeader = req.headers["host"]
+                if (!isAllowedHostHeader(hostHeader, advertisedHost, bindAddress, accessScope, allowedPublicHosts)) {
+                    writeHttpResponse(out, 403, "Forbidden", """{"error":"Invalid Host header"}""")
+                    return
+                }
+                val originHeader = req.headers["origin"]
+                if (originHeader != null && !isAllowedOriginHeader(originHeader, advertisedHost, allowedPublicHosts)) {
+                    writeHttpResponse(out, 403, "Forbidden", """{"error":"Cross-origin access is not permitted"}""")
+                    return
+                }
 
-            // 2. Per-IP brute-force auth lockout check
-            if (isRateLimited(remoteIp)) {
-                writeHttpResponse(
-                    out = out,
-                    code = 429,
-                    reason = "Too Many Requests",
-                    body = """{"error":"Too many failed authentication attempts. Retry after cooldown."}""",
-                    extraHeaders = mapOf("Retry-After" to (AUTH_LOCKOUT_MS / 1000L).toString()),
-                )
-                return
-            }
+                // 2. Per-IP brute-force auth lockout check
+                if (isRateLimited(remoteIp)) {
+                    writeHttpResponse(
+                        out = out,
+                        code = 429,
+                        reason = "Too Many Requests",
+                        body = """{"error":"Too many failed authentication attempts. Retry after cooldown."}""",
+                        extraHeaders = mapOf("Retry-After" to (AUTH_LOCKOUT_MS / 1000L).toString()),
+                    )
+                    return
+                }
 
-            // 3. Constant-time Bearer token authentication
-            val authHeader = req.headers["authorization"]
-            if (!verifyBearerToken(authHeader)) {
-                recordAuthFailure(remoteIp)
-                writeHttpResponse(out, 401, "Unauthorized", """{"error":"Missing or invalid Bearer token"}""")
-                return
-            }
-            authFailures.remove(remoteIp)
+                // 3. Constant-time Bearer token authentication
+                val authHeader = req.headers["authorization"]
+                if (!verifyBearerToken(authHeader)) {
+                    recordAuthFailure(remoteIp)
+                    writeHttpResponse(out, 401, "Unauthorized", """{"error":"Missing or invalid Bearer token"}""")
+                    return
+                }
+                authFailures.remove(remoteIp)
 
-            // 4. Route Streamable HTTP endpoint + authenticated health endpoint
-            val path = req.path.substringBefore('?')
-            if (path == "/health" && req.method == "GET") {
-                val healthJson = buildJsonObject {
-                    put("status", "ok")
-                    put("server", McpCatalog.SERVER_NAME)
-                    put("version", McpCatalog.SERVER_VERSION)
-                    put("protocolVersion", McpCatalog.PROTOCOL_VERSION)
-                    put("scope", accessScope.name)
-                    put("killSwitchEngaged", policy.killSwitchEngaged.value)
-                }.toString()
-                writeHttpResponse(out, 200, "OK", healthJson)
-                return
-            }
+                // 4. Route Streamable HTTP endpoint + authenticated health endpoint
+                val path = req.path.substringBefore('?')
+                if (path == "/health" && req.method == "GET") {
+                    val healthJson = buildJsonObject {
+                        put("status", "ok")
+                        put("server", McpCatalog.SERVER_NAME)
+                        put("version", McpCatalog.SERVER_VERSION)
+                        put("protocolVersion", McpCatalog.PROTOCOL_VERSION)
+                        put("scope", accessScope.name)
+                        put("tlsEnabled", activeTlsIdentity != null)
+                        put("killSwitchEngaged", policy.killSwitchEngaged.value)
+                    }.toString()
+                    writeHttpResponse(out, 200, "OK", healthJson)
+                    return
+                }
 
-            if (path != "/mcp") {
-                writeHttpResponse(out, 404, "Not Found", """{"error":"Use POST /mcp for MCP JSON-RPC 2.0 requests"}""")
-                return
-            }
-            if (req.method != "POST") {
-                writeHttpResponse(out, 405, "Method Not Allowed", """{"error":"Use POST /mcp with JSON-RPC 2.0 payload"}""")
-                return
-            }
-            if (req.bodyTooLarge) {
-                writeHttpResponse(out, 413, "Payload Too Large", """{"error":"Request payload exceeds 64 KB limit"}""")
-                return
-            }
+                if (path != "/mcp") {
+                    writeHttpResponse(out, 404, "Not Found", """{"error":"Use POST /mcp for MCP JSON-RPC 2.0 requests"}""")
+                    return
+                }
+                if (req.method != "POST") {
+                    writeHttpResponse(out, 405, "Method Not Allowed", """{"error":"Use POST /mcp with JSON-RPC 2.0 payload"}""")
+                    return
+                }
+                if (req.bodyTooLarge) {
+                    writeHttpResponse(out, 413, "Payload Too Large", """{"error":"Request payload exceeds 64 KB limit"}""")
+                    return
+                }
 
-            val clientLabel = req.headers["x-mcp-client"]?.trim()?.take(48)?.takeIf { it.isNotEmpty() }
-                ?: req.headers["user-agent"]?.trim()?.take(48)?.takeIf { it.isNotEmpty() }
-                ?: "External MCP Client"
+                val clientLabel = req.headers["x-mcp-client"]?.trim()?.take(48)?.takeIf { it.isNotEmpty() }
+                    ?: req.headers["user-agent"]?.trim()?.take(48)?.takeIf { it.isNotEmpty() }
+                    ?: "External MCP Client"
 
-            val responseJson = processJsonRpc(req.body.toString(Charsets.UTF_8), clientLabel)
-            if (responseJson == null) {
-                // JSON-RPC Notification: HTTP 202 Accepted with empty body per MCP Streamable HTTP spec.
-                writeHttpResponse(out, 202, "Accepted", "")
-            } else {
-                writeHttpResponse(out, 200, "OK", responseJson)
+                val responseJson = processJsonRpc(req.body.toString(Charsets.UTF_8), clientLabel)
+                if (responseJson == null) {
+                    // JSON-RPC Notification: HTTP 202 Accepted with empty body per MCP Streamable HTTP spec.
+                    writeHttpResponse(out, 202, "Accepted", "")
+                } else {
+                    writeHttpResponse(out, 200, "OK", responseJson)
+                }
             }
+        } catch (_: IOException) {
+            // Includes TLS handshake rejection (e.g., plaintext client connecting to TLS socket) and client disconnects.
         }
     }
 
@@ -237,6 +266,13 @@ class McpLocalServer(
         if (authHeader.isNullOrBlank() || !authHeader.startsWith("Bearer ", ignoreCase = false)) return false
         return verifyRawToken(authHeader.substring(7).trim())
     }
+
+    /**
+     * Constant-time check verifying whether [candidate] matches this server's local MCP Bearer token.
+     * Used by relay transport clients to guarantee the local MCP secret is never reused for relay
+     * WebSocket registration headers.
+     */
+    fun matchesBearerToken(candidate: String?): Boolean = verifyRawToken(candidate)
 
     internal fun verifyRawToken(rawToken: String?): Boolean {
         if (rawToken.isNullOrBlank()) return false
@@ -507,11 +543,41 @@ class McpLocalServer(
             return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
         }
 
+        internal fun validateAndResolveBindAddress(
+            bindAddress: String,
+            advertisedHost: String,
+            scope: McpAccessScope,
+        ): InetAddress {
+            val trimmedBind = bindAddress.trim()
+            require(trimmedBind.isNotEmpty()) { "MCP bindAddress must not be blank." }
+            val addr = InetAddress.getByName(trimmedBind)
+            require(!addr.isAnyLocalAddress) {
+                "Wildcard bind address ($trimmedBind) is prohibited for MCP server."
+            }
+            when (scope) {
+                McpAccessScope.LOOPBACK,
+                McpAccessScope.REMOTE_PUBLIC,
+                McpAccessScope.INTERNET_RELAY,
+                -> require(addr.isLoopbackAddress) {
+                    "MCP scope ${scope.name} must bind strictly to a loopback address (127.0.0.1), not $trimmedBind."
+                }
+                McpAccessScope.LAN -> {
+                    require(addr is Inet4Address && McpRelayProtocol.isPrivateLanIpv4(addr.hostAddress ?: "")) {
+                        "MCP LAN scope must bind strictly to a private RFC-1918 Wi-Fi IPv4 address, not $trimmedBind."
+                    }
+                    require(advertisedHost.trim() == addr.hostAddress) {
+                        "MCP LAN advertisedHost ($advertisedHost) must match the bound Wi-Fi IPv4 address (${addr.hostAddress})."
+                    }
+                }
+            }
+            return addr
+        }
+
         internal fun isAllowedHostHeader(
             hostHeader: String?,
             advertisedHost: String,
             bindAddress: String,
-            scope: McpAccessScope = if (bindAddress == "0.0.0.0") McpAccessScope.LAN else McpAccessScope.LOOPBACK,
+            scope: McpAccessScope = McpAccessScope.LOOPBACK,
             allowedPublicHosts: Set<String> = emptySet(),
         ): Boolean {
             if (hostHeader.isNullOrBlank()) return false
@@ -521,15 +587,13 @@ class McpLocalServer(
                 add("localhost")
                 add("::1")
                 add(advertisedHost.lowercase(Locale.US))
-                if (bindAddress != "0.0.0.0") add(bindAddress.lowercase(Locale.US))
+                val lowerBind = bindAddress.lowercase(Locale.US)
+                if (lowerBind != "0.0.0.0" && lowerBind != "::") add(lowerBind)
                 if (scope == McpAccessScope.REMOTE_PUBLIC) {
                     allowedPublicHosts.forEach { add(it.lowercase(Locale.US)) }
                 }
             }
-            if (hostOnly in allowed) return true
-            return (scope == McpAccessScope.LAN || scope == McpAccessScope.REMOTE_PUBLIC) &&
-                bindAddress == "0.0.0.0" &&
-                McpRelayProtocol.isPrivateLanIpv4(hostOnly)
+            return hostOnly in allowed
         }
 
         internal fun isAllowedOriginHeader(

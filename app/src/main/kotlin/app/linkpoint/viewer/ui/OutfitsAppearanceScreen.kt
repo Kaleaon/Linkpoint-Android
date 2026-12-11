@@ -6,6 +6,8 @@ import app.linkpoint.viewer.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,7 +65,46 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
+/**
+ * Runs an outfit Wear/Add coroutine action at the UI boundary so recoverable inventory or network
+ * failures surface a clean status message instead of crashing uncaught on the main thread.
+ */
+internal suspend fun executeOutfitWearAction(
+    folderName: String,
+    replace: Boolean,
+    action: suspend () -> Boolean,
+): String = try {
+    val ok = action()
+    if (ok) {
+        if (replace) "Wearing $folderName" else "Added $folderName"
+    } else {
+        "Blocked by RLVa"
+    }
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    e.message?.takeIf { it.isNotBlank() }
+        ?: if (replace) "Could not wear $folderName" else "Could not add $folderName"
+}
+
+/**
+ * Runs an inventory folder fetch at the UI boundary, rethrowing [CancellationException] and
+ * returning a user-facing error message on failure (or `null` on success).
+ */
+internal suspend fun executeInventoryFolderFetch(
+    fallbackError: String = "Could not load inventory folder.",
+    fetch: suspend () -> Unit,
+): String? = try {
+    fetch()
+    null
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    e.message?.takeIf { it.isNotBlank() } ?: fallbackError
+}
 
 /**
  * **Outfits & Body Shape Studio**:
@@ -100,6 +141,7 @@ fun OutfitsAppearanceScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OutfitsAndWornTab(host: ViewerHost) {
     val inv by host.session.inventory.collectAsState()
@@ -117,13 +159,23 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
 
     LaunchedEffect(cofId, myOutfitsId) {
         loading = true
-        if (cofId != null && cofId !in inv.loaded) {
-            val _ = runCatching { host.session.fetchInventoryFolder(cofId) }
+        try {
+            var fetchError: String? = null
+            if (cofId != null && cofId !in inv.loaded) {
+                fetchError = executeInventoryFolderFetch("Could not load Current Outfit folder.") {
+                    host.session.fetchInventoryFolder(cofId)
+                }
+            }
+            if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
+                val outfitsErr = executeInventoryFolderFetch("Could not load My Outfits folder.") {
+                    host.session.fetchInventoryFolder(myOutfitsId)
+                }
+                if (fetchError == null) fetchError = outfitsErr
+            }
+            if (fetchError != null) status = fetchError
+        } finally {
+            loading = false
         }
-        if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
-            val _ = runCatching { host.session.fetchInventoryFolder(myOutfitsId) }
-        }
-        loading = false
     }
 
     val wornItems = cofId?.let { inv.items[it] }.orEmpty()
@@ -165,9 +217,23 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         onClick = {
                             scope.launch {
                                 loading = true
-                                if (cofId != null) { val _ = runCatching { host.session.fetchInventoryFolder(cofId) } }
-                                if (myOutfitsId != null) { val _ = runCatching { host.session.fetchInventoryFolder(myOutfitsId) } }
-                                loading = false
+                                try {
+                                    var fetchError: String? = null
+                                    if (cofId != null) {
+                                        fetchError = executeInventoryFolderFetch("Could not refresh Current Outfit folder.") {
+                                            host.session.fetchInventoryFolder(cofId)
+                                        }
+                                    }
+                                    if (myOutfitsId != null) {
+                                        val outfitsErr = executeInventoryFolderFetch("Could not refresh My Outfits folder.") {
+                                            host.session.fetchInventoryFolder(myOutfitsId)
+                                        }
+                                        if (fetchError == null) fetchError = outfitsErr
+                                    }
+                                    if (fetchError != null) status = fetchError
+                                } finally {
+                                    loading = false
+                                }
                             }
                         },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfits_refresh_button"),
@@ -227,52 +293,66 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 color = cs.surfaceContainerLow,
                 border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary)
-                    Text(
-                        text = folder.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ThemedHudChip(
-                        label = "Wear",
-                        icon = Icons.Filled.Checkroom,
-                        active = true,
-                        onClick = {
-                            scope.launch {
-                                val ok = host.session.wearOutfitFolder(folder.id, replace = true)
-                                status = if (ok) "Wearing ${folder.name}" else "Blocked by RLVa"
-                            }
-                        },
-                        modifier = Modifier.testTag("outfit_wear_${folder.id}"),
-                    )
-                    ThemedHudChip(
-                        label = "Add",
-                        onClick = {
-                            scope.launch {
-                                val ok = host.session.wearOutfitFolder(folder.id, replace = false)
-                                status = if (ok) "Added ${folder.name}" else "Blocked by RLVa"
-                            }
-                        },
-                        modifier = Modifier.testTag("outfit_add_${folder.id}"),
-                    )
-                    IconButton(
-                        onClick = { renameTarget = folder },
-                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_rename_${folder.id}"),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Rename outfit", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary)
+                        Text(
+                            text = folder.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
-                    IconButton(
-                        onClick = { deleteTarget = folder },
-                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_delete_${folder.id}"),
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete outfit", tint = cs.error, modifier = Modifier.size(18.dp))
+                        ThemedHudChip(
+                            label = "Wear",
+                            icon = Icons.Filled.Checkroom,
+                            active = true,
+                            onClick = {
+                                scope.launch {
+                                    status = executeOutfitWearAction(folder.name, replace = true) {
+                                        host.session.wearOutfitFolder(folder.id, replace = true)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_wear_${folder.id}"),
+                        )
+                        ThemedHudChip(
+                            label = "Add",
+                            onClick = {
+                                scope.launch {
+                                    status = executeOutfitWearAction(folder.name, replace = false) {
+                                        host.session.wearOutfitFolder(folder.id, replace = false)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_add_${folder.id}"),
+                        )
+                        IconButton(
+                            onClick = { renameTarget = folder },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfit_rename_${folder.id}"),
+                        ) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Rename outfit", modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(
+                            onClick = { deleteTarget = folder },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfit_delete_${folder.id}"),
+                        ) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete outfit", tint = cs.error, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
@@ -378,9 +458,14 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             onSave = { outfitName ->
                 showSaveOutfit = false
                 scope.launch {
-                    runCatching { host.session.saveCurrentOutfitAs(outfitName) }
-                        .onSuccess { status = if (it != null) "Saved outfit \"$outfitName\"" else "Could not save outfit" }
-                        .onFailure { status = it.message ?: "Save failed" }
+                    try {
+                        val savedId = host.session.saveCurrentOutfitAs(outfitName)
+                        status = if (savedId != null) "Saved outfit \"$outfitName\"" else "Could not save outfit"
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        status = e.message?.takeIf { it.isNotBlank() } ?: "Save failed"
+                    }
                 }
             },
         )
@@ -393,8 +478,12 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             initialName = pendingRename.name,
             onDismiss = { renameTarget = null },
             onRename = { newName ->
-                host.session.renameInventoryFolder(pendingRename.id, newName)
-                status = "Renamed outfit to \"$newName\""
+                try {
+                    host.session.renameInventoryFolder(pendingRename.id, newName)
+                    status = "Renamed outfit to \"$newName\""
+                } catch (e: Exception) {
+                    status = e.message?.takeIf { it.isNotBlank() } ?: "Rename failed"
+                }
                 renameTarget = null
             },
         )
@@ -409,9 +498,13 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             confirmButton = {
                 Button(
                     onClick = {
-                        host.session.purgeInventoryFolder(pendingDelete.id)
-                        host.session.removeInventoryFolder(pendingDelete.id)
-                        status = "Deleted outfit \"${pendingDelete.name}\""
+                        try {
+                            host.session.purgeInventoryFolder(pendingDelete.id)
+                            host.session.removeInventoryFolder(pendingDelete.id)
+                            status = "Deleted outfit \"${pendingDelete.name}\""
+                        } catch (e: Exception) {
+                            status = e.message?.takeIf { it.isNotBlank() } ?: "Delete failed"
+                        }
                         deleteTarget = null
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("delete_outfit_confirm"),

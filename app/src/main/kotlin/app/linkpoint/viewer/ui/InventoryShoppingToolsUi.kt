@@ -308,7 +308,9 @@ fun InventoryTexturePreviewDialog(
                         TextButton(
                             onClick = {
                                 scope.launch {
-                                    clipboard.setClipEntry(ClipData.newPlainText("Asset UUID", assetId.toString()).toClipEntry())
+                                    clipboard.setClipEntry(
+                                        ClipData.newPlainText("Texture UUID", assetId.toString()).toClipEntry(),
+                                    )
                                     copiedNotice = true
                                 }
                             },

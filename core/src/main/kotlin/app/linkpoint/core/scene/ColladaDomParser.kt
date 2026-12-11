@@ -25,7 +25,7 @@ internal object ColladaDomParser {
         val indices: IntArray,
     )
 
-    internal fun parseDocument(xmlBytes: ByteArray): Document {
+    internal fun parseDocument(xmlBytes: ByteArray, wrapErrors: Boolean = true): Document {
         val factory = DocumentBuilderFactory.newInstance()
         for ((feature, value) in listOf(
             "http://apache.org/xml/features/disallow-doctype-decl" to true,
@@ -35,6 +35,9 @@ internal object ColladaDomParser {
             val _ = runCatching { factory.setFeature(feature, value) }
         }
         factory.isExpandEntityReferences = false
+        if (!wrapErrors) {
+            return factory.newDocumentBuilder().parse(ByteArrayInputStream(xmlBytes))
+        }
         return try {
             factory.newDocumentBuilder().parse(ByteArrayInputStream(xmlBytes))
         } catch (e: Exception) {
