@@ -58,6 +58,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -531,6 +536,7 @@ fun WorldChatBar(
     onOpenFullChat: () -> Unit,
     modifier: Modifier = Modifier,
     onMessageSent: () -> Unit = {},
+    onDismissed: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
@@ -773,7 +779,22 @@ fun WorldChatBar(
                                 .fillMaxWidth()
                                 .focusRequester(focusRequester)
                                 .worldTextInputFocus(host.worldInput)
-                                .onFocusChanged { inputFocused = it.isFocused }
+                                .onPreviewKeyEvent { keyEvent ->
+                                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                                        focusManager.clearFocus()
+                                        onDismissed()
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                                .onFocusChanged { focusState ->
+                                    val wasFocused = inputFocused
+                                    inputFocused = focusState.isFocused
+                                    if (wasFocused && !focusState.isFocused) {
+                                        onDismissed()
+                                    }
+                                }
                                 .semantics {
                                     contentDescription = activeInputDescription
                                     commandError?.let { error(it) }

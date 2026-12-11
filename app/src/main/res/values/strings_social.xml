@@ -143,6 +143,11 @@
     <string name="social_info_detach">Detach</string>
     <string name="social_info_add_layer">Add Layer</string>
     <string name="social_info_copy_to_folder">Copy to Folder…</string>
+    <string name="social_info_create_link">Create Link…</string>
+    <string name="social_info_create_link_for">Create Link for \"%1$s\"</string>
+    <string name="social_info_restore_from_trash">Restore from Trash</string>
+    <string name="social_info_filter_all">All</string>
+    <string name="social_info_include_trash">Include Trash</string>
     <string name="social_info_delete_box">Delete Box</string>
     <string name="social_info_open_theme_layout_studio">Open Theme &amp; Layout Studio</string>
     <string name="social_info_search_loaded_folders_items">Search loaded folders &amp; items…</string>
