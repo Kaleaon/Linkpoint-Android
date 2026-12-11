@@ -22,14 +22,21 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - name: Verify executable permissions on gradlew, pre-commit hook, and material compiler
+      - name: Verify executable permissions on gradlew, hooks, material compiler, and CI scripts
         run: |
           test -x gradlew
           test -x .githooks/pre-commit
+          test -x .githooks/pre-push
           test -x tools/compile_materials.sh
+          test -x tools/ci/check_pinned_actions.sh
+          test -x tools/ci/check_repo_guardrails.sh
+          test -x tools/ci/apply_main_ruleset.sh
 
       - name: Verify workflow actions are SHA-pinned
         run: ./tools/ci/check_pinned_actions.sh
+
+      - name: Verify Dependabot and branch ruleset guardrails
+        run: ./tools/ci/check_repo_guardrails.sh
 
       # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
       # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
@@ -97,14 +104,21 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - name: Verify executable permissions on gradlew, pre-commit hook, and material compiler
+      - name: Verify executable permissions on gradlew, hooks, material compiler, and CI scripts
         run: |
           test -x gradlew
           test -x .githooks/pre-commit
+          test -x .githooks/pre-push
           test -x tools/compile_materials.sh
+          test -x tools/ci/check_pinned_actions.sh
+          test -x tools/ci/check_repo_guardrails.sh
+          test -x tools/ci/apply_main_ruleset.sh
 
       - name: Verify workflow actions are SHA-pinned
         run: ./tools/ci/check_pinned_actions.sh
+
+      - name: Verify Dependabot and branch ruleset guardrails
+        run: ./tools/ci/check_repo_guardrails.sh
 
       # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
       # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
