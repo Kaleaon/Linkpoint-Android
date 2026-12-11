@@ -26,9 +26,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material.icons.filled.WarningAmber
@@ -59,10 +61,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import java.util.Locale
 import java.util.UUID
 
 /** Record of a completed upload in the current studio session. */
@@ -174,7 +180,7 @@ internal fun ColladaToGltfPipelineCard(
                 )
                 PipelineStepPill(
                     stepNumber = "3",
-                    label = "Grid LLMesh",
+                    label = "Multi-LOD LLMesh",
                     done = meshInspection?.llMeshBytes?.isNotEmpty() == true &&
                         (stage == MeshConversionStage.GLTF_READY || stage == MeshConversionStage.DIRECT_GLTF_READY),
                     active = false,
@@ -287,6 +293,36 @@ internal fun ColladaToGltfPipelineCard(
                         "Grid LLMesh Payload",
                         AssetUploadLogic.formatByteSize(mesh.llMeshBytes.size),
                     )
+                }
+
+                // Multi-LOD & Physics Hull breakdown (matching Local Asset Upload Studio spec)
+                val pkg = mesh.lodPackage
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = cs.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("upload_mesh_lod_breakdown"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.commerce_upload_multi_lod_physics_hull),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.primary,
+                        )
+                        TelemetryStatRow("High LOD", "${pkg.highTriangles} tris")
+                        TelemetryStatRow("Medium LOD", "${pkg.mediumTriangles} tris")
+                        TelemetryStatRow("Low LOD", "${pkg.lowTriangles} tris")
+                        TelemetryStatRow("Lowest LOD", "${pkg.lowestTriangles} tris")
+                        TelemetryStatRow(
+                            "Physics Hull",
+                            "${pkg.physicsHullVertices} verts · 1 convex hull",
+                        )
+                    }
                 }
 
                 // Pre-flight 3D asset diagnostics summary (reversed normals / inverted UVs)
@@ -444,6 +480,8 @@ internal fun NonMeshAssetInspectionCard(
     inspection: AssetInspection,
     imagePreviewBitmap: Bitmap?,
     modifier: Modifier = Modifier,
+    bvhOptions: BvhEncodeOptions = BvhEncodeOptions(),
+    onBvhOptionsChanged: ((BvhEncodeOptions) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -478,42 +516,95 @@ internal fun NonMeshAssetInspectionCard(
                                 .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.small),
                         )
                     }
-                    TelemetryStatRow("Format", inspection.formatLabel)
+                    TelemetryStatRow("Source Format", inspection.formatLabel)
                     TelemetryStatRow(
-                        "Dimensions",
+                        "Source Dimensions",
                         if (inspection.widthPx > 0 && inspection.heightPx > 0) {
-                            "${inspection.widthPx} × ${inspection.heightPx} px" +
-                                if (inspection.isPowerOfTwo) " (Power-of-2)" else " (Non-POT, grid may rescale)"
+                            "${inspection.widthPx} × ${inspection.heightPx} px"
                         } else {
-                            "—"
+                            AssetUploadLogic.UNKNOWN_PLACEHOLDER
                         },
                     )
-                    TelemetryStatRow("Payload Size", AssetUploadLogic.formatByteSize(inspection.byteSize))
+                    TelemetryStatRow(
+                        "Encoded .j2c Output",
+                        if (inspection.encodedJ2cBytes != null) {
+                            val alphaTag = if (inspection.hasAlpha) " · Lossless Alpha" else ""
+                            val resizeTag = if (inspection.wasResizedForPot) " (Resized POT)" else " (POT)"
+                            "${inspection.encodedWidthPx} × ${inspection.encodedHeightPx}$resizeTag$alphaTag"
+                        } else {
+                            "Encoding…"
+                        },
+                    )
+                    TelemetryStatRow(
+                        "Encoded Payload",
+                        inspection.encodedJ2cBytes?.let { AssetUploadLogic.formatByteSize(it.size) }
+                            ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER,
+                    )
                 }
 
                 is AssetInspection.Animation -> {
-                    ThemedSectionTitle("Animation Pre-Flight")
+                    ThemedSectionTitle("Animation On-Device Encoder")
                     TelemetryStatRow("Format", inspection.formatLabel)
                     inspection.jointCount?.let { TelemetryStatRow("Skeleton Joints", "$it") }
                     inspection.frameCount?.let { TelemetryStatRow("Frames", "$it") }
                     inspection.priority?.let { TelemetryStatRow("Priority", "$it") }
                     TelemetryStatRow("Duration", AssetUploadLogic.formatDuration(inspection.durationSec))
-                    TelemetryStatRow("Payload Size", AssetUploadLogic.formatByteSize(inspection.byteSize))
+                    TelemetryStatRow(
+                        "Encoded .anim Size",
+                        inspection.encodedAnimBytes?.let { AssetUploadLogic.formatByteSize(it.size) }
+                            ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER,
+                    )
+                    if (inspection.isBvhSource && onBvhOptionsChanged != null) {
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                        Text(
+                            text = stringResource(R.string.commerce_upload_animation_priority_range),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            for (p in 0..6) {
+                                ThemedHudChip(
+                                    label = "$p",
+                                    active = bvhOptions.priority == p,
+                                    onClick = { onBvhOptionsChanged(bvhOptions.copy(priority = p)) },
+                                    modifier = Modifier.testTag("upload_anim_priority_$p"),
+                                )
+                            }
+                        }
+                        ThemedSwitchRow(
+                            title = "Loop Animation",
+                            summary = "Repeats playback continuously from start to end",
+                            checked = bvhOptions.loop,
+                            onCheckedChange = { checked ->
+                                onBvhOptionsChanged(bvhOptions.copy(loop = checked))
+                            },
+                            modifier = Modifier.testTag("upload_anim_loop_switch"),
+                        )
+                    }
                     inspection.warning?.let { warn ->
                         InlineWarningBanner(warn)
                     }
                 }
 
                 is AssetInspection.Sound -> {
-                    ThemedSectionTitle("Sound Pre-Flight")
+                    ThemedSectionTitle("Sound On-Device Transcoder")
                     TelemetryStatRow("Format", inspection.formatLabel)
                     inspection.channels?.let { ch ->
-                        TelemetryStatRow("Channels", if (ch == 1) "Mono (1)" else if (ch == 2) "Stereo (2)" else "$ch")
+                        TelemetryStatRow("Source Channels", if (ch == 1) "Mono (1)" else if (ch == 2) "Stereo (2)" else "$ch")
                     }
-                    inspection.sampleRateHz?.let { TelemetryStatRow("Sample Rate", "$it Hz") }
+                    inspection.sampleRateHz?.let { TelemetryStatRow("Source Sample Rate", "$it Hz") }
                     inspection.bitsPerSample?.let { TelemetryStatRow("Bit Depth", "$it-bit") }
                     TelemetryStatRow("Duration", AssetUploadLogic.formatDuration(inspection.durationSec))
-                    TelemetryStatRow("Payload Size", AssetUploadLogic.formatByteSize(inspection.byteSize))
+                    TelemetryStatRow(
+                        "Ogg Vorbis Output",
+                        inspection.encodedVorbisBytes?.let {
+                            val tag = if (inspection.wasTranscoded) "44.1 kHz Mono · " else ""
+                            "$tag${AssetUploadLogic.formatByteSize(it.size)}"
+                        } ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER,
+                    )
                     inspection.warning?.let { warn ->
                         InlineWarningBanner(warn)
                     }
@@ -540,7 +631,9 @@ internal fun NonMeshAssetInspectionCard(
                                 .border(1.dp, cs.outline, CircleShape),
                         )
                         Text(
-                            text = "Base Color RGBA(%.2f, %.2f, %.2f, %.2f)".format(
+                            text = String.format(
+                                Locale.US,
+                                "Base Color RGBA(%.2f, %.2f, %.2f, %.2f)",
                                 bc.getOrElse(0) { 1f },
                                 bc.getOrElse(1) { 1f },
                                 bc.getOrElse(2) { 1f },
@@ -549,7 +642,10 @@ internal fun NonMeshAssetInspectionCard(
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         )
                     }
-                    TelemetryStatRow("Metallic / Roughness", "%.2f / %.2f".format(inspection.parsed.metallicFactor, inspection.parsed.roughnessFactor))
+                    TelemetryStatRow(
+                        "Metallic / Roughness",
+                        String.format(Locale.US, "%.2f / %.2f", inspection.parsed.metallicFactor, inspection.parsed.roughnessFactor),
+                    )
                     TelemetryStatRow("Alpha Mode", inspection.parsed.alphaMode.name)
                     TelemetryStatRow("Payload Size", AssetUploadLogic.formatByteSize(inspection.byteSize))
                 }
@@ -713,6 +809,244 @@ private fun InlineWarningBanner(message: String) {
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurface,
             )
+        }
+    }
+}
+
+/**
+ * Pinned sticky bottom tray displaying the live server fee quote, Land Impact weights (for meshes),
+ * remaining L$ balance, insufficient-funds shortfall + balance refresh, and two-step actions
+ * (`Request Fee Quote` / `Recalculate` + `Confirm & Pay L$ X`).
+ */
+@Composable
+internal fun ServerFeeQuoteTray(
+    quoteState: UploadQuoteState,
+    balanceLinden: Int?,
+    payloadReadyForQuote: Boolean,
+    canConfirmUpload: Boolean,
+    hasUploadCap: Boolean,
+    uploading: Boolean,
+    onRequestQuote: () -> Unit,
+    onConfirmUpload: () -> Unit,
+    onRefreshBalance: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+
+    val quote: AssetUploadQuote? = when (quoteState) {
+        is UploadQuoteState.Quoted -> quoteState.quote
+        is UploadQuoteState.Confirming -> quoteState.quote
+        is UploadQuoteState.Uploading -> quoteState.quote
+        else -> null
+    }
+    val quoting = quoteState is UploadQuoteState.Quoting
+    val shortfall = AssetUploadLogic.balanceShortfall(balanceLinden, quote)
+    val remaining = AssetUploadLogic.remainingBalance(balanceLinden, quote)
+    val needsBalanceForPaidQuote = quote != null && quote.uploadPrice > 0 && balanceLinden == null
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("server_fee_quote_tray"),
+        shape = MaterialTheme.shapes.medium,
+        color = cs.surfaceContainerHigh,
+        border = BorderStroke(
+            width = 1.dp,
+            color = when {
+                shortfall > 0 || quoteState is UploadQuoteState.Failed || quoteState is UploadQuoteState.Expired -> cs.error.copy(alpha = 0.65f)
+                quote != null -> lp.ok.copy(alpha = 0.55f)
+                else -> cs.outlineVariant
+            },
+        ),
+        tonalElevation = 4.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.commerce_upload_server_fee_quote),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.6.sp,
+                    ),
+                    color = cs.onSurfaceVariant,
+                )
+                val (badgeLabel, badgeTint) = when (quoteState) {
+                    UploadQuoteState.Idle -> "Unquoted" to cs.onSurfaceVariant
+                    UploadQuoteState.Quoting -> "Quoting…" to cs.primary
+                    is UploadQuoteState.Quoted -> if (quoteState.quote.uploadPrice == 0) {
+                        "Free Upload" to lp.ok
+                    } else {
+                        "Quoted" to lp.ok
+                    }
+                    is UploadQuoteState.Confirming -> "Confirming…" to cs.primary
+                    is UploadQuoteState.Uploading -> "Uploading…" to cs.primary
+                    is UploadQuoteState.Expired -> "Quote Expired" to cs.error
+                    is UploadQuoteState.Failed -> "Quote Failed" to cs.error
+                }
+                Surface(
+                    shape = MaterialTheme.shapes.extraSmall,
+                    color = badgeTint.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, badgeTint.copy(alpha = 0.45f)),
+                ) {
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = badgeTint,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+
+            if (quoting) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+
+            if (quote != null && quote.landImpact != null) {
+                val li = quote.landImpact
+                val dl = quote.downloadCost?.let { String.format(Locale.US, "%.1f", it) }
+                    ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER
+                val ph = quote.physicsCost?.let { String.format(Locale.US, "%.1f", it) }
+                    ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER
+                val sv = quote.serverCost?.let { String.format(Locale.US, "%.1f", it) }
+                    ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER
+                Text(
+                    text = stringResource(R.string.commerce_upload_land_impact_breakdown, li.toString(), dl, ph, sv),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("quote_land_impact_row"),
+                )
+            }
+
+            // Quoted Fee -> Remaining Balance row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val feeText = AssetUploadLogic.formatLindenOrPlaceholder(quote?.uploadPrice)
+                val remText = AssetUploadLogic.formatLindenOrPlaceholder(remaining)
+                Text(
+                    text = stringResource(R.string.commerce_upload_quoted_fee_remaining, feeText, remText),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontFeatureSettings = "tnum",
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = if (shortfall > 0) cs.error else cs.onSurface,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quote_fee_summary"),
+                )
+            }
+
+            if (quoteState is UploadQuoteState.Failed) {
+                Text(
+                    text = quoteState.message,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                    modifier = Modifier.testTag("quote_error_text"),
+                )
+            } else if (quoteState is UploadQuoteState.Expired) {
+                Text(
+                    text = quoteState.message,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                    modifier = Modifier.testTag("quote_error_text"),
+                )
+            }
+
+            if (shortfall > 0 || needsBalanceForPaidQuote) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = cs.errorContainer.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("quote_insufficient_balance_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = if (shortfall > 0) {
+                                "Insufficient L$ balance (shortfall: ${AssetUploadLogic.formatLindenOrPlaceholder(shortfall)})"
+                            } else {
+                                "Live L$ balance unavailable — refresh before paying"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onErrorContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = onRefreshBalance,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("quote_refresh_balance_btn"),
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.commerce_upload_refresh_balance))
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onRequestQuote,
+                    enabled = payloadReadyForQuote && hasUploadCap && !quoting && !uploading,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("upload_request_quote_btn"),
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (quote != null) "Recalculate" else "Request Quote")
+                }
+
+                val confirmLabel = when {
+                    uploading -> "Uploading…"
+                    quote == null -> "Get Fee Quote First"
+                    quote.uploadPrice == 0 -> "Confirm Free Upload"
+                    else -> "Confirm & Pay ${AssetUploadLogic.formatLindenOrPlaceholder(quote.uploadPrice)}"
+                }
+                Button(
+                    onClick = onConfirmUpload,
+                    enabled = canConfirmUpload && hasUploadCap && !quoting && !uploading,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("upload_submit_btn"),
+                ) {
+                    Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = confirmLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }

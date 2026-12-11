@@ -53,6 +53,7 @@ object Caps {
         "ChatSessionRequest",
         "ReadOfflineMsgs",
         "SimulatorFeatures",
+        "UpdateAvatarAppearance",
     )
 
     data class SeedResult(

@@ -62,8 +62,8 @@ data class InventoryFolder(
     val typeDefault: Int,
     val version: Int,
 ) {
-    /** System root and default-typed folders (`typeDefault != -1`) cannot be renamed, moved, or deleted. */
-    val isProtectedDefault: Boolean get() = typeDefault != -1
+    /** System root and default-typed folders (`typeDefault != -1`) except user outfits (`FT_OUTFIT = 47`) cannot be renamed, moved, or deleted. */
+    val isProtectedDefault: Boolean get() = typeDefault != -1 && typeDefault != 47
 }
 
 data class InventoryItem(
@@ -330,7 +330,7 @@ data class InventoryState(
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
     fun trashFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 14 }?.id
 
-    /** True when [folderId] is the root folder or carries a protected system `typeDefault != -1`. */
+    /** True when [folderId] is the root folder or carries a protected system `typeDefault != -1` (excluding `FT_OUTFIT = 47`). */
     fun isProtectedFolder(folderId: UUID): Boolean {
         if (folderId == rootId) return true
         val folder = folders[folderId] ?: return false
@@ -1238,22 +1238,6 @@ sealed class PaymentSubmissionResult {
     data class Rejected(val reason: PaymentValidationResult) : PaymentSubmissionResult()
     data object Disconnected : PaymentSubmissionResult()
 }
-
-/**
- * Pre-upload fee quote returned by the simulator's `NewFileAgentInventory` (or `MeshUploadFlag`)
- * capability before committing raw asset bytes and debiting L$.
- */
-data class AssetUploadQuote(
-    val assetType: String,
-    val inventoryType: String,
-    val assetName: String,
-    val uploadPrice: Int,
-    val uploaderUrl: String,
-    val resourceCost: Double? = null,
-    val streamingCost: Double? = null,
-    val physicsCost: Double? = null,
-    val quotedAtMs: Long = 0L,
-)
 
 /** Raised when a one-time simulator `uploader` capability URL has expired and a fresh quote is required. */
 class UploadQuoteExpiredException(message: String) : java.io.IOException(message)

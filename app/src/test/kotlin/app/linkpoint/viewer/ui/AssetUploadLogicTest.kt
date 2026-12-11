@@ -1,12 +1,19 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.audio.TranscodedAudioResult
+import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.model.UploadQuoteExpiredException
+import app.linkpoint.core.scene.AnimDecoder
+import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
+import app.linkpoint.core.scene.LlMesh
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.UUID
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -37,6 +44,22 @@ class AssetUploadLogicTest {
         </COLLADA>
     """.trimIndent().toByteArray(Charsets.UTF_8)
 
+    private fun sampleQuote(uploadPrice: Int = 18): AssetUploadQuote = AssetUploadQuote(
+        assetType = "mesh",
+        inventoryType = "object",
+        assetTypeCode = 49,
+        invTypeCode = 6,
+        folderId = UUID.randomUUID(),
+        name = "Chair",
+        description = "Uploaded from Linkpoint",
+        nextOwnerMask = AssetUploadLogic.PERM_MOVE or AssetUploadLogic.PERM_COPY or AssetUploadLogic.PERM_TRANSFER,
+        uploaderUrl = "https://sim.example.test/upload/1234",
+        uploadPrice = uploadPrice,
+        downloadCost = 1.4,
+        physicsCost = 0.6,
+        serverCost = 0.5,
+    )
+
     @Test
     fun detectsAssetKindsFromExtensionAndMagicBytes() {
         assertEquals(UploadAssetKind.MESH, AssetUploadLogic.detectKind("chair.dae", minimalCollada, UploadAssetKind.IMAGE))
@@ -49,10 +72,11 @@ class AssetUploadLogicTest {
             AssetUploadLogic.detectKind("wood.gltf", """{"materials":[{"pbrMetallicRoughness":{}}]}""".toByteArray(), UploadAssetKind.MESH),
         )
         assertEquals(UploadAssetKind.TEXT, AssetUploadLogic.detectKind("door.lsl", "default { state_entry() {} }".toByteArray(), UploadAssetKind.MESH))
+        assertEquals(6, UploadAssetKind.MESH.defaultFolderType)
     }
 
     @Test
-    fun colladaUploadIsGatedUntilGltfConversionCompletes() {
+    fun uploadReadinessBlocksUntilTranscodingAndServerFeeQuoteWithSufficientBalanceSucceed() {
         val mesh = AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
             daeBytes = minimalCollada,
             fileName = "chair.dae",
@@ -63,9 +87,19 @@ class AssetUploadLogicTest {
         assertNotNull(mesh.conversionResult)
         assertTrue(mesh.llMeshBytes.isNotEmpty())
 
-        // Pending conversion MUST block grid upload
+        // Multi-LOD LLMesh round-trips cleanly through LlMesh.decode
+        val decodedMesh = LlMesh.decode(mesh.llMeshBytes)
+        assertTrue(decodedMesh.faces.isNotEmpty())
+        assertTrue(mesh.lodPackage.mediumTriangles >= 1)
+        assertTrue(mesh.lodPackage.lowTriangles >= 1)
+        assertTrue(mesh.lodPackage.lowestTriangles >= 1)
+        assertTrue(mesh.lodPackage.physicsHullVertices >= 3)
+
+        val quote = sampleQuote(uploadPrice = 18)
+
+        // Pending conversion MUST block both quote and grid upload
         assertFalse(
-            AssetUploadLogic.isReadyForGridUpload(
+            AssetUploadLogic.isPayloadReadyForQuote(
                 kind = UploadAssetKind.MESH,
                 meshStage = MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION,
                 inspection = mesh,
@@ -73,8 +107,6 @@ class AssetUploadLogicTest {
                 parseError = null,
             ),
         )
-
-        // Converting in progress MUST block grid upload
         assertFalse(
             AssetUploadLogic.isReadyForGridUpload(
                 kind = UploadAssetKind.MESH,
@@ -82,12 +114,14 @@ class AssetUploadLogicTest {
                 inspection = mesh,
                 rawBytes = minimalCollada,
                 parseError = null,
+                quoteState = UploadQuoteState.Quoted(quote),
+                balanceLinden = 420,
             ),
         )
 
-        // Completed Collada -> glTF conversion unlocks grid upload
+        // Transcoding done unlocks Step 1 (quote), but unquoted state MUST block Step 2 (confirm)
         assertTrue(
-            AssetUploadLogic.isReadyForGridUpload(
+            AssetUploadLogic.isPayloadReadyForQuote(
                 kind = UploadAssetKind.MESH,
                 meshStage = MeshConversionStage.GLTF_READY,
                 inspection = mesh,
@@ -95,11 +129,150 @@ class AssetUploadLogicTest {
                 parseError = null,
             ),
         )
+        assertFalse(
+            AssetUploadLogic.isReadyForGridUpload(
+                kind = UploadAssetKind.MESH,
+                meshStage = MeshConversionStage.GLTF_READY,
+                inspection = mesh,
+                rawBytes = minimalCollada,
+                parseError = null,
+                quoteState = UploadQuoteState.Idle,
+                balanceLinden = 420,
+            ),
+        )
+
+        // Insufficient balance or unknown balance MUST disable paid confirmation
+        assertFalse(
+            AssetUploadLogic.isReadyForGridUpload(
+                kind = UploadAssetKind.MESH,
+                meshStage = MeshConversionStage.GLTF_READY,
+                inspection = mesh,
+                rawBytes = minimalCollada,
+                parseError = null,
+                quoteState = UploadQuoteState.Quoted(quote),
+                balanceLinden = 10,
+            ),
+        )
+        assertEquals(8, AssetUploadLogic.balanceShortfall(10, quote))
+        assertFalse(
+            AssetUploadLogic.isReadyForGridUpload(
+                kind = UploadAssetKind.MESH,
+                meshStage = MeshConversionStage.GLTF_READY,
+                inspection = mesh,
+                rawBytes = minimalCollada,
+                parseError = null,
+                quoteState = UploadQuoteState.Quoted(quote),
+                balanceLinden = null,
+            ),
+        )
+
+        // Completed transcoding + server quote + sufficient balance unlocks confirmation
+        assertTrue(
+            AssetUploadLogic.isReadyForGridUpload(
+                kind = UploadAssetKind.MESH,
+                meshStage = MeshConversionStage.GLTF_READY,
+                inspection = mesh,
+                rawBytes = minimalCollada,
+                parseError = null,
+                quoteState = UploadQuoteState.Quoted(quote),
+                balanceLinden = 420,
+            ),
+        )
+        assertEquals(402, AssetUploadLogic.remainingBalance(420, quote))
+        assertEquals(0, AssetUploadLogic.balanceShortfall(420, quote))
+
+        // Free upload (uploadPrice == 0) is allowed even if balance is null
+        assertTrue(
+            AssetUploadLogic.isReadyForGridUpload(
+                kind = UploadAssetKind.MESH,
+                meshStage = MeshConversionStage.GLTF_READY,
+                inspection = mesh,
+                rawBytes = minimalCollada,
+                parseError = null,
+                quoteState = UploadQuoteState.Quoted(sampleQuote(uploadPrice = 0)),
+                balanceLinden = null,
+            ),
+        )
     }
 
     @Test
-    fun inspectsWavPcmAndBvhAnimationHeaders() {
-        // 1 second of mono 44100Hz 16-bit PCM WAV (88200 bytes data)
+    fun unknownBalancesAndUnquotedFeesRenderPlaceholderDash() {
+        assertEquals("—", AssetUploadLogic.formatLindenOrPlaceholder(null))
+        assertEquals("L$ 18", AssetUploadLogic.formatLindenOrPlaceholder(18))
+        assertEquals("L$ 1,250", AssetUploadLogic.formatLindenOrPlaceholder(1250))
+        assertNull(AssetUploadLogic.remainingBalance(null, sampleQuote(18)))
+        assertNull(AssetUploadLogic.remainingBalance(420, null))
+    }
+
+    @Test
+    fun encodesJ2cImageAndBvhAnimationWithCleanRoundTrip() {
+        // 16x16 RGBA image -> .j2c -> J2kDecoder round-trip
+        val w = 16
+        val h = 16
+        val rgba = ByteArray(w * h * 4)
+        for (i in 0 until w * h) {
+            rgba[i * 4] = ((i * 3) and 0xFF).toByte()
+            rgba[i * 4 + 1] = ((i * 5) and 0xFF).toByte()
+            rgba[i * 4 + 2] = ((i * 7) and 0xFF).toByte()
+            rgba[i * 4 + 3] = if (i % 2 == 0) 0 else 255.toByte()
+        }
+        val imgInspection = AssetUploadLogic.encodeImagePixelsToJ2c(
+            sourceBytes = rgba,
+            fileName = "icon.png",
+            widthPx = w,
+            heightPx = h,
+            components = 4,
+            pixels = rgba,
+        )
+        assertNotNull(imgInspection.encodedJ2cBytes)
+        assertTrue(imgInspection.hasAlpha)
+        assertEquals(16, imgInspection.encodedWidthPx)
+        assertEquals(16, imgInspection.encodedHeightPx)
+        val decodedImg = J2kDecoder.decode(imgInspection.encodedJ2cBytes!!)
+        assertEquals(4, decodedImg.components)
+        assertArrayEquals(rgba, decodedImg.data)
+
+        // BVH -> .anim v1.0 -> AnimDecoder round-trip
+        val bvh = """
+            HIERARCHY
+            ROOT hip
+            {
+              OFFSET 0.0 0.0 0.0
+              CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+              JOINT torso
+              {
+                OFFSET 0.0 10.0 0.0
+                CHANNELS 3 Zrotation Xrotation Yrotation
+                End Site
+                {
+                  OFFSET 0.0 5.0 0.0
+                }
+              }
+            }
+            MOTION
+            Frames: 4
+            Frame Time: 0.1
+            0 0 0 0 0 0 0 0 0
+            0 1 0 10 0 0 0 15 0
+            0 2 0 20 0 0 0 30 0
+            0 1 0 10 0 0 0 15 0
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val animInspection = AssetUploadLogic.inspectAnimation(
+            bytes = bvh,
+            fileName = "wave.bvh",
+            bvhOptions = BvhEncodeOptions(priority = 4, loop = true),
+        )
+        assertTrue(animInspection.isBvhSource)
+        assertNotNull(animInspection.encodedAnimBytes)
+        assertNull(animInspection.warning)
+        val decodedAnim = AnimDecoder.decode(animInspection.encodedAnimBytes!!)
+        assertEquals(4, decodedAnim.basePriority)
+        assertTrue(decodedAnim.loop)
+        assertTrue(decodedAnim.joints.isNotEmpty())
+    }
+
+    @Test
+    fun inspectsWavPcmAndRequiresTranscodedVorbisBeforeQuote() {
         val dataSize = 88200
         val wav = ByteBuffer.allocate(44 + dataSize).order(ByteOrder.LITTLE_ENDIAN).apply {
             put("RIFF".toByteArray(Charsets.US_ASCII))
@@ -117,30 +290,45 @@ class AssetUploadLogicTest {
             putInt(dataSize)
         }.array()
 
-        val sound = AssetUploadLogic.inspectSound(wav, "beep.wav")
-        assertEquals(1, sound.channels)
-        assertEquals(44100, sound.sampleRateHz)
-        assertEquals(16, sound.bitsPerSample)
-        assertEquals(1.0f, sound.durationSec)
-        assertNull(sound.warning)
+        // Without Vorbis transcoding, WAV is NOT ready for quote
+        val unencodedSound = AssetUploadLogic.inspectSound(wav, "beep.wav", transcoded = null)
+        assertEquals(1, unencodedSound.channels)
+        assertEquals(44100, unencodedSound.sampleRateHz)
+        assertEquals(16, unencodedSound.bitsPerSample)
+        assertEquals(1.0f, unencodedSound.durationSec)
+        assertNull(unencodedSound.warning)
+        assertFalse(
+            AssetUploadLogic.isPayloadReadyForQuote(
+                kind = UploadAssetKind.SOUND,
+                meshStage = MeshConversionStage.NO_FILE,
+                inspection = unencodedSound,
+                rawBytes = wav,
+                parseError = null,
+            ),
+        )
 
-        val bvh = """
-            HIERARCHY
-            ROOT hip
-            {
-              JOINT torso
-              {
-              }
-            }
-            MOTION
-            Frames: 60
-            Frame Time: 0.0333333
-        """.trimIndent().toByteArray(Charsets.UTF_8)
-        val anim = AssetUploadLogic.inspectAnimation(bvh, "wave.bvh")
-        assertEquals(2, anim.jointCount)
-        assertEquals(60, anim.frameCount)
-        assertNotNull(anim.durationSec)
-        assertNull(anim.warning)
+        // With transcoded Ogg Vorbis bytes attached, WAV IS ready for quote
+        val encodedSound = AssetUploadLogic.inspectSound(
+            wav,
+            "beep.wav",
+            transcoded = TranscodedAudioResult(
+                oggVorbisBytes = "OggS\u0000\u0002vorbis".toByteArray(Charsets.US_ASCII),
+                durationSec = 1.0f,
+                sampleRateHz = 44100,
+                channels = 1,
+                wasAlreadyOgg = false,
+            ),
+        )
+        assertTrue(encodedSound.wasTranscoded)
+        assertTrue(
+            AssetUploadLogic.isPayloadReadyForQuote(
+                kind = UploadAssetKind.SOUND,
+                meshStage = MeshConversionStage.NO_FILE,
+                inspection = encodedSound,
+                rawBytes = wav,
+                parseError = null,
+            ),
+        )
     }
 
     @Test
@@ -165,13 +353,7 @@ class AssetUploadLogicTest {
         assertNull(AssetUploadLogic.quoteFeeForDisplay(UploadAssetKind.MESH, UploadQuoteState.Quoting))
 
         // Simulator returns dynamic L$23 mesh quote -> transitions to Confirming and exposes L$23
-        val dynamicQuote = AssetUploadQuote(
-            assetType = "mesh",
-            inventoryType = "mesh",
-            assetName = "Cyber Chair",
-            uploadPrice = 23,
-            uploaderUrl = "https://sim.example/cap/uploader/123",
-        )
+        val dynamicQuote = sampleQuote(uploadPrice = 23)
         val confirming = AssetUploadLogic.transitionAfterQuoteResult(Result.success(dynamicQuote))
         assertTrue(confirming is UploadQuoteState.Confirming)
         assertEquals(23, AssetUploadLogic.quoteFeeForDisplay(UploadAssetKind.MESH, confirming))
@@ -227,13 +409,7 @@ class AssetUploadLogicTest {
             PaymentValidationResult.Valid(0),
             AssetUploadLogic.validateUploadFeeBalance(quotedFeeLinden = 0, currentBalance = null),
         )
-        val freeQuote = AssetUploadQuote(
-            assetType = "mesh",
-            inventoryType = "mesh",
-            assetName = "OpenSim Box",
-            uploadPrice = 0,
-            uploaderUrl = "https://opensim.example/cap/uploader/free",
-        )
+        val freeQuote = sampleQuote(uploadPrice = 0)
         assertEquals(0, AssetUploadLogic.quoteFeeForDisplay(UploadAssetKind.MESH, UploadQuoteState.Confirming(freeQuote)))
 
         // Negative quoted fee is rejected

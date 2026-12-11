@@ -610,7 +610,7 @@ class LindenPaymentTest {
             assertEquals(27, quote.uploadPrice)
             assertEquals("http://sim.test/cap/uploader/once", quote.uploaderUrl)
             assertEquals(3.5, quote.resourceCost ?: 0.0, 1e-6)
-            assertEquals(2.1, quote.streamingCost ?: 0.0, 1e-6)
+            assertEquals(2.1, quote.downloadCost ?: 0.0, 1e-6)
             assertEquals(1.4, quote.physicsCost ?: 0.0, 1e-6)
             assertFalse(
                 "Quoting must not POST raw bytes to uploader URL yet",
