@@ -400,8 +400,64 @@ class ViewerHost(
     val autoReconnect = MutableStateFlow(prefs.autoReconnect)
     val notifyImGroup = MutableStateFlow(prefs.notifyImGroup)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
-    /** True while MainActivity is started; message notifications post only when false. */
-    val appInForeground = MutableStateFlow(true)
+    /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
+    val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
+    /** Manages scoped Wi-Fi and bounded-timeout partial wake locks for session resilience. */
+    val powerAndWifiLocks: PowerAndWifiLockManager = PowerAndWifiLockManager.create(app)
+    /** Counted UI Activity tracker decoupling session persistence from Activity lifecycles. */
+    val lifecycleTracker: SessionLifecycleTracker = SessionLifecycleTracker(
+        onTransition = { inForeground -> onAppForegroundChanged(inForeground) },
+    )
+    val visibleActivityCount: StateFlow<Int> = lifecycleTracker.visibleActivityCount
+    /** True while at least one UI Activity is started; message notifications post only when false. */
+    val appInForeground: StateFlow<Boolean> = lifecycleTracker.appInForeground
+
+    fun onActivityStarted() = lifecycleTracker.onActivityStarted()
+
+    fun onActivityStopped() = lifecycleTracker.onActivityStopped()
+
+    private fun onAppForegroundChanged(inForeground: Boolean) {
+        bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
+        if (inForeground && session.state.value != ConnectionState.DISCONNECTED) {
+            connectivityObserver.refreshNow()
+        }
+    }
+
+    private fun activeGridLabel(): String =
+        (retainedGrid ?: Grid.byKey(prefs.gridKey, customGrids.value)).label
+
+    private fun syncForegroundService(statusOverride: String? = null) {
+        val st = session.state.value
+        val vs = session.voice.state.value
+        val pa = parcelAudio.state.value
+        val voiceActive = vs == VoiceSessionState.CONNECTED || vs == VoiceSessionState.CONNECTING
+        val mediaActive = pa.isAnyStreamActive
+        val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
+        val intent = Intent(app, ViewerService::class.java)
+            .putExtra(ViewerService.EXTRA_STATE, st.name)
+            .putExtra(ViewerService.EXTRA_GRID_NAME, activeGridLabel())
+            .putExtra(ViewerService.EXTRA_REGION_NAME, regionName)
+            .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, voiceActive)
+            .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
+            .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
+            .apply {
+                if (!statusOverride.isNullOrBlank()) {
+                    putExtra(ViewerService.EXTRA_STATUS, statusOverride)
+                }
+            }
+        scope.launch(Dispatchers.Main) {
+            runCatching { ContextCompat.startForegroundService(app, intent) }
+                .onFailure { t ->
+                    bugReporter.recordBreadcrumb("service", "Foreground service sync skipped: ${t.message ?: t::class.simpleName}")
+                }
+        }
+    }
+
+    private fun stopSessionForegroundService() {
+        connectivityObserver.stop()
+        powerAndWifiLocks.releaseAll()
+        runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
+    }
 
     // Retained for auto-relogin only (Lumiya keeps authParams in memory for the
     // process lifetime). Cleared on explicit logout / alt switch; never persisted
@@ -574,7 +630,7 @@ class ViewerHost(
             ),
         )
         worldInput.refreshConnectedGamepads()
-        connectivityObserver.start()
+        connectivityObserver.refreshNow()
         bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
         bugReporter.contextProvider = {
             AutoBugReporter.SessionContextSnapshot(
@@ -611,7 +667,16 @@ class ViewerHost(
                     if (st == ConnectionState.CONNECTED) {
                         bugReporter.recordBreadcrumb("network", "Network handover (gen=$gen); probing active transport")
                         scope.launch {
-                            session.probeOrReconnectAfterHandover()
+                            powerAndWifiLocks.withWakeLock("network_handover") {
+                                session.probeOrReconnectAfterHandover()
+                            }
+                        }
+                    } else if (st == ConnectionState.RECONNECTING) {
+                        bugReporter.recordBreadcrumb("network", "Network restored while reconnecting (gen=$gen); rebinding transport")
+                        scope.launch {
+                            powerAndWifiLocks.withWakeLock("network_rebind") {
+                                session.rebindActiveTransport()
+                            }
                         }
                     }
                 } else {
@@ -623,7 +688,21 @@ class ViewerHost(
         scope.launch {
             session.state.collect { st ->
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
+                if (st == ConnectionState.CONNECTING) {
+                    connectivityObserver.start()
+                    powerAndWifiLocks.syncWifiLock(keepWifiOn = keepWifiOn.value, sessionActive = true)
+                    syncForegroundService()
+                }
+                if (st == ConnectionState.RECONNECTING) {
+                    connectivityObserver.start()
+                    powerAndWifiLocks.syncWifiLock(keepWifiOn = keepWifiOn.value, sessionActive = true)
+                    powerAndWifiLocks.acquireHandshakeWakeLock("session_reconnecting")
+                    syncForegroundService()
+                }
                 if (st == ConnectionState.CONNECTED) {
+                    powerAndWifiLocks.releaseHandshakeWakeLock("session_reconnecting")
+                    connectivityObserver.start()
+                    powerAndWifiLocks.syncWifiLock(keepWifiOn = keepWifiOn.value, sessionActive = true)
                     wasConnected = true
                     userInitiatedLogout = false
                     lastDisconnectNotice.value = null
@@ -639,10 +718,15 @@ class ViewerHost(
                     }
                     aoProfile.value = prefs.loadAoProfile(activeAccountKey())
                     evaluateAoNow()
+                    syncForegroundService()
                 }
                 if (st == ConnectionState.DISCONNECTED) {
+                    powerAndWifiLocks.releaseHandshakeWakeLock("session_reconnecting")
                     errorRecoveryManager.clearActiveError()
-                    runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
+                    val willAutoReconnect = wasConnected && userWantsConnected && autoReconnect.value && !userInitiatedLogout
+                    if (SessionLifecycleTracker.shouldStopService(st, willAutoReconnect, explicitDisconnect = userInitiatedLogout)) {
+                        stopSessionForegroundService()
+                    }
                     userInitiatedLogout = false
                     hoverSyncJob?.cancel()
                     localHoverHeight.value = 0f
@@ -659,7 +743,8 @@ class ViewerHost(
                         activeSetName = aoProfile.value.activeSet().name,
                     )
                     sharedRenderPool.clear()
-                    if (wasConnected && userWantsConnected && autoReconnect.value) {
+                    if (willAutoReconnect) {
+                        syncForegroundService(statusOverride = "Reconnecting…")
                         scheduleAutoReconnect()
                     }
                     wasConnected = false
@@ -775,6 +860,9 @@ class ViewerHost(
                     r?.second?.takeIf { it.isNotBlank() }?.let { name ->
                         lastKnownRegionName = name
                         bugReporter.recordBreadcrumb("region", "Entered region $name")
+                        if (session.state.value == ConnectionState.CONNECTED || session.state.value == ConnectionState.RECONNECTING) {
+                            syncForegroundService()
+                        }
                     }
                 }
         }
@@ -855,15 +943,7 @@ class ViewerHost(
                 .collect { (vs, pa) ->
                     bugReporter.recordBreadcrumb("voice", "Voice=${vs.name} Music=${pa.music.name}")
                     if (session.state.value == ConnectionState.CONNECTED || session.state.value == ConnectionState.RECONNECTING) {
-                        val voiceActive = vs == VoiceSessionState.CONNECTED || vs == VoiceSessionState.CONNECTING
-                        val mediaActive = pa.isAnyStreamActive
-                        withContext(Dispatchers.Main) {
-                            val intent = Intent(app, ViewerService::class.java)
-                                .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, voiceActive)
-                                .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
-                                .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
-                            runCatching { ContextCompat.startForegroundService(app, intent) }
-                        }
+                        syncForegroundService()
                     }
                 }
         }
@@ -898,6 +978,11 @@ class ViewerHost(
         loginJob?.cancel()
         loginJob = scope.launch {
             val cleanToken = LoginClient.sanitizeMfaToken(mfaToken)
+            val heldBackgroundWakeLock = !appInForeground.value
+            if (heldBackgroundWakeLock) {
+                powerAndWifiLocks.acquireHandshakeWakeLock("login_handshake")
+            }
+            connectivityObserver.start()
             try {
                 val req = LoginRequest(
                     grid = grid,
@@ -946,7 +1031,7 @@ class ViewerHost(
                 session.voice.gridKey = grid.key
                 session.connect(result)
                 loginUi.value = LoginUi.Idle
-                withContext(Dispatchers.Main) { ContextCompat.startForegroundService(app, Intent(app, ViewerService::class.java)) }
+                syncForegroundService()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 loginUi.value = LoginUi.Idle
                 throw e
@@ -965,11 +1050,23 @@ class ViewerHost(
                 } else {
                     loginUi.value = LoginUi.Failed(e.message)
                 }
+                if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
+                    stopSessionForegroundService()
+                }
             } catch (e: IllegalArgumentException) {
                 loginUi.value = LoginUi.Failed(e.message ?: "Check the details you entered")
+                if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
+                    stopSessionForegroundService()
+                }
             } catch (e: Exception) {
                 loginUi.value = LoginUi.Failed("Could not connect: ${e.message ?: e::class.simpleName}")
+                if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
+                    stopSessionForegroundService()
+                }
             } finally {
+                if (heldBackgroundWakeLock) {
+                    powerAndWifiLocks.releaseHandshakeWakeLock("login_handshake")
+                }
                 if (loginJob === kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]) {
                     loginJob = null
                 }
@@ -979,6 +1076,8 @@ class ViewerHost(
 
     /** Immediately cancels any in-flight login HTTP request, region handshake, or logout wait. */
     fun cancelLogin() {
+        userWantsConnected = false
+        autoReconnectJob?.cancel()
         loginJob?.cancel()
         loginJob = null
         loginUi.value = LoginUi.Idle
@@ -986,8 +1085,10 @@ class ViewerHost(
             userInitiatedLogout = true
             scope.launch {
                 session.cancelConnection()
-                runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
+                stopSessionForegroundService()
             }
+        } else if (session.state.value == ConnectionState.DISCONNECTED) {
+            stopSessionForegroundService()
         }
     }
 
@@ -1183,49 +1284,52 @@ class ViewerHost(
         val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, name) }
         if (name.isBlank() || secret.isEmpty()) return
         autoReconnectJob = scope.launch {
-            repeat(10) { attempt ->
-                if (!userWantsConnected || !autoReconnect.value) return@launch
-                if (session.state.value == ConnectionState.CONNECTED) return@launch
-                if (!networkMonitor.isOnline.value) {
-                    bugReporter.recordBreadcrumb("session", "Auto-reconnect waiting for network connectivity")
-                    networkMonitor.isOnline.first { it }
+            connectivityObserver.start()
+            try {
+                repeat(10) { attempt ->
                     if (!userWantsConnected || !autoReconnect.value) return@launch
                     if (session.state.value == ConnectionState.CONNECTED) return@launch
-                }
-                bugReporter.recordBreadcrumb("session", "Auto-reconnect attempt ${attempt + 1}")
-                withContext(Dispatchers.Main) {
-                    runCatching {
-                        ContextCompat.startForegroundService(
-                            app,
-                            Intent(app, ViewerService::class.java)
-                                .putExtra(ViewerService.EXTRA_STATUS, "Reconnecting…"),
-                        )
+                    if (!networkMonitor.isOnline.value) {
+                        bugReporter.recordBreadcrumb("session", "Auto-reconnect waiting for network connectivity")
+                        syncForegroundService(statusOverride = "Waiting for network…")
+                        networkMonitor.isOnline.first { it }
+                        if (!userWantsConnected || !autoReconnect.value) return@launch
+                        if (session.state.value == ConnectionState.CONNECTED) return@launch
                     }
+                    bugReporter.recordBreadcrumb("session", "Auto-reconnect attempt ${attempt + 1}")
+                    syncForegroundService(statusOverride = "Reconnecting…")
+                    delay(3_000L)
+                    if (!userWantsConnected || session.state.value != ConnectionState.DISCONNECTED) return@launch
+                    val shouldStopAfterAttempt = powerAndWifiLocks.withWakeLock("auto_reconnect_attempt") {
+                        login(
+                            grid = grid,
+                            name = name,
+                            password = secret,
+                            remember = true,
+                            start = "last",
+                            mfaToken = "",
+                            savePassword = prefs.savePasswordEnabled,
+                            tosAccepted = true,
+                        )
+                        // Wait for the attempt to resolve.
+                        var waitedMs = 0L
+                        while (waitedMs < 45_000L && userWantsConnected) {
+                            if (session.state.value == ConnectionState.CONNECTED) return@withWakeLock true
+                            val ui = loginUi.value
+                            if (ui is LoginUi.NeedsMfa) return@withWakeLock true
+                            if (ui is LoginUi.Failed && session.state.value == ConnectionState.DISCONNECTED) break
+                            delay(500L); waitedMs += 500L
+                        }
+                        session.state.value == ConnectionState.CONNECTED
+                    }
+                    if (shouldStopAfterAttempt) return@launch
                 }
-                delay(3_000L)
-                if (!userWantsConnected || session.state.value != ConnectionState.DISCONNECTED) return@launch
-                login(
-                    grid = grid,
-                    name = name,
-                    password = secret,
-                    remember = true,
-                    start = "last",
-                    mfaToken = "",
-                    savePassword = prefs.savePasswordEnabled,
-                    tosAccepted = true,
-                )
-                // Wait for the attempt to resolve.
-                var waitedMs = 0L
-                while (waitedMs < 45_000L && userWantsConnected) {
-                    if (session.state.value == ConnectionState.CONNECTED) return@launch
-                    val ui = loginUi.value
-                    if (ui is LoginUi.NeedsMfa) return@launch
-                    if (ui is LoginUi.Failed && session.state.value == ConnectionState.DISCONNECTED) break
-                    delay(500L); waitedMs += 500L
+                bugReporter.recordBreadcrumb("session", "Auto-reconnect gave up after 10 attempts")
+            } finally {
+                if (session.state.value == ConnectionState.DISCONNECTED) {
+                    stopSessionForegroundService()
                 }
-                if (session.state.value == ConnectionState.CONNECTED) return@launch
             }
-            bugReporter.recordBreadcrumb("session", "Auto-reconnect gave up after 10 attempts")
         }
     }
 
@@ -1315,7 +1419,7 @@ class ViewerHost(
             notificationDrawerOpen.value = false
             pendingWebLinkModal.value = null
             session.logout()
-            app.stopService(Intent(app, ViewerService::class.java))
+            stopSessionForegroundService()
         }
     }
 
@@ -1540,6 +1644,14 @@ class ViewerHost(
     }
 
     fun setAutoReconnect(on: Boolean) { prefs.autoReconnect = on; autoReconnect.value = on }
+    fun setKeepWifiOn(on: Boolean) {
+        prefs.keepWifiOn = on
+        keepWifiOn.value = on
+        val active = session.state.value == ConnectionState.CONNECTED ||
+            session.state.value == ConnectionState.CONNECTING ||
+            session.state.value == ConnectionState.RECONNECTING
+        powerAndWifiLocks.syncWifiLock(keepWifiOn = on, sessionActive = active)
+    }
     fun setNotifyImGroup(on: Boolean) { prefs.notifyImGroup = on; notifyImGroup.value = on }
     fun setNotifyLocalChat(on: Boolean) { prefs.notifyLocalChat = on; notifyLocalChat.value = on }
 
@@ -2596,7 +2708,7 @@ class ViewerHost(
                 profileTarget.value = null
                 pendingTeleportPrompt.value = null
                 session.logout()
-                app.stopService(Intent(app, ViewerService::class.java))
+                stopSessionForegroundService()
                 repeat(40) {
                     if (session.state.value == ConnectionState.DISCONNECTED) return@repeat
                     delay(100L)
