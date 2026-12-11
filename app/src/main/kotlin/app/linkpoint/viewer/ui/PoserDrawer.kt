@@ -20,13 +20,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -48,6 +45,10 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Black Dragon–inspired **Avatar Poser Studio** drawer docked inside the 3D World viewport.
@@ -111,7 +112,7 @@ fun PoserDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (preset in AvatarPoser.BUILT_IN_PRESETS) {
-                    FilterChip(
+                    ThemedChip(
                         selected = poseState.activePresetName == preset.name,
                         onClick = { host.applyPosePreset(preset) },
                         label = { Text(preset.name) },
@@ -131,7 +132,7 @@ fun PoserDrawer(
                 ) {
                     for (preset in customPresets) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            FilterChip(
+                            ThemedChip(
                                 selected = poseState.activePresetName == preset.name,
                                 onClick = { host.applyPosePreset(preset) },
                                 label = { Text(preset.name) },
@@ -158,7 +159,7 @@ fun PoserDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (group in PoseBoneGroup.entries) {
-                    FilterChip(
+                    ThemedChip(
                         selected = selectedGroup == group,
                         onClick = {
                             selectedGroup = group
@@ -179,7 +180,7 @@ fun PoserDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (joint in selectedGroup.joints) {
-                    FilterChip(
+                    ThemedChip(
                         selected = activeJoint.boneName == joint.boneName,
                         onClick = { selectedBone = joint.boneName },
                         label = { Text(joint.displayName) },
@@ -239,7 +240,7 @@ fun PoserDrawer(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
+                ThemedTextField(
                     value = saveName,
                     onValueChange = { saveName = it.take(32) },
                     label = { Text(stringResource(R.string.world_poser_save_pose_name)) },
@@ -248,7 +249,7 @@ fun PoserDrawer(
                         .weight(1f)
                         .testTag("poser_save_name_input"),
                 )
-                OutlinedButton(
+                ThemedButton(
                     onClick = {
                         host.saveCurrentPosePreset(saveName)
                         saveName = ""
@@ -257,6 +258,7 @@ fun PoserDrawer(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("poser_save_preset_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))

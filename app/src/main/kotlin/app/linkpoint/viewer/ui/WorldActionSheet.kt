@@ -34,15 +34,10 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -71,6 +66,10 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Resolve a display label for an in-world object using simulator ObjectProperties, known names,
@@ -310,7 +309,7 @@ fun WorldActionSheet(
                         AvatarRenderOverride.ALWAYS_RENDER to "Always Render",
                         AvatarRenderOverride.ALWAYS_JELLYDOLL to "JellyDoll",
                     )) {
-                        FilterChip(
+                        ThemedChip(
                             selected = curOverride == ov,
                             onClick = { host.setAvatarOverride(targetId, ov) },
                             label = { Text(lbl) },
@@ -522,7 +521,7 @@ fun WorldActionSheet(
                             color = cs.onSurfaceVariant,
                         )
                     }
-                    Button(
+                    ThemedButton(
                         onClick = {
                             session.buyObject(obj.localId, props.saleType, props.salePrice)
                             statusMsg = "Purchase request sent (L$${props.salePrice})"
@@ -556,21 +555,23 @@ fun WorldActionSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (validOwnerId != null) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = { host.openProfile(validOwnerId, ownerName.takeUnless { it == "—" } ?: "Owner") },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_details_owner_profile"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.world_world_action_owner_profile))
                         }
                     }
                     if (validCreatorId != null && validCreatorId != validOwnerId) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = { host.openProfile(validCreatorId, creatorName.takeUnless { it == "—" } ?: "Creator") },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_details_creator_profile"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.world_world_action_creator_profile))
                         }
@@ -583,7 +584,7 @@ fun WorldActionSheet(
         if (showEdit && !hit.isAvatar) {
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
             ThemedSectionTitle("Object Name & Description")
-            OutlinedTextField(
+            ThemedTextField(
                 value = editName,
                 onValueChange = { editName = it.take(63) },
                 label = { Text(stringResource(R.string.world_world_action_object_name)) },
@@ -598,7 +599,7 @@ fun WorldActionSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
+                ThemedTextField(
                     value = editDesc,
                     onValueChange = { editDesc = it.take(127) },
                     label = { Text(stringResource(R.string.world_build_studio_description)) },
@@ -608,13 +609,14 @@ fun WorldActionSheet(
                         .worldTextInputFocus(host.worldInput)
                         .testTag("world_edit_desc_input"),
                 )
-                OutlinedButton(
+                ThemedButton(
                     onClick = {
                         session.renameObject(obj.localId, editName, editDesc)
                         statusMsg = "Updated name & description"
                         showEdit = false
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_edit_save_meta"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) { Text(stringResource(R.string.world_world_action_save_info)) }
             }
         }
@@ -750,9 +752,10 @@ fun ObjectDetailsDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(
+            ThemedButton(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                variant = ThemedButtonVariant.TEXT,
             ) { Text(stringResource(R.string.world_build_studio_close)) }
         },
         title = { Text(displayName) },
@@ -768,7 +771,7 @@ fun ObjectDetailsDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
+                    ThemedButton(
                         onClick = {
                             session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
                             feedback = "Touched $displayName"
@@ -777,29 +780,32 @@ fun ObjectDetailsDialog(
                     ) { Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch") }
 
                     if (isSeated) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 session.standUp()
                                 feedback = "Standing up"
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_stand"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) { Text(stringResource(R.string.world_world_action_stand)) }
                     } else if (targetId != null) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 val ok = session.sitOn(targetId)
                                 feedback = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_sit"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit") }
                     }
 
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = {
                             host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
                             feedback = "3D Beacon set"
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_beacon"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.world_world_action_beacon)) }
                 }
                 feedback?.let {

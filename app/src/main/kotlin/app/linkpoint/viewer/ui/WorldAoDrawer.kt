@@ -21,18 +21,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import app.linkpoint.viewer.ui.components.SafeListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -58,6 +53,10 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * In-world **Client-Side Animation Overrider (AO)** manager sheet docked directly in the World HUD.
@@ -131,7 +130,7 @@ fun WorldAoDrawer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 for (set in profile.sets) {
-                    FilterChip(
+                    ThemedChip(
                         selected = set.id == activeSet.id,
                         onClick = { host.selectAoSet(set.id) },
                         label = { Text("${set.name} (${set.totalAnimationCount()})") },
@@ -219,7 +218,7 @@ fun WorldAoDrawer(
                 for (slot in AoSlot.entries) {
                     val count = activeSet.animationsFor(slot).size
                     val suffix = if (count > 0) " ($count)" else ""
-                    FilterChip(
+                    ThemedChip(
                         selected = selectedSlot == slot,
                         onClick = { selectedSlot = slot },
                         label = { Text("${slot.shortLabel}$suffix") },
@@ -330,7 +329,7 @@ fun WorldAoDrawer(
             onDismissRequest = { showCreateSetDialog = false },
             title = { Text(stringResource(R.string.world_world_ao_new_ao_set)) },
             text = {
-                OutlinedTextField(
+                ThemedTextField(
                     value = newSetName,
                     onValueChange = { newSetName = it },
                     label = { Text(stringResource(R.string.world_world_ao_set_name)) },
@@ -343,7 +342,7 @@ fun WorldAoDrawer(
                 )
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         host.createAoSet(newSetName)
                         showCreateSetDialog = false
@@ -352,7 +351,7 @@ fun WorldAoDrawer(
                 ) { Text(stringResource(R.string.world_world_ao_create)) }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateSetDialog = false }) { Text(stringResource(R.string.world_world_ao_cancel)) }
+                ThemedButton(onClick = { showCreateSetDialog = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.world_world_ao_cancel)) }
             },
         )
     }
@@ -372,7 +371,7 @@ fun WorldAoDrawer(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = animSearch,
                         onValueChange = { animSearch = it },
                         label = { Text(stringResource(R.string.world_world_ao_filter_animations)) },
@@ -398,7 +397,7 @@ fun WorldAoDrawer(
                             )
                             val animFolder = inv.folders.values.firstOrNull { it.typeDefault == 20 }
                             if (animFolder != null) {
-                                OutlinedButton(
+                                ThemedButton(
                                     onClick = {
                                         scope.launch {
                                             loadingAnimFolder = true
@@ -407,6 +406,7 @@ fun WorldAoDrawer(
                                         }
                                     },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    variant = ThemedButtonVariant.OUTLINED,
                                 ) {
                                     Text(stringResource(R.string.world_world_ao_load_animations_folder))
                                 }
@@ -439,7 +439,7 @@ fun WorldAoDrawer(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAnimPicker = false }) { Text(stringResource(R.string.world_world_ao_done)) }
+                ThemedButton(onClick = { showAnimPicker = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.world_world_ao_done)) }
             },
         )
     }
@@ -482,7 +482,7 @@ fun AddAnimationToAoDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (slot in AoSlot.entries) {
-                        FilterChip(
+                        ThemedChip(
                             selected = chosenSlot == slot,
                             onClick = { chosenSlot = slot },
                             label = { Text(slot.shortLabel) },
@@ -493,7 +493,7 @@ fun AddAnimationToAoDialog(
             }
         },
         confirmButton = {
-            Button(
+            ThemedButton(
                 onClick = {
                     host.addAnimationToAo(chosenSlot, item)
                     if (!profile.enabled) host.setAoEnabled(true)
@@ -503,7 +503,7 @@ fun AddAnimationToAoDialog(
             ) { Text(stringResource(R.string.world_world_ao_add_to, chosenSlot.shortLabel)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.world_world_ao_cancel)) }
+            ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.world_world_ao_cancel)) }
         },
     )
 }

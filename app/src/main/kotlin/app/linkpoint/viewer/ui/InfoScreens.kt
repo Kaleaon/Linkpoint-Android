@@ -97,6 +97,10 @@ import java.util.Date
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -328,7 +332,7 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             }
         }
-        OutlinedTextField(
+        ThemedTextField(
             value = filterQuery,
             onValueChange = { filterQuery = it },
             placeholder = {
@@ -411,7 +415,7 @@ fun InventoryScreen(host: ViewerHost) {
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f).linkpointPoliteStatus(),
                 )
-                TextButton(onClick = { outfitNotice = null }) { Text("Dismiss") }
+                ThemedButton(onClick = { outfitNotice = null }, variant = ThemedButtonVariant.TEXT) { Text("Dismiss") }
             }
         }
         error?.let { errText ->
@@ -423,9 +427,10 @@ fun InventoryScreen(host: ViewerHost) {
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 if (canRetryInventoryLoad) {
-                    TextButton(
+                    ThemedButton(
                         onClick = { inventoryLoadAttempt++ },
                         modifier = Modifier.align(Alignment.End).testTag("inventory_retry_load"),
+                        variant = ThemedButtonVariant.TEXT,
                     ) { Text("Retry") }
                 }
             }
@@ -566,7 +571,7 @@ fun InventoryScreen(host: ViewerHost) {
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = newFolderName,
                         onValueChange = { newFolderName = it },
                         label = { Text("Folder name") },
@@ -579,7 +584,7 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         val nameToCreate = newFolderName
                         createFolderParentId = null
@@ -591,7 +596,7 @@ fun InventoryScreen(host: ViewerHost) {
                 ) { Text("Create") }
             },
             dismissButton = {
-                TextButton(onClick = { createFolderParentId = null }) { Text("Cancel") }
+                ThemedButton(onClick = { createFolderParentId = null }, variant = ThemedButtonVariant.TEXT) { Text("Cancel") }
             },
         )
     }
@@ -603,7 +608,7 @@ fun InventoryScreen(host: ViewerHost) {
             onDismissRequest = { renamingTarget = null },
             title = { Text(if (isFolder) "Rename Folder" else "Rename Item") },
             text = {
-                OutlinedTextField(
+                ThemedTextField(
                     value = renameText,
                     onValueChange = { renameText = it },
                     label = { Text("New name") },
@@ -615,7 +620,7 @@ fun InventoryScreen(host: ViewerHost) {
                 )
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         val updatedName = renameText
                         renamingTarget = null
@@ -630,7 +635,7 @@ fun InventoryScreen(host: ViewerHost) {
                 ) { Text("Save") }
             },
             dismissButton = {
-                TextButton(onClick = { renamingTarget = null }) { Text("Cancel") }
+                ThemedButton(onClick = { renamingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text("Cancel") }
             },
         )
     }
@@ -658,7 +663,7 @@ fun InventoryScreen(host: ViewerHost) {
                     modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = moveSearchQuery,
                         onValueChange = { moveSearchQuery = it },
                         label = { Text("Filter destination folders") },
@@ -720,7 +725,7 @@ fun InventoryScreen(host: ViewerHost) {
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { movingTarget = null }) { Text("Cancel") }
+                ThemedButton(onClick = { movingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text("Cancel") }
             },
         )
     }
@@ -743,7 +748,7 @@ fun InventoryScreen(host: ViewerHost) {
                     modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = copySearchQuery,
                         onValueChange = { copySearchQuery = it },
                         label = { Text("Filter destination folders") },
@@ -801,7 +806,7 @@ fun InventoryScreen(host: ViewerHost) {
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { copyingTarget = null }) { Text("Cancel") }
+                ThemedButton(onClick = { copyingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text("Cancel") }
             },
         )
     }
@@ -815,7 +820,7 @@ fun InventoryScreen(host: ViewerHost) {
                 Text("Permanently delete \"${target.name}\"? This cannot be undone.")
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
@@ -832,7 +837,7 @@ fun InventoryScreen(host: ViewerHost) {
                 ) { Text("Delete Permanently") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmPermanentDelete = null }) { Text("Cancel") }
+                ThemedButton(onClick = { confirmPermanentDelete = null }, variant = ThemedButtonVariant.TEXT) { Text("Cancel") }
             },
         )
     }
@@ -844,7 +849,7 @@ fun InventoryScreen(host: ViewerHost) {
             title = { Text("Empty Trash?") },
             text = { Text("Permanently delete all folders and items inside your Trash folder?") },
             confirmButton = {
-                Button(
+                ThemedButton(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
@@ -858,7 +863,7 @@ fun InventoryScreen(host: ViewerHost) {
                 ) { Text("Empty Trash") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmEmptyTrash = false }) { Text("Cancel") }
+                ThemedButton(onClick = { confirmEmptyTrash = false }, variant = ThemedButtonVariant.TEXT) { Text("Cancel") }
             },
         )
     }
@@ -899,7 +904,7 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         confirmLandmarkTeleport = null
                         if (assetId != null) {
@@ -910,7 +915,7 @@ fun InventoryScreen(host: ViewerHost) {
                 ) { Text("Teleport") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLandmarkTeleport = null }) { Text("Cancel") }
+                ThemedButton(onClick = { confirmLandmarkTeleport = null }, variant = ThemedButtonVariant.TEXT) { Text("Cancel") }
             },
         )
     }
@@ -998,11 +1003,11 @@ fun InventoryScreen(host: ViewerHost) {
             },
             confirmButton = {
                 if (notecardError != null && !notecardLoading) {
-                    Button(onClick = { notecardReloadNonce++ }) {
+                    ThemedButton(onClick = { notecardReloadNonce++ }) {
                         Text(stringResource(R.string.action_retry))
                     }
                 } else if (!notecardLoading) {
-                    Button(
+                    ThemedButton(
                         onClick = {
                             val currentBody = notecardBody.orEmpty()
                             readingNotecard = null
@@ -1017,7 +1022,7 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { readingNotecard = null }) { Text("Close") }
+                ThemedButton(onClick = { readingNotecard = null }, variant = ThemedButtonVariant.TEXT) { Text("Close") }
             },
         )
     }
@@ -1355,7 +1360,7 @@ private fun InventoryActionBottomSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             for ((slotId, slotName) in AttachmentPoints.ALL) {
-                                FilterChip(
+                                ThemedChip(
                                     selected = false,
                                     onClick = {
                                         onDismiss()
@@ -1836,9 +1841,10 @@ fun GroupsScreen(host: ViewerHost) {
                                 active = isTagActive,
                                 onClick = { host.session.activateGroup(if (isTagActive) null else g.id) },
                             )
-                            FilledTonalButton(
+                            ThemedButton(
                                 onClick = { host.groupTarget.value = g.id to g.name },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("group_open_chat_${g.id}"),
+                                variant = ThemedButtonVariant.TONAL,
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -1866,7 +1872,7 @@ fun GroupsScreen(host: ViewerHost) {
                                 .selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            FilterChip(
+                            ThemedChip(
                                 selected = selectedGroupFilter == null,
                                 onClick = { selectedGroupFilter = null },
                                 label = { Text("All") },
@@ -1874,7 +1880,7 @@ fun GroupsScreen(host: ViewerHost) {
                             groups.forEach { g ->
                                 val count = liveNotices.count { it.groupId == g.id }
                                 if (count > 0 || selectedGroupFilter == g.id) {
-                                    FilterChip(
+                                    ThemedChip(
                                         selected = selectedGroupFilter == g.id,
                                         onClick = { selectedGroupFilter = if (selectedGroupFilter == g.id) null else g.id },
                                         label = { Text("${g.name} ($count)") },
@@ -1909,7 +1915,7 @@ fun GroupsScreen(host: ViewerHost) {
             title = { Text("Leave ${grp.name}?") },
             text = { Text("You will forfeit your group role and title unless re-invited.") },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         host.session.leaveGroup(grp.id)
                         confirmLeave = null
@@ -1918,7 +1924,7 @@ fun GroupsScreen(host: ViewerHost) {
                 ) { Text("Leave") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLeave = null }) { Text("Cancel") }
+                ThemedButton(onClick = { confirmLeave = null }, variant = ThemedButtonVariant.TEXT) { Text("Cancel") }
             },
         )
     }
@@ -2032,7 +2038,7 @@ internal fun GroupNoticeCard(
                         }
                         if (notice.attachmentState == NoticeAttachmentState.AVAILABLE) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
+                                ThemedButton(
                                     onClick = { host.session.acceptGroupNoticeAttachment(notice) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
@@ -2040,11 +2046,12 @@ internal fun GroupNoticeCard(
                                 ) {
                                     Text("Save Attachment")
                                 }
-                                OutlinedButton(
+                                ThemedButton(
                                     onClick = { host.session.declineGroupNoticeAttachment(notice) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("notice_decline_attachment_${notice.id}"),
+                                    variant = ThemedButtonVariant.OUTLINED,
                                 ) {
                                     Text("Decline")
                                 }
@@ -2064,22 +2071,24 @@ internal fun GroupNoticeCard(
                     shareCalendarIcs(ctx, Ics.fileName(event.summary), icsContent)
                 }
                 if (isEventLike) {
-                    FilledTonalButton(
+                    ThemedButton(
                         onClick = onExportIcs,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
+                        variant = ThemedButtonVariant.TONAL,
                     ) {
                         Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Add Event (.ics)")
                     }
                 } else {
-                    TextButton(
+                    ThemedButton(
                         onClick = onExportIcs,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -2276,7 +2285,7 @@ fun OffersBanner(host: ViewerHost) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Button(
+                ThemedButton(
                     onClick = { host.session.acceptOffer(first) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -2284,16 +2293,17 @@ fun OffersBanner(host: ViewerHost) {
                 ) {
                     Text(acceptLabel)
                 }
-                OutlinedButton(
+                ThemedButton(
                     onClick = { host.session.declineOffer(first) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("offer_decline_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text("Decline")
                 }
                 if (blockableSenderId != null) {
-                    TextButton(
+                    ThemedButton(
                         onClick = {
                             host.session.declineOffer(first)
                             host.session.muteEntity(
@@ -2305,6 +2315,7 @@ fun OffersBanner(host: ViewerHost) {
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("offer_block_button"),
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Text("Block", color = MaterialTheme.colorScheme.error)
                     }

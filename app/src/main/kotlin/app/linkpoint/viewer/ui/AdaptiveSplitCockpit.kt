@@ -31,8 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
-import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 
 /** Switchable docked supporting pane tabs for Tablets & Foldables (>= 840dp). */
@@ -57,18 +56,9 @@ fun AdaptiveSplitCockpitPane(
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val headerBg = when (pack.navChrome) {
-        NavChrome.LCARS_SPLIT_FRAME -> cs.surface
-        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> cs.background
-        NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE,
-        NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA,
-        -> cs.surfaceContainerHigh
-        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
-        NavChrome.STARGATE_COMMAND, NavChrome.PSP_XMB -> cs.surfaceContainerLow
-        else -> cs.surfaceContainerLow
-    }
+    val headerBg = look.headerBackground
 
     Column(
         modifier = modifier

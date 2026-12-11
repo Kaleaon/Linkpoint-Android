@@ -43,6 +43,8 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 enum class GridSplashTab(val label: String) {
     SPLASH("Splash"),
@@ -161,7 +163,7 @@ fun GridSplashPanel(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    TextButton(onClick = onClearDestination) { Text("Clear") }
+                    ThemedButton(onClick = onClearDestination, variant = ThemedButtonVariant.TEXT) { Text("Clear") }
                 }
             }
         }
@@ -297,9 +299,10 @@ private fun GridInfoDetails(
         if (!info?.helpUrl.isNullOrBlank()) InfoKeyValue("Help", info.helpUrl)
         if (!info?.registerUrl.isNullOrBlank()) InfoKeyValue("Sign Up", info.registerUrl)
 
-        OutlinedButton(
+        ThemedButton(
             onClick = onRefresh,
             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+            variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
@@ -366,16 +369,17 @@ private fun SlurlWebView(
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = {
                             lastLoaded = ""
                             retryCount++
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Text("Reload")
                     }
-                    Button(
+                    ThemedButton(
                         onClick = {
                             runCatching {
                                 context.startActivity(

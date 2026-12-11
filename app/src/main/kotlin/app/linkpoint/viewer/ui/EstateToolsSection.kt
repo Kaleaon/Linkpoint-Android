@@ -22,6 +22,9 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Land Ownership (Buy / Reclaim / Deed to Group) & Estate Administration (Covenant, Broadcast,
@@ -59,7 +62,7 @@ fun EstateToolsSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
+            ThemedButton(
                 onClick = { confirmAction = "BUY" },
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("parcel_buy_btn"),
             ) {
@@ -67,9 +70,10 @@ fun EstateToolsSection(
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.settings_estate_tools_buy_land))
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = { confirmAction = "RECLAIM" },
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("parcel_reclaim_btn"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Text(stringResource(R.string.settings_estate_tools_reclaim))
             }
@@ -78,9 +82,10 @@ fun EstateToolsSection(
         if (groups.isNotEmpty()) {
             Box {
                 val chosenName = groups.firstOrNull { it.id == selectedDeedGroup }?.name ?: "Choose Group"
-                OutlinedButton(
+                ThemedButton(
                     onClick = { groupMenuOpen = true },
                     modifier = Modifier.fillMaxWidth(),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) { Text(stringResource(R.string.settings_estate_tools_deed_group, chosenName)) }
                 DropdownMenu(expanded = groupMenuOpen, onDismissRequest = { groupMenuOpen = false }) {
                     for (g in groups) {
@@ -91,10 +96,11 @@ fun EstateToolsSection(
                     }
                 }
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = { confirmAction = "DEED" },
                 enabled = selectedDeedGroup != null,
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("parcel_deed_btn"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(Icons.Filled.Gavel, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
@@ -117,17 +123,18 @@ fun EstateToolsSection(
         } else {
             Text(stringResource(R.string.settings_estate_tools_fetching_estate_covenant), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        OutlinedButton(
+        ThemedButton(
             onClick = {
                 host.session.requestEstateCovenant()
                 onStatus("Requested estate covenant.")
             },
             modifier = Modifier.fillMaxWidth().testTag("estate_refresh_covenant_btn"),
+            variant = ThemedButtonVariant.OUTLINED,
         ) { Text(stringResource(R.string.settings_estate_tools_refresh_estate_covenant)) }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         ThemedSectionTitle("Estate Manager Actions")
-        OutlinedTextField(
+        ThemedTextField(
             value = broadcastMsg,
             onValueChange = { broadcastMsg = it.take(254) },
             label = { Text(stringResource(R.string.settings_estate_tools_broadcast_region_notice_message)) },
@@ -138,7 +145,7 @@ fun EstateToolsSection(
                 .testTag("estate_broadcast_input"),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
+            ThemedButton(
                 onClick = {
                     val sender = host.session.selfId?.let { host.session.knownName(it) } ?: "Estate Manager"
                     host.session.sendEstateOwnerMessage("simulatormessage", listOf(sender, broadcastMsg.trim()))
@@ -152,29 +159,32 @@ fun EstateToolsSection(
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.settings_estate_tools_broadcast))
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = {
                     host.session.sendEstateOwnerMessage("gettopscripts")
                     onStatus("Requested Top Scripts report.")
                 },
                 modifier = Modifier.weight(1f),
+                variant = ThemedButtonVariant.OUTLINED,
             ) { Text(stringResource(R.string.settings_estate_tools_top_scripts)) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
+            ThemedButton(
                 onClick = { confirmAction = "RESTART" },
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("estate_restart_btn"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.settings_estate_tools_restart_2m))
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = {
                     host.session.sendEstateOwnerMessage("restart", listOf("-1"))
                     onStatus("Requested region restart cancellation.")
                 },
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("estate_cancel_restart_btn"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) { Text(stringResource(R.string.settings_estate_tools_cancel_restart)) }
         }
     }
@@ -191,7 +201,7 @@ fun EstateToolsSection(
             title = { Text(title) },
             text = { Text(body) },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         when (act) {
                             "BUY" -> { host.session.buyCurrentParcel(); onStatus("Sent parcel purchase request.") }
@@ -212,7 +222,7 @@ fun EstateToolsSection(
                 ) { Text(stringResource(R.string.settings_estate_tools_confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmAction = null }) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+                ThemedButton(onClick = { confirmAction = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
         )
     }
