@@ -383,6 +383,56 @@ class PerGridCacheIsolationTest {
         assertNull(manager.textures.get("k"))
     }
 
+    @Test
+    fun switchGridWithDeferredIndexingPreservesIsolationAndIndexesTargetGrid() {
+        val root = File(tempRoot, "deferred-switch-grid")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val agniPayload = ByteArray(1024) { 0x11 }
+        val osgridPayload = ByteArray(2048) { 0x22 }
+
+        // Seed both grids on disk in an initial session.
+        val seeder = AssetCacheManager(
+            initialRootDir = root,
+            initialTotalLimitBytes = 64L * 1024L * 1024L,
+            initialGridKey = agniKey,
+        )
+        seeder.textures.putImmediate("shared-key", agniPayload)
+        assertTrue(seeder.switchGrid(osgridKey))
+        seeder.textures.putImmediate("shared-key", osgridPayload)
+
+        // Cold-launch with eagerScan = false on Agni (like ViewerHost).
+        val manager = AssetCacheManager(
+            initialRootDir = root,
+            initialTotalLimitBytes = 64L * 1024L * 1024L,
+            initialGridKey = agniKey,
+            eagerScan = false,
+        )
+        assertFalse("Initial grid should defer indexing when eagerScan = false", manager.textures.isIndexed())
+        assertEquals(0, manager.textures.entryCount())
+
+        // No-op switch to the same grid must preserve deferred-indexing state.
+        assertFalse(manager.switchGrid(agniKey))
+        assertFalse(manager.textures.isIndexed())
+
+        // Direct lookup before indexing still reads Agni's file from disk without leaking OSgrid.
+        assertArrayEquals(agniPayload, manager.textures.get("shared-key"))
+
+        // Switching to OSgrid indexes OSgrid's directory and isolates it from Agni.
+        assertTrue(manager.switchGrid(osgridKey))
+        assertTrue("switchGrid should index the target grid directory", manager.textures.isIndexed())
+        assertEquals(1, manager.textures.entryCount())
+        assertEquals(osgridPayload.size.toLong(), manager.textures.bytesUsed())
+        assertArrayEquals(osgridPayload, manager.textures.get("shared-key"))
+
+        // Switching back to Agni indexes Agni's untouched directory and serves Agni's payload.
+        assertTrue(manager.switchGrid(agniKey))
+        assertTrue(manager.textures.isIndexed())
+        assertEquals(1, manager.textures.entryCount())
+        assertEquals(agniPayload.size.toLong(), manager.textures.bytesUsed())
+        assertArrayEquals(agniPayload, manager.textures.get("shared-key"))
+    }
+
     private fun encodeAnim(duration: Float): ByteArray = AnimDecoder.encode(
         KeyframeAnim(
             version = 1,
