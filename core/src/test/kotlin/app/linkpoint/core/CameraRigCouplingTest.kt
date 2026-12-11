@@ -257,6 +257,52 @@ class CameraRigCouplingTest {
         assertEquals(source.freeOffset, target.freeOffset)
         assertEquals(source.lockedYawOffset, target.lockedYawOffset, 1e-5f)
         assertEquals(source.stereo, target.stereo)
+        assertEquals(source.yaw, target.yawFlow.value, 1e-5f)
+    }
+
+    @Test
+    fun yawFlowEmitsOnStationaryOrbitAndCameraMutations() {
+        val rig = CameraRig()
+        assertEquals(0f, rig.yawFlow.value, 1e-5f)
+
+        // Direct assignment updates yawFlow immediately.
+        rig.yaw = 0.5f
+        assertEquals(0.5f, rig.yawFlow.value, 1e-5f)
+
+        // Stationary camera orbit via touch drag updates yawFlow and changes minimap tap projection.
+        val tapBefore = app.linkpoint.core.scene.MiniMapNavigation.normalizedTapToRegionCoord(
+            u = 0.5f,
+            v = 0.25f,
+            centerX = 128f,
+            centerY = 128f,
+            zoom = app.linkpoint.core.scene.MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = true,
+            cameraYawRad = rig.yawFlow.value,
+        )
+        rig.handleTouchDrag(deltaXPx = -120f, deltaYPx = 0f)
+        assertEquals(rig.yaw, rig.yawFlow.value, 1e-5f)
+        assertTrue("Stationary orbit drag must update yawFlow", abs(rig.yawFlow.value - 0.5f) > 0.2f)
+
+        val tapAfter = app.linkpoint.core.scene.MiniMapNavigation.normalizedTapToRegionCoord(
+            u = 0.5f,
+            v = 0.25f,
+            centerX = 128f,
+            centerY = 128f,
+            zoom = app.linkpoint.core.scene.MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = true,
+            cameraYawRad = rig.yawFlow.value,
+        )
+        assertTrue(
+            "Minimap tap world coordinates must rotate with yawFlow",
+            abs(tapAfter.first - tapBefore.first) > 1f || abs(tapAfter.second - tapBefore.second) > 1f,
+        )
+
+        // Snap preset and reset also keep yawFlow synchronized.
+        rig.snapToPreset(CameraSnapPreset.LEFT, avatarYaw = 0f)
+        assertEquals(rig.yaw, rig.yawFlow.value, 1e-5f)
+
+        rig.resetToDefault(avatarYaw = 1.1f)
+        assertEquals(1.1f, rig.yawFlow.value, 1e-5f)
     }
 
     @Test
