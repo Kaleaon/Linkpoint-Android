@@ -7,11 +7,13 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.core.graphics.scale
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,12 +31,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
@@ -50,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,11 +66,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.audio.AudioUploadTranscoder
+import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
+import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -81,12 +90,94 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Full Local Asset Upload Studio supporting:
- * - **3D Meshes**: Collada (`.dae`) → glTF 2.0 (`.glb`) conversion & validation → `LLMesh` upload,
- *   plus direct `.glb` / embedded `.gltf` upload and local `.glb` export.
- * - **Images / Textures**: Zero-permission Android Photo Picker (`PickVisualMedia`) + Document Picker.
- * - **Animations**: Second Life `.anim` binary and `.bvh` motion files with pre-flight header inspection.
- * - **Sounds**: `.wav` PCM and `.ogg` clips with sample-rate / duration validation.
+ * Decode an Android image file (PNG/JPEG/WebP/BMP) or pass through an existing `.j2c` codestream,
+ * producing an [AssetInspection.Image] populated with a Second Life JPEG2000 `.j2c` payload
+ * (`<= 1024 px` power-of-two, lossless alpha) and an optional preview thumbnail.
+ */
+internal fun decodeAndEncodeImageForUpload(
+    bytes: ByteArray,
+    fileName: String,
+    options: J2kEncodeOptions = J2kEncodeOptions(),
+): Pair<AssetInspection.Image, Bitmap?> {
+    val isRawJ2c = bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0x4F.toByte()
+    if (isRawJ2c) {
+        val decoded = runCatching { app.linkpoint.core.image.J2kDecoder.decode(bytes) }.getOrNull()
+        val w = decoded?.width ?: 0
+        val h = decoded?.height ?: 0
+        val hasAlpha = (decoded?.components ?: 0) == 4
+        return AssetUploadLogic.inspectImage(
+            bytes = bytes,
+            fileName = fileName,
+            widthPx = w,
+            heightPx = h,
+            encodedJ2cBytes = bytes,
+            encodedWidthPx = w,
+            encodedHeightPx = h,
+            hasAlpha = hasAlpha,
+            wasResizedForPot = false,
+        ) to null
+    }
+
+    val fullBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        ?: throw IllegalArgumentException("Could not decode image file \"$fileName\".")
+    val srcW = fullBitmap.width
+    val srcH = fullBitmap.height
+    val hasAlpha = fullBitmap.hasAlpha()
+    val argb = IntArray(srcW * srcH)
+    fullBitmap.getPixels(argb, 0, srcW, 0, 0, srcW, srcH)
+
+    val components = if (hasAlpha) 4 else 3
+    val interleaved = ByteArray(srcW * srcH * components)
+    if (hasAlpha) {
+        for (i in argb.indices) {
+            val px = argb[i]
+            val o = i * 4
+            interleaved[o] = ((px ushr 16) and 0xFF).toByte()
+            interleaved[o + 1] = ((px ushr 8) and 0xFF).toByte()
+            interleaved[o + 2] = (px and 0xFF).toByte()
+            interleaved[o + 3] = ((px ushr 24) and 0xFF).toByte()
+        }
+    } else {
+        for (i in argb.indices) {
+            val px = argb[i]
+            val o = i * 3
+            interleaved[o] = ((px ushr 16) and 0xFF).toByte()
+            interleaved[o + 1] = ((px ushr 8) and 0xFF).toByte()
+            interleaved[o + 2] = (px and 0xFF).toByte()
+        }
+    }
+
+    val inspection = AssetUploadLogic.encodeImagePixelsToJ2c(
+        sourceBytes = bytes,
+        fileName = fileName,
+        widthPx = srcW,
+        heightPx = srcH,
+        components = components,
+        pixels = interleaved,
+        options = options,
+    )
+
+    val preview = if (srcW > 512 || srcH > 512) {
+        val scale = minOf(512f / srcW, 512f / srcH)
+        val pw = (srcW * scale).toInt().coerceAtLeast(1)
+        val ph = (srcH * scale).toInt().coerceAtLeast(1)
+        fullBitmap.scale(pw, ph).also {
+            if (it !== fullBitmap) fullBitmap.recycle()
+        }
+    } else {
+        fullBitmap
+    }
+    return inspection to preview
+}
+
+/**
+ * Full Local Asset Upload Studio supporting on-device encoding and two-step server fee quotes:
+ * - **3D Meshes**: Collada (`.dae`) → glTF 2.0 (`.glb`) → Multi-LOD `LLMesh` (`high`, `medium`,
+ *   `low`, `lowest`, `physics_convex`) + `asset_resources`.
+ * - **Images / Textures**: Photo Picker / Document Picker → pure-Kotlin JPEG2000 `.j2c` (`<= 1024 px`
+ *   power-of-two, lossless alpha).
+ * - **Animations**: `.bvh` → SL binary `.anim` v1.0 with priority and loop settings (60s max).
+ * - **Sounds**: `.wav` → 44.1 kHz mono Ogg Vorbis via `MediaCodec` (30s max).
  * - **PBR Materials**: glTF 2.0 PBR material JSON (`AT_MATERIAL = 57`).
  * - **Notecards & LSL Scripts**: `.txt` and `.lsl` UTF-8 assets.
  */
@@ -100,12 +191,21 @@ fun AssetUploadScreen(
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val audioTranscoder: AudioUploadTranscoder = remember { AndroidVorbisAudioTranscoder() }
 
     val connState by host.session.state.collectAsState()
     val caps by host.session.capabilities.collectAsState()
     val inventory by host.session.inventory.collectAsState()
+    val balanceLinden by host.session.balance.collectAsState()
 
     val hasUploadCap = connState == ConnectionState.CONNECTED && !caps["NewFileAgentInventory"].isNullOrBlank()
+
+    // Auto-refresh live L$ balance when opening the upload studio if unknown (matching LindenPaymentModal).
+    LaunchedEffect(connState, balanceLinden) {
+        if (connState == ConnectionState.CONNECTED && balanceLinden == null) {
+            host.session.refreshBalance()
+        }
+    }
 
     var kind by remember { mutableStateOf(UploadAssetKind.MESH) }
     var fileName by remember { mutableStateOf("") }
@@ -117,9 +217,13 @@ fun AssetUploadScreen(
     var colladaOptions by remember { mutableStateOf(ColladaToGltfOptions()) }
     var meshStage by remember { mutableStateOf(MeshConversionStage.NO_FILE) }
 
+    // BVH -> .anim v1.0 encoding options
+    var bvhOptions by remember { mutableStateOf(BvhEncodeOptions()) }
+
     // Format-specific inspection & bitmap thumbnail (for images)
     var inspection by remember { mutableStateOf<AssetInspection?>(null) }
     var imagePreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var transcodingBusy by remember { mutableStateOf(false) }
     var parseError by remember { mutableStateOf<String?>(null) }
     var statusNotice by remember { mutableStateOf<String?>(null) }
 
@@ -129,7 +233,8 @@ fun AssetUploadScreen(
     var permTransfer by remember { mutableStateOf(true) }
     var useCurrentFolder by remember(initialFolderId) { mutableStateOf(initialFolderId != null) }
 
-    // Upload execution state
+    // Two-step server fee quote & upload confirmation state
+    var quoteState by remember { mutableStateOf<UploadQuoteState>(UploadQuoteState.Idle) }
     var uploading by remember { mutableStateOf(false) }
     var uploadError by remember { mutableStateOf<String?>(null) }
     var receipts by remember { mutableStateOf<List<UploadedAssetReceipt>>(emptyList()) }
@@ -140,10 +245,17 @@ fun AssetUploadScreen(
         onDispose { host.worldInput.textInputFocused = false }
     }
 
+    fun invalidateQuote() {
+        if (quoteState !is UploadQuoteState.Idle) {
+            quoteState = UploadQuoteState.Idle
+        }
+    }
+
     fun runColladaConversion(bytes: ByteArray, pickedName: String, options: ColladaToGltfOptions) {
         meshStage = MeshConversionStage.CONVERTING_COLLADA_TO_GLTF
         parseError = null
         statusNotice = null
+        invalidateQuote()
         scope.launch {
             val result = withContext(Dispatchers.Default) {
                 runCatching {
@@ -160,9 +272,9 @@ fun AssetUploadScreen(
                 meshStage = MeshConversionStage.GLTF_READY
                 val conv = mesh.conversionResult
                 statusNotice = if (conv != null) {
-                    "Converted Collada (.dae) → glTF 2.0 (.glb, ${AssetUploadLogic.formatByteSize(conv.glbBytes.size)}) in ${conv.conversionMs} ms."
+                    "Converted Collada (.dae) → glTF 2.0 + Multi-LOD LLMesh (${AssetUploadLogic.formatByteSize(mesh.llMeshBytes.size)}) in ${conv.conversionMs} ms."
                 } else {
-                    "Converted Collada (.dae) to glTF 2.0."
+                    "Converted Collada (.dae) to Multi-LOD LLMesh."
                 }
             }.onFailure { err ->
                 inspection = null
@@ -172,10 +284,27 @@ fun AssetUploadScreen(
         }
     }
 
+    fun runBvhEncode(bytes: ByteArray, pickedName: String, options: BvhEncodeOptions) {
+        transcodingBusy = true
+        parseError = null
+        invalidateQuote()
+        scope.launch {
+            val info = withContext(Dispatchers.Default) {
+                AssetUploadLogic.inspectAnimation(bytes, pickedName, options)
+            }
+            inspection = info
+            transcodingBusy = false
+            if (info.encodedAnimBytes != null && info.isBvhSource) {
+                statusNotice = "Encoded BVH → SL .anim v1.0 (${AssetUploadLogic.formatByteSize(info.encodedAnimBytes.size)}, priority ${info.priority})."
+            }
+        }
+    }
+
     fun ingestPickedUri(uri: Uri, preferredKind: UploadAssetKind?) {
         parseError = null
         uploadError = null
         statusNotice = null
+        invalidateQuote()
         scope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 var resolvedName = "asset"
@@ -222,7 +351,7 @@ fun AssetUploadScreen(
                         result.onSuccess { mesh ->
                             inspection = mesh
                             meshStage = MeshConversionStage.DIRECT_GLTF_READY
-                            statusNotice = "Validated glTF 2.0 mesh (${mesh.parsedModel.totalTriangles} triangles)."
+                            statusNotice = "Packaged Multi-LOD LLMesh (${mesh.lodPackage.highTriangles} high tris, ${mesh.lodPackage.physicsHullVertices} hull verts)."
                         }.onFailure { err ->
                             inspection = null
                             meshStage = MeshConversionStage.CONVERSION_FAILED
@@ -233,36 +362,50 @@ fun AssetUploadScreen(
 
                 UploadAssetKind.IMAGE -> {
                     meshStage = MeshConversionStage.NO_FILE
-                    val decoded = withContext(Dispatchers.Default) {
-                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                        val w = bounds.outWidth.coerceAtLeast(0)
-                        val h = bounds.outHeight.coerceAtLeast(0)
-                        val preview = if (w > 0 && h > 0) {
-                            var sample = 1
-                            while (w / sample > 512 || h / sample > 512) sample *= 2
-                            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-                            runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) }.getOrNull()
-                        } else {
-                            null
-                        }
-                        AssetUploadLogic.inspectImage(bytes, pickedName, w, h) to preview
+                    transcodingBusy = true
+                    val encodedResult = withContext(Dispatchers.Default) {
+                        runCatching { decodeAndEncodeImageForUpload(bytes, pickedName) }
                     }
-                    inspection = decoded.first
-                    imagePreviewBitmap = decoded.second
+                    transcodingBusy = false
+                    encodedResult.onSuccess { (info, preview) ->
+                        inspection = info
+                        imagePreviewBitmap = preview
+                        val j2cSize = info.encodedJ2cBytes?.size ?: 0
+                        statusNotice = "Encoded to JPEG2000 .j2c (${info.encodedWidthPx}×${info.encodedHeightPx}, ${AssetUploadLogic.formatByteSize(j2cSize)})."
+                    }.onFailure { err ->
+                        inspection = null
+                        parseError = err.message ?: "Failed to encode image to JPEG2000 (.j2c)."
+                    }
                 }
 
                 UploadAssetKind.ANIMATION -> {
                     meshStage = MeshConversionStage.NO_FILE
-                    inspection = withContext(Dispatchers.Default) {
-                        AssetUploadLogic.inspectAnimation(bytes, pickedName)
-                    }
+                    runBvhEncode(bytes, pickedName, bvhOptions)
                 }
 
                 UploadAssetKind.SOUND -> {
                     meshStage = MeshConversionStage.NO_FILE
-                    inspection = withContext(Dispatchers.Default) {
-                        AssetUploadLogic.inspectSound(bytes, pickedName)
+                    transcodingBusy = true
+                    val transcodedRes = runCatching {
+                        audioTranscoder.transcodeToVorbis(bytes, pickedName)
+                    }
+                    transcodingBusy = false
+                    transcodedRes.onSuccess { tr ->
+                        val info = withContext(Dispatchers.Default) {
+                            AssetUploadLogic.inspectSound(bytes, pickedName, transcoded = tr)
+                        }
+                        inspection = info
+                        statusNotice = if (tr.wasAlreadyOgg) {
+                            "Ogg Vorbis audio ready (${AssetUploadLogic.formatByteSize(tr.oggVorbisBytes.size)})."
+                        } else {
+                            "Transcoded WAV → 44.1 kHz Mono Ogg Vorbis (${AssetUploadLogic.formatByteSize(tr.oggVorbisBytes.size)})."
+                        }
+                    }.onFailure { err ->
+                        val fallbackInfo = withContext(Dispatchers.Default) {
+                            AssetUploadLogic.inspectSound(bytes, pickedName, transcoded = null)
+                        }
+                        inspection = fallbackInfo.copy(warning = err.message ?: fallbackInfo.warning)
+                        parseError = err.message ?: "Audio transcoding to Ogg Vorbis failed."
                     }
                 }
 
@@ -327,7 +470,7 @@ fun AssetUploadScreen(
         }
     }
 
-    val payloadReady = AssetUploadLogic.isReadyForGridUpload(
+    val payloadReadyForQuote = !transcodingBusy && AssetUploadLogic.isPayloadReadyForQuote(
         kind = kind,
         meshStage = meshStage,
         inspection = inspection,
@@ -335,53 +478,66 @@ fun AssetUploadScreen(
         parseError = parseError,
     )
 
-    val triggerUpload: () -> Unit = {
-        val bytes = rawBytes
+    val canConfirmUpload = !transcodingBusy && AssetUploadLogic.isReadyForGridUpload(
+        kind = kind,
+        meshStage = meshStage,
+        inspection = inspection,
+        rawBytes = rawBytes,
+        parseError = parseError,
+        quoteState = quoteState,
+        balanceLinden = balanceLinden,
+    )
+
+    val requestFeeQuote: () -> Unit = {
         val currentInspection = inspection
-        if (payloadReady && !uploading && bytes != null) {
+        if (payloadReadyForQuote && hasUploadCap && !uploading && quoteState !is UploadQuoteState.Quoting) {
             uploadError = null
-            uploading = true
+            quoteState = UploadQuoteState.Quoting
             scope.launch {
-                try {
-                    val cleanName = assetName.ifBlank { "Uploaded Asset" }.take(63)
-                    val cleanDesc = assetDesc.take(127)
-                    val permMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer)
-                    val assetId = when (kind) {
+                if (balanceLinden == null) {
+                    host.session.refreshBalance()
+                }
+                val cleanName = assetName.ifBlank { "Uploaded Asset" }.take(63)
+                val cleanDesc = assetDesc.take(127)
+                val permMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer)
+                val res = runCatching {
+                    when (kind) {
                         UploadAssetKind.MESH -> {
                             val mesh = currentInspection as? AssetInspection.Mesh
-                                ?: error("Mesh conversion incomplete")
-                            host.session.uploadMeshModel(
-                                name = cleanName,
+                                ?: error("Mesh packaging incomplete")
+                            val resources = MeshUploadEncoder.buildAssetResources(
+                                model = mesh.parsedModel,
                                 llMeshBytes = mesh.llMeshBytes,
+                                boundsSize = mesh.lodPackage.boundsSize,
+                            )
+                            host.session.requestMeshUploadQuote(
+                                name = cleanName,
+                                assetResources = resources,
                                 description = cleanDesc,
                                 targetFolderId = targetFolderId,
                                 nextOwnerMask = permMask,
                             )
                         }
-                        UploadAssetKind.IMAGE -> host.session.uploadTexture(
+                        UploadAssetKind.IMAGE -> host.session.requestTextureUploadQuote(
                             name = cleanName,
-                            imageBytes = bytes,
                             description = cleanDesc,
                             targetFolderId = targetFolderId,
                             nextOwnerMask = permMask,
                         )
-                        UploadAssetKind.ANIMATION -> host.session.uploadAnimationAsset(
+                        UploadAssetKind.ANIMATION -> host.session.requestAnimationUploadQuote(
                             name = cleanName,
-                            animBytes = bytes,
                             description = cleanDesc,
                             targetFolderId = targetFolderId,
                             nextOwnerMask = permMask,
                         )
-                        UploadAssetKind.SOUND -> host.session.uploadSoundAsset(
+                        UploadAssetKind.SOUND -> host.session.requestSoundUploadQuote(
                             name = cleanName,
-                            wavBytes = bytes,
                             description = cleanDesc,
                             targetFolderId = targetFolderId,
                             nextOwnerMask = permMask,
                         )
-                        UploadAssetKind.MATERIAL -> host.session.uploadMaterialAsset(
+                        UploadAssetKind.MATERIAL -> host.session.requestMaterialUploadQuote(
                             name = cleanName,
-                            gltfMaterialBytes = bytes,
                             description = cleanDesc,
                             targetFolderId = targetFolderId,
                             nextOwnerMask = permMask,
@@ -389,17 +545,15 @@ fun AssetUploadScreen(
                         UploadAssetKind.TEXT -> {
                             val textInfo = currentInspection as? AssetInspection.Text
                             if (textInfo?.isLslScript == true) {
-                                host.session.uploadScriptAsset(
+                                host.session.requestScriptUploadQuote(
                                     name = cleanName,
-                                    scriptBytes = bytes,
                                     description = cleanDesc,
                                     targetFolderId = targetFolderId,
                                     nextOwnerMask = permMask,
                                 )
                             } else {
-                                host.session.uploadNotecardAsset(
+                                host.session.requestNotecardUploadQuote(
                                     name = cleanName,
-                                    notecardBytes = bytes,
                                     description = cleanDesc,
                                     targetFolderId = targetFolderId,
                                     nextOwnerMask = permMask,
@@ -407,20 +561,53 @@ fun AssetUploadScreen(
                             }
                         }
                     }
-                    val wasCollada = (currentInspection as? AssetInspection.Mesh)?.isColladaSource == true
-                    receipts = listOf(
-                        UploadedAssetReceipt(
-                            kind = kind,
-                            name = cleanName,
-                            assetId = assetId,
-                            convertedFromCollada = wasCollada,
-                        ),
-                    ) + receipts.take(9)
-                    statusNotice = "Uploaded \"$cleanName\" to $targetFolderName."
-                } catch (e: Exception) {
-                    uploadError = e.message ?: "Asset upload failed"
-                } finally {
-                    uploading = false
+                }
+                res.onSuccess { quote ->
+                    quoteState = UploadQuoteState.Quoted(quote)
+                    statusNotice = "Server quoted ${AssetUploadLogic.formatLindenOrPlaceholder(quote.uploadPrice)} for \"$cleanName\"."
+                }.onFailure { err ->
+                    quoteState = UploadQuoteState.Failed(err.message ?: "Could not obtain upload fee quote from grid.")
+                }
+            }
+        }
+    }
+
+    val confirmAndUpload: () -> Unit = {
+        val currentQuote = (quoteState as? UploadQuoteState.Quoted)?.quote
+        val currentInspection = inspection
+        val bytes = rawBytes
+        if (canConfirmUpload && currentQuote != null && !uploading) {
+            val payloadBytes: ByteArray? = when (kind) {
+                UploadAssetKind.MESH -> (currentInspection as? AssetInspection.Mesh)?.llMeshBytes
+                UploadAssetKind.IMAGE -> (currentInspection as? AssetInspection.Image)?.encodedJ2cBytes
+                UploadAssetKind.ANIMATION -> (currentInspection as? AssetInspection.Animation)?.encodedAnimBytes
+                UploadAssetKind.SOUND -> (currentInspection as? AssetInspection.Sound)?.encodedVorbisBytes
+                UploadAssetKind.MATERIAL, UploadAssetKind.TEXT -> bytes
+            }
+            if (payloadBytes == null || payloadBytes.isEmpty()) {
+                uploadError = "Encoded payload is empty; re-select the asset file."
+            } else {
+                uploadError = null
+                uploading = true
+                scope.launch {
+                    try {
+                        val result = host.session.confirmAssetUpload(currentQuote, payloadBytes)
+                        val wasCollada = (currentInspection as? AssetInspection.Mesh)?.isColladaSource == true
+                        receipts = listOf(
+                            UploadedAssetReceipt(
+                                kind = kind,
+                                name = currentQuote.name,
+                                assetId = result.assetId,
+                                convertedFromCollada = wasCollada,
+                            ),
+                        ) + receipts.take(9)
+                        quoteState = UploadQuoteState.Idle
+                        statusNotice = "Uploaded \"${currentQuote.name}\" to $targetFolderName (inventory & L$ balance refreshed)."
+                    } catch (e: Exception) {
+                        uploadError = e.message ?: "Asset upload failed"
+                    } finally {
+                        uploading = false
+                    }
                 }
             }
         }
@@ -451,6 +638,7 @@ fun AssetUploadScreen(
                                 uploadError = null
                                 statusNotice = null
                                 meshStage = MeshConversionStage.NO_FILE
+                                quoteState = UploadQuoteState.Idle
                             }
                         },
                         modifier = Modifier.testTag("upload_kind_${assetKind.name.lowercase()}"),
@@ -498,7 +686,7 @@ fun AssetUploadScreen(
                     ) {
                         Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Files (.tga/.j2k)")
+                        Text("Files (.j2c/.png)")
                     }
                 }
             } else {
@@ -519,6 +707,14 @@ fun AssetUploadScreen(
                 }
             }
 
+            if (transcodingBusy) {
+                LinkpointLoadingState(
+                    modifier = Modifier.fillMaxWidth(),
+                    layout = LinkpointLoadingLayout.Block,
+                    label = "Encoding ${kind.shortLabel} on-device…",
+                )
+            }
+
             parseError?.let { err ->
                 Text(
                     text = err,
@@ -537,9 +733,10 @@ fun AssetUploadScreen(
                     meshInspection = inspection as? AssetInspection.Mesh,
                     onOptionsChanged = { nextOpts ->
                         colladaOptions = nextOpts
+                        invalidateQuote()
                         if (rawBytes != null && AssetUploadLogic.isColladaSource(fileName, rawBytes!!)) {
                             meshStage = MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION
-                            statusNotice = "Conversion options updated — tap Convert .dae → glTF 2.0 before uploading."
+                            statusNotice = "Conversion options updated — tap Convert .dae → glTF 2.0 before requesting a quote."
                         }
                     },
                     onRunConversion = {
@@ -558,6 +755,14 @@ fun AssetUploadScreen(
                     NonMeshAssetInspectionCard(
                         inspection = info,
                         imagePreviewBitmap = imagePreviewBitmap,
+                        bvhOptions = bvhOptions,
+                        onBvhOptionsChanged = { nextOpts ->
+                            bvhOptions = nextOpts
+                            val bytes = rawBytes
+                            if (bytes != null && kind == UploadAssetKind.ANIMATION) {
+                                runBvhEncode(bytes, fileName.ifBlank { "animation.bvh" }, nextOpts)
+                            }
+                        },
                     )
                 }
             }
@@ -592,7 +797,7 @@ fun AssetUploadScreen(
                         } else if (connState == ConnectionState.CONNECTED) {
                             "Connected region does not advertise NewFileAgentInventory."
                         } else {
-                            "Not connected to a grid — you can still convert .dae → glTF 2.0 and save .glb locally."
+                            "Not connected to a grid — you can still encode locally and save .glb."
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurface,
@@ -608,13 +813,19 @@ fun AssetUploadScreen(
                     ThemedHudChip(
                         label = "Current Folder",
                         active = useCurrentFolder,
-                        onClick = { useCurrentFolder = true },
+                        onClick = {
+                            useCurrentFolder = true
+                            invalidateQuote()
+                        },
                         modifier = Modifier.testTag("upload_folder_current"),
                     )
                     ThemedHudChip(
                         label = "Default (${kind.defaultFolderLabel})",
                         active = !useCurrentFolder,
-                        onClick = { useCurrentFolder = false },
+                        onClick = {
+                            useCurrentFolder = false
+                            invalidateQuote()
+                        },
                         modifier = Modifier.testTag("upload_folder_default"),
                     )
                 }
@@ -622,7 +833,10 @@ fun AssetUploadScreen(
 
             OutlinedTextField(
                 value = assetName,
-                onValueChange = { assetName = it.take(63) },
+                onValueChange = {
+                    assetName = it.take(63)
+                    invalidateQuote()
+                },
                 label = { Text("Inventory Item Name") },
                 singleLine = true,
                 modifier = Modifier
@@ -632,7 +846,10 @@ fun AssetUploadScreen(
             )
             OutlinedTextField(
                 value = assetDesc,
-                onValueChange = { assetDesc = it.take(127) },
+                onValueChange = {
+                    assetDesc = it.take(127)
+                    invalidateQuote()
+                },
                 label = { Text("Description") },
                 singleLine = true,
                 modifier = Modifier
@@ -653,7 +870,10 @@ fun AssetUploadScreen(
                 ThemedHudChip(
                     label = "Modify",
                     active = permModify,
-                    onClick = { permModify = !permModify },
+                    onClick = {
+                        permModify = !permModify
+                        invalidateQuote()
+                    },
                     modifier = Modifier.testTag("upload_perm_modify"),
                 )
                 ThemedHudChip(
@@ -662,6 +882,7 @@ fun AssetUploadScreen(
                     onClick = {
                         permCopy = !permCopy
                         if (!permCopy && !permTransfer) permTransfer = true
+                        invalidateQuote()
                     },
                     modifier = Modifier.testTag("upload_perm_copy"),
                 )
@@ -671,6 +892,7 @@ fun AssetUploadScreen(
                     onClick = {
                         permTransfer = !permTransfer
                         if (!permCopy && !permTransfer) permCopy = true
+                        invalidateQuote()
                     },
                     modifier = Modifier.testTag("upload_perm_transfer"),
                 )
@@ -702,30 +924,6 @@ fun AssetUploadScreen(
                 )
             }
 
-            val costLabel = if (kind.expectedUploadCostLinden > 0) "L$${kind.expectedUploadCostLinden}" else "Free"
-            val buttonLabel = when {
-                kind == UploadAssetKind.MESH && meshStage == MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION ->
-                    "Convert .dae to glTF Before Upload"
-                kind == UploadAssetKind.MESH && meshStage == MeshConversionStage.CONVERTING_COLLADA_TO_GLTF ->
-                    "Converting Collada → glTF 2.0…"
-                kind == UploadAssetKind.MESH && (inspection as? AssetInspection.Mesh)?.isColladaSource == true ->
-                    "Upload Converted Mesh to Grid ($costLabel)"
-                else -> "Upload ${kind.shortLabel} to Grid ($costLabel)"
-            }
-
-            Button(
-                onClick = triggerUpload,
-                enabled = payloadReady && !uploading && hasUploadCap,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("upload_submit_btn"),
-            ) {
-                Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(buttonLabel)
-            }
-
             UploadReceiptsCard(
                 receipts = receipts,
                 onCopyUuid = { uuid ->
@@ -746,44 +944,98 @@ fun AssetUploadScreen(
         val isWide = maxWidth >= 820.dp
         ThemedToolPanel(
             title = "Local Asset Upload Studio",
-            subtitle = "Meshes (.dae → glTF 2.0), Images, Animations, Sounds, Materials & Scripts",
+            subtitle = "On-Device Codecs (Multi-LOD LLMesh, .j2c, .anim, Vorbis) · Confirmed Server Fee Quotes",
             onClose = onClose,
+            headerActions = {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = cs.surfaceContainerHighest.copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier
+                        .clickable(enabled = connState == ConnectionState.CONNECTED) {
+                            host.session.refreshBalance()
+                        }
+                        .testTag("upload_header_balance_pill"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AccountBalanceWallet,
+                            contentDescription = "Refresh L$ balance",
+                            tint = cs.primary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = "Balance: ${AssetUploadLogic.formatLindenOrPlaceholder(balanceLinden)}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontFeatureSettings = "tnum",
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = cs.onSurface,
+                        )
+                    }
+                }
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = if (isWide) 1160.dp else 720.dp)
                 .testTag("asset_upload_screen"),
         ) {
-            if (isWide) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1.15f)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        sourceAndConversionPane()
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(0.85f)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        metadataAndUploadPane()
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    if (isWide) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1.15f)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                sourceAndConversionPane()
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(0.85f)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                metadataAndUploadPane()
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            sourceAndConversionPane()
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                            metadataAndUploadPane()
+                        }
                     }
                 }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    sourceAndConversionPane()
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
-                    metadataAndUploadPane()
-                }
+
+                // Pinned sticky bottom Server Fee Quote tray
+                ServerFeeQuoteTray(
+                    quoteState = quoteState,
+                    balanceLinden = balanceLinden,
+                    payloadReadyForQuote = payloadReadyForQuote,
+                    canConfirmUpload = canConfirmUpload,
+                    hasUploadCap = hasUploadCap,
+                    uploading = uploading,
+                    onRequestQuote = requestFeeQuote,
+                    onConfirmUpload = confirmAndUpload,
+                    onRefreshBalance = { host.session.refreshBalance() },
+                )
             }
         }
     }
@@ -799,10 +1051,10 @@ private fun iconForKind(kind: UploadAssetKind): ImageVector = when (kind) {
 }
 
 private fun mimeFilterForKind(kind: UploadAssetKind): Array<String> = when (kind) {
-    UploadAssetKind.MESH -> arrayOf("*/*")
+    UploadAssetKind.MESH -> arrayOf("model/*", "application/xml", "text/xml", "application/octet-stream", "*/*")
     UploadAssetKind.IMAGE -> arrayOf("image/*", "*/*")
-    UploadAssetKind.ANIMATION -> arrayOf("*/*")
+    UploadAssetKind.ANIMATION -> arrayOf("application/octet-stream", "text/plain", "*/*")
     UploadAssetKind.SOUND -> arrayOf("audio/*", "*/*")
-    UploadAssetKind.MATERIAL -> arrayOf("application/json", "*/*")
-    UploadAssetKind.TEXT -> arrayOf("text/*", "*/*")
+    UploadAssetKind.MATERIAL -> arrayOf("model/gltf+json", "application/json", "*/*")
+    UploadAssetKind.TEXT -> arrayOf("text/plain", "text/*", "*/*")
 }

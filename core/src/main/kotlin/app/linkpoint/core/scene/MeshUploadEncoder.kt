@@ -43,6 +43,17 @@ object MeshUploadEncoder {
         val totalVertices: Int get() = submeshes.sumOf { it.positions.size / 3 }
     }
 
+    /** Full multi-LOD + convex-hull physics LLMesh package and per-LOD telemetry. */
+    data class EncodedMeshPackage(
+        val llMeshBytes: ByteArray,
+        val highTriangles: Int,
+        val mediumTriangles: Int,
+        val lowTriangles: Int,
+        val lowestTriangles: Int,
+        val physicsHullVertices: Int,
+        val boundsSize: FloatArray,
+    )
+
     /** Parse a `.glb` (magic `glTF`), `.gltf` (glTF 2.0 JSON), or `.dae` (Collada XML) payload into normalized submeshes. */
     fun parseModel(bytes: ByteArray, fileName: String = "mesh.dae"): ParsedModel {
         val isGlb = bytes.size >= 12 &&
@@ -57,10 +68,108 @@ object MeshUploadEncoder {
         }
     }
 
-    /** Encode [ParsedModel] into a Second Life / OpenSim `LLMesh` binary asset byte array. */
-    fun encodeToLlMesh(model: ParsedModel): ByteArray {
+    /**
+     * Encode [ParsedModel] into a Second Life / OpenSim `LLMesh` binary asset containing
+     * `high_lod`, `medium_lod`, `low_lod`, `lowest_lod`, and `physics_convex` blocks.
+     */
+    fun encodeToLlMesh(model: ParsedModel): ByteArray = encodeMultiLodPackage(model).llMeshBytes
+
+    /**
+     * Generate multi-LOD (`high_lod`, `medium_lod`, `low_lod`, `lowest_lod`) and convex-hull
+     * physics (`physics_convex`) blocks and pack them into a single Second Life `LLMesh` binary.
+     */
+    fun encodeMultiLodPackage(model: ParsedModel): EncodedMeshPackage {
         require(model.submeshes.isNotEmpty()) { "Model contains no triangle geometry" }
-        val submeshMaps = model.submeshes.map { sm ->
+
+        val highSubs = model.submeshes
+        val mediumSubs = highSubs.map { decimateSubmesh(it, targetRatio = 0.50f, gridCells = 24) }
+        val lowSubs = mediumSubs.map { decimateSubmesh(it, targetRatio = 0.50f, gridCells = 12) }
+        val lowestSubs = lowSubs.map { decimateSubmesh(it, targetRatio = 0.40f, gridCells = 6) }
+
+        val highBlock = deflate(LlsdBinary.encode(encodeSubmeshList(highSubs)))
+        val mediumBlock = deflate(LlsdBinary.encode(encodeSubmeshList(mediumSubs)))
+        val lowBlock = deflate(LlsdBinary.encode(encodeSubmeshList(lowSubs)))
+        val lowestBlock = deflate(LlsdBinary.encode(encodeSubmeshList(lowestSubs)))
+
+        val (physicsBlock, hullVertCount, boundsSize) = buildPhysicsConvexBlock(highSubs)
+
+        var offset = 0
+        val headerMap = linkedMapOf<String, Any?>(
+            "version" to 1,
+            "creator" to "Linkpoint Mesh Uploader",
+        )
+        val blocks = listOf(
+            "high_lod" to highBlock,
+            "medium_lod" to mediumBlock,
+            "low_lod" to lowBlock,
+            "lowest_lod" to lowestBlock,
+            "physics_convex" to physicsBlock,
+        )
+        for ((key, block) in blocks) {
+            headerMap[key] = linkedMapOf("offset" to offset, "size" to block.size)
+            offset += block.size
+        }
+
+        val header = LlsdBinary.encode(headerMap)
+        val out = ByteArray(header.size + offset)
+        var cursor = 0
+        System.arraycopy(header, 0, out, cursor, header.size)
+        cursor += header.size
+        for ((_, block) in blocks) {
+            System.arraycopy(block, 0, out, cursor, block.size)
+            cursor += block.size
+        }
+
+        return EncodedMeshPackage(
+            llMeshBytes = out,
+            highTriangles = highSubs.sumOf { it.indices.size / 3 },
+            mediumTriangles = mediumSubs.sumOf { it.indices.size / 3 },
+            lowTriangles = lowSubs.sumOf { it.indices.size / 3 },
+            lowestTriangles = lowestSubs.sumOf { it.indices.size / 3 },
+            physicsHullVertices = hullVertCount,
+            boundsSize = boundsSize,
+        )
+    }
+
+    /**
+     * Build the `asset_resources` LLSD map (`wholeModelToLLSD`) sent in `NewFileAgentInventory`
+     * step 1 for mesh uploads per Official Viewer `llmeshrepository.cpp`.
+     */
+    fun buildAssetResources(
+        model: ParsedModel,
+        llMeshBytes: ByteArray,
+        boundsSize: FloatArray = floatArrayOf(1f, 1f, 1f),
+        embeddedTextures: List<ByteArray> = emptyList(),
+    ): Map<String, Any?> {
+        val sx = boundsSize.getOrElse(0) { 1f }.coerceAtLeast(0.01f).toDouble()
+        val sy = boundsSize.getOrElse(1) { 1f }.coerceAtLeast(0.01f).toDouble()
+        val sz = boundsSize.getOrElse(2) { 1f }.coerceAtLeast(0.01f).toDouble()
+        val faceList = model.submeshes.mapIndexed { idx, _ ->
+            linkedMapOf<String, Any?>(
+                "diffuse_color" to listOf(1.0, 1.0, 1.0, 1.0),
+                "fullbright" to false,
+                "image" to if (idx < embeddedTextures.size) idx else -1,
+            )
+        }
+        val instance = linkedMapOf<String, Any?>(
+            "mesh" to 0,
+            "mesh_name" to model.name.take(63),
+            "position" to listOf(0.0, 0.0, 0.0),
+            "rotation" to listOf(0.0, 0.0, 0.0, 1.0),
+            "scale" to listOf(sx, sy, sz),
+            "face_list" to faceList,
+            "physics_shape_type" to 2, // PRIM_PHYSICS_SHAPE_CONVEX
+        )
+        return linkedMapOf(
+            "metric" to "MUT_Unspecified",
+            "mesh_list" to listOf(llMeshBytes),
+            "texture_list" to embeddedTextures,
+            "instance_list" to listOf(instance),
+        )
+    }
+
+    private fun encodeSubmeshList(submeshes: List<SubmeshInput>): List<Map<String, Any?>> =
+        submeshes.map { sm ->
             val vertCount = sm.positions.size / 3
             require(vertCount > 0 && vertCount <= 65535) { "Submesh vertex count $vertCount out of bounds (1..65535)" }
             require(sm.indices.size >= 3) { "Submesh has no triangles" }
@@ -132,18 +241,215 @@ object MeshUploadEncoder {
             )
         }
 
-        val highBlock = deflate(LlsdBinary.encode(submeshMaps))
-        val header = LlsdBinary.encode(
-            linkedMapOf(
-                "version" to 1,
-                "creator" to "Linkpoint Mesh Uploader",
-                "high_lod" to linkedMapOf("offset" to 0, "size" to highBlock.size),
-            ),
-        )
-        return ByteArray(header.size + highBlock.size).also { out ->
-            System.arraycopy(header, 0, out, 0, header.size)
-            System.arraycopy(highBlock, 0, out, header.size, highBlock.size)
+    /**
+     * Clean-room spatial vertex-clustering LOD decimation.
+     * Collapses nearby vertices within a 3D quantization grid and drops degenerate triangles while
+     * preserving at least one valid triangle per submesh.
+     */
+    private fun decimateSubmesh(sm: SubmeshInput, targetRatio: Float, gridCells: Int): SubmeshInput {
+        val triCount = sm.indices.size / 3
+        if (triCount <= 2) return sm
+        val targetTris = max(1, (triCount * targetRatio).roundToInt())
+        val vertCount = sm.positions.size / 3
+
+        var minX = Float.POSITIVE_INFINITY; var minY = Float.POSITIVE_INFINITY; var minZ = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY; var maxY = Float.NEGATIVE_INFINITY; var maxZ = Float.NEGATIVE_INFINITY
+        for (i in 0 until vertCount) {
+            val x = sm.positions[i * 3]; val y = sm.positions[i * 3 + 1]; val z = sm.positions[i * 3 + 2]
+            if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z
+            if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z
         }
+        val spanX = max(maxX - minX, 1e-4f)
+        val spanY = max(maxY - minY, 1e-4f)
+        val spanZ = max(maxZ - minZ, 1e-4f)
+
+        val cellToCluster = LinkedHashMap<Long, Int>()
+        val vertToCluster = IntArray(vertCount)
+        val sumPos = ArrayList<Float>()
+        val sumNorm = ArrayList<Float>()
+        val sumUv = ArrayList<Float>()
+        val counts = ArrayList<Int>()
+
+        for (i in 0 until vertCount) {
+            val x = sm.positions[i * 3]
+            val y = sm.positions[i * 3 + 1]
+            val z = sm.positions[i * 3 + 2]
+            val gx = (((x - minX) / spanX) * gridCells).toInt().coerceIn(0, gridCells)
+            val gy = (((y - minY) / spanY) * gridCells).toInt().coerceIn(0, gridCells)
+            val gz = (((z - minZ) / spanZ) * gridCells).toInt().coerceIn(0, gridCells)
+            val key = (gx.toLong() shl 40) or (gy.toLong() shl 20) or gz.toLong()
+            val cid = cellToCluster.getOrPut(key) {
+                val id = counts.size
+                sumPos += 0f; sumPos += 0f; sumPos += 0f
+                sumNorm += 0f; sumNorm += 0f; sumNorm += 0f
+                sumUv += 0f; sumUv += 0f
+                counts += 0
+                id
+            }
+            vertToCluster[i] = cid
+            sumPos[cid * 3] += x; sumPos[cid * 3 + 1] += y; sumPos[cid * 3 + 2] += z
+            sumNorm[cid * 3] += sm.normals.getOrElse(i * 3) { 0f }
+            sumNorm[cid * 3 + 1] += sm.normals.getOrElse(i * 3 + 1) { 0f }
+            sumNorm[cid * 3 + 2] += sm.normals.getOrElse(i * 3 + 2) { 1f }
+            sumUv[cid * 2] += sm.uvs.getOrElse(i * 2) { 0f }
+            sumUv[cid * 2 + 1] += sm.uvs.getOrElse(i * 2 + 1) { 0f }
+            counts[cid] = counts[cid] + 1
+        }
+
+        val keptIndices = ArrayList<Int>(targetTris * 3)
+        val seenTris = HashSet<Long>()
+        var t = 0
+        while (t + 2 < sm.indices.size) {
+            val a = vertToCluster[sm.indices[t].coerceIn(0, vertCount - 1)]
+            val b = vertToCluster[sm.indices[t + 1].coerceIn(0, vertCount - 1)]
+            val c = vertToCluster[sm.indices[t + 2].coerceIn(0, vertCount - 1)]
+            if (a != b && b != c && a != c) {
+                val triKey = (min(a, min(b, c)).toLong() shl 32) or (max(a, max(b, c)).toLong() shl 16) or (a + b + c).toLong()
+                if (seenTris.add(triKey)) {
+                    keptIndices += a; keptIndices += b; keptIndices += c
+                }
+            }
+            t += 3
+        }
+
+        // If clustering didn't reduce enough, stride-subsample remaining triangles down to targetTris.
+        val finalIndices = if (keptIndices.size >= 3) {
+            val keptTriCount = keptIndices.size / 3
+            if (keptTriCount > targetTris) {
+                val step = keptTriCount.toFloat() / targetTris.toFloat()
+                val sub = IntArray(targetTris * 3)
+                for (k in 0 until targetTris) {
+                    val srcTri = (k * step).toInt().coerceIn(0, keptTriCount - 1)
+                    sub[k * 3] = keptIndices[srcTri * 3]
+                    sub[k * 3 + 1] = keptIndices[srcTri * 3 + 1]
+                    sub[k * 3 + 2] = keptIndices[srcTri * 3 + 2]
+                }
+                sub
+            } else {
+                keptIndices.toIntArray()
+            }
+        } else {
+            // Fall back to keeping the first triangle from the original submesh.
+            return SubmeshInput(
+                name = sm.name,
+                positions = sm.positions,
+                normals = sm.normals,
+                uvs = sm.uvs,
+                indices = intArrayOf(sm.indices[0], sm.indices[1], sm.indices[2]),
+            )
+        }
+
+        val clusterCount = counts.size
+        val outPos = FloatArray(clusterCount * 3)
+        val outNorm = FloatArray(clusterCount * 3)
+        val outUv = FloatArray(clusterCount * 2)
+        for (i in 0 until clusterCount) {
+            val inv = 1f / counts[i].coerceAtLeast(1)
+            outPos[i * 3] = sumPos[i * 3] * inv
+            outPos[i * 3 + 1] = sumPos[i * 3 + 1] * inv
+            outPos[i * 3 + 2] = sumPos[i * 3 + 2] * inv
+
+            val nx = sumNorm[i * 3]
+            val ny = sumNorm[i * 3 + 1]
+            val nz = sumNorm[i * 3 + 2]
+            val len = sqrt(nx * nx + ny * ny + nz * nz)
+            if (len > 1e-6f) {
+                outNorm[i * 3] = nx / len
+                outNorm[i * 3 + 1] = ny / len
+                outNorm[i * 3 + 2] = nz / len
+            } else {
+                outNorm[i * 3 + 2] = 1f
+            }
+
+            outUv[i * 2] = sumUv[i * 2] * inv
+            outUv[i * 2 + 1] = sumUv[i * 2 + 1] * inv
+        }
+
+        return SubmeshInput(
+            name = sm.name,
+            positions = outPos,
+            normals = outNorm,
+            uvs = outUv,
+            indices = finalIndices,
+        )
+    }
+
+    /**
+     * Build a compact 3D convex-hull `physics_convex` block (`Min`, `Max`, quantized `BoundingVerts`)
+     * by collecting extremal vertices along 26 cardinal/diagonal directions (plus AABB corners if needed).
+     */
+    private fun buildPhysicsConvexBlock(submeshes: List<SubmeshInput>): Triple<ByteArray, Int, FloatArray> {
+        var minX = Float.POSITIVE_INFINITY; var minY = Float.POSITIVE_INFINITY; var minZ = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY; var maxY = Float.NEGATIVE_INFINITY; var maxZ = Float.NEGATIVE_INFINITY
+        val allVerts = ArrayList<FloatArray>()
+        for (sm in submeshes) {
+            val count = sm.positions.size / 3
+            for (i in 0 until count) {
+                val x = sm.positions[i * 3]; val y = sm.positions[i * 3 + 1]; val z = sm.positions[i * 3 + 2]
+                if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z
+                if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z
+                allVerts += floatArrayOf(x, y, z)
+            }
+        }
+        val sizeX = (maxX - minX).coerceAtLeast(1e-4f)
+        val sizeY = (maxY - minY).coerceAtLeast(1e-4f)
+        val sizeZ = (maxZ - minZ).coerceAtLeast(1e-4f)
+        if (maxX - minX < 1e-6f) maxX = minX + 1e-4f
+        if (maxY - minY < 1e-6f) maxY = minY + 1e-4f
+        if (maxZ - minZ < 1e-6f) maxZ = minZ + 1e-4f
+
+        // Collect unique extremal hull vertices along 26 unit directions (all combinations of -1, 0, +1).
+        val hullSet = LinkedHashMap<String, FloatArray>()
+        for (dx in -1..1) for (dy in -1..1) for (dz in -1..1) {
+            if (dx == 0 && dy == 0 && dz == 0) continue
+            var bestDot = Float.NEGATIVE_INFINITY
+            var best: FloatArray? = null
+            for (v in allVerts) {
+                val dot = v[0] * dx + v[1] * dy + v[2] * dz
+                if (dot > bestDot) {
+                    bestDot = dot
+                    best = v
+                }
+            }
+            if (best != null) {
+                val qx = quantize(best[0], minX, maxX)
+                val qy = quantize(best[1], minY, maxY)
+                val qz = quantize(best[2], minZ, maxZ)
+                hullSet.putIfAbsent("$qx:$qy:$qz", best)
+            }
+        }
+
+        // Ensure at least 4 hull vertices (pad with AABB corners for tiny/flat meshes).
+        if (hullSet.size < 4) {
+            val corners = listOf(
+                floatArrayOf(minX, minY, minZ),
+                floatArrayOf(maxX, minY, minZ),
+                floatArrayOf(minX, maxY, minZ),
+                floatArrayOf(minX, minY, maxZ),
+            )
+            for (c in corners) {
+                val qx = quantize(c[0], minX, maxX)
+                val qy = quantize(c[1], minY, maxY)
+                val qz = quantize(c[2], minZ, maxZ)
+                hullSet.putIfAbsent("$qx:$qy:$qz", c)
+            }
+        }
+
+        val hullVerts = hullSet.values.toList()
+        val vertBytes = ByteArray(hullVerts.size * 6)
+        for ((i, v) in hullVerts.withIndex()) {
+            putU16(vertBytes, i * 6, quantize(v[0], minX, maxX))
+            putU16(vertBytes, i * 6 + 2, quantize(v[1], minY, maxY))
+            putU16(vertBytes, i * 6 + 4, quantize(v[2], minZ, maxZ))
+        }
+
+        val physMap = linkedMapOf<String, Any?>(
+            "Min" to listOf(minX.toDouble(), minY.toDouble(), minZ.toDouble()),
+            "Max" to listOf(maxX.toDouble(), maxY.toDouble(), maxZ.toDouble()),
+            "BoundingVerts" to vertBytes,
+        )
+        val compressed = deflate(LlsdBinary.encode(physMap))
+        return Triple(compressed, hullVerts.size, floatArrayOf(sizeX, sizeY, sizeZ))
     }
 
     fun parseCollada(xmlBytes: ByteArray, fileName: String = "mesh.dae"): ParsedModel {

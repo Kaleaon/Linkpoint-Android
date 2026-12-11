@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -19,8 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.CloudDone
@@ -61,9 +65,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AttachmentPoints
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
@@ -732,47 +739,148 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
 private fun TextureUploadTab(host: ViewerHost) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val cs = MaterialTheme.colorScheme
+
+    val connState by host.session.state.collectAsState()
+    val caps by host.session.capabilities.collectAsState()
+    val balanceLinden by host.session.balance.collectAsState()
+    val hasUploadCap = connState == ConnectionState.CONNECTED && !caps["NewFileAgentInventory"].isNullOrBlank()
+
+    // Auto-refresh live L$ balance when opening the tab if unknown (matching LindenPaymentModal).
+    LaunchedEffect(connState, balanceLinden) {
+        if (connState == ConnectionState.CONNECTED && balanceLinden == null) {
+            host.session.refreshBalance()
+        }
+    }
+
     var assetName by remember { mutableStateOf("Mobile Texture") }
+    var imageInspection by remember { mutableStateOf<AssetInspection.Image?>(null) }
+    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var rawBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var encoding by remember { mutableStateOf(false) }
+    var quoteState by remember { mutableStateOf<UploadQuoteState>(UploadQuoteState.Idle) }
     var uploading by remember { mutableStateOf(false) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
-    val cs = MaterialTheme.colorScheme
+
+    fun requestTextureQuote() {
+        val cleanName = assetName.ifBlank { "Mobile Texture" }.take(63)
+        if (imageInspection?.encodedJ2cBytes?.isNotEmpty() != true || !hasUploadCap || uploading) return
+        errorMsg = null
+        quoteState = UploadQuoteState.Quoting
+        scope.launch {
+            if (balanceLinden == null) host.session.refreshBalance()
+            val res = runCatching { host.session.requestTextureUploadQuote(name = cleanName) }
+            res.onSuccess { quote ->
+                quoteState = UploadQuoteState.Quoted(quote)
+                statusMsg = "Server quoted ${AssetUploadLogic.formatLindenOrPlaceholder(quote.uploadPrice)} for \"$cleanName\"."
+            }.onFailure { err ->
+                quoteState = UploadQuoteState.Failed(err.message ?: "Fee quote request failed")
+            }
+        }
+    }
 
     // Zero-permission Android Photo Picker (strictly Google Play compliant).
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        uploading = true
+        encoding = true
         errorMsg = null
-        statusMsg = "Reading image and uploading to simulator…"
+        quoteState = UploadQuoteState.Idle
+        statusMsg = "Encoding image to JPEG2000 (.j2c)…"
         scope.launch {
             try {
                 val bytes = withContext(Dispatchers.IO) {
                     ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 } ?: throw IllegalStateException("Could not read selected image")
-                val id = host.session.uploadTexture(assetName.ifBlank { "Mobile Texture" }, bytes)
-                statusMsg = "Uploaded texture asset: $id"
+                val (info, preview) = withContext(Dispatchers.Default) {
+                    decodeAndEncodeImageForUpload(bytes, "${assetName.ifBlank { "texture" }}.png")
+                }
+                rawBytes = bytes
+                imageInspection = info
+                previewBitmap = preview
+                statusMsg = "Encoded .j2c (${info.encodedWidthPx}×${info.encodedHeightPx}, ${AssetUploadLogic.formatByteSize(info.encodedJ2cBytes?.size ?: 0)}). Requesting server fee quote…"
+                encoding = false
+                if (hasUploadCap) {
+                    requestTextureQuote()
+                }
             } catch (e: Exception) {
-                errorMsg = e.message ?: "Upload failed (grid may require upload fee or capability)"
+                errorMsg = e.message ?: "Image encoding failed"
                 statusMsg = null
-            } finally {
-                uploading = false
+                encoding = false
             }
         }
     }
 
+    val payloadReady = !encoding && AssetUploadLogic.isPayloadReadyForQuote(
+        kind = UploadAssetKind.IMAGE,
+        meshStage = MeshConversionStage.NO_FILE,
+        inspection = imageInspection,
+        rawBytes = rawBytes,
+        parseError = errorMsg,
+    )
+    val canConfirm = !encoding && AssetUploadLogic.isReadyForGridUpload(
+        kind = UploadAssetKind.IMAGE,
+        meshStage = MeshConversionStage.NO_FILE,
+        inspection = imageInspection,
+        rawBytes = rawBytes,
+        parseError = errorMsg,
+        quoteState = quoteState,
+        balanceLinden = balanceLinden,
+    )
+
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ThemedToolPanel(
             title = "Upload Texture Asset",
-            subtitle = "Uses Android Photo Picker (no broad storage permissions required)",
+            subtitle = "Encodes to JPEG2000 (.j2c ≤ 1024 px, lossless alpha) with confirmed server fee quote",
+            headerActions = {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = cs.surfaceContainerHighest.copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier
+                        .clickable(enabled = connState == ConnectionState.CONNECTED) {
+                            host.session.refreshBalance()
+                        }
+                        .testTag("texture_upload_balance_pill"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AccountBalanceWallet,
+                            contentDescription = "Refresh L$ balance",
+                            tint = cs.primary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = "Balance: ${AssetUploadLogic.formatLindenOrPlaceholder(balanceLinden)}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontFeatureSettings = "tnum",
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = cs.onSurface,
+                        )
+                    }
+                }
+            },
         ) {
             OutlinedTextField(
                 value = assetName,
-                onValueChange = { assetName = it.take(63) },
+                onValueChange = {
+                    assetName = it.take(63)
+                    if (quoteState !is UploadQuoteState.Idle) quoteState = UploadQuoteState.Idle
+                },
                 label = { Text("Inventory Texture Name") },
                 singleLine = true,
                 modifier = Modifier
@@ -781,7 +889,7 @@ private fun TextureUploadTab(host: ViewerHost) {
                     .testTag("upload_texture_name"),
             )
             Button(
-                enabled = !uploading,
+                enabled = !encoding && !uploading,
                 onClick = {
                     photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
@@ -792,8 +900,16 @@ private fun TextureUploadTab(host: ViewerHost) {
             ) {
                 Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
-                Text(if (uploading) "Uploading…" else "Choose Image & Upload")
+                Text(if (encoding) "Encoding .j2c…" else "Choose Image & Encode (.j2c)")
             }
+
+            imageInspection?.let { info ->
+                NonMeshAssetInspectionCard(
+                    inspection = info,
+                    imagePreviewBitmap = previewBitmap,
+                )
+            }
+
             statusMsg?.let {
                 Text(
                     text = it,
@@ -810,6 +926,34 @@ private fun TextureUploadTab(host: ViewerHost) {
                     modifier = Modifier.linkpointPoliteStatus(),
                 )
             }
+
+            ServerFeeQuoteTray(
+                quoteState = quoteState,
+                balanceLinden = balanceLinden,
+                payloadReadyForQuote = payloadReady,
+                canConfirmUpload = canConfirm,
+                hasUploadCap = hasUploadCap,
+                uploading = uploading,
+                onRequestQuote = ::requestTextureQuote,
+                onConfirmUpload = {
+                    val q = (quoteState as? UploadQuoteState.Quoted)?.quote ?: return@ServerFeeQuoteTray
+                    val j2c = imageInspection?.encodedJ2cBytes ?: return@ServerFeeQuoteTray
+                    uploading = true
+                    errorMsg = null
+                    scope.launch {
+                        try {
+                            val result = host.session.confirmAssetUpload(q, j2c)
+                            quoteState = UploadQuoteState.Idle
+                            statusMsg = "Uploaded texture asset: ${result.assetId} (inventory & L$ balance refreshed)"
+                        } catch (e: Exception) {
+                            errorMsg = e.message ?: "Upload failed"
+                        } finally {
+                            uploading = false
+                        }
+                    }
+                },
+                onRefreshBalance = { host.session.refreshBalance() },
+            )
         }
     }
 }
