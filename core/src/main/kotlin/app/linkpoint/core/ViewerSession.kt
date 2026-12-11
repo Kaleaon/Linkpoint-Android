@@ -54,6 +54,11 @@ import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
+import app.linkpoint.core.tools.LovenseConfig
+import app.linkpoint.core.tools.LovenseEffect
+import app.linkpoint.core.tools.LovenseEngine
+import app.linkpoint.core.tools.LovenseStandardApiClient
+import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 import app.linkpoint.core.tools.PresenceAutoReplyPolicy
 import app.linkpoint.core.tools.PresenceConfig
@@ -174,6 +179,10 @@ class ViewerSession(
     private val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
     @Volatile private var currentSeedCapability: String = ""
     @Volatile private var seedCapabilityConsumed: Boolean = false
+    /** Offline IMs are fetched once per login (not per region/teleport). */
+    private val offlineMsgsFetched = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** Dedupe keys for offline IMs seen via HTTP and/or UDP RetrieveInstantMessages. */
+    private val seenOfflineImKeys = java.util.Collections.synchronizedSet(HashSet<String>())
     /** Last successful EventQueueGet poll (clock ms); TeleportFinish arrives only via the event queue. */
     @Volatile private var lastEventQueueOkAt: Long = 0L
     /** Consecutive MAX_FAILURES event-queue exits with no successful poll between them. */
@@ -330,6 +339,27 @@ class ViewerSession(
     val rlvaVisionSphere: StateFlow<RlvaVisionSphereState> = _rlvaVisionSphere
     /** Tracks inventory item IDs attached during this session alongside COF & wearables for RLVa `@getinvworn`. */
     private val attachedItemIds = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+
+    /**
+     * Opt-in Lovense Standard API bridge — disabled by default; when disabled, OwnerSay
+     * payloads are ordinary object chat and no local network traffic occurs.
+     */
+    val lovense: LovenseEngine = LovenseEngine(
+        client = LovenseStandardApiClient(http),
+        scope = scope,
+        clock = clock,
+        onEffect = { effect ->
+            if (effect is LovenseEffect.ReplyOnChannel) {
+                circuit?.send(Messages.chatFromViewer(agentId, sessionId, effect.message, 1, effect.channel))
+            }
+        },
+    )
+    /** Reactive Lovense bridge status for Settings/HUD. */
+    val lovenseStatus: StateFlow<LovenseStatusSnapshot> = lovense.status
+
+    fun configureLovense(config: LovenseConfig) {
+        lovense.updateConfig(config)
+    }
 
     fun setRlvaEnabled(enabled: Boolean) {
         rlva.enabled = enabled
@@ -951,6 +981,7 @@ class ViewerSession(
         activeSearchQueryId = null
         mediaImpls.clear(); mediaFrameQueue.clear()
         activeMuteXfers.clear(); activeTaskInvXfers.clear(); muteListSyncedFromServer = false
+        offlineMsgsFetched.set(false); seenOfflineImKeys.clear()
         wearablesSyncedFromServer = false; _wornWearables.value = emptyMap(); wearableSerial.set(1L)
         try {
             login = result
@@ -1061,6 +1092,7 @@ class ViewerSession(
         destination: String,
         presentationMode: TeleportPresentationMode = TeleportPresentationMode.BANNER_REMOTE,
     ): TeleportSessionState {
+        lovense.onSafetyStop("Teleport")
         teleportCancelled = false
         teleportDeadlineJob?.cancel()
         val state = TeleportSessionState(
@@ -1471,7 +1503,10 @@ class ViewerSession(
             appearanceBakeCoordinator.onRegionChanging()
         }
         val initialCaps = if (reuseExistingCaps && _capabilities.value.isNotEmpty()) _capabilities.value else null
-        if (seed.isBlank() && initialCaps == null) return
+        if (seed.isBlank() && initialCaps == null) {
+            requestOfflineMsgsUdpFallback()
+            return
+        }
         capsJob = scope.launch {
             var goneRefreshes = 0
             var seedGoneProbes = 0
@@ -1507,6 +1542,7 @@ class ViewerSession(
                             )
                         }
                         configureRegionAppearanceSsa(caps, seedResult.simulatorFeatures)
+                        launch { fetchOfflineMsgs(caps) }
                         caps["ExtEnvironment"]?.let { url ->
                             environmentBaseUrl = url
                             if (!preserveEnvironment || regionEnvironment === RegionEnvironment.FALLBACK) {
@@ -1608,6 +1644,7 @@ class ViewerSession(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: CapabilityGoneException) {
+                    requestOfflineMsgsUdpFallback()
                     if (currentSeedCapability != seed) return@launch
                     if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) return@launch
                     _capabilities.value = emptyMap()
@@ -1666,6 +1703,7 @@ class ViewerSession(
                     }
                     continue
                 } catch (e: Exception) {
+                    requestOfflineMsgsUdpFallback()
                     if (ErrorRecoveryManager.isNonRetryable(e)) {
                         errorRecoveryManager?.logTelemetry(
                             "caps",
@@ -1974,6 +2012,14 @@ class ViewerSession(
                     dispatchRlvaEffects(effects)
                     return
                 }
+                // Lovense OwnerSay interception (opt-in, disabled by default): a recognized
+                // command from a trusted/approved object is handled by the bridge and kept
+                // out of chat; anything else falls through as ordinary object chat.
+                if (m.sourceType == 2 && m.chatType == 8 &&
+                    lovense.handleOwnerSay(m.sourceId, m.fromName, m.ownerId, "", m.message)
+                ) {
+                    return
+                }
                 if (m.sourceType != 2 && m.sourceType != 0 && !rlva.canReceiveChat()) return
                 addChat(
                     ChatEntry(
@@ -1997,6 +2043,7 @@ class ViewerSession(
                 val propFlag = if (m.dialog == ImDialog.MESSAGE_FROM_AGENT || m.dialog == ImDialog.SESSION_SEND || m.dialog == ImDialog.MESSAGE_FROM_OBJECT) MuteFlags.TEXT_CHAT else 0L
                 val exemptLinden = m.dialog != ImDialog.MESSAGE_FROM_OBJECT && MuteListCodec.isLinden(m.fromName)
                 if (!exemptLinden && isMuted(m.fromAgentId, m.fromName, propFlag)) return
+                if (m.offline != 0 && !seenOfflineImKeys.add(offlineImKey(m))) return
                 onInstantMessage(m)
             }
             is Incoming.ScriptQuestion -> {
@@ -2543,15 +2590,50 @@ class ViewerSession(
         }
     }
 
+    private fun offlineImKey(m: Incoming.InstantMessage): String =
+        "${m.fromAgentId}|${m.sessionId}|${m.dialog}|${m.timestamp}|${m.message}"
+
+    /** Fetch offline IMs once per login via ReadOfflineMsgs; UDP fallback on any failure. */
+    private suspend fun fetchOfflineMsgs(caps: Map<String, String>) {
+        if (!offlineMsgsFetched.compareAndSet(false, true)) return
+        val url = caps["ReadOfflineMsgs"]
+        if (url.isNullOrBlank()) {
+            circuit?.send(Messages.retrieveInstantMessages(agentId, sessionId))
+            return
+        }
+        val resp = runCatching {
+            http.get(url, headers = mapOf("Accept" to "application/llsd+xml"))
+        }.getOrNull()
+        if (resp == null || resp.status !in 200..299) {
+            circuit?.send(Messages.retrieveInstantMessages(agentId, sessionId))
+            return
+        }
+        val msgs = runCatching { OfflineImParser.parseXml(resp.body) }.getOrDefault(emptyList())
+        for (m in msgs) {
+            val propFlag = if (m.dialog == ImDialog.MESSAGE_FROM_AGENT || m.dialog == ImDialog.SESSION_SEND || m.dialog == ImDialog.MESSAGE_FROM_OBJECT) MuteFlags.TEXT_CHAT else 0L
+            val exemptLinden = m.dialog != ImDialog.MESSAGE_FROM_OBJECT && MuteListCodec.isLinden(m.fromName)
+            if (!exemptLinden && isMuted(m.fromAgentId, m.fromName, propFlag)) continue
+            if (!seenOfflineImKeys.add(offlineImKey(m))) continue
+            onInstantMessage(m)
+        }
+    }
+
+    private fun requestOfflineMsgsUdpFallback() {
+        if (!offlineMsgsFetched.compareAndSet(false, true)) return
+        circuit?.send(Messages.retrieveInstantMessages(agentId, sessionId))
+    }
+
     private fun onInstantMessage(m: Incoming.InstantMessage) {
         val from = m.fromAgentId
         val text = m.message
+        val isOffline = m.offline != 0
+        val entryTs = if (isOffline && m.timestamp > 0L) m.timestamp * 1000L else clock()
         when (m.dialog) {
             ImDialog.MESSAGE_FROM_AGENT -> {
                 if (!m.fromGroup) {
                     _typingPeers.update { it - from }
-                    addChat(ChatEntry(nextId(), ChatKind.IM, from, m.fromName, text, 1, m.sessionId, false, clock()))
-                    val autoReply = presenceAutoReplyPolicy.evaluateReply(
+                    addChat(ChatEntry(nextId(), ChatKind.IM, from, m.fromName, text, 1, m.sessionId, false, entryTs))
+                    val autoReply = if (isOffline) null else presenceAutoReplyPolicy.evaluateReply(
                         config = _presenceConfig.value,
                         senderId = from,
                         selfId = selfId,
@@ -2682,7 +2764,7 @@ class ViewerSession(
             }
             ImDialog.LURE_USER -> {
                 val cfg = _presenceConfig.value
-                if (cfg.status == PresenceStatus.BUSY && cfg.busyAutoDeclineTp && _state.value == ConnectionState.CONNECTED) {
+                if (!isOffline && cfg.status == PresenceStatus.BUSY && cfg.busyAutoDeclineTp && _state.value == ConnectionState.CONNECTED) {
                     circuit?.send(
                         Messages.instantMessage(
                             agentId = agentId,
@@ -3192,6 +3274,11 @@ class ViewerSession(
                 _gridSearch.update { it.copy(searching = false) }
             }
         }
+    }
+
+    /** Directory people search (resident picker). */
+    fun searchPeople(query: String) {
+        searchDirectory(GridSearchTab.PEOPLE, query)
     }
 
     fun clearGridSearch() {
@@ -3825,7 +3912,7 @@ class ViewerSession(
         var created: InventoryItem? = null
         repeat(4) { attempt ->
             delay(if (attempt == 0) 450L else 600L)
-            runCatching { fetchInventoryFolder(folderId) }
+            runCatching { fetchInventoryFolder(folderId) }.getOrNull()
             val candidates = _inventory.value.items[folderId].orEmpty()
                 .filter { it.assetType == 7 && it.id !in beforeIds }
             created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
@@ -4039,6 +4126,7 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
             return false
         }
+        lovense.onSafetyStop("Stand up")
         pendingSitState = false
         pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
         standUpLatchUntilMs = clock() + STAND_UP_LATCH_MS
@@ -4409,7 +4497,7 @@ class ViewerSession(
         if (saleType == 3) {
             val baseFolder = receivedItemsOrObjectsFolderId()
             scope.launch {
-                runCatching { buyObjectAsync(localId, saleType, salePrice, objectName, objectId) }
+                runCatching { buyObjectAsync(localId, saleType, salePrice, objectName, objectId) }.getOrNull()
             }
             return BuyObjectResult.Sent(destinationFolderId = baseFolder, notice = null)
         }
@@ -4964,7 +5052,7 @@ class ViewerSession(
         }
         val cofId = currentOutfitFolderId()
         if (cofId != null && cofId !in _inventory.value.loaded) {
-            runCatching { fetchInventoryFolder(cofId) }
+            runCatching { fetchInventoryFolder(cofId) }.getOrNull()
         }
 
         val inv = _inventory.value
@@ -5257,7 +5345,7 @@ class ViewerSession(
                 .filter { it.id == itemId || it.id == targetId || (it.assetType == AT_LINK && it.assetId == targetId) }
                 .map { it.id }
             if (staleLinks.isNotEmpty()) {
-                scope.launch { runCatching { removeCofLinkItems(cofId, staleLinks) } }
+                scope.launch { runCatching { removeCofLinkItems(cofId, staleLinks) }.getOrNull() }
             }
         }
         return true
@@ -6595,7 +6683,7 @@ class ViewerSession(
         val parentId = myOutfitsFolderId() ?: _inventory.value.rootId ?: return null
         val cofId = currentOutfitFolderId()
         if (cofId != null && cofId !in _inventory.value.loaded) {
-            runCatching { fetchInventoryFolder(cofId) }
+            runCatching { fetchInventoryFolder(cofId) }.getOrNull()
         }
         val newFolderId = createInventoryFolderAsync(parentId, cleanName)
         val inv = _inventory.value
@@ -7819,6 +7907,50 @@ class ViewerSession(
     /** The simulator's name for an object or agent id, if one has been learned this session (object names arrive via properties). */
     fun knownName(id: UUID): String? = names[id]
 
+    /** Request display/legacy names for a batch of avatar UUIDs (nil UUIDs skipped). */
+    fun requestAvatarNames(ids: Collection<UUID>) {
+        ensureNamesRequested(ids.toList())
+    }
+
+    /**
+     * Paced Area Search name prefetch: send `RequestObjectPropertiesFamily` for unnamed
+     * root prims in batches of [batchSize], waiting [batchDelayMs] between batches.
+     * Each localId is queried at most once per session, so reopening Area Search does
+     * not resend duplicates. [onProgress] receives the remaining count (starting at the
+     * total, ending at 0). Returns how many requests were sent.
+     */
+    suspend fun prefetchMissingObjectNames(
+        batchSize: Int = 8,
+        batchDelayMs: Long = 50L,
+        onProgress: ((Int) -> Unit)? = null,
+    ): Int {
+        if (_state.value != ConnectionState.CONNECTED) return 0
+        val c = circuit ?: return 0
+        val nilId = UUID(0, 0)
+        val candidates = scene.snapshot().filter { obj ->
+            obj.parentId == 0L && !obj.isAvatar && obj.attachmentPoint == 0 &&
+                obj.fullId != null && obj.fullId != nilId &&
+                knownName(obj.fullId) == null &&
+                requestedObjectProps.add(obj.localId)
+        }
+        if (candidates.isEmpty()) {
+            onProgress?.invoke(0)
+            return 0
+        }
+        onProgress?.invoke(candidates.size)
+        var sent = 0
+        val batches = candidates.chunked(batchSize.coerceAtLeast(1))
+        for ((index, batch) in batches.withIndex()) {
+            for (obj in batch) {
+                c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, obj.fullId!!))
+                sent++
+            }
+            onProgress?.invoke(candidates.size - sent)
+            if (index < batches.lastIndex && batchDelayMs > 0) delay(batchDelayMs)
+        }
+        return sent
+    }
+
     /** Request an agent's display/legacy name via `UUIDNameRequest` if not yet cached. */
     fun requestAgentName(id: UUID) {
         if (_state.value != ConnectionState.CONNECTED) return
@@ -8089,7 +8221,7 @@ class ViewerSession(
         }
         if (entry.regionName.isBlank()) return false
         scope.launch {
-            runCatching { teleport(entry.regionName, entry.x, entry.y, entry.z) }
+            runCatching { teleport(entry.regionName, entry.x, entry.y, entry.z) }.getOrNull()
         }
         return true
     }
@@ -8355,6 +8487,7 @@ class ViewerSession(
     }
 
     suspend fun logout() {
+        lovense.onSafetyStop("Logout")
         if (_state.value == ConnectionState.DISCONNECTED) return
         _state.value = ConnectionState.LOGGING_OUT
         val done = CompletableDeferred<Unit>().also { logoutDone = it }

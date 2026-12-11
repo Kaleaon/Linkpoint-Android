@@ -262,12 +262,13 @@ class RlvaSharedFolderAndVisionTest {
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
-                // Wait for region position so distance calculation has avatar coordinates.
+                // Wait for agent position so distance calculation has avatar coordinates.
                 val deadline = System.currentTimeMillis() + 5_000L
-                while (session.region.value?.position == null && System.currentTimeMillis() < deadline) {
+                while (session.agentPosition.value == null && System.currentTimeMillis() < deadline) {
                     delay(20)
                 }
-                val ownPos = session.region.value?.position ?: floatArrayOf(128f, 128f, 25f)
+                val ownPos = session.agentPosition.value?.let { floatArrayOf(it.x, it.y, it.z) }
+                    ?: floatArrayOf(128f, 128f, 25f)
 
                 val collarId = UUID.randomUUID()
                 val exemptSender = UUID.randomUUID()
