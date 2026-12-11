@@ -27,6 +27,7 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import java.util.UUID
 
 /** Standard Second Life / OpenSimulator `ImprovedInstantMessage` dialog codes (`EInstantMessage` in `llinstantmessage.h`). */
@@ -87,6 +88,8 @@ sealed class Incoming {
         val terrainDetail: List<UUID> = emptyList(),
         /** Terrain start heights and height ranges at the SW, SE, NW, NE corners (message order 00, 01, 10, 11). */
         val terrainStartHeights: FloatArray? = null, val terrainHeightRanges: FloatArray? = null,
+        val simOwner: UUID? = null,
+        val isEstateManager: Boolean = false,
     ) : Incoming()
     data class TerrainLayer(val type: Int, val data: ByteArray) : Incoming()
     data class AvatarProperties(
@@ -131,6 +134,23 @@ sealed class Incoming {
         val sessionId: UUID,
         val serialNum: Long,
         val wearables: List<WornWearable>,
+    ) : Incoming()
+    /** RebakeAvatarTextures (Low 87): simulator request to rebake a specific baked texture UUID on legacy grids. */
+    data class RebakeAvatarTextures(
+        val textureId: UUID,
+    ) : Incoming()
+    /** Single cached bake slot returned in `AgentCachedTextureResponse` (Low 385). */
+    data class CachedTextureEntry(
+        val textureIndex: Int,
+        val textureId: UUID,
+        val hostName: String = "",
+    )
+    /** AgentCachedTextureResponse (Low 385): simulator reply mapping bake indices to cached texture UUIDs. */
+    data class AgentCachedTextureResponse(
+        val agentId: UUID,
+        val sessionId: UUID,
+        val serialNum: Int,
+        val wearables: List<CachedTextureEntry>,
     ) : Incoming()
     data class AgentMovementComplete(val position: FloatArray, val lookAt: FloatArray, val regionHandle: Long) : Incoming()
     data class OnlineStatus(val ids: List<UUID>, val online: Boolean) : Incoming()
@@ -356,18 +376,42 @@ object Messages {
 
     val DEFAULT_THROTTLE = listOf(150_000f, 170_000f, 34_000f, 34_000f, 446_000f, 446_000f, 220_000f)
 
-    /** An AgentUpdate carrying camera position, facing orientation, and movement control flags. */
-    fun agentUpdate(agentId: UUID, sessionId: UUID, cameraX: Float = 0f, cameraY: Float = 0f, cameraZ: Float = 0f, farMeters: Float = 128f, controlFlags: Long = 0, bodyYaw: Float = 0f): Outgoing {
+    /** An AgentUpdate carrying camera position, facing orientation, camera basis axes, and movement control flags. */
+    fun agentUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        cameraX: Float = 0f,
+        cameraY: Float = 0f,
+        cameraZ: Float = 0f,
+        farMeters: Float = 128f,
+        controlFlags: Long = 0,
+        bodyYaw: Float = 0f,
+        headRotation: Quat? = null,
+        atAxis: Vec3? = null,
+        leftAxis: Vec3? = null,
+        upAxis: Vec3? = null,
+    ): Outgoing {
         val yaw = wrapAngle(bodyYaw)
         val qz = kotlin.math.sin(yaw / 2f)
         val cosY = kotlin.math.cos(yaw)
         val sinY = kotlin.math.sin(yaw)
+        val packedHead = if (headRotation != null) {
+            val q = headRotation.normalized()
+            if (q.w < 0f) Quat(-q.x, -q.y, -q.z, -q.w) else q
+        } else {
+            Quat(0f, 0f, qz, kotlin.math.cos(yaw / 2f))
+        }
+        val camAt = atAxis ?: Vec3(cosY, sinY, 0f)
+        val camLeft = leftAxis ?: Vec3(-sinY, cosY, 0f)
+        val camUp = upAxis ?: Vec3(0f, 0f, 1f)
         val w = agentData(agentId, sessionId)
-            .quat(0f, 0f, qz)                     // body rotation about Z; w is implied and positive in [-pi, pi]
-            .quat(0f, 0f, qz)                     // head rotation aligned with facing yaw
-            .u8(0)                                // state
-            .vec3(cameraX, cameraY, cameraZ)      // camera centre: the simulator sends objects near here
-            .vec3(cosY, sinY, 0f).vec3(-sinY, cosY, 0f).vec3(0f, 0f, 1f)
+            .quat(0f, 0f, qz)                                     // body rotation about Z; w is implied and positive in [-pi, pi]
+            .quat(packedHead.x, packedHead.y, packedHead.z)       // head rotation (pitch-aware when provided, yaw-aligned by default)
+            .u8(0)                                                // state
+            .vec3(cameraX, cameraY, cameraZ)                      // camera centre: the simulator sends objects near here
+            .vec3(camAt.x, camAt.y, camAt.z)
+            .vec3(camLeft.x, camLeft.y, camLeft.z)
+            .vec3(camUp.x, camUp.y, camUp.z)
             .f32(farMeters).u32(controlFlags).u8(0)
         return Outgoing(Msg.AgentUpdate, w.toByteArray(), false)
     }
@@ -1601,11 +1645,46 @@ object Messages {
         return Outgoing(Msg.ObjectDuplicate, w.toByteArray(), true)
     }
 
+    /** Link two or more prims into one linkset (`ObjectLink`, Low 115). The first ID in [localIds] becomes the root prim. */
+    fun objectLink(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 2..255) { "ObjectLink requires between 2 and 255 localIds" }
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectLink, w.toByteArray(), true)
+    }
+
     fun objectDelink(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
         require(localIds.size in 1..255)
         val w = agentData(agentId, sessionId).u8(localIds.size)
         localIds.forEach { w.u32(it) }
         return Outgoing(Msg.ObjectDelink, w.toByteArray(), true)
+    }
+
+    /**
+     * Update object permissions (`ObjectPermissions`, Low 105).
+     * [field]: 0x01 Base, 0x02 Owner, 0x04 Group, 0x08 Everyone, 0x10 NextOwner.
+     * [set]: true to grant bits in [mask], false to revoke bits in [mask].
+     */
+    fun objectPermissions(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        field: Int,
+        set: Boolean,
+        mask: Long,
+        override: Boolean = false,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectPermissions requires between 1 and 255 localIds" }
+        val w = agentData(agentId, sessionId)
+            .bool(override)
+            .u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId)
+                .u8(field and 0xFF)
+                .u8(if (set) 1 else 0)
+                .u32(mask and 0xFFFFFFFFL)
+        }
+        return Outgoing(Msg.ObjectPermissions, w.toByteArray(), true)
     }
 
     fun objectSaleInfo(agentId: UUID, sessionId: UUID, localId: Long, saleType: Int, salePrice: Int): Outgoing = Outgoing(
@@ -1624,6 +1703,116 @@ object Messages {
         agentData(agentId, sessionId).u32(localId).toByteArray(),
         true,
     )
+
+    /** Rez a new LSL script inside an in-world prim (`RezScript`, Low 304). */
+    fun rezScript(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        groupId: UUID = NULL_UUID,
+        enabled: Boolean = true,
+        itemId: UUID = NULL_UUID,
+        folderId: UUID = NULL_UUID,
+        name: String = "New Script",
+        description: String = "",
+        baseMask: Long = 0x7FFFFFFFL,
+        ownerMask: Long = 0x7FFFFFFFL,
+        groupMask: Long = 0L,
+        everyoneMask: Long = 0L,
+        nextOwnerMask: Long = 0x0008E000L,
+        groupOwned: Boolean = false,
+        creationDate: Int = (System.currentTimeMillis() / 1000L).toInt(),
+    ): Outgoing {
+        val crc = InventoryItem.computeCrc32(
+            itemId = itemId,
+            parentId = folderId,
+            creatorId = agentId,
+            ownerId = agentId,
+            lastOwnerId = NULL_UUID,
+            groupId = groupId,
+            baseMask = baseMask,
+            ownerMask = ownerMask,
+            everyoneMask = everyoneMask,
+            groupMask = groupMask,
+            nextOwnerMask = nextOwnerMask,
+            assetId = NULL_UUID,
+            assetType = 10,
+            invType = 10,
+            flags = 0,
+            salePrice = 0,
+            saleType = 0,
+            creationDate = creationDate,
+        )
+        val w = agentData(agentId, sessionId)
+            .uuid(groupId)
+            // UpdateBlock
+            .u32(localId)
+            .u8(if (enabled) 1 else 0)
+            // InventoryBlock
+            .uuid(itemId)
+            .uuid(folderId)
+            .uuid(agentId) // CreatorID
+            .uuid(agentId) // OwnerID
+            .uuid(groupId) // GroupID
+            .u32(baseMask and 0xFFFFFFFFL)
+            .u32(ownerMask and 0xFFFFFFFFL)
+            .u32(groupMask and 0xFFFFFFFFL)
+            .u32(everyoneMask and 0xFFFFFFFFL)
+            .u32(nextOwnerMask and 0xFFFFFFFFL)
+            .bool(groupOwned)
+            .uuid(NULL_UUID) // TransactionID
+            .u8(10) // Type = AT_LSL_TEXT (S8)
+            .u8(10) // InvType = IT_LSL (S8)
+            .u32(0L) // Flags
+            .u8(0) // SaleType
+            .s32(0) // SalePrice
+            .str1(name.take(254))
+            .str1(description.take(254))
+            .s32(creationDate)
+            .u32(crc)
+        return Outgoing(Msg.RezScript, w.toByteArray(), true)
+    }
+
+    /** Copy/insert an agent inventory item into an in-world prim's contents (`UpdateTaskInventory`, Low 286). */
+    fun updateTaskInventory(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        item: InventoryItem,
+        key: Int = 0,
+    ): Outgoing {
+        val effectiveCreator = if (item.creatorId == NULL_UUID) agentId else item.creatorId
+        val effectiveOwner = if (item.ownerId == NULL_UUID) agentId else item.ownerId
+        val assetOrTx = item.assetId ?: NULL_UUID
+        val crc = item.effectiveCrc32
+        val w = agentData(agentId, sessionId)
+            // UpdateData
+            .u32(localId)
+            .u8(key and 0xFF)
+            // InventoryData
+            .uuid(item.id)
+            .uuid(item.parentId)
+            .uuid(effectiveCreator)
+            .uuid(effectiveOwner)
+            .uuid(item.groupId)
+            .u32(item.baseMask and 0xFFFFFFFFL)
+            .u32(item.ownerMask and 0xFFFFFFFFL)
+            .u32(item.groupMask and 0xFFFFFFFFL)
+            .u32(item.everyoneMask and 0xFFFFFFFFL)
+            .u32(item.nextOwnerMask and 0xFFFFFFFFL)
+            .bool(item.groupOwned)
+            .uuid(assetOrTx) // TransactionID
+            .u8(item.assetType and 0xFF)
+            .u8(item.invType and 0xFF)
+            .u32(item.flags.toLong() and 0xFFFFFFFFL)
+            .u8(item.saleType and 0xFF)
+            .s32(item.salePrice)
+            .str1(item.name.take(254))
+            .str1(item.description.take(254))
+            .s32(item.creationDate)
+            .u32(crc)
+        return Outgoing(Msg.UpdateTaskInventory, w.toByteArray(), true)
+    }
 
     fun removeTaskInventory(agentId: UUID, sessionId: UUID, localId: Long, itemId: UUID): Outgoing = Outgoing(
         Msg.RemoveTaskInventory,
@@ -1662,22 +1851,35 @@ object Messages {
         agentId: UUID,
         sessionId: UUID,
         serialNum: Long,
-        size: Vec3 = Vec3(0.45f, 0.6f, 1.75f),
+        size: Vec3? = null,
         visualParams: ByteArray,
         textureEntry: ByteArray = ByteArray(0),
+        wearableData: List<Pair<Int, UUID>> = emptyList(),
     ): Outgoing {
+        val resolvedSize = size ?: VisualParams.computeAvatarSize(visualParams)
+        val wearableList = wearableData.take(255)
         val count = visualParams.size.coerceAtMost(255)
         val w = agentData(agentId, sessionId)
             .u32(serialNum)
-            .vec3(size.x, size.y, size.z)
-            .u8(0) // WearableData
-            .bin2(textureEntry)
+            .vec3(resolvedSize.x, resolvedSize.y, resolvedSize.z)
+            .u8(wearableList.size)
+        for ((textureIndex, cacheId) in wearableList) {
+            w.uuid(cacheId).u8(textureIndex and 0xFF)
+        }
+        w.bin2(textureEntry)
             .u8(count)
         for (i in 0 until count) {
             w.u8(visualParams[i].toInt() and 0xFF)
         }
         return Outgoing(Msg.AgentSetAppearance, w.toByteArray(), true)
     }
+
+    /** `RebakeAvatarTextures` (Low 87, Trusted, Unencoded): server-to-client request to rebake a texture UUID (also used in tests). */
+    fun rebakeAvatarTextures(textureId: UUID): Outgoing = Outgoing(
+        Msg.RebakeAvatarTextures,
+        WireWriter().uuid(textureId).toByteArray(),
+        true,
+    )
 
     fun agentIsNowWearing(
         agentId: UUID,
@@ -1770,6 +1972,23 @@ object Messages {
             w.uuid(textureId).u8(wearableIdx and 0xFF)
         }
         return Outgoing(Msg.AgentCachedTexture, w.toByteArray(), true)
+    }
+
+    /** `AgentCachedTextureResponse` (Low 385, Trusted, Zerocoded): server-to-client reply with cached bake UUIDs (also used in tests). */
+    fun agentCachedTextureResponse(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Int,
+        wearables: List<Incoming.CachedTextureEntry>,
+    ): Outgoing {
+        val list = wearables.take(255)
+        val w = agentData(agentId, sessionId).s32(serialNum).u8(list.size)
+        for (entry in list) {
+            w.uuid(entry.textureId)
+                .u8(entry.textureIndex and 0xFF)
+                .str1(entry.hostName.take(254))
+        }
+        return Outgoing(Msg.AgentCachedTextureResponse, w.toByteArray(), true)
     }
 
     // ---- Profile Updates, Picks, Classifieds, Private Notes, Estate & Parcel Actions ----
@@ -2057,7 +2276,8 @@ object Messages {
             }
             Msg.RegionHandshake -> {
                 val flags = r.u32(); val access = r.u8(); val name = r.str1()
-                r.uuid(); r.bool()
+                val simOwner = r.uuid().takeIf { it != NULL_UUID }
+                val isEstateManager = r.bool()
                 val water = r.f32()
                 // The terrain block is optional for our purposes: a short message still names the region.
                 try {
@@ -2066,9 +2286,9 @@ object Messages {
                     val detail = List(4) { r.uuid() }
                     val starts = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     val ranges = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
-                    Incoming.RegionHandshake(name, access, flags, water, null, detail, starts, ranges)
+                    Incoming.RegionHandshake(name, access, flags, water, null, detail, starts, ranges, simOwner, isEstateManager)
                 } catch (_: IllegalArgumentException) {
-                    Incoming.RegionHandshake(name, access, flags, water, null)
+                    Incoming.RegionHandshake(name, access, flags, water, null, simOwner = simOwner, isEstateManager = isEstateManager)
                 }
             }
             Msg.AgentMovementComplete -> {
@@ -2093,7 +2313,7 @@ object Messages {
                 val groups = ArrayList<GroupInfo>(n)
                 repeat(n) {
                     val gid = r.uuid()
-                    val powers = r.u64()
+                    val powers = r.u64() // GroupPowers
                     val acceptNotices = r.bool()
                     r.uuid() // GroupInsigniaID
                     val contribution = r.s32()
@@ -2867,6 +3087,24 @@ object Messages {
                     }
                 }
                 Incoming.AgentWearablesUpdate(aid, sid, serial, wearables)
+            }
+            Msg.RebakeAvatarTextures -> {
+                Incoming.RebakeAvatarTextures(textureId = r.uuid())
+            }
+            Msg.AgentCachedTextureResponse -> {
+                val aid = r.uuid()
+                val sid = r.uuid()
+                val serial = r.s32()
+                val count = if (r.remaining >= 1) r.u8() else 0
+                val entries = ArrayList<Incoming.CachedTextureEntry>(count)
+                for (i in 0 until count) {
+                    if (r.remaining < 18) break
+                    val textureId = r.uuid()
+                    val textureIndex = r.u8()
+                    val hostName = r.str1()
+                    entries.add(Incoming.CachedTextureEntry(textureIndex = textureIndex, textureId = textureId, hostName = hostName))
+                }
+                Incoming.AgentCachedTextureResponse(aid, sid, serial, entries)
             }
             Msg.AlertMessage -> {
                 val message = r.str1()

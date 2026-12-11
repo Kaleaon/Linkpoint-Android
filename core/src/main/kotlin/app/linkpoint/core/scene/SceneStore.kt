@@ -88,6 +88,7 @@ class SceneStore(
 
     private val objects = ConcurrentHashMap<Long, SimObject>()
     private val fullIdToLocalId = ConcurrentHashMap<java.util.UUID, Long>()
+    private val attachItemIdToLocalId = ConcurrentHashMap<java.util.UUID, Long>()
     private val avatarIds = ConcurrentHashMap.newKeySet<Long>()
     private val lightIds = ConcurrentHashMap.newKeySet<Long>()
     private val particleIds = ConcurrentHashMap.newKeySet<Long>()
@@ -125,6 +126,12 @@ class SceneStore(
     fun findByFullId(id: java.util.UUID): SimObject? {
         val localId = fullIdToLocalId[id] ?: return null
         return objects[localId]?.takeIf { it.fullId == id }
+    }
+
+    /** The attached object carrying this inventory [itemId] (`NameValue` `AttachItemID`), in O(1). */
+    fun findByAttachItemId(itemId: java.util.UUID): SimObject? {
+        val localId = attachItemIdToLocalId[itemId] ?: return null
+        return objects[localId]?.takeIf { it.attachItemId == itemId }
     }
 
     /** Live avatars in the current region ($O(\text{avatars})$). */
@@ -274,6 +281,7 @@ class SceneStore(
     fun clear() {
         objects.clear()
         fullIdToLocalId.clear()
+        attachItemIdToLocalId.clear()
         avatarIds.clear()
         lightIds.clear()
         particleIds.clear()
@@ -461,8 +469,18 @@ class SceneStore(
             when (c) {
                 is ObjectChange.Full -> {
                     structuralChanged = true
-                    val incoming = c.obj.copy(motionTimestampNanos = now)
-                    val prev = objects.put(incoming.localId, incoming)
+                    val prev = objects[c.obj.localId]
+                    val incoming = if (
+                        c.obj.attachItemId == null &&
+                        prev?.attachItemId != null &&
+                        prev.parentId == c.obj.parentId &&
+                        prev.attachmentPoint == c.obj.attachmentPoint
+                    ) {
+                        c.obj.copy(attachItemId = prev.attachItemId, motionTimestampNanos = now)
+                    } else {
+                        c.obj.copy(motionTimestampNanos = now)
+                    }
+                    objects[incoming.localId] = incoming
                     recordMotionState(prev, incoming, now)
                     onObjectReplaced(prev, incoming)
                     recordMediaAndWaterDirty(prev, incoming)
@@ -812,11 +830,15 @@ class SceneStore(
             prev.fullId?.let { oldUuid ->
                 if (next.fullId != oldUuid) fullIdToLocalId.remove(oldUuid, prev.localId)
             }
+            prev.attachItemId?.let { oldAttachId ->
+                if (next.attachItemId != oldAttachId) attachItemIdToLocalId.remove(oldAttachId, prev.localId)
+            }
             if (prev.parentId != 0L && prev.parentId != next.parentId) {
                 childrenByParent[prev.parentId]?.remove(prev.localId)
             }
         }
         next.fullId?.let { fullIdToLocalId[it] = next.localId }
+        next.attachItemId?.let { attachItemIdToLocalId[it] = next.localId }
         if (next.parentId != 0L) {
             childrenByParent.computeIfAbsent(next.parentId) { ConcurrentHashMap.newKeySet() }.add(next.localId)
         }
@@ -829,6 +851,7 @@ class SceneStore(
 
     private fun onObjectRemoved(removed: SimObject) {
         removed.fullId?.let { fullIdToLocalId.remove(it, removed.localId) }
+        removed.attachItemId?.let { attachItemIdToLocalId.remove(it, removed.localId) }
         avatarIds.remove(removed.localId)
         lightIds.remove(removed.localId)
         particleIds.remove(removed.localId)

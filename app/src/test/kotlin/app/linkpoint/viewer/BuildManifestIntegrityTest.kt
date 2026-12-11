@@ -16,8 +16,8 @@ import java.io.File
  *  - settings.gradle.kts includes each module once, and every included
  *    module has its build.gradle.kts;
  *  - every libs.* alias referenced from a Gradle script is defined in
- *    gradle/libs.versions.toml, catalog keys are not duplicated, and the
- *    only defined-but-unused alias is the pinned allowlist below;
+ *    gradle/libs.versions.toml, catalog keys are not duplicated, and no
+ *    defined alias is left unreferenced;
  *  - AndroidManifest.xml declares no permission, feature, or component
  *    twice; every ".Component" it names exists as a source file; every
  *    @type/name resource it references resolves in res/;
@@ -26,8 +26,8 @@ import java.io.File
  *    .kt/.java file in the repo lives under a src/<set>/ tree where a
  *    source set compiles it — nothing on disk is silently uncompiled;
  *  - files the build scripts name directly (lint baseline, ProGuard
- *    rules, shared debug keystore, git hook, MockGrid entry points)
- *    exist;
+ *    rules, git hook, MockGrid entry points) exist, and no debug.keystore
+ *    is committed to the repo;
  *  - version/release metadata has one canonical source (cycle 452):
  *    publish.yml stamps versionName 2.0.<run-102>, versionCode
  *    1000 + <run>, tag v2.0.0.<run> without pushing README commits to
@@ -102,11 +102,9 @@ class BuildManifestIntegrityTest {
             "libs.* references with no catalog definition",
             emptySet<String>(), referenced - defined,
         )
-        // Pinned: the one defined-but-unused alias at cycle 450. Using it or
-        // removing it must update this list deliberately, not drift silently.
         assertEquals(
-            "defined-but-unused catalog aliases changed",
-            setOf("androidx.lifecycle.viewmodel.compose"),
+            "defined-but-unused catalog aliases",
+            emptySet<String>(),
             defined.filterNot { it.startsWith("versions.") }.toSet() - referenced,
         )
     }
@@ -282,7 +280,6 @@ class BuildManifestIntegrityTest {
         for (rel in listOf(
             "app/lint-baseline.xml",
             "app/proguard-rules.pro",
-            "debug.keystore",
             ".githooks/pre-commit",
             ".githooks/pre-push",
             "mockgrid/src/main/kotlin/MockGridMain.kt",
@@ -290,5 +287,15 @@ class BuildManifestIntegrityTest {
         )) {
             assertTrue("$rel named by a build script but missing", File(root, rel).isFile)
         }
+        assertTrue(
+            "debug.keystore must not be committed to the repository",
+            !File(root, "debug.keystore").exists(),
+        )
+        val gitignore = File(root, ".gitignore").readText()
+        assertTrue(
+            ".gitignore must ignore *.keystore without a !debug.keystore exception",
+            gitignore.lines().any { it.trim() == "*.keystore" } &&
+                gitignore.lines().none { it.trim() == "!debug.keystore" },
+        )
     }
 }

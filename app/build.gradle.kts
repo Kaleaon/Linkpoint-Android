@@ -66,24 +66,48 @@ android {
         buildConfigField("String", "BUG_REPORT_ENDPOINT", escapeBuildConfigString(bugReportEndpoint))
     }
 
-    // debug.keystore at the repo root is the project's SHARED debug keystore
-    // (standard Android debug credentials: alias androiddebugkey, password
-    // "android"). It is committed on purpose — .gitignore carries an explicit
-    // !debug.keystore exception — so every build everywhere (CI, AI Studio,
-    // local) signs with the SAME key and published APKs can update in place.
-    // It is a debug key, not a store key: if Linkpoint ever ships through a
-    // store, generate a private release keystore, move signing to secrets,
-    // and expect a one-time uninstall for existing installs.
-    // Only wire it up when the file is actually present; everywhere else,
-    // fall back to the standard debug signing config so a fresh clone builds.
-    val debugKeystore = file("${rootDir}/debug.keystore")
+    // Release signing is supplied externally via environment variables
+    // (RELEASE_KEYSTORE_PATH, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS,
+    // RELEASE_KEY_PASSWORD). Local unconfigured release builds remain unsigned
+    // (app-release-unsigned.apk). Pass -PrequireReleaseSigning=true in CI
+    // publish workflows to fail closed if any signing variable is missing.
+    val releaseKeystorePath = providers.environmentVariable("RELEASE_KEYSTORE_PATH").orNull?.takeIf { it.isNotBlank() }
+    val releaseStorePassword = providers.environmentVariable("RELEASE_STORE_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+    val releaseKeyAlias = providers.environmentVariable("RELEASE_KEY_ALIAS").orNull?.takeIf { it.isNotBlank() }
+    val releaseKeyPassword = providers.environmentVariable("RELEASE_KEY_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+    val requireReleaseSigning = providers.gradleProperty("requireReleaseSigning").orNull.equals("true", ignoreCase = true)
+
+    val missingReleaseSigningVars = buildList {
+        if (releaseKeystorePath == null) add("RELEASE_KEYSTORE_PATH")
+        if (releaseStorePassword == null) add("RELEASE_STORE_PASSWORD")
+        if (releaseKeyAlias == null) add("RELEASE_KEY_ALIAS")
+        if (releaseKeyPassword == null) add("RELEASE_KEY_PASSWORD")
+    }
+    val hasReleaseSigning = missingReleaseSigningVars.isEmpty()
+
+    if (requireReleaseSigning) {
+        if (!hasReleaseSigning) {
+            throw org.gradle.api.GradleException(
+                "Release signing is required (-PrequireReleaseSigning=true), " +
+                    "but missing environment variable(s): ${missingReleaseSigningVars.joinToString(", ")}"
+            )
+        }
+        val keystoreFile = rootProject.file(releaseKeystorePath!!)
+        if (!keystoreFile.isFile) {
+            throw org.gradle.api.GradleException(
+                "Release signing is required (-PrequireReleaseSigning=true), " +
+                    "but RELEASE_KEYSTORE_PATH does not point to an existing file."
+            )
+        }
+    }
+
     signingConfigs {
-        if (debugKeystore.exists()) {
-            create("debugConfig") {
-                storeFile = debugKeystore
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseKeystorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
@@ -91,18 +115,22 @@ android {
     buildTypes {
         debug {
             isPseudoLocalesEnabled = true
-            signingConfig = signingConfigs.findByName("debugConfig")
-                ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("debug")
+            // Never stamp the live bug-report key into debug/unit-test
+            // builds: publish.yml exports the secret into the same Gradle
+            // invocation that runs testDebugUnitTest + assembleRelease, so
+            // the defaultConfig field alone leaks it into debug BuildConfig
+            // (AutoBugReporterTest pins blank-in-debug). Release keeps the
+            // resolved key from defaultConfig.
+            buildConfigField("String", "BUG_REPORT_KEY", "\"\"")
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the project-local debug keystore when present, else the
-            // standard debug key, unless a real keystore is configured
-            // (see android-kotlin/README.md).
-            signingConfig = signingConfigs.findByName("debugConfig")
-                ?: signingConfigs.getByName("debug")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -125,8 +153,17 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
+        // androidx.lifecycle 2.9.1 bundles a lint.jar referencing removed Kotlin UAST APIs under AGP 9.5.3.
+        disable += "ObsoleteLintCustomCheck"
         informational += "LintBaseline"
+        // androidx.lifecycle:lifecycle-runtime 2.9.1 ships a lint.jar referencing a Kotlin PSI
+        // API removed in AGP 9.5.3; treat third-party obsolete custom lint checks as informational.
+        informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
+        // AGP 9.5.3 updated Kotlin UAST APIs that androidx.lifecycle:lifecycle-runtime:2.9.1's
+        // bundled lint.jar still references (KtLightModifierList#getKotlinOrigin), emitting
+        // ObsoleteLintCustomCheck as a warning (promoted to error by warningsAsErrors = true).
+        disable += "ObsoleteLintCustomCheck"
         baseline = file("lint-baseline.xml")
     }
 }
@@ -137,7 +174,6 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.compose.icons.extended)
-    implementation(libs.compose.ui.tooling.preview)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
@@ -156,7 +192,6 @@ dependencies {
     // Real org.json for JVM unit tests (android.jar's copy is a stub that
     // returns defaults); the app itself uses the platform's org.json.
     testImplementation(libs.org.json)
-    debugImplementation(libs.compose.ui.tooling)
 }
 
 // Kotlin 2.4 removed the legacy android.kotlinOptions String jvmTarget

@@ -8,9 +8,9 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
-import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.WireReader
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
@@ -192,6 +192,20 @@ class AgentWearablesAndCofSyncTest {
         }
     }
 
+    private fun decodeAgentIsNowWearing(body: ByteArray): Map<Int, UUID> {
+        val r = WireReader(body)
+        r.uuid() // AgentID
+        r.uuid() // SessionID
+        val count = r.u8()
+        val slots = LinkedHashMap<Int, UUID>(count)
+        repeat(count) {
+            val itemId = r.uuid()
+            val wearableType = r.u8()
+            slots[wearableType] = itemId
+        }
+        return slots
+    }
+
     private suspend fun <T> eventually(timeoutMs: Long = 4000, check: () -> T?): T {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
@@ -273,7 +287,7 @@ class AgentWearablesAndCofSyncTest {
                 assertFalse(session.removeWearable(WearableType.EYES))
                 assertEquals(4, session.wornWearables.value.size)
 
-                // Equip a jacket via attachInventoryItem -> must route to wearItem (AgentWearablesUpdate, NOT RezSingleAttachmentFromInv)
+                // Equip a jacket via attachInventoryItem -> must route to wearItem (AgentIsNowWearing, NOT RezSingleAttachmentFromInv or outbound AgentWearablesUpdate)
                 val jacket = InventoryItem(
                     id = jacketItemId,
                     parentId = clothingFolderId,
@@ -287,19 +301,14 @@ class AgentWearablesAndCofSyncTest {
                 assertTrue(session.attachInventoryItem(jacket))
                 assertEquals(jacketItemId, session.wornWearables.value[WearableType.JACKET]?.itemId)
 
-                val wearingPacket = eventually {
+                val wearingSlots = eventually {
                     sim.receivedPackets.lastOrNull { it.first == Msg.AgentIsNowWearing }
+                        ?.let { decodeAgentIsNowWearing(it.second) }
                 }
-                val r = app.linkpoint.core.net.WireReader(wearingPacket.second)
-                r.uuid(); r.uuid()
-                val slotCount = r.u8()
-                val slots = (0 until slotCount).associate {
-                    val itemId = r.uuid()
-                    val code = r.u8()
-                    code to itemId
-                }
-                assertEquals(WearableType.entries.size, slots.size)
-                assertEquals(jacketItemId, slots[WearableType.JACKET.code])
+                assertEquals(WearableType.entries.size, wearingSlots.size)
+                assertEquals(jacketItemId, wearingSlots[WearableType.JACKET.code])
+                assertEquals(shapeItemId, wearingSlots[WearableType.SHAPE.code])
+                assertEquals(Messages.NULL_UUID, wearingSlots[WearableType.SHIRT.code])
                 assertFalse(
                     "Client must never send server-only AgentWearablesUpdate",
                     sim.received.any { it == Msg.AgentWearablesUpdate },
@@ -312,18 +321,24 @@ class AgentWearablesAndCofSyncTest {
                 eventually {
                     calls.firstOrNull {
                         it.method == "POST" &&
-                            it.url == "http://sim.test/ais/category/$cofId" &&
+                            it.url.startsWith("http://sim.test/ais/category/$cofId?tid=") &&
                             it.body?.contains(jacketItemId.toString()) == true
                     }
                 }
 
-                // Remove the jacket -> updates wornWearables, sends AgentIsNowWearing, deletes COF link
+                // Remove the jacket -> updates wornWearables, sends AgentIsNowWearing with NULL_UUID for jacket slot, deletes COF link
                 val beforeUpdateCount = sim.receivedPackets.count { it.first == Msg.AgentIsNowWearing }
                 assertTrue(session.removeWearable(WearableType.JACKET))
                 assertNull(session.wornWearables.value[WearableType.JACKET])
-                eventually {
-                    sim.receivedPackets.count { it.first == Msg.AgentIsNowWearing }.takeIf { it > beforeUpdateCount }
+                val afterRemoveSlots = eventually {
+                    sim.receivedPackets.filter { it.first == Msg.AgentIsNowWearing }
+                        .takeIf { it.size > beforeUpdateCount }
+                        ?.last()
+                        ?.let { decodeAgentIsNowWearing(it.second) }
                 }
+                assertEquals(WearableType.entries.size, afterRemoveSlots.size)
+                assertEquals(Messages.NULL_UUID, afterRemoveSlots[WearableType.JACKET.code])
+                assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
                 eventually {
                     calls.firstOrNull { it.method == "DELETE" && it.url.startsWith("http://sim.test/ais/item/") }
                 }
@@ -372,22 +387,17 @@ class AgentWearablesAndCofSyncTest {
                 assertEquals(hairItemId, worn[WearableType.HAIR]?.itemId)
                 assertEquals(eyesItemId, worn[WearableType.EYES]?.itemId)
 
-                // Verify AgentIsNowWearing carried all WearableType codes, RezSingleAttachmentFromInv was sent ONLY for the 3D object,
+                // Verify AgentIsNowWearing carried all wearable slots (with NULL_UUID for removed shirt),
+                // RezSingleAttachmentFromInv was sent ONLY for the 3D object,
                 // UDP LinkInventoryItem fallback was used for COF links, and AgentSetAppearance was sent.
-                val wearablesPkt = eventually {
+                val wearingSlots = eventually {
                     sim.receivedPackets.lastOrNull { it.first == Msg.AgentIsNowWearing }
+                        ?.let { decodeAgentIsNowWearing(it.second) }
                 }
-                val r = app.linkpoint.core.net.WireReader(wearablesPkt.second)
-                r.uuid(); r.uuid()
-                val slotCount = r.u8()
-                val slots = (0 until slotCount).associate {
-                    val itemId = r.uuid()
-                    val code = r.u8()
-                    code to itemId
-                }
-                assertEquals(jacketItemId, slots[WearableType.JACKET.code])
-                assertEquals(newShapeItemId, slots[WearableType.SHAPE.code])
-                assertEquals(Messages.NULL_UUID, slots[WearableType.SHIRT.code])
+                assertEquals(WearableType.entries.size, wearingSlots.size)
+                assertEquals(jacketItemId, wearingSlots[WearableType.JACKET.code])
+                assertEquals(newShapeItemId, wearingSlots[WearableType.SHAPE.code])
+                assertEquals(Messages.NULL_UUID, wearingSlots[WearableType.SHIRT.code])
                 assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
 
                 eventually { sim.received.firstOrNull { it == Msg.LinkInventoryItem } }
@@ -437,6 +447,7 @@ class AgentWearablesAndCofSyncTest {
                 assertFalse(session.wearItem(jacket))
                 assertNull(session.wornWearables.value[WearableType.JACKET])
                 assertFalse(sim.received.any { it == Msg.AgentIsNowWearing })
+                assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
 
                 // Lift @addoutfit:jacket=y, equip jacket, then lock @remoutfit:jacket=n
                 session.rlva.processCommand(controllerObj, "RLV Collar", "@addoutfit:jacket=y")
@@ -450,6 +461,7 @@ class AgentWearablesAndCofSyncTest {
                 assertFalse(session.removeWearable(WearableType.JACKET))
                 assertNotNull(session.wornWearables.value[WearableType.JACKET])
                 assertEquals(beforeCount, sim.received.count { it == Msg.AgentIsNowWearing })
+                assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
             } finally {
                 session.logout()
                 scope.cancel()

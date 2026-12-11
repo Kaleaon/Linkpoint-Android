@@ -62,6 +62,12 @@ data class SimObject(
      * HUD points are 31–38 ([AttachmentPoint.isHud]).
      */
     val attachmentPoint: Int = 0,
+    /**
+     * The inventory item UUID this attachment corresponds to, parsed from the
+     * `ObjectUpdate` / `ObjectUpdateCompressed` `NameValue` `AttachItemID` field.
+     * Null for non-attached objects or when the simulator omitted `AttachItemID`.
+     */
+    val attachItemId: UUID? = null,
     val pcode: Int = PCode.PRIM,
     val scale: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
     /** Relative to the parent when [parentId] is non-zero, otherwise region-relative. */

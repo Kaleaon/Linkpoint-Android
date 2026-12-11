@@ -34,6 +34,9 @@ class LinkpointColors(
     val onWarn: Color = Color.Black,
     val onInfo: Color = Color.Black,
     val isLight: Boolean = false,
+    val overlayScrim: Color = Color.Black,
+    val onOverlayScrim: Color = Color.White,
+    val specularHighlight: Color = Color.White,
     val trackFill: Color = Color(0xFF0A0D10),
     val trackOutline: Color = Color(0xFF7A8B99),
     val hudScrim: Color = Color(0xFF0A0D10),
@@ -55,6 +58,9 @@ val LocalLinkpoint = staticCompositionLocalOf {
 }
 
 val LocalLinkpointLayout = staticCompositionLocalOf { LayoutPacks.DEFAULT }
+
+/** Semantic resolved look tokens for the active palette × layout pack, memoized per pair. */
+val LocalLinkpointLook = staticCompositionLocalOf { LookResolver.default() }
 
 /** Whether the optional Pip-Boy CRT scanline & phosphor vignette overlay is active. */
 val LocalCrtEffectsEnabled = staticCompositionLocalOf { true }
@@ -238,6 +244,22 @@ fun buildLinkpointExtraColors(
     val onOk = ColorContrast.bestOnColor(ok, bg, ink, ColorContrast.WCAG_AA_TEXT)
     val onWarn = ColorContrast.bestOnColor(warn, bg, ink, ColorContrast.WCAG_AA_TEXT)
     val onInfo = ColorContrast.bestOnColor(info, bg, ink, ColorContrast.WCAG_AA_TEXT)
+    val overlayScrim = if (effectiveLight) {
+        ColorContrast.blend(surf, Color.White, 0.35f)
+    } else {
+        ColorContrast.blend(bg, Color.Black, 0.55f)
+    }
+    val onOverlayScrim = ColorContrast.bestOnColor(
+        overlayScrim,
+        ink,
+        if (effectiveLight) Color.Black else Color.White,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+    val specularHighlight = if (effectiveLight) {
+        ColorContrast.blend(Color.White, ink, 0.18f)
+    } else {
+        ColorContrast.blend(ink, Color.White, 0.65f)
+    }
 
     val panelSurfaces = listOf(bg, surf, surf2)
     val panelChromeFloor = 3.15
@@ -290,6 +312,9 @@ fun buildLinkpointExtraColors(
         onWarn = onWarn,
         onInfo = onInfo,
         isLight = effectiveLight,
+        overlayScrim = overlayScrim,
+        onOverlayScrim = onOverlayScrim,
+        specularHighlight = specularHighlight,
         trackFill = trackFill,
         trackOutline = trackOutline,
         hudScrim = hudScrim,
@@ -313,6 +338,7 @@ fun LinkpointTheme(
 ) {
     val scheme = remember(palette.key, layout.key) { buildLinkpointColorScheme(palette, layout) }
     val extra = remember(palette.key, layout.key) { buildLinkpointExtraColors(palette, layout) }
+    val resolvedLook = remember(palette.key, layout.key) { LookResolver.resolve(layout, scheme, extra) }
     val shapes = remember(layout.key) { LayoutPacks.shapesFor(layout) }
     val typography = remember(layout.key) { LayoutPacks.typographyFor(layout) }
 
@@ -332,6 +358,7 @@ fun LinkpointTheme(
     CompositionLocalProvider(
         LocalLinkpoint provides extra,
         LocalLinkpointLayout provides layout,
+        LocalLinkpointLook provides resolvedLook,
         LocalCrtEffectsEnabled provides crtEffectsEnabled,
         LocalGlassEffectsEnabled provides glassEffectsEnabled,
     ) {
