@@ -85,6 +85,14 @@ class VoiceChannelSession(
     private val _events = MutableSharedFlow<VoiceEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<VoiceEvent> = _events
 
+    private val _listenOnly = MutableStateFlow(false)
+    /** True when the peer joined without a microphone capture track (e.g. `RECORD_AUDIO` denied). */
+    val listenOnly: StateFlow<Boolean> = _listenOnly
+
+    private val _moderatorMuted = MutableStateFlow(false)
+    /** True while a parcel/estate moderator has muted the local user on a spatial channel. */
+    val moderatorMuted: StateFlow<Boolean> = _moderatorMuted
+
     @Volatile
     var isPrimary: Boolean = true
         private set
@@ -212,7 +220,11 @@ class VoiceChannelSession(
             dataChannel = dc
             dc.listener = channelListener
 
-            pc.addMicrophoneTrack()
+            val micAttached = pc.addMicrophoneTrack()
+            _listenOnly.value = !micAttached
+            if (!micAttached) {
+                microphoneEnabled = false
+            }
             pc.setMicrophoneEnabled(microphoneEnabled)
 
             val offer = pc.createOffer()
@@ -291,6 +303,11 @@ class VoiceChannelSession(
     // ------------------------------------------------------------------
 
     fun setMicrophoneEnabled(enabled: Boolean) {
+        if (_listenOnly.value && enabled) {
+            microphoneEnabled = false
+            peer?.setMicrophoneEnabled(false)
+            return
+        }
         microphoneEnabled = enabled
         peer?.setMicrophoneEnabled(enabled)
     }
@@ -358,6 +375,7 @@ class VoiceChannelSession(
         sp: SlData.GlobalPos, sh: SlData.Heading,
         lp: SlData.GlobalPos, lh: SlData.Heading,
     ) {
+        if (!isSpatial) return
         pendingSpatial.set(SpatialUpdate(sp, sh, lp, lh))
     }
 
@@ -379,6 +397,7 @@ class VoiceChannelSession(
     }
 
     private fun startSpatialTicker() {
+        if (!isSpatial) return
         scope.launch {
             while (isActive) {
                 delay(spatialIntervalMs)
@@ -486,6 +505,7 @@ class VoiceChannelSession(
         if (!isSpatial || agentId != localAgentId) return
         if (moderatorMutedSelf == muted) return
         moderatorMutedSelf = muted
+        _moderatorMuted.value = muted
         if (muted) setMicrophoneEnabled(false)
         _events.tryEmit(VoiceEvent.SelfModeratorMuted(muted))
     }

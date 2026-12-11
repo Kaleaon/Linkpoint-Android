@@ -16,15 +16,13 @@ class AdaptiveSplitCockpitTest {
     }
 
     @Test
-    fun splitCockpitPaneIncludesAllNineCorePanesInTaskOrder() {
+    fun splitCockpitPaneIncludesAllCorePanesInTaskOrder() {
         assertEquals(
             listOf(
                 SplitCockpitPane.CHAT,
-                SplitCockpitPane.RADAR,
-                SplitCockpitPane.FRIENDS,
+                SplitCockpitPane.PEOPLE,
                 SplitCockpitPane.INVENTORY,
                 SplitCockpitPane.MAP,
-                SplitCockpitPane.GROUPS,
                 SplitCockpitPane.SEARCH,
                 SplitCockpitPane.OUTFITS,
                 SplitCockpitPane.VOICE,
@@ -32,17 +30,15 @@ class AdaptiveSplitCockpitTest {
             SplitCockpitPane.entries,
         )
         assertEquals(
-            listOf("Chat", "Radar", "Friends", "Inventory", "Map", "Groups", "Search", "Outfits", "Voice"),
+            listOf("Chat", "People", "Inventory", "Map", "Search", "Outfits", "Voice"),
             SplitCockpitPane.entries.map { it.label },
         )
         assertEquals(
             listOf(
                 "split_pane_tab_chat",
-                "split_pane_tab_radar",
-                "split_pane_tab_friends",
+                "split_pane_tab_people",
                 "split_pane_tab_inventory",
                 "split_pane_tab_map",
-                "split_pane_tab_groups",
                 "split_pane_tab_search",
                 "split_pane_tab_outfits",
                 "split_pane_tab_voice",
@@ -68,15 +64,13 @@ class AdaptiveSplitCockpitTest {
     }
 
     @Test
-    fun adaptiveSplitCockpitRendersAllNinePanesAndPreservesTabSemantics() {
+    fun adaptiveSplitCockpitRendersAllCorePanesAndPreservesTabSemantics() {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt")
 
         assertTrue(src.contains("SplitCockpitPane.CHAT -> ChatScreen(host)"))
-        assertTrue(src.contains("SplitCockpitPane.RADAR -> RadarScreen(host)"))
-        assertTrue(src.contains("SplitCockpitPane.FRIENDS -> FriendsScreen(host)"))
+        assertTrue(src.contains("SplitCockpitPane.PEOPLE -> PeopleHubScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.INVENTORY -> InventoryScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.MAP -> MapScreen(host)"))
-        assertTrue(src.contains("SplitCockpitPane.GROUPS -> GroupsScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.SEARCH -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }"))
         assertTrue(src.contains("SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }"))

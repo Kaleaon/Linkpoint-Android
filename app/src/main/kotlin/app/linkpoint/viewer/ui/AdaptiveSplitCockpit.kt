@@ -16,11 +16,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.HorizontalDivider
@@ -42,11 +40,9 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 /** Switchable docked supporting pane tabs for Tablets & Foldables (>= 840dp). */
 enum class SplitCockpitPane(val label: String, val icon: ImageVector) {
     CHAT("Chat", Icons.AutoMirrored.Filled.Chat),
-    RADAR("Radar", Icons.Filled.Radar),
-    FRIENDS("Friends", Icons.Filled.People),
+    PEOPLE("People", Icons.Filled.People),
     INVENTORY("Inventory", Icons.Filled.Inventory2),
     MAP("Map", Icons.Filled.Map),
-    GROUPS("Groups", Icons.Filled.Groups),
     SEARCH("Search", Icons.Filled.Search),
     OUTFITS("Outfits", Icons.Filled.Checkroom),
     VOICE("Voice", Icons.Filled.RecordVoiceOver),
@@ -128,11 +124,9 @@ fun AdaptiveSplitCockpitPane(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (selected) {
                 SplitCockpitPane.CHAT -> ChatScreen(host)
-                SplitCockpitPane.RADAR -> RadarScreen(host)
-                SplitCockpitPane.FRIENDS -> FriendsScreen(host)
+                SplitCockpitPane.PEOPLE -> PeopleHubScreen(host)
                 SplitCockpitPane.INVENTORY -> InventoryScreen(host)
                 SplitCockpitPane.MAP -> MapScreen(host)
-                SplitCockpitPane.GROUPS -> GroupsScreen(host)
                 SplitCockpitPane.SEARCH -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
                 SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)
                 SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }
