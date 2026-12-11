@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.content.Context
 import android.graphics.Rect
 import android.os.Bundle
+import android.os.Looper
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.SurfaceView
@@ -101,8 +102,15 @@ class WorldSurfaceView @JvmOverloads constructor(
 
     /** Notify accessibility services that virtual HUD / 3D world nodes may have updated. */
     fun invalidateVirtualNodes() {
-        exploreByTouchHelper.invalidateRoot()
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            exploreByTouchHelper.invalidateRoot()
+        } else {
+            post { exploreByTouchHelper.invalidateRoot() }
+        }
     }
+
+    /** Return the currently accessibility-focused [VirtualWorldNode], or null if none is focused. */
+    fun focusedVirtualNode(): VirtualWorldNode? = exploreByTouchHelper.focusedVirtualNode()
 
     override fun performClick(): Boolean {
         val superHandled = super.performClick()
@@ -165,6 +173,12 @@ class WorldSurfaceView @JvmOverloads constructor(
         fun invalidateRoot() {
             cachedAtMs = 0L
             sendEventForVirtualView(AccessibilityNodeProviderCompat.HOST_VIEW_ID, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        }
+
+        fun focusedVirtualNode(): VirtualWorldNode? {
+            val id = accessibilityFocusedId
+            if (id == INVALID_ID) return null
+            return currentNodes().firstOrNull { it.virtualId == id }
         }
 
         fun onHostFocusChanged(gainFocus: Boolean) {

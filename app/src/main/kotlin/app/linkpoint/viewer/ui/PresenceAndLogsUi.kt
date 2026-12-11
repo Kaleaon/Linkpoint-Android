@@ -149,6 +149,7 @@ fun PresenceSettingsDialog(
     var awayDraft by remember(presence.awayMessage) { mutableStateOf(presence.awayMessage) }
     var busyDraft by remember(presence.busyMessage) { mutableStateOf(presence.busyMessage) }
     var autoDeclineTp by remember(presence.busyAutoDeclineTp) { mutableStateOf(presence.busyAutoDeclineTp) }
+    var autoDeclineInventory by remember(presence.busyAutoDeclineInventory) { mutableStateOf(presence.busyAutoDeclineInventory) }
 
     DisposableEffect(host.worldInput) {
         onDispose { host.worldInput.textInputFocused = false }
@@ -212,6 +213,13 @@ fun PresenceSettingsDialog(
                     onCheckedChange = { autoDeclineTp = it },
                     modifier = Modifier.testTag("presence_busy_decline_tp_switch"),
                 )
+                ThemedSwitchRow(
+                    title = "Auto-decline inventory offers when Busy",
+                    summary = "Automatically refuses live inventory offers while Busy",
+                    checked = autoDeclineInventory,
+                    onCheckedChange = { autoDeclineInventory = it },
+                    modifier = Modifier.testTag("presence_busy_decline_inventory_switch"),
+                )
             }
         },
         confirmButton = {
@@ -221,6 +229,7 @@ fun PresenceSettingsDialog(
                         awayMessage = awayDraft,
                         busyMessage = busyDraft,
                         busyAutoDeclineTp = autoDeclineTp,
+                        busyAutoDeclineInventory = autoDeclineInventory,
                     )
                     onDismiss()
                 },

@@ -276,8 +276,10 @@ class BuildManifestIntegrityTest {
             !Regex("""const val \w+ = "2\.0\.0\.\d""").containsMatchIn(identity),
         )
         val loopJson = File(root, ".stitch/loop.json").readText()
+        assertTrue("loop.json must reference Stitch Loop URL", loopJson.contains("https://stitch.google.com/loop/"))
         assertTrue("loop.json versionName must be the local default", loopJson.contains("\"versionName\": \"2.0.0\""))
         assertTrue("loop.json versionCode must be the local default", loopJson.contains("\"versionCode\": 1"))
+        assertTrue("loop.json must reference Kaleaon/Linkpoint-Android", loopJson.contains("Kaleaon/Linkpoint-Android"))
         // Release metadata lives on GitHub Releases (the updater reads
         // releases/latest); there is no update.json to keep in sync.
         assertTrue("unexpected update.json at repo root", !File(root, "update.json").exists())
