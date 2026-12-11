@@ -51,6 +51,7 @@ class Circuit(
     private var pingSilenceAnchorAt: Long = lastReceivedAt
     private var lastPingSentAt: Long = 0L
     private var unansweredPings: Int = 0
+    internal val unansweredPingCount: Int get() = synchronized(pingLock) { unansweredPings }
     @Volatile var isTimedOut: Boolean = false; private set
 
     private val _messages = MutableSharedFlow<Received>(extraBufferCapacity = 512, onBufferOverflow = BufferOverflow.DROP_OLDEST)

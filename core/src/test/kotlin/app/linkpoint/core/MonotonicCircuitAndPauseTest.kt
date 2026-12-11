@@ -278,6 +278,7 @@ class MonotonicCircuitAndPauseTest {
         val sim = FakeSim("TimeoutSim")
         val fakeMono = AtomicLong(1_000L)
         val sc = scope()
+        lateinit var activeCircuit: Circuit
         val session = ViewerSession(
             http = noHttp,
             scope = sc,
@@ -287,7 +288,7 @@ class MonotonicCircuitAndPauseTest {
                     remote = InetSocketAddress(InetAddress.getByName(h), p),
                     ackIntervalMs = 20,
                     monotonicClock = fakeMono::get,
-                )
+                ).also { activeCircuit = it }
             },
             monotonicClock = fakeMono::get,
             silenceTimeoutMs = 60_000L, // 60s passive fallback
@@ -302,9 +303,12 @@ class MonotonicCircuitAndPauseTest {
             sim.close() // Simulator goes completely silent.
 
             // Drive the 3 unanswered StartPingCheck probes (10s, 15s, 20s) + timeout at 25s (< 60s silenceTimeoutMs).
-            fakeMono.set(11_000L); delay(60)
-            fakeMono.set(16_000L); delay(60)
-            fakeMono.set(21_000L); delay(60)
+            fakeMono.set(11_000L)
+            eventually { activeCircuit.unansweredPingCount.takeIf { it == 1 } }
+            fakeMono.set(16_000L)
+            eventually { activeCircuit.unansweredPingCount.takeIf { it == 2 } }
+            fakeMono.set(21_000L)
+            eventually { activeCircuit.unansweredPingCount.takeIf { it == 3 } }
             assertEquals(ConnectionState.CONNECTED, session.state.value)
 
             fakeMono.set(26_000L)
