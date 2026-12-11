@@ -398,7 +398,7 @@ class AgentWearablesAndCofTest {
                 assertNotNull(session.wornWearables.value[WearableType.HAIR])
                 assertNotNull(session.wornWearables.value[WearableType.EYES])
 
-                // Clothing can be removed, sending updated AgentIsNowWearing (NULL_UUID for removed slot) & removing COF link.
+                // Clothing can be removed, sending updated AgentIsNowWearing (with NULL_UUID for Shirt) & removing COF link.
                 val prevWearing = sim.nowWearing.size
                 assertTrue(session.takeOffWearable(WearableType.SHIRT))
                 assertNull(session.wornWearables.value[WearableType.SHIRT])

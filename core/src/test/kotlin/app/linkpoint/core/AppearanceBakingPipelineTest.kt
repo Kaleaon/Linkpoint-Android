@@ -329,7 +329,7 @@ class AppearanceBakingPipelineTest {
                 rgba[i + 3] = (if ((x + y) % 2 == 0) 255 else 128).toByte()
             }
         }
-        val codestream = J2kEncoder.encode(w, h, 4, rgba)
+        val codestream = J2kEncoder.encode(w, h, 4, rgba).bytes
         val decoded = J2kDecoder.decode(codestream)
         assertEquals(w, decoded.width)
         assertEquals(h, decoded.height)
@@ -475,13 +475,11 @@ class AppearanceBakingPipelineTest {
 
         val uploadedPayloads = CopyOnWriteArrayList<Pair<UUID, ByteArray>>()
         val shirtJ2k = J2kEncoder.encode(
-            J2kImage(
-                width = 16,
-                height = 16,
-                components = 4,
-                data = ByteArray(16 * 16 * 4) { idx -> if (idx % 4 == 0) 200.toByte() else if (idx % 4 == 3) (-1).toByte() else 40.toByte() },
-            ),
-        )
+            width = 16,
+            height = 16,
+            components = 4,
+            pixels = ByteArray(16 * 16 * 4) { idx -> if (idx % 4 == 0) 200.toByte() else if (idx % 4 == 3) (-1).toByte() else 40.toByte() },
+        ).bytes
         val shirtWearableText = """
             LLWearable version 22
             Red Legacy Shirt

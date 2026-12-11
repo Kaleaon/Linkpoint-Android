@@ -310,7 +310,7 @@ class AgentWearablesAndCofSyncTest {
                 assertEquals(shapeItemId, wearingSlots[WearableType.SHAPE.code])
                 assertEquals(Messages.NULL_UUID, wearingSlots[WearableType.SHIRT.code])
                 assertFalse(
-                    "Client must never send outbound AgentWearablesUpdate",
+                    "Client must never send server-only AgentWearablesUpdate",
                     sim.received.any { it == Msg.AgentWearablesUpdate },
                 )
                 assertFalse(

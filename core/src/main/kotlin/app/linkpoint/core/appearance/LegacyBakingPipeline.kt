@@ -227,7 +227,13 @@ object AvatarLayerCompositor {
     ): ByteArray {
         val size = bakeSize.coerceIn(16, MAX_BAKE_SIZE)
         val rgba = compositeToRgba(layer, inputs, size)
-        return J2kEncoder.encode(width = size, height = size, components = 4, data = rgba)
+        return J2kEncoder.encode(
+            width = size,
+            height = size,
+            components = 4,
+            pixels = rgba,
+            options = app.linkpoint.core.image.J2kEncodeOptions(resizeToPowerOfTwo = false),
+        ).bytes
     }
 
     /** Composite [inputs] in order onto a bounded `size x size` top-row-first RGBA byte buffer. */
