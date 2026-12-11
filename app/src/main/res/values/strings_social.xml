@@ -64,8 +64,6 @@
     <string name="social_info_edit_notecard">Edit Notecard</string>
     <string name="social_info_wear_attach">Wear / Attach</string>
     <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp; Copy Contents)</string>
-    <string name="social_info_rezzes_box_copies_contents_into">Rezzes box, copies contents into a folder, then cleans up</string>
-    <string name="social_info_wear">Wear</string>
     <string name="social_info_take_off">Take Off</string>
     <string name="social_info_required_body_part_cannot_be">Required body part cannot be removed without a replacement</string>
     <string name="social_info_remove_from">Remove from %1$s</string>
@@ -94,15 +92,6 @@
     <string name="social_info_decline">Decline</string>
     <string name="social_info_add_event_ics">Add Event (.ics)</string>
     <string name="social_info_export_ics">Export .ics</string>
-    <string name="social_info_region">Region: %1$s</string>
-    <string name="social_info_waiting_for_parcel_data_from">Waiting for parcel data from the region.</string>
-    <string name="social_info_area_m">Area: %1$s m²</string>
-    <string name="social_info_prims_of">Prims: %1$s of %2$s</string>
-    <string name="social_info_owner">Owner: %1$s</string>
-    <string name="social_info_music_stream">Music stream: %1$s</string>
-    <string name="social_info_media">Media: %1$s</string>
-    <string name="social_info_nearby_objects_avatars_meshes">%1$s nearby objects · %2$s avatars · %3$s meshes</string>
-    <string name="social_info_stand">Stand</string>
     <string name="social_info_1_of">1 of %1$s</string>
     <string name="social_info_from_2">From: %1$s</string>
     <string name="social_info_invited_by">Invited by %1$s</string>
@@ -168,4 +157,28 @@
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa is active. No objects are currently imposing restrictions on your viewer.</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">Active RLVa 3.4+ guards: %1$s</string>
     <string name="social_voice_noise_suppression">Noise Suppression</string>
+    <string name="social_info_copy_item_title">Copy \"%1$s\"</string>
+    <string name="social_info_attach_to_slot_title">Attach \"%1$s\" to Slot</string>
+    <string name="social_info_currently_worn_on_layer">Currently worn on %1$s layer</string>
+    <string name="social_info_attach_to_slot">Attach to Slot…</string>
+    <string name="social_info_attach_to_slot_subtitle">Choose a specific avatar or HUD attachment point</string>
+    <string name="social_info_detach">Detach</string>
+    <string name="social_info_detach_subtitle">Remove this worn attachment from your avatar</string>
+    <string name="social_info_rez_in_world">Rez in World</string>
+    <string name="social_info_rez_in_world_subtitle">Place this object in front of your avatar</string>
+    <string name="social_info_unpack_box_verify_subtitle">Rezzes box, copies contents into a folder, then verifies arrival before cleanup</string>
+    <string name="social_info_updates_wearable_layer">Updates %1$s wearable layer &amp; Current Outfit</string>
+    <string name="social_info_add_layer">Add Layer</string>
+    <string name="social_info_add_layer_subtitle">Wear on top of existing %1$s layers</string>
+    <string name="social_info_copy_to_folder">Copy to Folder…</string>
+    <string name="social_info_by_sender">By %1$s</string>
+    <string name="social_info_blocked_by_rlva_tplure">Blocked by RLVa (@tplure=n)</string>
+    <string name="social_lovense_requested_capped">Requested: %1$s (intensity capped at %2$d/20)</string>
+    <string name="social_lovense_allow_session">Allow Session</string>
+    <string name="social_lovense_trust_owner">Trust Owner</string>
+    <string name="social_lovense_disabled_notice">Lovense Standard API integration is disabled by default. Enable it in Settings → Lovense Haptics to relay scripted commands to Lovense Remote or Lovense Connect.</string>
+    <string name="social_lovense_last_status">Last status: %1$s</string>
+    <string name="social_lovense_toy_summary">%1$s · %2$s · Battery: %3$s</string>
+    <string name="social_lovense_no_toys">No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).</string>
+    <string name="social_lovense_revoke">Revoke</string>
 </resources>

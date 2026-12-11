@@ -16,8 +16,7 @@ object CameraBookmarkCodec {
     const val MAX_CAMERA_BOOKMARKS = 50
     const val MAX_NAME_LENGTH = 64
 
-    fun sanitizeName(raw: String): String =
-        raw.trim().replace(Regex("\\s+"), " ").take(MAX_NAME_LENGTH)
+    fun sanitizeName(raw: String): String = raw.trim().replace(Regex("\\s+"), " ").take(MAX_NAME_LENGTH)
 
     fun addOrReplace(
         existing: List<CameraBookmark>,
@@ -26,11 +25,12 @@ object CameraBookmarkCodec {
         val cleanName = sanitizeName(bookmark.name)
         if (cleanName.isEmpty()) return existing.takeLast(MAX_CAMERA_BOOKMARKS)
         val cleanId = bookmark.id.trim().ifEmpty { UUID.randomUUID().toString() }
-        val normalized = bookmark.copy(
-            id = cleanId,
-            name = cleanName,
-            fovDegrees = if (bookmark.fovDegrees.isFinite()) bookmark.fovDegrees.coerceIn(10f, 140f) else 60f,
-        )
+        val normalized =
+            bookmark.copy(
+                id = cleanId,
+                name = cleanName,
+                fovDegrees = if (bookmark.fovDegrees.isFinite()) bookmark.fovDegrees.coerceIn(10f, 140f) else 60f,
+            )
         return (existing.filterNot { it.name == cleanName } + normalized)
             .takeLast(MAX_CAMERA_BOOKMARKS)
     }
@@ -43,14 +43,31 @@ object CameraBookmarkCodec {
             if (!b.yaw.isFinite() || !b.pitch.isFinite() || !b.distance.isFinite() || !b.fovDegrees.isFinite()) {
                 continue
             }
-            val obj = JSONObject()
-                .put("id", b.id.trim().ifEmpty { UUID.randomUUID().toString() })
-                .put("name", name)
-                .put("yaw", b.yaw.toDouble())
-                .put("pitch", b.pitch.toDouble())
-                .put("distance", b.distance.toDouble())
-                .put("fov", b.fovDegrees.coerceIn(10f, 140f).toDouble())
-                .put("mode", b.mode.name)
+            val obj =
+                JSONObject()
+                    .put("id", b.id.trim().ifEmpty { UUID.randomUUID().toString() })
+                    .put("name", name)
+                    .put("yaw", b.yaw.toDouble())
+                    .put("pitch", b.pitch.toDouble())
+                    .put("distance", b.distance.toDouble())
+                    .put("fov", b.fovDegrees.coerceIn(10f, 165f).toDouble())
+                    .put("mode", b.mode.name)
+                    .put("rollDegrees", b.rollDegrees.toDouble())
+            b.focusTarget?.let { ft ->
+                obj.put(
+                    "focusTarget",
+                    JSONObject().put("x", ft.x.toDouble()).put("y", ft.y.toDouble()).put("z", ft.z.toDouble()),
+                )
+            }
+            if (b.freeOffset != app.linkpoint.core.scene.Vec3.ZERO) {
+                obj.put(
+                    "freeOffset",
+                    JSONObject()
+                        .put("x", b.freeOffset.x.toDouble())
+                        .put("y", b.freeOffset.y.toDouble())
+                        .put("z", b.freeOffset.z.toDouble()),
+                )
+            }
             items.put(obj)
         }
         return JSONObject()
@@ -59,18 +76,29 @@ object CameraBookmarkCodec {
             .toString()
     }
 
+    private fun decodeVec3(obj: JSONObject?): app.linkpoint.core.scene.Vec3? {
+        if (obj == null) return null
+        val x = obj.optDouble("x", Double.NaN).toFloat()
+        val y = obj.optDouble("y", Double.NaN).toFloat()
+        val z = obj.optDouble("z", Double.NaN).toFloat()
+        if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return null
+        return app.linkpoint.core.scene
+            .Vec3(x, y, z)
+    }
+
     fun decode(raw: String?): List<CameraBookmark> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
             val trimmed = raw.trim()
-            val arr = if (trimmed.startsWith("[")) {
-                JSONArray(trimmed)
-            } else {
-                val root = JSONObject(trimmed)
-                val version = root.optInt("v", SCHEMA_VERSION)
-                if (version > SCHEMA_VERSION) return emptyList()
-                root.optJSONArray("items") ?: return emptyList()
-            }
+            val arr =
+                if (trimmed.startsWith("[")) {
+                    JSONArray(trimmed)
+                } else {
+                    val root = JSONObject(trimmed)
+                    val version = root.optInt("v", SCHEMA_VERSION)
+                    if (version > SCHEMA_VERSION) return emptyList()
+                    root.optJSONArray("items") ?: return emptyList()
+                }
             val out = ArrayList<CameraBookmark>(minOf(arr.length(), MAX_CAMERA_BOOKMARKS))
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
@@ -79,23 +107,40 @@ object CameraBookmarkCodec {
                 val yaw = obj.optDouble("yaw", Double.NaN).toFloat()
                 val pitch = obj.optDouble("pitch", Double.NaN).toFloat()
                 val distance = obj.optDouble("distance", Double.NaN).toFloat()
-                val fov = obj.optDouble("fov", 60.0).toFloat()
+                val fovRaw =
+                    if (obj.has(
+                            "fovDegrees",
+                        )
+                    ) {
+                        obj.optDouble("fovDegrees", 60.0)
+                    } else {
+                        obj.optDouble("fov", 60.0)
+                    }
+                val fov = fovRaw.toFloat()
                 if (!yaw.isFinite() || !pitch.isFinite() || !distance.isFinite() || !fov.isFinite()) {
                     continue
                 }
                 val id = obj.optString("id", "").trim().ifEmpty { UUID.randomUUID().toString() }
                 val modeName = obj.optString("mode", CameraMode.ORBIT.name)
                 val mode = CameraMode.entries.firstOrNull { it.name == modeName } ?: CameraMode.ORBIT
+                val rollRaw = obj.optDouble("rollDegrees", 0.0).toFloat()
+                val roll = if (rollRaw.isFinite()) rollRaw else 0f
+                val focusTarget = decodeVec3(obj.optJSONObject("focusTarget"))
+                val freeOffset = decodeVec3(obj.optJSONObject("freeOffset")) ?: app.linkpoint.core.scene.Vec3.ZERO
                 out.removeAll { it.name == name }
-                out += CameraBookmark(
-                    id = id,
-                    name = name,
-                    yaw = yaw,
-                    pitch = pitch,
-                    distance = distance,
-                    fovDegrees = fov.coerceIn(10f, 140f),
-                    mode = mode,
-                )
+                out +=
+                    CameraBookmark(
+                        id = id,
+                        name = name,
+                        yaw = yaw,
+                        pitch = pitch,
+                        distance = distance,
+                        fovDegrees = fov.coerceIn(10f, 165f),
+                        mode = mode,
+                        focusTarget = focusTarget,
+                        freeOffset = freeOffset,
+                        rollDegrees = roll,
+                    )
             }
             out.takeLast(MAX_CAMERA_BOOKMARKS)
         }.getOrDefault(emptyList())
@@ -133,9 +178,10 @@ object AvatarOverrideCodec {
 
     fun encode(overrides: Map<UUID, AvatarRenderOverride>): String {
         val entries = JSONArray()
-        val bounded = overrides.entries
-            .filter { it.value != AvatarRenderOverride.AUTO }
-            .takeLast(MAX_AVATAR_OVERRIDES)
+        val bounded =
+            overrides.entries
+                .filter { it.value != AvatarRenderOverride.AUTO }
+                .takeLast(MAX_AVATAR_OVERRIDES)
         for ((id, ov) in bounded) {
             entries.put(
                 JSONObject()

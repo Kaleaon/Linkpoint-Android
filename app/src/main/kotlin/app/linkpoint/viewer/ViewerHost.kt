@@ -22,34 +22,12 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
 import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
-import app.linkpoint.core.env.AuroraRenderSettings
-import app.linkpoint.core.env.WeatherPreset
-import app.linkpoint.core.env.WeatherSettings
-import app.linkpoint.core.mcp.McpAccessScope
-import app.linkpoint.core.mcp.McpApprovalChoice
-import app.linkpoint.core.mcp.McpPermissionProfile
-import app.linkpoint.core.mcp.McpPolicyController
-import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
-import app.linkpoint.core.scene.AttachmentPoint
-import app.linkpoint.core.scene.AvatarPoseState
-import app.linkpoint.core.scene.AvatarPoser
-import app.linkpoint.core.scene.BoneRotationDeg
-import app.linkpoint.core.scene.CameraSnapAngle
-import app.linkpoint.core.scene.CinematicLookSettings
-import app.linkpoint.core.scene.MiniMapState
-import app.linkpoint.core.scene.PosePreset
-import app.linkpoint.core.scene.Quat
-import app.linkpoint.core.scene.SculptKind
-import app.linkpoint.viewer.world.WorldStats
-import app.linkpoint.core.scene.WaypointTarget
-import app.linkpoint.viewer.world.CapturedSnapshot
-import app.linkpoint.viewer.world.RenderBackendProbe
-import app.linkpoint.viewer.world.RenderBackendStatus
-import app.linkpoint.viewer.world.RenderEngineBackend
-import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.core.env.AuroraRenderSettings
+import app.linkpoint.core.env.WeatherPreset
+import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
@@ -57,27 +35,42 @@ import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.mcp.McpAccessScope
+import app.linkpoint.core.mcp.McpApprovalChoice
+import app.linkpoint.core.mcp.McpPermissionProfile
+import app.linkpoint.core.mcp.McpPolicyController
+import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
-import app.linkpoint.viewer.net.AndroidConnectivityObserver
-import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.core.scene.AnimFetcher
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarPoseState
+import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraBookmark
+import app.linkpoint.core.scene.CameraSnapAngle
+import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.SculptFetcher
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldBeacon
-import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.AoAnimEntry
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
@@ -85,6 +78,9 @@ import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.LovenseApiResult
+import app.linkpoint.core.tools.LovenseConfig
+import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlDestination
@@ -110,20 +106,26 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
+import app.linkpoint.viewer.net.AndroidConnectivityObserver
+import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.update.UpdateController
+import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
+import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.MobileMaterialCompiler
+import app.linkpoint.viewer.world.RenderBackendProbe
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPreset
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.VSyncMode
-import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
-import app.linkpoint.viewer.world.MobileMaterialCompiler
-import java.io.File
-import java.util.UUID
+import app.linkpoint.viewer.world.WorldStats
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -138,6 +140,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
 
 /** What the login screen shows after an attempt. */
 sealed class LoginUi {
@@ -164,20 +168,29 @@ data class DisconnectNotice(
     }
 }
 
-/** Progress state for the Inventory boxed-object Quick Unpacker flow. */
-/** Active Phototools sky preset selection shown in Quick-Prefs. */
+/** Active section tab inside the Phototools Studio drawer. */
+enum class PhototoolsSection(val label: String) {
+    CAMERA("Camera"),
+    LOOK_GRADE("Look & Grade"),
+    SKY("Sky"),
+}
+
+/** Session-scoped Phototools sky & section state preserved across drawer unmounts and Hide HUD. */
 data class PhototoolsSkyState(
     val activePreset: String = "Region",
-    val azimuthDeg: Float = 0f,
-    val elevationDeg: Float = 0f,
+    val sunAzimuthDeg: Float = 45f,
+    val sunElevationDeg: Float = 55f,
+    val activeSection: PhototoolsSection = PhototoolsSection.LOOK_GRADE,
 )
 
+/** Progress state for the Inventory boxed-object Quick Unpacker flow. */
 sealed class UnpackProgressState {
     data object Idle : UnpackProgressState()
     data class Working(val itemName: String, val stepLabel: String) : UnpackProgressState()
     data class Done(val itemName: String, val summary: String) : UnpackProgressState()
-    /** Copy could not be confirmed; box stays in-world until the user deletes it. */
-    data class Unconfirmed(val reason: String, val boxLocalId: Long) : UnpackProgressState()
+
+    /** Copy confirmation timed out; temporary rezzed box is kept in-world so no-copy items are not lost. */
+    data class Unconfirmed(val itemName: String, val reason: String, val boxLocalId: Long) : UnpackProgressState()
     data class Error(val itemName: String, val reason: String) : UnpackProgressState()
 }
 
@@ -194,6 +207,7 @@ class ViewerHost(
     val networkMonitor = BasicNetworkMonitor()
     private val connectivityObserver = AndroidConnectivityObserver(app, networkMonitor)
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
+
     /** GitHub-release self-updater: launch popup + the Settings manual check. */
     val updates: UpdateController by lazy { UpdateController(app, prefs, scope) }
     private val http: Http = OkHttpViewerHttp()
@@ -214,11 +228,14 @@ class ViewerHost(
         ),
         externalBytesProvider = { bucket ->
             val sc = streamingCacheRef
-            if (sc == null) 0L
-            else when (bucket) {
-                CacheBucket.STREAMING -> sc.streamingBytesUsed()
-                CacheBucket.DOWNLOADS -> sc.downloadsExtraBytesUsed()
-                else -> 0L
+            if (sc == null) {
+                0L
+            } else {
+                when (bucket) {
+                    CacheBucket.STREAMING -> sc.streamingBytesUsed()
+                    CacheBucket.DOWNLOADS -> sc.downloadsExtraBytesUsed()
+                    else -> 0L
+                }
             }
         },
         externalClearer = { bucket ->
@@ -260,6 +277,7 @@ class ViewerHost(
     val cacheTotalLimitMb = MutableStateFlow(prefs.cacheTotalLimitMb)
     val cacheAutoPurgeEnabled = MutableStateFlow(prefs.cacheAutoPurgeEnabled)
     val cacheMinFreeDiskMb = MutableStateFlow(prefs.cacheMinFreeDiskMb)
+
     /** Background write-behind, disk-space auto-purge, glTF caching & avatar prefetch engine. */
     val backgroundCache = BackgroundAssetCacheEngine(
         cacheManager = caches,
@@ -278,8 +296,10 @@ class ViewerHost(
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,
     )
+
     /** Controls the top-level slide-over Notification Center drawer across all shells and Zen mode. */
     val notificationDrawerOpen = MutableStateFlow(false)
+
     /** Pending `LoadURL` / `IM_GOTO_URL` notification awaiting user host confirmation in `LoadUrlCautionModal`. */
     val pendingWebLinkModal = MutableStateFlow<app.linkpoint.core.model.NotificationRecord?>(null)
 
@@ -307,28 +327,39 @@ class ViewerHost(
     )
     val sculpts = SculptFetcher(http, scope, { session.capabilities.value["GetTexture"] }, diskCache = caches.meshesAssets)
     val meshes = MeshFetcher(http, scope, { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } }, diskCache = caches.meshesAssets)
+
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
     val materials = MaterialFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.gltfAssets)
+
     /** Avatar & Animesh `.anim` keyframe animations fetched via ViewerAsset. */
     val animations = AnimFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.meshesAssets)
+
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
     val sounds = SoundFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.sounds)
+
     /** Native Android WebRTC voice engine wired into `session.voice.engine`. */
     val voiceEngine = AndroidWebRtcVoiceEngine(app)
+
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
     val worldInput = WorldInputController(InputConfig.parse(prefs.inputConfigRaw))
     val audioSettings = MutableStateFlow(AudioSettings.load(prefs))
+
     /** Places object sounds in 3D around the camera or avatar. */
     val soundController = SoundController(app, session, sounds, scope, audioSettings)
+
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(app, session, prefs, scope, audioSettings, streamingCache)
+
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
     val uiSounds = LocalUiSounds(scope, audioSettings)
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
+
     /** Last unexpected disconnect reason preserved across the transition back to LoginScreen. */
     val lastDisconnectNotice = MutableStateFlow<DisconnectNotice?>(null)
     private var loginJob: kotlinx.coroutines.Job? = null
+
     @Volatile private var lastKnownRegionName: String? = null
+
     @Volatile private var userInitiatedLogout: Boolean = false
 
     /** Grid key whose critical login message has actually been shown to the user this session. */
@@ -346,6 +377,7 @@ class ViewerHost(
     val unpackProgress = MutableStateFlow<UnpackProgressState>(UnpackProgressState.Idle)
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
+
     /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
     val layoutPackSwitcher: LpLayoutPackSwitcher = LpLayoutPackSwitcher
     private val layoutPackController = LayoutPackStateController(
@@ -355,51 +387,77 @@ class ViewerHost(
         saveOverrides = { prefs.layoutPackOverrides = it },
         switcher = layoutPackSwitcher,
     )
+
     /** Active structural [LayoutPack] synchronized with [layout] and [layoutPackSwitcher]. */
     private val _activeLayoutPack = MutableStateFlow(LayoutPacks.byKey(layout.value))
     val activeLayoutPack: StateFlow<LayoutPack> = _activeLayoutPack.asStateFlow()
+
     /** Active per-pack [LpLayoutState] managed by [LpLayoutPackSwitcher] and persisted via `mergeSave`. */
     val layoutState: StateFlow<LpLayoutState> = layoutPackController.layoutState
+
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
+
     /** Shadow detail (design §6, E-3 spot shadows): 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. */
     val shadowDetail = MutableStateFlow(prefs.shadowDetail)
+
     /** Glow / bloom (design §6, E-5): the viewer's RenderGlow, on by default. */
     val glowOn = MutableStateFlow(prefs.glowOn)
+
     /** Firestorm-compatible RLVa toggle — strictly OFF by default. */
     val rlvaEnabled = MutableStateFlow(prefs.rlvaEnabled)
+
+    /** Opt-in Lovense Standard API local bridge configuration — strictly OFF by default. */
+    val lovenseConfig = MutableStateFlow(prefs.loadLovenseConfig())
+    val lovenseStatus: StateFlow<LovenseStatusSnapshot> get() = session.lovenseStatus
+
     /** Configurable GPU texture VRAM budget in MB (default 256 MB). */
     val vramBudgetMb = MutableStateFlow(prefs.vramBudgetMb)
+
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
+
     /** Per-avatar JellyDoll / Always-Render overrides (persisted in [Prefs], LRU-bounded to 500). */
     val avatarOverrides = MutableStateFlow<Map<UUID, AvatarRenderOverride>>(prefs.loadAvatarOverrides())
+
     /** OpenXR-ready stereoscopic side-by-side preview toggle. */
     val stereoPreviewEnabled = MutableStateFlow(prefs.stereoPreviewEnabled)
+
     /** Hardware GPU bone skinning toggle (default on). */
     val gpuSkinningEnabled = MutableStateFlow(prefs.gpuSkinningEnabled)
+
     /** Sun/Moon shadow map resolution multiplier (0.5x..1.5x). */
     val shadowResolutionScale = MutableStateFlow(prefs.shadowResolutionScale)
+
     /** 3D viewport draw distance in meters (64..256m). */
     val drawDistanceMeters = MutableStateFlow(prefs.drawDistanceMeters)
+
     /** Maximum rendered objects in the 3D viewport (300..2000). */
     val maxDrawnObjects = MutableStateFlow(prefs.maxDrawnObjects)
+
     /** Mesh Level-of-Detail bias factor (0.5x..2.0x). */
     val lodFactor = MutableStateFlow(prefs.lodFactor)
+
     /** Filament GPU-timed dynamic resolution scaling toggle. */
     val dynamicResolutionEnabled = MutableStateFlow(prefs.dynamicResolutionEnabled)
+
     /** Battery Saver mode: reduces 3D render resolution and caps framerate to 30 FPS. */
     val batterySaverEnabled = MutableStateFlow(prefs.batterySaverEnabled)
+
     /** V-Sync & frame pacing mode (Adaptive, Strict, Low Latency). */
     val vsyncMode = MutableStateFlow(VSyncMode.byKey(prefs.vsyncModeKey))
+
     /** Predictive frustum mipmap preloading toggle (preloads low-res mipmaps before viewport entry). */
     val predictiveTexturePreloading = MutableStateFlow(prefs.predictiveTexturePreloading)
+
     /** Keep the 3D World scene warm in background when swapping to Chat/IM/Map/More tabs. */
     val keepWorldSceneInBackground = MutableStateFlow(prefs.keepWorldSceneInBackground)
+
     /** Lumiya-style auto-reconnect: re-login at last location after an unexpected disconnect. */
     val autoReconnect = MutableStateFlow(prefs.autoReconnect)
     val notifyImGroup = MutableStateFlow(prefs.notifyImGroup)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
+
     /** True while MainActivity is started; message notifications post only when false. */
     val appInForeground = MutableStateFlow(true)
 
@@ -407,56 +465,96 @@ class ViewerHost(
     // process lifetime). Cleared on explicit logout / alt switch; never persisted
     // beyond the existing opt-in saved-password store.
     @Volatile private var userWantsConnected = false
+
     @Volatile private var retainedGrid: Grid? = null
+
     @Volatile private var retainedName: String = ""
+
     @Volatile private var retainedSecret: String = ""
+
     @Volatile private var wasConnected = false
     private var autoReconnectJob: kotlinx.coroutines.Job? = null
+
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
     val renderEngineBackend = MutableStateFlow(
         RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
     )
+
     /** Live 3D render engine capability probe & Filament -> OpenGL ES auto-fallback state. */
     val renderBackendStatus = MutableStateFlow(
         RenderBackendProbe.detectDeviceGlEsVersion(app).let { (major, minor) ->
             RenderBackendProbe.evaluatePreFlight(renderEngineBackend.value, major, minor)
         },
     )
+
     /** One-shot request for MoreScreen to open Settings directly (e.g. from the fallback notice). */
     val openSettingsRequested = MutableStateFlow(false)
+
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
+
     /** Performance Monitor overlay toggle on WorldScreen. */
     val performanceMonitorEnabled = MutableStateFlow(prefs.performanceMonitorEnabled)
+
     /** Compact render stats HUD strip toggle on WorldScreen (Filament/GLES FPS, avatars, meshes). */
     val showRenderStats = MutableStateFlow(prefs.showRenderStats)
+
     /** Hide own avatar & worn body attachments automatically when camera is in Mouselook. */
     val hideSelfInMouselook = MutableStateFlow(prefs.hideSelfInMouselook)
+
     /** Shared predictive frustum texture preloader synced by WorldRenderer and observed in Settings. */
     val predictivePreloader = PredictiveTexturePreloader().apply {
         enabled = prefs.predictiveTexturePreloading
     }
+
     /** Session-scoped texture, geometry, and pre-packed vertex/index pool preserved across backend swaps. */
     val sharedRenderPool = SharedRenderResourcePool().apply {
         updateVramBudgetMb(prefs.vramBudgetMb)
     }
+
     /** Live predictive mipmap preloading telemetry for Settings and diagnostics. */
     val predictivePreloadTelemetry: StateFlow<PredictivePreloadTelemetry> get() = predictivePreloader.telemetry
+
     /** User-saved named Second Life–style graphics presets. */
     val savedGraphicsPresets = MutableStateFlow(prefs.loadSavedGraphicsPresets())
+
     /** OpenXR interpupillary distance in millimeters (55..74 mm). */
     val xrIpdMm = MutableStateFlow(prefs.xrIpdMm)
+
     /** Hardware IMU head tracking toggle for OpenXR / stereo mode. */
     val xrHeadTrackingEnabled = MutableStateFlow(prefs.xrHeadTrackingEnabled)
+
     /** Active 3D in-world Area Search beacon, or null when cleared. */
     val activeBeacon = MutableStateFlow<WorldBeacon?>(null)
+
     /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
     val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(prefs.loadCameraBookmarks())
+
     /** Active Phototools sky preset (Quick-Prefs lighting chips). */
     val phototoolsSkyState = MutableStateFlow(PhototoolsSkyState())
 
-    fun setPhototoolsSkyPreset(name: String, azimuthDeg: Float = 0f, elevationDeg: Float = 0f) {
-        phototoolsSkyState.value = PhototoolsSkyState(name, azimuthDeg, elevationDeg)
+    fun setPhototoolsSection(section: PhototoolsSection) {
+        phototoolsSkyState.update { it.copy(activeSection = section) }
+    }
+
+    fun setPhototoolsSkyPreset(preset: String, azimuthDeg: Float? = null, elevationDeg: Float? = null) {
+        phototoolsSkyState.update { cur ->
+            cur.copy(
+                activePreset = preset,
+                sunAzimuthDeg = azimuthDeg?.coerceIn(0f, 360f) ?: cur.sunAzimuthDeg,
+                sunElevationDeg = elevationDeg?.coerceIn(-35f, 88f) ?: cur.sunElevationDeg,
+            )
+        }
+    }
+
+    fun setPhototoolsCustomSun(azimuthDeg: Float, elevationDeg: Float) {
+        phototoolsSkyState.update { cur ->
+            cur.copy(
+                activePreset = "Custom",
+                sunAzimuthDeg = azimuthDeg.coerceIn(0f, 360f),
+                sunElevationDeg = elevationDeg.coerceIn(-35f, 88f),
+            )
+        }
     }
 
     /** Delete an unpacked box left in-world after an unconfirmed copy. */
@@ -464,32 +562,46 @@ class ViewerHost(
         runCatching { session.deleteObject(boxLocalId) }
         unpackProgress.value = UnpackProgressState.Idle
     }
+
     /** One-shot camera focus target requested by Area Search or WorldActionSheet. */
     val focusCameraTarget = MutableStateFlow<Vec3?>(null)
+
     /** Quick-touch mode toggle: short 3D taps send ObjectGrab/ObjectDeGrab directly instead of opening the sheet. */
     val quickTouchEnabled = MutableStateFlow(prefs.quickTouchEnabled)
+
     /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
     val hapticFeedbackEnabled = MutableStateFlow(prefs.hapticFeedbackEnabled)
+
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     val crtEffectsEnabled = MutableStateFlow(prefs.crtEffectsEnabled)
+
     /** Optional Liquid Glass AGSL refractive shaders, frosted backdrop blur, and silk wave atmosphere. */
     val glassEffectsEnabled = MutableStateFlow(prefs.glassEffectsEnabled)
+
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
+
     /** Set when the resident picks someone to message; the chat screen opens that conversation. */
     val imTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+
     /** Active resident or in-world object L$ payment modal target, or null when closed. */
     val paymentTarget = MutableStateFlow<PaymentTarget?>(null)
+
     /** Active resident profile modal target (self or another resident), or null when closed. */
     val profileTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+
     /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
     val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
+
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
     val pendingTeleportPrompt = MutableStateFlow<SlurlDestination?>(null)
+
     /** Persisted + live recent teleport locations for the searchable dropdown picker (newest first). */
     val recentTeleportLocations = MutableStateFlow(prefs.loadRecentTeleportLocations(prefs.gridKey))
+
     /** Aurora-Viewer shader, god-rays, sky-aurora, fog, bloom, and progressive streaming config. */
     val auroraSettings = MutableStateFlow(
         AuroraRenderSettings(
@@ -503,19 +615,27 @@ class ViewerHost(
             progressiveAvatarStreaming = prefs.auroraProgressiveAvatarStreaming,
         ).normalized(),
     )
+
     /** Live avatar quick hover-height offset in meters (`-0.50..+0.50`). */
     val localHoverHeight = MutableStateFlow(0f)
     private var hoverSyncJob: kotlinx.coroutines.Job? = null
 
     /** Aurora dynamic weather settings (persisted preset + live intensity/wind/lightning). */
     val weatherSettings = MutableStateFlow(WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings())
-    /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
-    val cinematicLook = MutableStateFlow(CinematicLookSettings.DEFAULT)
+
+    /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops (persisted in Prefs). */
+    val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
+
+    /** User-saved named Phototools look presets (persisted in Prefs). */
+    val savedLookPresets = MutableStateFlow(prefs.loadSavedLookPresets())
+
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
     val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))
+
     /** Floating 3D Mini-Map HUD & active waypoint state. */
     val miniMapState = MutableStateFlow(MiniMapState(visible = prefs.miniMapVisible))
+
     /** One-shot camera preset request triggered by MCP agents (`requestId to presetKey`). */
     val pendingCameraPreset = MutableStateFlow<Pair<Long, String>?>(null)
 
@@ -558,6 +678,7 @@ class ViewerHost(
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
         session.voice.engine = voiceEngine
         session.setRlvaEnabled(prefs.rlvaEnabled)
+        session.configureLovense(lovenseConfig.value)
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
             sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
@@ -712,12 +833,18 @@ class ViewerHost(
                     val (chKey, chLabel) = when (e.kind) {
                         ChatKind.IM -> {
                             val sid = e.sessionId?.toString() ?: e.fromId?.toString() ?: "im"
-                            val partner = if (!e.outgoing) e.fromName.ifBlank { "IM" }
-                            else e.fromId?.let { session.knownName(it) } ?: "IM"
+                            val partner = if (!e.outgoing) {
+                                e.fromName.ifBlank { "IM" }
+                            } else {
+                                e.fromId?.let { session.knownName(it) } ?: "IM"
+                            }
                             "im_$sid" to "IM · $partner"
                         }
+
                         ChatKind.OBJECT_IM -> ChatLogStore.CHANNEL_LOCAL to "Local Chat"
+
                         ChatKind.LOCAL -> ChatLogStore.CHANNEL_LOCAL to "Local Chat"
+
                         ChatKind.SYSTEM -> continue
                     }
                     chatLogStore.append(
@@ -807,6 +934,7 @@ class ViewerHost(
                             )
                         }
                     }
+
                     is ViewerNotice.Disconnected -> {
                         bugReporter.recordBreadcrumb("session", "Disconnected: ${notice.reason}")
                         if (!userInitiatedLogout) {
@@ -816,6 +944,7 @@ class ViewerHost(
                             )
                         }
                     }
+
                     is ViewerNotice.Teleport -> {
                         uiSounds.play(UiSoundEffect.TELEPORT)
                         bugReporter.recordBreadcrumb("teleport", "Teleport notice: ${notice.text}")
@@ -1018,8 +1147,7 @@ class ViewerHost(
         }
     }
 
-    fun savedCustomCameraSnap(): CameraSnapAngle? =
-        CameraSnapAngle.parse(prefs.customCameraSnapRaw)
+    fun savedCustomCameraSnap(): CameraSnapAngle? = CameraSnapAngle.parse(prefs.customCameraSnapRaw)
 
     fun saveCustomCameraSnap(angle: CameraSnapAngle) {
         prefs.customCameraSnapRaw = angle.serialize()
@@ -1221,7 +1349,8 @@ class ViewerHost(
                     val ui = loginUi.value
                     if (ui is LoginUi.NeedsMfa) return@launch
                     if (ui is LoginUi.Failed && session.state.value == ConnectionState.DISCONNECTED) break
-                    delay(500L); waitedMs += 500L
+                    delay(500L)
+                    waitedMs += 500L
                 }
                 if (session.state.value == ConnectionState.CONNECTED) return@launch
             }
@@ -1252,8 +1381,11 @@ class ViewerHost(
                     if (e.outgoing) continue
                     val wanted = when (e.kind) {
                         ChatKind.IM,
-                        ChatKind.OBJECT_IM -> notifyImGroup.value
+                        ChatKind.OBJECT_IM,
+                        -> notifyImGroup.value
+
                         ChatKind.LOCAL -> notifyLocalChat.value
+
                         ChatKind.SYSTEM -> false
                     }
                     if (wanted) postMessageNotification(e.fromName, e.text, e.sessionId?.hashCode() ?: 100)
@@ -1283,11 +1415,15 @@ class ViewerHost(
         val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
             android.app.NotificationChannel(
-                "messages", "Messages", android.app.NotificationManager.IMPORTANCE_DEFAULT,
+                "messages",
+                "Messages",
+                android.app.NotificationManager.IMPORTANCE_DEFAULT,
             ),
         )
         val open = android.app.PendingIntent.getActivity(
-            app, id, Intent(app, MainActivity::class.java),
+            app,
+            id,
+            Intent(app, MainActivity::class.java),
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = androidx.core.app.NotificationCompat.Builder(app, "messages")
@@ -1385,6 +1521,7 @@ class ViewerHost(
                 pendingLoginDestination.value = dest
                 true
             }
+
             ConnectionState.CONNECTING, ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> {
                 pendingTeleportPrompt.value = dest
                 true
@@ -1455,14 +1592,95 @@ class ViewerHost(
         glassEffectsEnabled.value = enabled
     }
 
-    fun setDynamicSkyIbl(on: Boolean) { prefs.dynamicSkyIbl = on; dynamicSkyIbl.value = on }
-    fun setShadowDetail(v: Int) { prefs.shadowDetail = v; shadowDetail.value = prefs.shadowDetail }
-    fun setGlowOn(on: Boolean) { prefs.glowOn = on; glowOn.value = on }
+    fun setDynamicSkyIbl(on: Boolean) {
+        prefs.dynamicSkyIbl = on
+        dynamicSkyIbl.value = on
+    }
+    fun setShadowDetail(v: Int) {
+        prefs.shadowDetail = v
+        shadowDetail.value = prefs.shadowDetail
+    }
+    fun setGlowOn(on: Boolean) {
+        prefs.glowOn = on
+        glowOn.value = on
+    }
 
     fun setRlvaEnabled(on: Boolean) {
         prefs.rlvaEnabled = on
         rlvaEnabled.value = on
         session.setRlvaEnabled(on)
+    }
+
+    fun setLovenseEnabled(on: Boolean) {
+        prefs.lovenseEnabled = on
+        val updated = lovenseConfig.value.copy(enabled = on).normalized()
+        lovenseConfig.value = updated
+        session.configureLovense(updated)
+    }
+
+    fun updateLovenseEndpoint(
+        host: String,
+        httpPort: Int,
+        httpsPort: Int,
+        useHttps: Boolean,
+    ) {
+        val cleanHost = host.trim().ifBlank { LovenseConfig.DEFAULT_HOST }
+        val cleanHttpPort = httpPort.coerceIn(1, 65535)
+        val cleanHttpsPort = httpsPort.coerceIn(1, 65535)
+        prefs.lovenseHost = cleanHost
+        prefs.lovenseHttpPort = cleanHttpPort
+        prefs.lovenseHttpsPort = cleanHttpsPort
+        prefs.lovenseUseHttps = useHttps
+        val updated = lovenseConfig.value.copy(
+            host = cleanHost,
+            httpPort = cleanHttpPort,
+            httpsPort = cleanHttpsPort,
+            useHttps = useHttps,
+        ).normalized()
+        lovenseConfig.value = updated
+        session.configureLovense(updated)
+    }
+
+    fun setLovenseIntensityCap(cap: Int) {
+        val clamped = cap.coerceIn(LovenseConfig.MIN_INTENSITY_CAP, LovenseConfig.MAX_INTENSITY_CAP)
+        prefs.lovenseIntensityCap = clamped
+        val updated = lovenseConfig.value.copy(intensityCap = clamped).normalized()
+        lovenseConfig.value = updated
+        session.configureLovense(updated)
+    }
+
+    suspend fun discoverLovenseToys(): LovenseApiResult = session.discoverLovenseToys()
+
+    suspend fun sendLovenseTestPulse(): LovenseApiResult = session.sendLovenseTestPulse()
+
+    fun panicStopLovense() = session.panicStopLovense()
+
+    fun resumeLovense() = session.resumeLovense()
+
+    fun approveLovensePrompt(
+        objectId: UUID,
+        approveOwnerForSession: Boolean = false,
+        trustOwnerPermanently: Boolean = false,
+    ) {
+        val updatedTrusted = session.approveLovensePrompt(
+            objectId = objectId,
+            approveOwnerForSession = approveOwnerForSession,
+            trustOwnerPermanently = trustOwnerPermanently,
+        )
+        if (trustOwnerPermanently) {
+            prefs.saveLovenseTrustedOwners(updatedTrusted)
+            lovenseConfig.value = lovenseConfig.value.copy(trustedOwners = updatedTrusted)
+        }
+    }
+
+    fun denyLovensePrompt(objectId: UUID) = session.denyLovensePrompt(objectId)
+
+    fun revokeLovenseObject(objectId: UUID) = session.revokeLovenseObject(objectId)
+
+    fun revokeLovenseOwner(ownerId: UUID) {
+        val updatedTrusted = session.revokeLovenseOwner(ownerId)
+        prefs.saveLovenseTrustedOwners(updatedTrusted)
+        lovenseConfig.value = lovenseConfig.value.copy(trustedOwners = updatedTrusted)
     }
 
     fun setVramBudgetMb(mb: Int) {
@@ -1539,9 +1757,18 @@ class ViewerHost(
         keepWorldSceneInBackground.value = enabled
     }
 
-    fun setAutoReconnect(on: Boolean) { prefs.autoReconnect = on; autoReconnect.value = on }
-    fun setNotifyImGroup(on: Boolean) { prefs.notifyImGroup = on; notifyImGroup.value = on }
-    fun setNotifyLocalChat(on: Boolean) { prefs.notifyLocalChat = on; notifyLocalChat.value = on }
+    fun setAutoReconnect(on: Boolean) {
+        prefs.autoReconnect = on
+        autoReconnect.value = on
+    }
+    fun setNotifyImGroup(on: Boolean) {
+        prefs.notifyImGroup = on
+        notifyImGroup.value = on
+    }
+    fun setNotifyLocalChat(on: Boolean) {
+        prefs.notifyLocalChat = on
+        notifyLocalChat.value = on
+    }
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
         prefs.auroraGodRaysEnabled = enabled
@@ -1577,11 +1804,40 @@ class ViewerHost(
     }
 
     fun updateCinematicLook(next: CinematicLookSettings) {
-        cinematicLook.value = next
+        val sanitized = next.sanitized()
+        cinematicLook.value = sanitized
+        prefs.saveCinematicLook(sanitized)
     }
 
     fun resetCinematicLook() {
         cinematicLook.value = CinematicLookSettings.DEFAULT
+        prefs.saveCinematicLook(CinematicLookSettings.DEFAULT)
+    }
+
+    fun saveLookPreset(name: String, settings: CinematicLookSettings = cinematicLook.value) {
+        val trimmed = name.trim().take(SavedLookPreset.MAX_NAME_LENGTH)
+        if (trimmed.isEmpty()) return
+        val preset = SavedLookPreset(
+            id = UUID.randomUUID().toString(),
+            name = trimmed,
+            settings = settings.sanitized(),
+        ).sanitized()
+        val updated = (savedLookPresets.value.filterNot { it.name.equals(preset.name, ignoreCase = true) } + preset)
+            .takeLast(SavedLookPreset.MAX_SAVED_LOOK_PRESETS)
+        savedLookPresets.value = updated
+        prefs.saveSavedLookPresets(updated)
+    }
+
+    fun removeLookPreset(idOrName: String) {
+        val updated = savedLookPresets.value.filterNot {
+            it.id == idOrName || it.name.equals(idOrName, ignoreCase = true)
+        }
+        savedLookPresets.value = updated
+        prefs.saveSavedLookPresets(updated)
+    }
+
+    fun applyLookPreset(preset: SavedLookPreset) {
+        updateCinematicLook(preset.settings)
     }
 
     // ---- Black Dragon–Inspired Avatar Poser Studio ----
@@ -1928,20 +2184,19 @@ class ViewerHost(
         }
     }
 
-    fun currentGraphicsSnapshot(): GraphicsQualitySnapshot =
-        GraphicsQualitySnapshot(
-            drawDistanceMeters = drawDistanceMeters.value,
-            maxDrawnObjects = maxDrawnObjects.value,
-            lodFactor = lodFactor.value,
-            dynamicResolutionEnabled = dynamicResolutionEnabled.value,
-            shadowDetail = shadowDetail.value,
-            shadowResolutionScale = shadowResolutionScale.value,
-            glowOn = glowOn.value,
-            dynamicSkyIbl = dynamicSkyIbl.value,
-            gpuSkinningEnabled = gpuSkinningEnabled.value,
-            vramBudgetMb = vramBudgetMb.value,
-            maxAvatarComplexity = maxAvatarComplexity.value,
-        )
+    fun currentGraphicsSnapshot(): GraphicsQualitySnapshot = GraphicsQualitySnapshot(
+        drawDistanceMeters = drawDistanceMeters.value,
+        maxDrawnObjects = maxDrawnObjects.value,
+        lodFactor = lodFactor.value,
+        dynamicResolutionEnabled = dynamicResolutionEnabled.value,
+        shadowDetail = shadowDetail.value,
+        shadowResolutionScale = shadowResolutionScale.value,
+        glowOn = glowOn.value,
+        dynamicSkyIbl = dynamicSkyIbl.value,
+        gpuSkinningEnabled = gpuSkinningEnabled.value,
+        vramBudgetMb = vramBudgetMb.value,
+        maxAvatarComplexity = maxAvatarComplexity.value,
+    )
 
     fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot) {
         val s = snapshot.clamped()
@@ -2113,12 +2368,14 @@ class ViewerHost(
 
     fun saveContact(c: Contact) {
         val list = contacts.value.filterNot { it.id == c.id } + c
-        contacts.value = list; prefs.saveContacts(list)
+        contacts.value = list
+        prefs.saveContacts(list)
     }
 
     fun deleteContact(id: String) {
         val list = contacts.value.filterNot { it.id == id }
-        contacts.value = list; prefs.saveContacts(list)
+        contacts.value = list
+        prefs.saveContacts(list)
     }
 
     /**
@@ -2449,8 +2706,7 @@ class ViewerHost(
         return "${grid}_$name"
     }
 
-    fun activeAccountLabel(): String =
-        session.selfName?.takeIf { it.isNotBlank() } ?: prefs.rememberedName.ifBlank { "Resident" }
+    fun activeAccountLabel(): String = session.selfName?.takeIf { it.isNotBlank() } ?: prefs.rememberedName.ifBlank { "Resident" }
 
     fun setChatLogsEnabled(enabled: Boolean) {
         prefs.chatLogsEnabled = enabled
@@ -2530,12 +2786,15 @@ class ViewerHost(
     ) = updateAoProfile { profile ->
         profile.copy(
             sets = profile.sets.map { set ->
-                if (set.id != setId) set
-                else set.copy(
-                    standCycleSeconds = standCycleSeconds?.coerceIn(5, 600) ?: set.standCycleSeconds,
-                    randomizeStands = randomizeStands ?: set.randomizeStands,
-                    overrideSits = overrideSits ?: set.overrideSits,
-                )
+                if (set.id != setId) {
+                    set
+                } else {
+                    set.copy(
+                        standCycleSeconds = standCycleSeconds?.coerceIn(5, 600) ?: set.standCycleSeconds,
+                        randomizeStands = randomizeStands ?: set.randomizeStands,
+                        overrideSits = overrideSits ?: set.overrideSits,
+                    )
+                }
             },
         )
     }
@@ -2702,22 +2961,72 @@ class ViewerHost(
                     session.createInventoryFolderAsync(parentId, boxName)
                 }.getOrElse { parentId }
 
-                var copied = 0
-                for (entry in contents) {
-                    session.copyTaskInventoryToFolder(targetObj.localId, destFolderId, entry.itemId)
-                    copied++
-                    delay(60L)
+                val preExistingIds = session.inventory.value.items[destFolderId].orEmpty().map { it.id }.toSet()
+                val confirmedIds = java.util.Collections.synchronizedSet(LinkedHashSet<UUID>())
+                val deliveryCollector = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                    session.inventoryDeliveries.collect { event ->
+                        for (delivered in event.items) {
+                            if (delivered.parentId == destFolderId && delivered.id !in preExistingIds) {
+                                confirmedIds += delivered.id
+                            }
+                        }
+                    }
                 }
 
-                unpackProgress.value = UnpackProgressState.Working(boxName, "Cleaning up temporary box…")
-                delay(350L)
-                runCatching { session.deleteObject(targetObj.localId) }
-                runCatching { session.fetchInventoryFolder(destFolderId) }
+                try {
+                    var copied = 0
+                    for (entry in contents) {
+                        session.copyTaskInventoryToFolder(targetObj.localId, destFolderId, entry.itemId)
+                        copied++
+                        delay(60L)
+                    }
 
-                unpackProgress.value = UnpackProgressState.Done(
-                    boxName,
-                    "Copied $copied item${if (copied == 1) "" else "s"} into \"$boxName\".",
-                )
+                    unpackProgress.value = UnpackProgressState.Working(
+                        boxName,
+                        "Verifying $copied copied item${if (copied == 1) "" else "s"} from simulator…",
+                    )
+
+                    val expectedCount = copied
+                    val deadlineMs = System.currentTimeMillis() + 8_000L
+                    var lastArrivalCount = 0
+                    var stableTicks = 0
+                    while (System.currentTimeMillis() < deadlineMs) {
+                        val arrived = confirmedIds.size
+                        if (arrived >= expectedCount) break
+                        if (arrived > 0) {
+                            if (arrived == lastArrivalCount) {
+                                stableTicks++
+                                if (stableTicks >= 3) break
+                            } else {
+                                lastArrivalCount = arrived
+                                stableTicks = 0
+                            }
+                        }
+                        delay(250L)
+                    }
+
+                    val confirmedCount = confirmedIds.size
+                    if (confirmedCount == 0) {
+                        // Never delete a temporary rezzed box unless simulator confirms item arrival in destFolderId.
+                        unpackProgress.value = UnpackProgressState.Unconfirmed(
+                            itemName = boxName,
+                            reason = "Simulator did not confirm delivery into \"$boxName\" yet. Kept the box in-world so no-copy items are safe.",
+                            boxLocalId = targetObj.localId,
+                        )
+                        return@launch
+                    }
+
+                    unpackProgress.value = UnpackProgressState.Working(boxName, "Cleaning up temporary box…")
+                    runCatching { session.deleteObject(targetObj.localId) }
+                    runCatching { session.fetchInventoryFolder(destFolderId) }
+
+                    unpackProgress.value = UnpackProgressState.Done(
+                        boxName,
+                        "Verified $confirmedCount of $copied item${if (copied == 1) "" else "s"} in \"$boxName\".",
+                    )
+                } finally {
+                    deliveryCollector.cancel()
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

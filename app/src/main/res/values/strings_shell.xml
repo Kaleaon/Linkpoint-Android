@@ -26,8 +26,6 @@
     <string name="more_controls_subtitle">Movement pad, camera &amp; shortcuts</string>
     <string name="more_area_search_label">Area search</string>
     <string name="more_area_search_subtitle">Find objects across the region</string>
-    <string name="more_objects_label">Nearby objects</string>
-    <string name="more_objects_subtitle">Inspect, touch, sit or edit prims</string>
     <string name="more_parcel_label">Land &amp; parcel admin</string>
     <string name="more_parcel_subtitle">Parcel info, media &amp; access tools</string>
     <string name="more_sound_label">Sound, voice &amp; media</string>
@@ -88,15 +86,6 @@
     <string name="shell_bug_report_copy_report">Copy Report</string>
     <string name="shell_bug_report_send_bug_report_2">Send Bug Report</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s face(s) · %4$sv / %5$st</string>
-    <string name="shell_classic_app_playlist">PLAYLIST</string>
-    <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
-    <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
-    <string name="shell_classic_app_file_view_world_help">File  View  World  Help</string>
-    <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
-    <string name="shell_design_pack_link">LINK</string>
-    <string name="shell_design_pack_sgc">SGC</string>
-    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // LOCKED</string>
-    <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_error_recovery_connection_recovery">Connection Recovery</string>
     <string name="shell_error_recovery_issue">Issue: %1$s (%2$s)</string>
     <string name="shell_error_recovery_tried_of_3_times">Tried %1$s of 3 times</string>
@@ -112,7 +101,6 @@
     <string name="shell_grid_splash_tap_visit_this_location_or">Tap \"Visit this location\" or any secondlife:// / hop:// link to start there on login.</string>
     <string name="shell_grid_splash_querying_live_grid_status">Querying live grid status…</string>
     <string name="shell_grid_splash_status">Status: %1$s</string>
-    <string name="shell_grid_splash_note">Note: %1$s</string>
     <string name="shell_grid_splash_refresh_live_grid_info">Refresh Live Grid Info</string>
     <string name="shell_grid_splash_reload">Reload</string>
     <string name="shell_grid_splash_open_in_browser">Open in Browser</string>
@@ -170,7 +158,6 @@
     <string name="shell_more_controller_l_stick_move_r">Controller: L-Stick Move · R-Stick Camera · Jump %1$s · Fly %2$s</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visual Game Controller &amp; Key Mapping (SL Defaults)</string>
     <string name="shell_more_developer_settings_3d_hud_log">Developer Settings (3D HUD: %1$s · Log Export: %2$s · Perf: %3$s)</string>
-    <string name="shell_more_open_bug_reports_mobile_filamat">Open Bug Reports &amp; Mobile .filamat Shader Diagnostics (%1$s)</string>
     <string name="shell_more_a_compact_single_region_opensim">A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.</string>
     <string name="shell_more_access">Access</string>
     <string name="shell_more_copy">Copy</string>
@@ -211,10 +198,8 @@
     <string name="shell_root_switch_alt_account">Switch Alt Account</string>
     <string name="shell_root_log_out">Log Out</string>
     <string name="shell_root_nav">// NAV</string>
-    <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_47_ok">47-OK</string>
-    <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_contents">CONTENTS</string>
     <string name="shell_root_1_of">1 of %1$s</string>
     <string name="shell_root_by">by %1$s</string>

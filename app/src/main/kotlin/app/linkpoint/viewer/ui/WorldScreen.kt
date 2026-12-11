@@ -69,8 +69,10 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.material.icons.filled.ZoomIn
@@ -120,6 +122,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -145,6 +148,7 @@ import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.McpRuntimeStatus
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
@@ -155,8 +159,6 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderFallbackReason
@@ -164,22 +166,25 @@ import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.OpenXrSessionManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
-private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
+private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
 
 @Composable
 internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
-    is RenderFallbackReason.GlesVersionTooLow ->
+    is RenderFallbackReason.GlesVersionTooLow -> {
         stringResource(R.string.render_fallback_gles_too_low, major, minor)
-    is RenderFallbackReason.FilamentInitFailed ->
+    }
+
+    is RenderFallbackReason.FilamentInitFailed -> {
         stringResource(R.string.render_fallback_filament_init_failed, detail)
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -199,37 +204,38 @@ fun WorldScreen(
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val engineHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
-    val engineSelection = remember(renderEngineBackend) {
-        val previous = engineHolder[0]
-        RenderBackendProbe.createEngineWithFallback(
-            requested = renderEngineBackend,
-            context = ctx,
-            session = host.session,
-            meshes = host.meshes,
-            textureFetcher = host.textures,
-            sculpts = host.sculpts,
-            materialFetcher = host.materials,
-            animFetcher = host.animations,
-            predictivePreloader = host.predictivePreloader,
-            sharedResourcePool = host.sharedRenderPool,
-        ).also { (engine, _) ->
-            engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
-                host.soundController.updateCameraPose(eye, center, avatarPos)
+    val engineSelection =
+        remember(renderEngineBackend) {
+            val previous = engineHolder[0]
+            RenderBackendProbe.createEngineWithFallback(
+                requested = renderEngineBackend,
+                context = ctx,
+                session = host.session,
+                meshes = host.meshes,
+                textureFetcher = host.textures,
+                sculpts = host.sculpts,
+                materialFetcher = host.materials,
+                animFetcher = host.animations,
+                predictivePreloader = host.predictivePreloader,
+                sharedResourcePool = host.sharedRenderPool,
+            ).also { (engine, _) ->
+                engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
+                    host.soundController.updateCameraPose(eye, center, avatarPos)
+                }
+                if (previous != null) {
+                    engine.cameraRig.copyFrom(previous.cameraRig)
+                    engine.restoreHudLayout(
+                        displayedHudId = previous.displayedHudId,
+                        scaleFactor = previous.hudScaleFactor,
+                        offsetX = previous.hudOffsetX,
+                        offsetY = previous.hudOffsetY,
+                    )
+                    engine.hudEditLayoutMode = previous.hudEditLayoutMode
+                    engine.renderDebugFilter = previous.renderDebugFilter
+                }
+                engineHolder[0] = engine
             }
-            if (previous != null) {
-                engine.cameraRig.copyFrom(previous.cameraRig)
-                engine.restoreHudLayout(
-                    displayedHudId = previous.displayedHudId,
-                    scaleFactor = previous.hudScaleFactor,
-                    offsetX = previous.hudOffsetX,
-                    offsetY = previous.hudOffsetY,
-                )
-                engine.hudEditLayoutMode = previous.hudEditLayoutMode
-                engine.renderDebugFilter = previous.renderDebugFilter
-            }
-            engineHolder[0] = engine
         }
-    }
     val renderer: WorldRenderEngine = engineSelection.first
     val initialBackendStatus = engineSelection.second
     LaunchedEffect(renderer, initialBackendStatus) {
@@ -315,10 +321,11 @@ fun WorldScreen(
     val performHaptic = rememberHapticPerformer()
     val xrIpdMm by host.xrIpdMm.collectAsState()
     LaunchedEffect(renderer, xrIpdMm, stereoEnabled) {
-        renderer.cameraRig.stereo = renderer.cameraRig.stereo.copy(
-            enabled = stereoEnabled,
-            ipdMeters = xrIpdMm / 1000f,
-        )
+        renderer.cameraRig.stereo =
+            renderer.cameraRig.stereo.copy(
+                enabled = stereoEnabled,
+                ipdMeters = xrIpdMm / 1000f,
+            )
     }
     val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsState()
     val xrManager = remember(ctx) { OpenXrSessionManager(ctx) }
@@ -351,6 +358,8 @@ fun WorldScreen(
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val rlvaVisionSphere by host.session.rlvaVisionSphere.collectAsState()
+    val lovenseConfig by host.lovenseConfig.collectAsState()
+    val lovenseStatus by host.lovenseStatus.collectAsState()
     val pendingTeleportPrompt by host.pendingTeleportPrompt.collectAsState()
     val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
     val activeTeleport by host.session.teleportSession.collectAsState()
@@ -429,16 +438,17 @@ fun WorldScreen(
         }
     }
 
-    val anyOverlayOpen = selectedPick != null ||
-        activeTool != ActiveWorldTool.NONE ||
-        hudMenuOpen ||
-        hudEditLayoutMode ||
-        showHoverPopover ||
-        capturing360 ||
-        diagnosticPickMode ||
-        pendingTeleportPrompt != null ||
-        activeTeleport != null ||
-        activeError != null
+    val anyOverlayOpen =
+        selectedPick != null ||
+            activeTool != ActiveWorldTool.NONE ||
+            hudMenuOpen ||
+            hudEditLayoutMode ||
+            showHoverPopover ||
+            capturing360 ||
+            diagnosticPickMode ||
+            pendingTeleportPrompt != null ||
+            activeTeleport != null ||
+            activeError != null
 
     val viewportHoldsFocus = !composeHudFocused && surfaceHasViewFocus
 
@@ -503,14 +513,16 @@ fun WorldScreen(
                     )
                     val touched = host.session.touchObject(hit.obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
                     val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
-                    val label = props?.name?.takeIf { it.isNotBlank() }
-                        ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                        ?: "Object #${hit.obj.localId}"
-                    quickTouchBanner = hit to if (touched) {
-                        "Touched $label · Face ${hit.faceIndex}"
-                    } else {
-                        "Touch blocked by RLVa"
-                    }
+                    val label =
+                        props?.name?.takeIf { it.isNotBlank() }
+                            ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+                            ?: "Object #${hit.obj.localId}"
+                    quickTouchBanner = hit to
+                        if (touched) {
+                            "Touched $label · Face ${hit.faceIndex}"
+                        } else {
+                            "Touch blocked by RLVa"
+                        }
                 }
             } else {
                 LinkpointHaptics.perform(
@@ -543,8 +555,10 @@ fun WorldScreen(
             }
             for (hit in hits.take(6)) {
                 val uuid = hit.obj.fullId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                if (uuid != null && (hit.obj.category == app.linkpoint.core.diagnostics.SceneObjectCategory.SELF_AVATAR ||
-                        hit.obj.category == app.linkpoint.core.diagnostics.SceneObjectCategory.OTHER_AVATAR)
+                if (uuid != null && (
+                        hit.obj.category == app.linkpoint.core.diagnostics.SceneObjectCategory.SELF_AVATAR ||
+                            hit.obj.category == app.linkpoint.core.diagnostics.SceneObjectCategory.OTHER_AVATAR
+                        )
                 ) {
                     host.session.requestAgentName(uuid)
                 } else {
@@ -561,28 +575,31 @@ fun WorldScreen(
             var objCount = 0
             var drawnCount = 0
             if (includeScene) {
-                val initial = renderer.captureSceneDiagnostics(
-                    includeMeshIntegrityCheck = true,
-                    includeAllRegionObjects = true,
-                )
-                val finalSnap = if (resolveMissingNames && initial.missingNameRequests.isNotEmpty()) {
-                    host.resolveNamesForObjects(initial.missingNameRequests, maxRequests = 500, timeoutMs = 1500L)
+                val initial =
                     renderer.captureSceneDiagnostics(
                         includeMeshIntegrityCheck = true,
                         includeAllRegionObjects = true,
                     )
-                } else {
-                    initial
-                }
+                val finalSnap =
+                    if (resolveMissingNames && initial.missingNameRequests.isNotEmpty()) {
+                        host.resolveNamesForObjects(initial.missingNameRequests, maxRequests = 500, timeoutMs = 1500L)
+                        renderer.captureSceneDiagnostics(
+                            includeMeshIntegrityCheck = true,
+                            includeAllRegionObjects = true,
+                        )
+                    } else {
+                        initial
+                    }
                 sceneMd = SceneDiagnosticsFormatter.toFullSceneMarkdown(finalSnap)
                 objCount = finalSnap.regionObjectCount
                 drawnCount = finalSnap.drawnCount
             }
-            val capturedSnap: CapturedSnapshot? = if (includeSnapshot && latestIsActive) {
-                surfaceViewRef?.takeIf { it.isShown }?.let { SnapshotCapture.captureBugReportSnapshot(it) }
-            } else {
-                null
-            }
+            val capturedSnap: CapturedSnapshot? =
+                if (includeSnapshot && latestIsActive) {
+                    surfaceViewRef?.takeIf { it.isShown }?.let { SnapshotCapture.captureBugReportSnapshot(it) }
+                } else {
+                    null
+                }
             ViewerHost.CapturedWorldSceneBundle(
                 sceneReportMarkdown = sceneMd,
                 sceneObjectCount = objCount,
@@ -630,10 +647,11 @@ fun WorldScreen(
                 }
             }
         }
-        val obs = LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_RESUME) syncActiveState(resumed = true)
-            if (e == Lifecycle.Event.ON_PAUSE) syncActiveState(resumed = false)
-        }
+        val obs =
+            LifecycleEventObserver { _, e ->
+                if (e == Lifecycle.Event.ON_RESUME) syncActiveState(resumed = true)
+                if (e == Lifecycle.Event.ON_PAUSE) syncActiveState(resumed = false)
+            }
         owner.lifecycle.addObserver(obs)
         syncActiveState(resumed = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
         onDispose {
@@ -703,25 +721,37 @@ fun WorldScreen(
     var turnStepJob by remember { mutableStateOf<Job?>(null) }
     var upStepJob by remember { mutableStateOf<Job?>(null) }
 
-    fun pulseForwardStep(dir: Int, durationMs: Long = STEP_NUDGE_MS) {
+    fun pulseForwardStep(
+        dir: Int,
+        durationMs: Long = STEP_NUDGE_MS,
+    ) {
         fwdStepJob?.cancel()
         stepFwd = dir
-        fwdStepJob = scope.launch {
-            delay(durationMs)
-            stepFwd = 0
-        }
+        fwdStepJob =
+            scope.launch {
+                delay(durationMs)
+                stepFwd = 0
+            }
     }
 
-    fun pulseStrafeStep(dir: Int, durationMs: Long = STEP_NUDGE_MS) {
+    fun pulseStrafeStep(
+        dir: Int,
+        durationMs: Long = STEP_NUDGE_MS,
+    ) {
         strafeStepJob?.cancel()
         stepStrafe = dir
-        strafeStepJob = scope.launch {
-            delay(durationMs)
-            stepStrafe = 0
-        }
+        strafeStepJob =
+            scope.launch {
+                delay(durationMs)
+                stepStrafe = 0
+            }
     }
 
-    fun pulseTurnStep(dir: Int, durationMs: Long = STEP_NUDGE_MS, orbitStepRad: Float = STEP_TURN_RAD) {
+    fun pulseTurnStep(
+        dir: Int,
+        durationMs: Long = STEP_NUDGE_MS,
+        orbitStepRad: Float = STEP_TURN_RAD,
+    ) {
         if (orbitStepRad != 0f) {
             if (renderer.cameraRig.mode.couplesAvatarHeading) {
                 renderer.cameraRig.orbit(deltaYaw = dir * orbitStepRad, deltaPitch = 0f)
@@ -741,19 +771,24 @@ fun WorldScreen(
         }
         turnStepJob?.cancel()
         stepTurn = dir
-        turnStepJob = scope.launch {
-            delay(durationMs)
-            stepTurn = 0
-        }
+        turnStepJob =
+            scope.launch {
+                delay(durationMs)
+                stepTurn = 0
+            }
     }
 
-    fun pulseVerticalStep(dir: Int, durationMs: Long = STEP_NUDGE_MS) {
+    fun pulseVerticalStep(
+        dir: Int,
+        durationMs: Long = STEP_NUDGE_MS,
+    ) {
         upStepJob?.cancel()
         stepUp = dir
-        upStepJob = scope.launch {
-            delay(durationMs)
-            stepUp = 0
-        }
+        upStepJob =
+            scope.launch {
+                delay(durationMs)
+                stepUp = 0
+            }
     }
 
     // Ensure rapid hardware nav-key taps (ACTION_DOWN + ACTION_UP between ticks) always produce a crisp step/turn.
@@ -786,19 +821,23 @@ fun WorldScreen(
                         stepUp = 0
                     }
                 }
+
                 WorldAction.TOGGLE_RUN -> {
                     host.session.setAlwaysRun(!host.session.alwaysRun.value)
                 }
+
                 WorldAction.TOGGLE_MOUSELOOK -> {
                     renderer.cameraRig.toggleMouselook()
                     camMode = renderer.cameraRig.mode
                     camModeLabel = renderer.cameraRig.mode.label
                 }
+
                 WorldAction.RESET_CAMERA -> {
                     renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
                     camMode = renderer.cameraRig.mode
                     camModeLabel = renderer.cameraRig.mode.label
                 }
+
                 WorldAction.INTERACT_RETICLE -> {
                     renderer.pickCenter()?.let { hit ->
                         val targetId = hit.fullId ?: hit.obj.fullId
@@ -807,6 +846,7 @@ fun WorldScreen(
                         activeTool = ActiveWorldTool.NONE
                     }
                 }
+
                 WorldAction.SIT_OR_STAND -> {
                     if (host.session.isSeated.value) {
                         host.session.standUp()
@@ -815,9 +855,11 @@ fun WorldScreen(
                         hit?.fullId?.let { id -> if (!hit.isAvatar) host.session.sitOn(id) }
                     }
                 }
+
                 WorldAction.TOGGLE_VOICE_MUTE -> {
                     host.session.voice.setMicrophoneMuted(!host.session.voice.microphoneMuted.value)
                 }
+
                 WorldAction.FOCUS_CHAT -> {
                     if (!zenMode && selectedPick == null) {
                         runCatching { worldChatFocusRequester.requestFocus() }
@@ -826,11 +868,18 @@ fun WorldScreen(
                         onFocusChat()
                     }
                 }
-                WorldAction.TOGGLE_ZEN_HUD -> onToggleZen()
+
+                WorldAction.TOGGLE_ZEN_HUD -> {
+                    onToggleZen()
+                }
+
                 WorldAction.OPEN_QUICK_MENU -> {
                     activeTool = if (activeTool == ActiveWorldTool.AREA_SEARCH) ActiveWorldTool.NONE else ActiveWorldTool.AREA_SEARCH
                 }
-                else -> Unit
+
+                else -> {
+                    // No-op
+                }
             }
         }
     }
@@ -867,16 +916,18 @@ fun WorldScreen(
             val curAxes = host.worldInput.axes.value
             val cfg = host.worldInput.config.value
 
-            val uiTurn = when {
-                leftPressed && !rightPressed -> 1
-                rightPressed && !leftPressed -> -1
-                else -> 0
-            }
-            val uiZoom = when {
-                zoomInPressed && !zoomOutPressed -> 1f
-                zoomOutPressed && !zoomInPressed -> -1f
-                else -> 0f
-            }
+            val uiTurn =
+                when {
+                    leftPressed && !rightPressed -> 1
+                    rightPressed && !leftPressed -> -1
+                    else -> 0
+                }
+            val uiZoom =
+                when {
+                    zoomInPressed && !zoomOutPressed -> 1f
+                    zoomOutPressed && !zoomInPressed -> -1f
+                    else -> 0f
+                }
 
             // Continuous camera orbit / mouselook / zoom from keyboard chords, analog sticks, or held UI buttons.
             if (abs(curAxes.lookYaw) > 0.01f || abs(curAxes.lookPitch) > 0.01f) {
@@ -886,12 +937,13 @@ fun WorldScreen(
                 )
             }
             val stick = touchJoystickState
-            val activeTurnRate = when {
-                abs(curAxes.turnYaw) > 0.01f -> curAxes.turnYaw
-                stick.active && abs(stick.turnRate) > 0.01f -> stick.turnRate
-                uiTurn != 0 -> uiTurn.toFloat()
-                else -> 0f
-            }
+            val activeTurnRate =
+                when {
+                    abs(curAxes.turnYaw) > 0.01f -> curAxes.turnYaw
+                    stick.active && abs(stick.turnRate) > 0.01f -> stick.turnRate
+                    uiTurn != 0 -> uiTurn.toFloat()
+                    else -> 0f
+                }
             val activeCamMode = renderer.cameraRig.mode
             var decoupledAvatarYaw = host.session.bodyYawRadians
             if (abs(activeTurnRate) > 0.01f) {
@@ -907,33 +959,65 @@ fun WorldScreen(
                 renderer.cameraRig.zoom(-activeZoomRate * 12f * dt)
             }
 
-            val touchFwd = when {
-                stick.active && stick.forwardDir != 0 -> stick.forwardDir
-                fwdPressed && !backPressed -> 1
-                backPressed && !fwdPressed -> -1
-                else -> stepFwd
-            }
+            val touchFwd =
+                when {
+                    stick.active && stick.forwardDir != 0 -> stick.forwardDir
+                    fwdPressed && !backPressed -> 1
+                    backPressed && !fwdPressed -> -1
+                    else -> stepFwd
+                }
             val touchStrafe = if (stick.active && stick.strafeDir != 0) stick.strafeDir else stepStrafe
-            val stickTurnDir = when {
-                stick.turnRate > 0.2f -> 1
-                stick.turnRate < -0.2f -> -1
-                else -> 0
-            }
-            val touchTurn = when {
-                stick.active && stickTurnDir != 0 -> stickTurnDir
-                uiTurn != 0 -> uiTurn
-                else -> stepTurn
-            }
-            val touchUp = when {
-                fly && upPressed && !downPressed -> 1
-                fly && downPressed && !upPressed -> -1
-                else -> stepUp
-            }
+            val stickTurnDir =
+                when {
+                    stick.turnRate > 0.2f -> 1
+                    stick.turnRate < -0.2f -> -1
+                    else -> 0
+                }
+            val touchTurn =
+                when {
+                    stick.active && stickTurnDir != 0 -> stickTurnDir
+                    uiTurn != 0 -> uiTurn
+                    else -> stepTurn
+                }
+            val touchUp =
+                when {
+                    fly && upPressed && !downPressed -> 1
+                    fly && downPressed && !upPressed -> -1
+                    else -> stepUp
+                }
 
-            val hwFwd = if (curAxes.moveForward > 0.2f) 1 else if (curAxes.moveForward < -0.2f) -1 else 0
-            val hwStrafe = if (curAxes.moveStrafe > 0.2f) 1 else if (curAxes.moveStrafe < -0.2f) -1 else 0
-            val hwUp = if (curAxes.moveUp > 0.2f) 1 else if (curAxes.moveUp < -0.2f) -1 else 0
-            val hwTurn = if (curAxes.turnYaw > 0.2f) 1 else if (curAxes.turnYaw < -0.2f) -1 else 0
+            val hwFwd =
+                if (curAxes.moveForward > 0.2f) {
+                    1
+                } else if (curAxes.moveForward < -0.2f) {
+                    -1
+                } else {
+                    0
+                }
+            val hwStrafe =
+                if (curAxes.moveStrafe > 0.2f) {
+                    1
+                } else if (curAxes.moveStrafe < -0.2f) {
+                    -1
+                } else {
+                    0
+                }
+            val hwUp =
+                if (curAxes.moveUp > 0.2f) {
+                    1
+                } else if (curAxes.moveUp < -0.2f) {
+                    -1
+                } else {
+                    0
+                }
+            val hwTurn =
+                if (curAxes.turnYaw > 0.2f) {
+                    1
+                } else if (curAxes.turnYaw < -0.2f) {
+                    -1
+                } else {
+                    0
+                }
 
             val fwd = if (hwFwd != 0) hwFwd else touchFwd
             val strafe = if (hwStrafe != 0) hwStrafe else touchStrafe
@@ -943,28 +1027,30 @@ fun WorldScreen(
             val currentMode = renderer.cameraRig.mode
             val isMouselook = currentMode == CameraMode.MOUSELOOK
             val hasInput = fwd != 0 || strafe != 0 || vertical != 0 || explicitTurn != 0
-            val stateChanged = fwd != lastFwd ||
-                strafe != lastStrafe ||
-                vertical != lastUp ||
-                explicitTurn != lastTurn ||
-                fly != lastFly ||
-                fastMove != lastFast ||
-                isMouselook != lastMouselook
+            val stateChanged =
+                fwd != lastFwd ||
+                    strafe != lastStrafe ||
+                    vertical != lastUp ||
+                    explicitTurn != lastTurn ||
+                    fly != lastFly ||
+                    fastMove != lastFast ||
+                    isMouselook != lastMouselook
 
             moveRefreshAccumMs += stepMs
-            val step = CameraRig.resolveMovementStep(
-                mode = currentMode,
-                cameraYaw = renderer.cameraRig.yaw,
-                lockedYawOffset = renderer.cameraRig.lockedYawOffset,
-                currentAvatarYaw = decoupledAvatarYaw,
-                lastDispatchedAvatarYaw = lastAvatarYaw,
-                hasMovementInput = hasInput,
-                explicitTurn = explicitTurn,
-                stateChanged = stateChanged,
-                moveRefreshDue = moveRefreshAccumMs >= 96L,
-                autoPilotIdle = host.session.autoPilot.value is AutoPilotState.Idle,
-                cameraTurnPulseActive = cameraTurnPulseActive,
-            )
+            val step =
+                CameraRig.resolveMovementStep(
+                    mode = currentMode,
+                    cameraYaw = renderer.cameraRig.yaw,
+                    lockedYawOffset = renderer.cameraRig.lockedYawOffset,
+                    currentAvatarYaw = decoupledAvatarYaw,
+                    lastDispatchedAvatarYaw = lastAvatarYaw,
+                    hasMovementInput = hasInput,
+                    explicitTurn = explicitTurn,
+                    stateChanged = stateChanged,
+                    moveRefreshDue = moveRefreshAccumMs >= 96L,
+                    autoPilotIdle = host.session.autoPilot.value is AutoPilotState.Idle,
+                    cameraTurnPulseActive = cameraTurnPulseActive,
+                )
 
             if (step.shouldDispatch) {
                 moveRefreshAccumMs = 0L
@@ -1016,11 +1102,12 @@ fun WorldScreen(
             if (captured != null) {
                 host.updateCachedViewportSnapshot(captured)
             }
-            val saved = if (captured != null) {
-                SnapshotCapture.saveJpegBytesToPictures(ctx, captured.jpegBytes)
-            } else {
-                SnapshotCapture.save2dSnapshot(ctx, sv)
-            }
+            val saved =
+                if (captured != null) {
+                    SnapshotCapture.saveJpegBytesToPictures(ctx, captured.jpegBytes)
+                } else {
+                    SnapshotCapture.save2dSnapshot(ctx, sv)
+                }
             performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
             captureStatus = if (saved != null) "Saved $saved to Pictures/Linkpoint" else "Snapshot failed"
             capturingPhoto = false
@@ -1042,8 +1129,9 @@ fun WorldScreen(
                 for (pose in poses) {
                     renderer.cubemapPoseOverride = pose
                     delay(80) // allow Filament to draw 2+ clean frames at this face pose
-                    val bmp = SnapshotCapture.captureSurfaceBitmap(sv, targetWidth = 512, targetHeight = 512)
-                        ?: break
+                    val bmp =
+                        SnapshotCapture.captureSurfaceBitmap(sv, targetWidth = 512, targetHeight = 512)
+                            ?: break
                     captured += bmp
                 }
                 renderer.cubemapPoseOverride = null
@@ -1119,7 +1207,8 @@ fun WorldScreen(
                         surfaceViewRef = null
                     }
                 },
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxSize()
                     .testTag("world_surface_view"),
             )
@@ -1129,13 +1218,15 @@ fun WorldScreen(
             // RLVa @setsphere vision-sphere vignette drawn over the 3D viewport and strictly beneath HUD / emergency controls.
             if (rlvaEnabled && rlvaVisionSphere.active) {
                 val sphereAlpha = rlvaVisionSphere.computeOverlayAlpha(renderer.cameraRig.distance)
-                val tintColor = Color(
-                    red = rlvaVisionSphere.tintRed.coerceIn(0f, 1f),
-                    green = rlvaVisionSphere.tintGreen.coerceIn(0f, 1f),
-                    blue = rlvaVisionSphere.tintBlue.coerceIn(0f, 1f),
-                )
+                val tintColor =
+                    Color(
+                        red = rlvaVisionSphere.tintRed.coerceIn(0f, 1f),
+                        green = rlvaVisionSphere.tintGreen.coerceIn(0f, 1f),
+                        blue = rlvaVisionSphere.tintBlue.coerceIn(0f, 1f),
+                    )
                 Canvas(
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxSize()
                         .testTag("rlva_vision_sphere_overlay"),
                 ) {
@@ -1143,8 +1234,10 @@ fun WorldScreen(
                     val centerAlpha = (sphereAlpha * 0.45f).coerceIn(0f, 0.85f)
                     val edgeAlpha = maxOf(sphereAlpha, 0.25f).coerceIn(0f, 0.94f)
                     drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
+                        brush =
+                        Brush.radialGradient(
+                            colors =
+                            listOf(
                                 tintColor.copy(alpha = centerAlpha),
                                 tintColor.copy(alpha = edgeAlpha),
                             ),
@@ -1158,7 +1251,8 @@ fun WorldScreen(
             // Subtle center reticle crosshair in Mouselook or when using a game controller.
             if (!capturing360 && (renderer.cameraRig.mode == CameraMode.MOUSELOOK || axes.hardwareActive)) {
                 Box(
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .align(Alignment.Center)
                         .size(16.dp)
                         .border(1.5.dp, cs.primary.copy(alpha = 0.78f), CircleShape),
@@ -1177,879 +1271,724 @@ fun WorldScreen(
                         }
                     },
             ) {
-            if (!zenMode) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 8.dp, top = 8.dp, end = 64.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (perfMonitorEnabled) {
-                        WorldPerformanceMonitorOverlay(
-                            stats = stats,
-                            vramBudgetMb = vramBudgetMb,
-                            preloadTelemetry = preloadTelemetry,
-                            diagnosticHudEnabled = developerMode,
-                            onDisableOverlay = { host.setPerformanceMonitorEnabled(false) },
-                        )
-                    } else if (showRenderStats) {
-                        // Compact telemetry strip (toggled via World Tools -> Stats)
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = cs.surface.copy(alpha = 0.78f),
-                            contentColor = cs.onSurface,
-                            border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.75f)) else null,
-                            modifier = Modifier.testTag("world_render_stats_overlay"),
-                        ) {
-                            Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
-                                val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
-                                val syncSuffix = when {
-                                    stats.batterySaverActive -> " · Eco ${stats.maxRenderScalePercent}%"
-                                    stats.vsyncStatus.isNotBlank() -> " · ${stats.vsyncStatus}"
-                                    else -> ""
-                                }
-                                Text(
-                                    stringResource(R.string.world_world_objs_fps_mb, stats.engineLabel, stats.drawn, stats.objectsInRegion, cullSuffix, stats.fps, syncSuffix, stats.vramUsedMb),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                                val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
-                                val attachSuffix = if (stats.attachments > 0) " · ${stats.attachments} att" else ""
-                                val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} GPU-skin" else ""
-                                val shadowSuffix = if (stats.sunShadowsActive) " · CSM" else ""
-                                Text(
-                                    stringResource(R.string.world_world_avatars_ptcl, stats.avatars, attachSuffix, gpuSuffix, jellySuffix, stats.particles, shadowSuffix),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                                if (stats.meshesPending > 0 || stats.texturesPending > 0) {
+                if (!zenMode) {
+                    Column(
+                        modifier =
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 8.dp, top = 8.dp, end = 64.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (perfMonitorEnabled) {
+                            WorldPerformanceMonitorOverlay(
+                                stats = stats,
+                                vramBudgetMb = vramBudgetMb,
+                                preloadTelemetry = preloadTelemetry,
+                                diagnosticHudEnabled = developerMode,
+                                onDisableOverlay = { host.setPerformanceMonitorEnabled(false) },
+                            )
+                        } else if (showRenderStats) {
+                            // Compact telemetry strip (toggled via World Tools -> Stats)
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = cs.surface.copy(alpha = 0.78f),
+                                contentColor = cs.onSurface,
+                                border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.75f)) else null,
+                                modifier = Modifier.testTag("world_render_stats_overlay"),
+                            ) {
+                                Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+                                    val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
+                                    val syncSuffix =
+                                        when {
+                                            stats.batterySaverActive -> " · Eco ${stats.maxRenderScalePercent}%"
+                                            stats.vsyncStatus.isNotBlank() -> " · ${stats.vsyncStatus}"
+                                            else -> ""
+                                        }
                                     Text(
-                                        stringResource(R.string.world_world_loading_meshes_textures, stats.meshesPending, stats.texturesPending),
+                                        stringResource(R.string.world_world_objs_fps_mb, stats.engineLabel, stats.drawn, stats.objectsInRegion, cullSuffix, stats.fps, syncSuffix, stats.vramUsedMb),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
                                     )
+                                    val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
+                                    val attachSuffix = if (stats.attachments > 0) " · ${stats.attachments} att" else ""
+                                    val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} GPU-skin" else ""
+                                    val shadowSuffix = if (stats.sunShadowsActive) " · Shadows" else ""
+                                    // Localized format renders "Particles" and "Shadows" rather than raw engine tokens.
+                                    Text(
+                                        stringResource(R.string.world_world_avatars_particles, stats.avatars, attachSuffix, gpuSuffix, jellySuffix, stats.particles, shadowSuffix),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                    if (stats.meshesPending > 0 || stats.texturesPending > 0) {
+                                        Text(
+                                            stringResource(R.string.world_world_loading_meshes_textures, stats.meshesPending, stats.texturesPending),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    // Automatic Filament -> OpenGL ES fallback notice banner (dismissible)
-                    AnimatedVisibility(
-                        visible = renderBackendStatus.showFallbackBanner,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically(),
-                    ) {
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = cs.tertiaryContainer.copy(alpha = 0.94f),
-                            contentColor = cs.onTertiaryContainer,
-                            border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.55f)),
-                            modifier = Modifier
-                                .widthIn(max = 460.dp)
-                                .semantics { liveRegion = LiveRegionMode.Polite }
-                                .testTag("render_fallback_banner"),
+                        // Automatic Filament -> OpenGL ES fallback notice banner (dismissible)
+                        AnimatedVisibility(
+                            visible = renderBackendStatus.showFallbackBanner,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically(),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = cs.tertiaryContainer.copy(alpha = 0.94f),
+                                contentColor = cs.onTertiaryContainer,
+                                border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.55f)),
+                                modifier =
+                                Modifier
+                                    .widthIn(max = 460.dp)
+                                    .semantics { liveRegion = LiveRegionMode.Polite }
+                                    .testTag("render_fallback_banner"),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Info,
-                                    contentDescription = null,
-                                    tint = cs.onTertiaryContainer,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.render_fallback_title),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        text = renderBackendStatus.fallbackReason?.formatLocalized()
-                                            ?: stringResource(
-                                                R.string.render_fallback_running_gles,
-                                                renderBackendStatus.detectedGlesLabel,
-                                            ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                TextButton(
-                                    onClick = {
-                                        host.dismissRenderFallbackNotice()
-                                        onOpenGraphicsSettings()
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("render_fallback_settings_button"),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.render_fallback_settings_action),
-                                        color = cs.onTertiaryContainer,
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { host.dismissRenderFallbackNotice() },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("render_fallback_dismiss_button"),
+                                Row(
+                                    modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = stringResource(R.string.render_fallback_dismiss_cd),
+                                        imageVector = Icons.Filled.Info,
+                                        contentDescription = null,
                                         tint = cs.onTertiaryContainer,
+                                        modifier = Modifier.size(18.dp),
                                     )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.render_fallback_title),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            text =
+                                            renderBackendStatus.fallbackReason?.formatLocalized()
+                                                ?: stringResource(
+                                                    R.string.render_fallback_running_gles,
+                                                    renderBackendStatus.detectedGlesLabel,
+                                                ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            host.dismissRenderFallbackNotice()
+                                            onOpenGraphicsSettings()
+                                        },
+                                        modifier =
+                                        Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("render_fallback_settings_button"),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.render_fallback_settings_action),
+                                            color = cs.onTertiaryContainer,
+                                            style = MaterialTheme.typography.labelMedium,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { host.dismissRenderFallbackNotice() },
+                                        modifier =
+                                        Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("render_fallback_dismiss_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = stringResource(R.string.render_fallback_dismiss_cd),
+                                            tint = cs.onTertiaryContainer,
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    // Polite live-region announcement banner for 2D / 360° snapshot progress & completion
-                    val activeStatus = captureStatus
-                    if (!activeStatus.isNullOrBlank()) {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = cs.secondaryContainer.copy(alpha = 0.92f),
-                            contentColor = cs.onSecondaryContainer,
-                            modifier = Modifier
-                                .semantics { liveRegion = LiveRegionMode.Polite }
-                                .testTag("world_capture_status"),
-                        ) {
-                            Text(
-                                text = activeStatus,
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-
-                    // Compact Essentials Cockpit (Lumiya-inspired: 4 calm essentials + contextual pills only)
-                    val secondaryToolActive = activeTool in setOf(
-                        ActiveWorldTool.TOOLS_MENU,
-                        ActiveWorldTool.PHOTOTOOLS,
-                        ActiveWorldTool.POSER,
-                        ActiveWorldTool.MCP_CENTER,
-                        ActiveWorldTool.AREA_SEARCH,
-                        ActiveWorldTool.GESTURES,
-                        ActiveWorldTool.RLVA_AUDIT,
-                        ActiveWorldTool.DIAGNOSTICS,
-                    ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || renderFilterState.hasActiveOverrides
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        VoiceCockpitPill(
-                            host = host,
-                            onOpenControls = {
-                                selectedPick = null
-                                activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
-                            },
-                        )
-                        ThemedHudChip(
-                            label = "Quick",
-                            icon = Icons.Filled.Tune,
-                            active = activeTool == ActiveWorldTool.QUICK_PREFS,
-                            accent = cs.primary,
-                            onClick = {
-                                selectedPick = null
-                                activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("world_quick_prefs_chip"),
-                        )
-                        ThemedHudChip(
-                            label = if (aoRuntime.enabled) "AO · ${aoRuntime.detectedSlot.shortLabel}" else "AO",
-                            icon = Icons.AutoMirrored.Filled.DirectionsRun,
-                            active = aoRuntime.enabled || activeTool == ActiveWorldTool.AO,
-                            accent = cs.secondary,
-                            onClick = {
-                                selectedPick = null
-                                activeTool = if (activeTool == ActiveWorldTool.AO) ActiveWorldTool.NONE else ActiveWorldTool.AO
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("world_ao_chip"),
-                        )
-                        ThemedHudChip(
-                            label = "Tools",
-                            icon = Icons.Filled.Apps,
-                            active = secondaryToolActive,
-                            accent = cs.tertiary,
-                            onClick = {
-                                selectedPick = null
-                                activeTool = if (activeTool == ActiveWorldTool.TOOLS_MENU) ActiveWorldTool.NONE else ActiveWorldTool.TOOLS_MENU
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("world_tools_menu_chip"),
-                        )
-                        if (stereoEnabled) {
-                            ThemedHudChip(
-                                label = "Recenter XR",
-                                active = true,
-                                accent = cs.tertiary,
-                                onClick = { xrManager.recenter() },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_xr_recenter_chip"),
-                            )
-                            ThemedHudChip(
-                                label = "Exit Stereo",
-                                active = false,
-                                onClick = { host.setStereoPreviewEnabled(false) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_xr_exit_chip"),
-                            )
-                        }
-                        if (isSeated) {
-                            ThemedHudChip(
-                                label = "Stand",
-                                icon = Icons.Filled.EventSeat,
-                                active = true,
-                                accent = cs.tertiary,
-                                onClick = { host.session.standUp() },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_stand_up_chip"),
-                            )
-                        }
-                        if (activeBeacon != null) {
-                            ThemedHudChip(
-                                label = "Beacon",
-                                icon = Icons.Filled.Clear,
-                                active = true,
-                                accent = cs.tertiary,
-                                onClick = { host.setActiveBeacon(null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_clear_beacon_chip"),
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 1-tap Zen 3D toggle (plus compact Notification Center badge while in Zen mode)
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (zenMode) {
-                    NotificationBellButton(
-                        host = host,
-                        onClick = host::openNotificationDrawer,
-                        tonalFloating = true,
-                        testTagName = "world_zen_notifications_button",
-                    )
-                }
-                FilledTonalIconButton(
-                    onClick = {
-                        LinkpointHaptics.performToggle(hostWindowView, !zenMode, hapticsEnabled)
-                        onToggleZen()
-                    },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.surface.copy(alpha = 0.78f),
-                        contentColor = cs.onSurface,
-                    ),
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_zen_toggle"),
-                ) {
-                    Icon(
-                        imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                        contentDescription = if (zenMode) "Exit Zen 3D mode" else "Enter Zen 3D mode",
-                    )
-                }
-            }
-
-            if (!zenMode && hudEditLayoutMode && displayedHud != null) {
-                // Non-interactive safe-margin guide showing the viewport safe inset while repositioning/resizing HUD.
-                val guideColor = cs.primary.copy(alpha = 0.42f)
-                val cornerColor = cs.primary.copy(alpha = 0.78f)
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
-                        .testTag("world_hud_safe_rect_guide"),
-                ) {
-                    val cornerRad = 12.dp.toPx()
-                    val strokePx = 1.25.dp.toPx()
-                    drawRoundRect(
-                        color = guideColor,
-                        topLeft = Offset.Zero,
-                        size = size,
-                        cornerRadius = CornerRadius(cornerRad, cornerRad),
-                        style = Stroke(
-                            width = strokePx,
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f),
-                        ),
-                    )
-                    val tickLen = 14.dp.toPx()
-                    val tickStroke = 2.dp.toPx()
-                    // Top-left tick
-                    drawLine(cornerColor, Offset(0f, cornerRad), Offset(0f, tickLen), tickStroke)
-                    drawLine(cornerColor, Offset(cornerRad, 0f), Offset(tickLen, 0f), tickStroke)
-                    // Top-right tick
-                    drawLine(cornerColor, Offset(size.width - tickLen, 0f), Offset(size.width - cornerRad, 0f), tickStroke)
-                    drawLine(cornerColor, Offset(size.width, cornerRad), Offset(size.width, tickLen), tickStroke)
-                    // Bottom-left tick
-                    drawLine(cornerColor, Offset(0f, size.height - tickLen), Offset(0f, size.height - cornerRad), tickStroke)
-                    drawLine(cornerColor, Offset(cornerRad, size.height), Offset(tickLen, size.height), tickStroke)
-                    // Bottom-right tick
-                    drawLine(cornerColor, Offset(size.width - tickLen, size.height), Offset(size.width - cornerRad, size.height), tickStroke)
-                    drawLine(cornerColor, Offset(size.width, size.height - tickLen), Offset(size.width, size.height - cornerRad), tickStroke)
-                }
-
-                // Top-center floating Adjust HUD pill with active HUD name, scale badge, Reset, and Done (48dp targets).
-                val activeHudLabel = wornHuds.firstOrNull { it.localId == displayedHud }?.label ?: "HUD"
-                Surface(
-                    shape = CircleShape,
-                    color = cs.surfaceContainer.copy(alpha = 0.88f),
-                    contentColor = cs.onSurface,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.85f)),
-                    shadowElevation = 6.dp,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 12.dp, start = 16.dp, end = 64.dp)
-                        .widthIn(max = 368.dp)
-                        .linkpointPoliteStatus("Adjusting $activeHudLabel. Drag to move or pinch to scale.")
-                        .testTag("world_hud_adjust_bar"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(cs.primary, CircleShape),
-                        )
-                        Text(
-                            text = stringResource(R.string.world_world_adjusting, activeHudLabel),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = cs.primaryContainer.copy(alpha = 0.92f),
-                            contentColor = cs.onPrimaryContainer,
-                            modifier = Modifier.testTag("world_hud_scale_badge"),
-                        ) {
-                            Text(
-                                text = "${hudScalePercent}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                            )
-                        }
-                        TextButton(
-                            onClick = {
-                                renderer.resetHudLayout()
-                                hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("world_hud_adjust_reset"),
-                        ) {
-                            Text(stringResource(R.string.world_lsl_script_editor_reset), color = cs.onSurfaceVariant)
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                performHaptic(HapticEffect.CONFIRM)
-                                hudEditLayoutMode = false
-                            },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = cs.primaryContainer,
-                                contentColor = cs.onPrimaryContainer,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("world_hud_adjust_done"),
-                        ) {
-                            Text(stringResource(R.string.world_world_ao_done), fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-
-            if (!zenMode && diagnosticPickMode) {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = cs.tertiaryContainer.copy(alpha = 0.95f),
-                    contentColor = cs.onTertiaryContainer,
-                    border = BorderStroke(1.5.dp, cs.tertiary),
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 12.dp, start = 16.dp, end = 64.dp)
-                        .linkpointPoliteStatus("Tap any 3D object or attachment to inspect")
-                        .testTag("world_diagnostic_pick_banner"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(Icons.Filled.TouchApp, contentDescription = null)
-                        Text(
-                            text = stringResource(R.string.world_world_tap_any_3d_object_or),
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        TextButton(
-                            onClick = { diagnosticPickMode = false },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("world_diagnostic_pick_cancel"),
-                        ) {
-                            Text(stringResource(R.string.world_world_ao_cancel))
-                        }
-                    }
-                }
-            }
-
-            val pick = selectedPick
-            val banner = quickTouchBanner
-            val chatBarVisible = !zenMode && pick == null
-            val hudBottomClearance = if (chatBarVisible) 70.dp else 16.dp
-
-            // Accessible >= 48dp Movement Pad (Lumiya-style clean bottom-start pad with subtle corner mode swap)
-            if (!zenMode && !imeVisible) {
-                val padAlpha = when {
-                    hudEditLayoutMode -> 0.45f
-                    axes.hardwareActive && (inputConfig.keyboardEnabled || inputConfig.gamepadEnabled) -> 0.45f
-                    else -> 1f
-                }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance)
-                        .alpha(padAlpha),
-                ) {
-                    if (movementControlStyle == MovementControlStyle.JOYSTICK) {
-                        VirtualTouchJoystick(
-                            horizontalMode = joystickHorizontalMode,
-                            onStateChanged = { touchJoystickState = it },
-                        )
-                    } else {
-                        Column(
-                            modifier = Modifier.testTag("world_dpad"),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            DirectionalPadButton(
-                                icon = Icons.Filled.KeyboardArrowUp,
-                                label = "Forward",
-                                interactionSource = fwdInteraction,
-                                onStepClick = { pulseForwardStep(1) },
-                                testTag = "world_move_forward",
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                        // Polite live-region announcement banner for 2D / 360° snapshot progress & completion
+                        val activeStatus = captureStatus
+                        if (!activeStatus.isNullOrBlank()) {
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = cs.secondaryContainer.copy(alpha = 0.92f),
+                                contentColor = cs.onSecondaryContainer,
+                                modifier =
+                                Modifier
+                                    .semantics { liveRegion = LiveRegionMode.Polite }
+                                    .testTag("world_capture_status"),
                             ) {
-                                DirectionalPadButton(
-                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                    label = "Turn Left",
-                                    interactionSource = leftInteraction,
-                                    onStepClick = { pulseTurnStep(1) },
-                                    testTag = "world_turn_left",
-                                )
-                                Spacer(Modifier.size(48.dp))
-                                DirectionalPadButton(
-                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    label = "Turn Right",
-                                    interactionSource = rightInteraction,
-                                    onStepClick = { pulseTurnStep(-1) },
-                                    testTag = "world_turn_right",
+                                Text(
+                                    text = activeStatus,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 )
                             }
-                            DirectionalPadButton(
-                                icon = Icons.Filled.KeyboardArrowDown,
-                                label = "Back",
-                                interactionSource = backInteraction,
-                                onStepClick = { pulseForwardStep(-1) },
-                                testTag = "world_move_back",
-                            )
                         }
-                    }
-                    // Subtle corner icon button to toggle Touch Joystick <-> D-Pad without stacking below the pad
-                    FilledTonalIconButton(
-                        onClick = {
-                            touchJoystickState = TouchJoystickState.NEUTRAL
-                            val next = if (movementControlStyle == MovementControlStyle.JOYSTICK) {
-                                MovementControlStyle.DPAD
-                            } else {
-                                MovementControlStyle.JOYSTICK
-                            }
-                            host.setMovementControlStyle(next)
-                        },
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = cs.surface.copy(alpha = 0.72f),
-                            contentColor = cs.onSurfaceVariant,
-                        ),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("world_movement_style_toggle"),
-                    ) {
-                        Icon(
-                            imageVector = if (movementControlStyle == MovementControlStyle.JOYSTICK) Icons.Filled.ControlCamera else Icons.Filled.Gamepad,
-                            contentDescription = if (movementControlStyle == MovementControlStyle.JOYSTICK) "Switch to D-Pad" else "Switch to Touch Joystick",
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
 
-                // Bottom-end Lumiya-style clean cluster: Fly + expandable Cam/Hover (+ Up/Down only while flying, HUD only when worn)
-                Column(
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (displayedHud != null) {
+                        // Compact Essentials Cockpit (Lumiya-inspired: 4 calm essentials + contextual pills only)
+                        val secondaryToolActive =
+                            activeTool in
+                                setOf(
+                                    ActiveWorldTool.TOOLS_MENU,
+                                    ActiveWorldTool.PHOTOTOOLS,
+                                    ActiveWorldTool.POSER,
+                                    ActiveWorldTool.MCP_CENTER,
+                                    ActiveWorldTool.AREA_SEARCH,
+                                    ActiveWorldTool.GESTURES,
+                                    ActiveWorldTool.RLVA_AUDIT,
+                                    ActiveWorldTool.LOVENSE_CONTROL,
+                                    ActiveWorldTool.DIAGNOSTICS,
+                                ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput || renderFilterState.hasActiveOverrides
                         Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FilterChip(
-                                selected = hudEditLayoutMode,
-                                onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    hudEditLayoutMode = !hudEditLayoutMode
+                            VoiceCockpitPill(
+                                host = host,
+                                onOpenControls = {
+                                    selectedPick = null
+                                    activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
                                 },
-                                shape = MaterialTheme.shapes.small,
-                                leadingIcon = {
-                                    Icon(Icons.Filled.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp))
-                                },
-                                label = { Text(stringResource(R.string.world_world_adjust_hud)) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("world_hud_adjust_toggle"),
                             )
-                            FilledTonalIconButton(
+                            ThemedHudChip(
+                                label = "Quick",
+                                icon = Icons.Filled.Tune,
+                                active = activeTool == ActiveWorldTool.QUICK_PREFS,
+                                accent = cs.primary,
                                 onClick = {
-                                    renderer.adjustHudScale(-HUD_SCALE_STEP)
-                                    hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                    selectedPick = null
+                                    activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
                                 },
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = cs.surface.copy(alpha = 0.82f),
-                                    contentColor = cs.onSurface,
-                                ),
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("world_hud_scale_down"),
-                            ) {
-                                Icon(Icons.Filled.Remove, contentDescription = "Decrease HUD scale")
-                            }
-                            FilledTonalIconButton(
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_quick_prefs_chip"),
+                            )
+                            ThemedHudChip(
+                                label = if (aoRuntime.enabled) "AO · ${aoRuntime.detectedSlot.shortLabel}" else "AO",
+                                icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                                active = aoRuntime.enabled || activeTool == ActiveWorldTool.AO,
+                                accent = cs.secondary,
                                 onClick = {
-                                    renderer.adjustHudScale(HUD_SCALE_STEP)
-                                    hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                    selectedPick = null
+                                    activeTool = if (activeTool == ActiveWorldTool.AO) ActiveWorldTool.NONE else ActiveWorldTool.AO
                                 },
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = cs.surface.copy(alpha = 0.82f),
-                                    contentColor = cs.onSurface,
-                                ),
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("world_hud_scale_up"),
-                            ) {
-                                Icon(Icons.Filled.Add, contentDescription = "Increase HUD scale")
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_ao_chip"),
+                            )
+                            ThemedHudChip(
+                                label = "Tools",
+                                icon = Icons.Filled.Apps,
+                                active = secondaryToolActive,
+                                accent = cs.tertiary,
+                                onClick = {
+                                    selectedPick = null
+                                    activeTool = if (activeTool == ActiveWorldTool.TOOLS_MENU) ActiveWorldTool.NONE else ActiveWorldTool.TOOLS_MENU
+                                },
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_tools_menu_chip"),
+                            )
+                            if (stereoEnabled) {
+                                ThemedHudChip(
+                                    label = "Recenter XR",
+                                    active = true,
+                                    accent = cs.tertiary,
+                                    onClick = { xrManager.recenter() },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_xr_recenter_chip"),
+                                )
+                                ThemedHudChip(
+                                    label = "Exit Stereo",
+                                    active = false,
+                                    onClick = { host.setStereoPreviewEnabled(false) },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_xr_exit_chip"),
+                                )
                             }
-                            FilledTonalIconButton(
+                            if (isSeated) {
+                                ThemedHudChip(
+                                    label = "Stand",
+                                    icon = Icons.Filled.EventSeat,
+                                    active = true,
+                                    accent = cs.tertiary,
+                                    onClick = { host.session.standUp() },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_stand_up_chip"),
+                                )
+                            }
+                            if (lovenseConfig.enabled) {
+                                if (lovenseStatus.isActiveOutput) {
+                                    ThemedHudChip(
+                                        label = "STOP Toys",
+                                        icon = Icons.Filled.StopCircle,
+                                        active = true,
+                                        accent = cs.error,
+                                        onClick = { host.panicStopLovense() },
+                                        modifier =
+                                        Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .semantics { contentDescription = "Panic stop all Lovense toys" }
+                                            .testTag("world_lovense_panic_stop_chip"),
+                                    )
+                                }
+                                ThemedHudChip(
+                                    label =
+                                    when {
+                                        lovenseStatus.panicStopped -> "Lovense · PAUSED"
+                                        lovenseStatus.activeSessions.isNotEmpty() -> "Lovense (${lovenseStatus.activeSessions.size})"
+                                        else -> "Lovense"
+                                    },
+                                    icon = Icons.Filled.Vibration,
+                                    active = lovenseStatus.isActiveOutput || lovenseStatus.panicStopped || activeTool == ActiveWorldTool.LOVENSE_CONTROL,
+                                    accent = if (lovenseStatus.panicStopped || lovenseStatus.isActiveOutput) cs.error else cs.tertiary,
+                                    onClick = {
+                                        selectedPick = null
+                                        activeTool =
+                                            if (activeTool == ActiveWorldTool.LOVENSE_CONTROL) {
+                                                ActiveWorldTool.NONE
+                                            } else {
+                                                ActiveWorldTool.LOVENSE_CONTROL
+                                            }
+                                    },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_lovense_badge"),
+                                )
+                            }
+                            if (activeBeacon != null) {
+                                ThemedHudChip(
+                                    label = "Beacon",
+                                    icon = Icons.Filled.Clear,
+                                    active = true,
+                                    accent = cs.tertiary,
+                                    onClick = { host.setActiveBeacon(null) },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_clear_beacon_chip"),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 1-tap Zen 3D toggle (plus compact Notification Center badge while in Zen mode)
+                Row(
+                    modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (zenMode) {
+                        NotificationBellButton(
+                            host = host,
+                            onClick = host::openNotificationDrawer,
+                            tonalFloating = true,
+                            testTagName = "world_zen_notifications_button",
+                        )
+                    }
+                    FilledTonalIconButton(
+                        onClick = {
+                            LinkpointHaptics.performToggle(hostWindowView, !zenMode, hapticsEnabled)
+                            onToggleZen()
+                        },
+                        colors =
+                        IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = cs.surface.copy(alpha = 0.78f),
+                            contentColor = cs.onSurface,
+                        ),
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("world_zen_toggle"),
+                    ) {
+                        Icon(
+                            imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                            contentDescription = if (zenMode) "Exit Zen 3D mode" else "Enter Zen 3D mode",
+                        )
+                    }
+                }
+
+                if (!zenMode && hudEditLayoutMode && displayedHud != null) {
+                    // Non-interactive safe-margin guide showing the viewport safe inset while repositioning/resizing HUD.
+                    val guideColor = cs.primary.copy(alpha = 0.42f)
+                    val cornerColor = cs.primary.copy(alpha = 0.78f)
+                    Canvas(
+                        modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(16.dp)
+                            .testTag("world_hud_safe_rect_guide"),
+                    ) {
+                        val cornerRad = 12.dp.toPx()
+                        val strokePx = 1.25.dp.toPx()
+                        drawRoundRect(
+                            color = guideColor,
+                            topLeft = Offset.Zero,
+                            size = size,
+                            cornerRadius = CornerRadius(cornerRad, cornerRad),
+                            style =
+                            Stroke(
+                                width = strokePx,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f),
+                            ),
+                        )
+                        val tickLen = 14.dp.toPx()
+                        val tickStroke = 2.dp.toPx()
+                        // Top-left tick
+                        drawLine(cornerColor, Offset(0f, cornerRad), Offset(0f, tickLen), tickStroke)
+                        drawLine(cornerColor, Offset(cornerRad, 0f), Offset(tickLen, 0f), tickStroke)
+                        // Top-right tick
+                        drawLine(cornerColor, Offset(size.width - tickLen, 0f), Offset(size.width - cornerRad, 0f), tickStroke)
+                        drawLine(cornerColor, Offset(size.width, cornerRad), Offset(size.width, tickLen), tickStroke)
+                        // Bottom-left tick
+                        drawLine(cornerColor, Offset(0f, size.height - tickLen), Offset(0f, size.height - cornerRad), tickStroke)
+                        drawLine(cornerColor, Offset(cornerRad, size.height), Offset(tickLen, size.height), tickStroke)
+                        // Bottom-right tick
+                        drawLine(cornerColor, Offset(size.width - tickLen, size.height), Offset(size.width - cornerRad, size.height), tickStroke)
+                        drawLine(cornerColor, Offset(size.width, size.height - tickLen), Offset(size.width, size.height - cornerRad), tickStroke)
+                    }
+
+                    // Top-center floating Adjust HUD pill with active HUD name, scale badge, Reset, and Done (48dp targets).
+                    val activeHudLabel = wornHuds.firstOrNull { it.localId == displayedHud }?.label ?: "HUD"
+                    Surface(
+                        shape = CircleShape,
+                        color = cs.surfaceContainer.copy(alpha = 0.88f),
+                        contentColor = cs.onSurface,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.85f)),
+                        shadowElevation = 6.dp,
+                        modifier =
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 12.dp, start = 16.dp, end = 64.dp)
+                            .widthIn(max = 368.dp)
+                            .linkpointPoliteStatus("Adjusting $activeHudLabel. Drag to move or pinch to scale.")
+                            .testTag("world_hud_adjust_bar"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier =
+                                Modifier
+                                    .size(8.dp)
+                                    .background(cs.primary, CircleShape),
+                            )
+                            Text(
+                                text = stringResource(R.string.world_world_adjusting, activeHudLabel),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = cs.primaryContainer.copy(alpha = 0.92f),
+                                contentColor = cs.onPrimaryContainer,
+                                modifier = Modifier.testTag("world_hud_scale_badge"),
+                            ) {
+                                Text(
+                                    text = "$hudScalePercent%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                )
+                            }
+                            TextButton(
                                 onClick = {
                                     renderer.resetHudLayout()
                                     hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
                                 },
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = cs.surface.copy(alpha = 0.82f),
-                                    contentColor = cs.onSurface,
-                                ),
-                                modifier = Modifier
+                                modifier =
+                                Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("world_hud_reset_layout"),
+                                    .testTag("world_hud_adjust_reset"),
                             ) {
-                                Icon(Icons.Filled.CenterFocusWeak, contentDescription = "Reset HUD scale and position")
+                                Text(stringResource(R.string.world_lsl_script_editor_reset), color = cs.onSurfaceVariant)
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    performHaptic(HapticEffect.CONFIRM)
+                                    hudEditLayoutMode = false
+                                },
+                                shape = CircleShape,
+                                colors =
+                                ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = cs.primaryContainer,
+                                    contentColor = cs.onPrimaryContainer,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("world_hud_adjust_done"),
+                            ) {
+                                Text(stringResource(R.string.world_world_ao_done), fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
+                }
 
-                    AnimatedVisibility(
-                        visible = camControlsExpanded,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically(),
+                if (!zenMode && diagnosticPickMode) {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = cs.tertiaryContainer.copy(alpha = 0.95f),
+                        contentColor = cs.onTertiaryContainer,
+                        border = BorderStroke(1.5.dp, cs.tertiary),
+                        modifier =
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 12.dp, start = 16.dp, end = 64.dp)
+                            .linkpointPoliteStatus("Tap any 3D object or attachment to inspect")
+                            .testTag("world_diagnostic_pick_banner"),
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            // Camera mode selector (Follow behind head vs Camera-Only Free Orbit / Pan) + Angle Snap & Reset
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = cs.surface.copy(alpha = 0.92f),
-                                contentColor = cs.onSurface,
-                                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.78f)),
-                                modifier = Modifier
-                                    .widthIn(min = 248.dp, max = 336.dp)
-                                    .testTag("world_camera_controls_panel"),
+                            Icon(Icons.Filled.TouchApp, contentDescription = null)
+                            Text(
+                                text = stringResource(R.string.world_world_tap_any_3d_object_or),
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            TextButton(
+                                onClick = { diagnosticPickMode = false },
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_diagnostic_pick_cancel"),
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(
-                                            text = "${stringResource(R.string.camera_controls_panel_title)} · $camModeLabel",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = cs.primary,
-                                        )
-                                        TextButton(
-                                            onClick = {
-                                                performHaptic(HapticEffect.CHIP_TAP)
-                                                renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
-                                                camMode = renderer.cameraRig.mode
-                                                camModeLabel = renderer.cameraRig.mode.label
-                                            },
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("world_cam_reset_default"),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.RestartAlt,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                            Spacer(Modifier.size(4.dp))
-                                            Text(stringResource(R.string.camera_snap_reset_default))
-                                        }
-                                    }
-                                    // Mode switcher: Follow (locked behind avatar head) vs Camera-Only Orbit / Pan vs Mouselook
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        FilterChip(
-                                            selected = camMode == CameraMode.ORBIT,
-                                            onClick = {
-                                                performHaptic(HapticEffect.CHIP_TAP)
-                                                renderer.cameraRig.enterMovementFollow(host.session.bodyYawRadians)
-                                                camMode = renderer.cameraRig.mode
-                                                camModeLabel = renderer.cameraRig.mode.label
-                                            },
-                                            label = { Text(stringResource(R.string.camera_mode_follow)) },
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("world_cam_mode_follow"),
-                                        )
-                                        FilterChip(
-                                            selected = camMode == CameraMode.FOCUS,
-                                            onClick = {
-                                                performHaptic(HapticEffect.CHIP_TAP)
-                                                renderer.cameraRig.enterCameraOnlyOrbit()
-                                                camMode = renderer.cameraRig.mode
-                                                camModeLabel = renderer.cameraRig.mode.label
-                                            },
-                                            label = { Text(stringResource(R.string.camera_mode_free_orbit)) },
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("world_cam_mode_free_orbit"),
-                                        )
-                                        FilterChip(
-                                            selected = camMode == CameraMode.FREE_PAN,
-                                            onClick = {
-                                                performHaptic(HapticEffect.CHIP_TAP)
-                                                renderer.cameraRig.enterCameraOnlyPan()
-                                                camMode = renderer.cameraRig.mode
-                                                camModeLabel = renderer.cameraRig.mode.label
-                                            },
-                                            label = { Text(stringResource(R.string.camera_mode_pan_only)) },
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("world_cam_mode_pan_only"),
-                                        )
-                                        FilterChip(
-                                            selected = camMode == CameraMode.MOUSELOOK,
-                                            onClick = {
-                                                performHaptic(HapticEffect.CHIP_TAP)
-                                                if (renderer.cameraRig.mode != CameraMode.MOUSELOOK) {
-                                                    renderer.cameraRig.yaw = CameraRig.wrapAngle(host.session.bodyYawRadians)
-                                                    renderer.cameraRig.toggleMouselook()
-                                                }
-                                                camMode = renderer.cameraRig.mode
-                                                camModeLabel = renderer.cameraRig.mode.label
-                                            },
-                                            label = { Text(stringResource(R.string.camera_mode_mouselook)) },
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("world_cam_mode_mouselook"),
-                                        )
-                                    }
-                                    // Snap-to-angle presets relative to avatar facing
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        for (preset in CameraSnapPreset.entries) {
-                                            FilterChip(
-                                                selected = false,
-                                                onClick = {
-                                                    performHaptic(HapticEffect.CHIP_TAP)
-                                                    renderer.cameraRig.snapToPreset(preset, host.session.bodyYawRadians)
-                                                    camMode = renderer.cameraRig.mode
-                                                    camModeLabel = renderer.cameraRig.mode.label
-                                                },
-                                                label = { Text(preset.label) },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("world_cam_snap_${preset.name.lowercase()}"),
-                                            )
-                                        }
-                                    }
-                                    // User-set custom snap angle controls
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        FilledTonalButton(
-                                            onClick = {
-                                                performHaptic(HapticEffect.CHIP_TAP)
-                                                val captured = renderer.cameraRig.captureCustomAngle(host.session.bodyYawRadians)
-                                                host.saveCustomCameraSnap(captured)
-                                                savedCustomSnap = captured
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("world_cam_set_angle"),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.BookmarkAdd,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                            Spacer(Modifier.size(4.dp))
-                                            Text(stringResource(R.string.camera_snap_set_angle))
-                                        }
-                                        val customSnap = savedCustomSnap
-                                        FilledTonalButton(
-                                            enabled = customSnap != null,
-                                            onClick = {
-                                                val angle = customSnap ?: return@FilledTonalButton
-                                                performHaptic(HapticEffect.CHIP_TAP)
-                                                renderer.cameraRig.snapToCustomAngle(angle, host.session.bodyYawRadians)
-                                                camMode = renderer.cameraRig.mode
-                                                camModeLabel = renderer.cameraRig.mode.label
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("world_cam_my_angle"),
-                                        ) {
-                                            Text(stringResource(R.string.camera_snap_my_angle))
-                                        }
-                                    }
-                                }
+                                Text(stringResource(R.string.world_world_ao_cancel))
                             }
+                        }
+                    }
+                }
 
-                            // Single-pointer camera zoom (+/-) + Hover Height chip revealed cleanly on demand
+                val pick = selectedPick
+                val banner = quickTouchBanner
+                val chatBarVisible = !zenMode && pick == null
+                val hudBottomClearance = if (chatBarVisible) 70.dp else 16.dp
+
+                // Accessible >= 48dp Movement Pad (Lumiya-style clean bottom-start pad with subtle corner mode swap)
+                if (!zenMode && !imeVisible) {
+                    val padAlpha =
+                        when {
+                            hudEditLayoutMode -> 0.45f
+                            axes.hardwareActive && (inputConfig.keyboardEnabled || inputConfig.gamepadEnabled) -> 0.45f
+                            else -> 1f
+                        }
+                    Box(
+                        modifier =
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance)
+                            .alpha(padAlpha),
+                    ) {
+                        if (movementControlStyle == MovementControlStyle.JOYSTICK) {
+                            VirtualTouchJoystick(
+                                horizontalMode = joystickHorizontalMode,
+                                onStateChanged = { touchJoystickState = it },
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier.testTag("world_dpad"),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                DirectionalPadButton(
+                                    icon = Icons.Filled.KeyboardArrowUp,
+                                    label = "Forward",
+                                    interactionSource = fwdInteraction,
+                                    onStepClick = { pulseForwardStep(1) },
+                                    testTag = "world_move_forward",
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    DirectionalPadButton(
+                                        icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                        label = "Turn Left",
+                                        interactionSource = leftInteraction,
+                                        onStepClick = { pulseTurnStep(1) },
+                                        testTag = "world_turn_left",
+                                    )
+                                    Spacer(Modifier.size(48.dp))
+                                    DirectionalPadButton(
+                                        icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        label = "Turn Right",
+                                        interactionSource = rightInteraction,
+                                        onStepClick = { pulseTurnStep(-1) },
+                                        testTag = "world_turn_right",
+                                    )
+                                }
+                                DirectionalPadButton(
+                                    icon = Icons.Filled.KeyboardArrowDown,
+                                    label = "Back",
+                                    interactionSource = backInteraction,
+                                    onStepClick = { pulseForwardStep(-1) },
+                                    testTag = "world_move_back",
+                                )
+                            }
+                        }
+                        // Subtle corner icon button to toggle Touch Joystick <-> D-Pad without stacking below the pad
+                        FilledTonalIconButton(
+                            onClick = {
+                                touchJoystickState = TouchJoystickState.NEUTRAL
+                                val next =
+                                    if (movementControlStyle == MovementControlStyle.JOYSTICK) {
+                                        MovementControlStyle.DPAD
+                                    } else {
+                                        MovementControlStyle.JOYSTICK
+                                    }
+                                host.setMovementControlStyle(next)
+                            },
+                            colors =
+                            IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = cs.surface.copy(alpha = 0.72f),
+                                contentColor = cs.onSurfaceVariant,
+                            ),
+                            modifier =
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("world_movement_style_toggle"),
+                        ) {
+                            Icon(
+                                imageVector = if (movementControlStyle == MovementControlStyle.JOYSTICK) Icons.Filled.ControlCamera else Icons.Filled.Gamepad,
+                                contentDescription = if (movementControlStyle == MovementControlStyle.JOYSTICK) "Switch to D-Pad" else "Switch to Touch Joystick",
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+
+                    // Bottom-end Lumiya-style clean cluster: Fly + expandable Cam/Hover (+ Up/Down only while flying, HUD only when worn)
+                    Column(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance),
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (displayedHud != null) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                val hoverChipLabel = if (abs(localHoverHeight) > 0.004f) {
-                                    "${stringResource(R.string.hover_height_chip)} ${String.format(Locale.US, "%+.2fm", localHoverHeight)}"
-                                } else {
-                                    stringResource(R.string.hover_height_chip)
-                                }
                                 FilterChip(
-                                    selected = showHoverPopover || abs(localHoverHeight) > 0.004f,
+                                    selected = hudEditLayoutMode,
                                     onClick = {
                                         performHaptic(HapticEffect.CHIP_TAP)
-                                        showHoverPopover = !showHoverPopover
+                                        hudEditLayoutMode = !hudEditLayoutMode
                                     },
                                     shape = MaterialTheme.shapes.small,
-                                    label = { Text(hoverChipLabel) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("world_hover_chip"),
+                                    leadingIcon = {
+                                        Icon(Icons.Filled.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    },
+                                    label = { Text(stringResource(R.string.world_world_adjust_hud)) },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_hud_adjust_toggle"),
                                 )
                                 FilledTonalIconButton(
                                     onClick = {
-                                        renderer.cameraRig.zoom(CAMERA_ZOOM_STEP_METERS)
-                                        camMode = renderer.cameraRig.mode
-                                        camModeLabel = renderer.cameraRig.mode.label
+                                        renderer.adjustHudScale(-HUD_SCALE_STEP)
+                                        hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
                                     },
-                                    interactionSource = zoomOutInteraction,
-                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    colors =
+                                    IconButtonDefaults.filledTonalIconButtonColors(
                                         containerColor = cs.surface.copy(alpha = 0.82f),
                                         contentColor = cs.onSurface,
                                     ),
-                                    modifier = Modifier
+                                    modifier =
+                                    Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("world_zoom_out"),
+                                        .testTag("world_hud_scale_down"),
                                 ) {
-                                    Icon(Icons.Filled.ZoomOut, contentDescription = "Zoom out")
+                                    Icon(Icons.Filled.Remove, contentDescription = "Decrease HUD scale")
                                 }
                                 FilledTonalIconButton(
                                     onClick = {
-                                        renderer.cameraRig.zoom(-CAMERA_ZOOM_STEP_METERS)
-                                        camMode = renderer.cameraRig.mode
-                                        camModeLabel = renderer.cameraRig.mode.label
+                                        renderer.adjustHudScale(HUD_SCALE_STEP)
+                                        hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
                                     },
-                                    interactionSource = zoomInInteraction,
-                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    colors =
+                                    IconButtonDefaults.filledTonalIconButtonColors(
                                         containerColor = cs.surface.copy(alpha = 0.82f),
                                         contentColor = cs.onSurface,
                                     ),
-                                    modifier = Modifier
+                                    modifier =
+                                    Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("world_zoom_in"),
+                                        .testTag("world_hud_scale_up"),
                                 ) {
-                                    Icon(Icons.Filled.ZoomIn, contentDescription = "Zoom in")
+                                    Icon(Icons.Filled.Add, contentDescription = "Increase HUD scale")
+                                }
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        renderer.resetHudLayout()
+                                        hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                    },
+                                    colors =
+                                    IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = cs.surface.copy(alpha = 0.82f),
+                                        contentColor = cs.onSurface,
+                                    ),
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_hud_reset_layout"),
+                                ) {
+                                    Icon(Icons.Filled.CenterFocusWeak, contentDescription = "Reset HUD scale and position")
                                 }
                             }
+                        }
 
-                            if (showHoverPopover) {
+                        AnimatedVisibility(
+                            visible = camControlsExpanded,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically(),
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                // Camera mode selector (Follow behind head vs Camera-Only Free Orbit / Pan) + Angle Snap & Reset
                                 Surface(
                                     shape = MaterialTheme.shapes.medium,
-                                    color = cs.surface.copy(alpha = 0.94f),
+                                    color = cs.surface.copy(alpha = 0.92f),
                                     contentColor = cs.onSurface,
-                                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.8f)),
-                                    modifier = Modifier
-                                        .widthIn(min = 240.dp, max = 300.dp)
-                                        .testTag("world_hover_popover"),
+                                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.78f)),
+                                    modifier =
+                                    Modifier
+                                        .widthIn(min = 248.dp, max = 336.dp)
+                                        .testTag("world_camera_controls_panel"),
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         Row(
@@ -2058,779 +1997,1136 @@ fun WorldScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                         ) {
                                             Text(
-                                                text = "${stringResource(R.string.hover_height_panel_title)} · ${String.format(Locale.US, "%+.2f m", localHoverHeight)}",
+                                                text = "${stringResource(R.string.camera_controls_panel_title)} · $camModeLabel",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.weight(1f),
+                                                color = cs.primary,
                                             )
-                                            IconButton(
-                                                onClick = { showHoverPopover = false },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .testTag("world_hover_close"),
+                                            TextButton(
+                                                onClick = {
+                                                    performHaptic(HapticEffect.CHIP_TAP)
+                                                    renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
+                                                    camMode = renderer.cameraRig.mode
+                                                    camModeLabel = renderer.cameraRig.mode.label
+                                                },
+                                                modifier =
+                                                Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("world_cam_reset_default"),
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Filled.Close,
-                                                    contentDescription = stringResource(R.string.hover_height_close_cd),
+                                                    imageVector = Icons.Filled.RestartAlt,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                                Spacer(Modifier.size(4.dp))
+                                                Text(stringResource(R.string.camera_snap_reset_default))
+                                            }
+                                        }
+                                        // Mode switcher: Follow (locked behind avatar head) vs Camera-Only Orbit / Pan vs Mouselook
+                                        Row(
+                                            modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            FilterChip(
+                                                selected = camMode == CameraMode.ORBIT,
+                                                onClick = {
+                                                    performHaptic(HapticEffect.CHIP_TAP)
+                                                    renderer.cameraRig.enterMovementFollow(host.session.bodyYawRadians)
+                                                    camMode = renderer.cameraRig.mode
+                                                    camModeLabel = renderer.cameraRig.mode.label
+                                                },
+                                                label = { Text(stringResource(R.string.camera_mode_follow)) },
+                                                modifier =
+                                                Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("world_cam_mode_follow"),
+                                            )
+                                            FilterChip(
+                                                selected = camMode == CameraMode.FOCUS,
+                                                onClick = {
+                                                    performHaptic(HapticEffect.CHIP_TAP)
+                                                    renderer.cameraRig.enterCameraOnlyOrbit()
+                                                    camMode = renderer.cameraRig.mode
+                                                    camModeLabel = renderer.cameraRig.mode.label
+                                                },
+                                                label = { Text(stringResource(R.string.camera_mode_free_orbit)) },
+                                                modifier =
+                                                Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("world_cam_mode_free_orbit"),
+                                            )
+                                            FilterChip(
+                                                selected = camMode == CameraMode.FREE_PAN,
+                                                onClick = {
+                                                    performHaptic(HapticEffect.CHIP_TAP)
+                                                    renderer.cameraRig.enterCameraOnlyPan()
+                                                    camMode = renderer.cameraRig.mode
+                                                    camModeLabel = renderer.cameraRig.mode.label
+                                                },
+                                                label = { Text(stringResource(R.string.camera_mode_pan_only)) },
+                                                modifier =
+                                                Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("world_cam_mode_pan_only"),
+                                            )
+                                            FilterChip(
+                                                selected = camMode == CameraMode.MOUSELOOK,
+                                                onClick = {
+                                                    performHaptic(HapticEffect.CHIP_TAP)
+                                                    if (renderer.cameraRig.mode != CameraMode.MOUSELOOK) {
+                                                        renderer.cameraRig.yaw = CameraRig.wrapAngle(host.session.bodyYawRadians)
+                                                        renderer.cameraRig.toggleMouselook()
+                                                    }
+                                                    camMode = renderer.cameraRig.mode
+                                                    camModeLabel = renderer.cameraRig.mode.label
+                                                },
+                                                label = { Text(stringResource(R.string.camera_mode_mouselook)) },
+                                                modifier =
+                                                Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("world_cam_mode_mouselook"),
+                                            )
+                                        }
+                                        // Snap-to-angle presets relative to avatar facing
+                                        Row(
+                                            modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            for (preset in CameraSnapPreset.entries) {
+                                                FilterChip(
+                                                    selected = false,
+                                                    onClick = {
+                                                        performHaptic(HapticEffect.CHIP_TAP)
+                                                        renderer.cameraRig.snapToPreset(preset, host.session.bodyYawRadians)
+                                                        camMode = renderer.cameraRig.mode
+                                                        camModeLabel = renderer.cameraRig.mode.label
+                                                    },
+                                                    label = { Text(preset.label) },
+                                                    modifier =
+                                                    Modifier
+                                                        .defaultMinSize(minHeight = 48.dp)
+                                                        .testTag("world_cam_snap_${preset.name.lowercase()}"),
                                                 )
                                             }
                                         }
-                                        Slider(
-                                            value = localHoverHeight,
-                                            onValueChange = { next ->
-                                                val prevZero = abs(localHoverHeight) < 0.005f
-                                                val snapped = if (abs(next) < 0.015f) 0f else next
-                                                if (!prevZero && snapped == 0f) {
-                                                    performHaptic(HapticEffect.SLIDER_STEP)
-                                                }
-                                                host.setLocalHoverHeight(snapped)
-                                            },
-                                            valueRange = -0.5f..0.5f,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("world_hover_slider"),
-                                        )
+                                        // User-set custom snap angle controls
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            FilledTonalIconButton(
+                                            FilledTonalButton(
                                                 onClick = {
-                                                    performHaptic(HapticEffect.SLIDER_STEP)
-                                                    host.setLocalHoverHeight(localHoverHeight - 0.01f, syncImmediately = true)
+                                                    performHaptic(HapticEffect.CHIP_TAP)
+                                                    val captured = renderer.cameraRig.captureCustomAngle(host.session.bodyYawRadians)
+                                                    host.saveCustomCameraSnap(captured)
+                                                    savedCustomSnap = captured
                                                 },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .testTag("world_hover_minus"),
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Remove,
-                                                    contentDescription = stringResource(R.string.hover_height_decrease_cd),
-                                                )
-                                            }
-                                            TextButton(
-                                                onClick = {
-                                                    performHaptic(HapticEffect.CONFIRM)
-                                                    host.setLocalHoverHeight(0f, syncImmediately = true)
-                                                },
-                                                modifier = Modifier
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                                modifier =
+                                                Modifier
+                                                    .weight(1f)
                                                     .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("world_hover_reset"),
-                                            ) {
-                                                Text(stringResource(R.string.hover_height_reset))
-                                            }
-                                            FilledTonalIconButton(
-                                                onClick = {
-                                                    performHaptic(HapticEffect.SLIDER_STEP)
-                                                    host.setLocalHoverHeight(localHoverHeight + 0.01f, syncImmediately = true)
-                                                },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .testTag("world_hover_plus"),
+                                                    .testTag("world_cam_set_angle"),
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Filled.Add,
-                                                    contentDescription = stringResource(R.string.hover_height_increase_cd),
+                                                    imageVector = Icons.Filled.BookmarkAdd,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp),
                                                 )
+                                                Spacer(Modifier.size(4.dp))
+                                                Text(stringResource(R.string.camera_snap_set_angle))
+                                            }
+                                            val customSnap = savedCustomSnap
+                                            FilledTonalButton(
+                                                enabled = customSnap != null,
+                                                onClick = {
+                                                    val angle = customSnap ?: return@FilledTonalButton
+                                                    performHaptic(HapticEffect.CHIP_TAP)
+                                                    renderer.cameraRig.snapToCustomAngle(angle, host.session.bodyYawRadians)
+                                                    camMode = renderer.cameraRig.mode
+                                                    camModeLabel = renderer.cameraRig.mode.label
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                                modifier =
+                                                Modifier
+                                                    .weight(1f)
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("world_cam_my_angle"),
+                                            ) {
+                                                Text(stringResource(R.string.camera_snap_my_angle))
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Single-pointer camera zoom (+/-) + Hover Height chip revealed cleanly on demand
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    val hoverChipLabel =
+                                        if (abs(localHoverHeight) > 0.004f) {
+                                            "${stringResource(R.string.hover_height_chip)} ${String.format(Locale.US, "%+.2fm", localHoverHeight)}"
+                                        } else {
+                                            stringResource(R.string.hover_height_chip)
+                                        }
+                                    FilterChip(
+                                        selected = showHoverPopover || abs(localHoverHeight) > 0.004f,
+                                        onClick = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            showHoverPopover = !showHoverPopover
+                                        },
+                                        shape = MaterialTheme.shapes.small,
+                                        label = { Text(hoverChipLabel) },
+                                        modifier =
+                                        Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_hover_chip"),
+                                    )
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            renderer.cameraRig.zoom(CAMERA_ZOOM_STEP_METERS)
+                                            camMode = renderer.cameraRig.mode
+                                            camModeLabel = renderer.cameraRig.mode.label
+                                        },
+                                        interactionSource = zoomOutInteraction,
+                                        colors =
+                                        IconButtonDefaults.filledTonalIconButtonColors(
+                                            containerColor = cs.surface.copy(alpha = 0.82f),
+                                            contentColor = cs.onSurface,
+                                        ),
+                                        modifier =
+                                        Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("world_zoom_out"),
+                                    ) {
+                                        Icon(Icons.Filled.ZoomOut, contentDescription = "Zoom out")
+                                    }
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            renderer.cameraRig.zoom(-CAMERA_ZOOM_STEP_METERS)
+                                            camMode = renderer.cameraRig.mode
+                                            camModeLabel = renderer.cameraRig.mode.label
+                                        },
+                                        interactionSource = zoomInInteraction,
+                                        colors =
+                                        IconButtonDefaults.filledTonalIconButtonColors(
+                                            containerColor = cs.surface.copy(alpha = 0.82f),
+                                            contentColor = cs.onSurface,
+                                        ),
+                                        modifier =
+                                        Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("world_zoom_in"),
+                                    ) {
+                                        Icon(Icons.Filled.ZoomIn, contentDescription = "Zoom in")
+                                    }
+                                }
+
+                                if (showHoverPopover) {
+                                    Surface(
+                                        shape = MaterialTheme.shapes.medium,
+                                        color = cs.surface.copy(alpha = 0.94f),
+                                        contentColor = cs.onSurface,
+                                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.8f)),
+                                        modifier =
+                                        Modifier
+                                            .widthIn(min = 240.dp, max = 300.dp)
+                                            .testTag("world_hover_popover"),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text(
+                                                    text = "${stringResource(R.string.hover_height_panel_title)} · ${String.format(Locale.US, "%+.2f m", localHoverHeight)}",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                IconButton(
+                                                    onClick = { showHoverPopover = false },
+                                                    modifier =
+                                                    Modifier
+                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                        .testTag("world_hover_close"),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Close,
+                                                        contentDescription = stringResource(R.string.hover_height_close_cd),
+                                                    )
+                                                }
+                                            }
+                                            Slider(
+                                                value = localHoverHeight,
+                                                onValueChange = { next ->
+                                                    val prevZero = abs(localHoverHeight) < 0.005f
+                                                    val snapped = if (abs(next) < 0.015f) 0f else next
+                                                    if (!prevZero && snapped == 0f) {
+                                                        performHaptic(HapticEffect.SLIDER_STEP)
+                                                    }
+                                                    host.setLocalHoverHeight(snapped)
+                                                },
+                                                valueRange = -0.5f..0.5f,
+                                                modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("world_hover_slider"),
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                FilledTonalIconButton(
+                                                    onClick = {
+                                                        performHaptic(HapticEffect.SLIDER_STEP)
+                                                        host.setLocalHoverHeight(localHoverHeight - 0.01f, syncImmediately = true)
+                                                    },
+                                                    modifier =
+                                                    Modifier
+                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                        .testTag("world_hover_minus"),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Remove,
+                                                        contentDescription = stringResource(R.string.hover_height_decrease_cd),
+                                                    )
+                                                }
+                                                TextButton(
+                                                    onClick = {
+                                                        performHaptic(HapticEffect.CONFIRM)
+                                                        host.setLocalHoverHeight(0f, syncImmediately = true)
+                                                    },
+                                                    modifier =
+                                                    Modifier
+                                                        .defaultMinSize(minHeight = 48.dp)
+                                                        .testTag("world_hover_reset"),
+                                                ) {
+                                                    Text(stringResource(R.string.hover_height_reset))
+                                                }
+                                                FilledTonalIconButton(
+                                                    onClick = {
+                                                        performHaptic(HapticEffect.SLIDER_STEP)
+                                                        host.setLocalHoverHeight(localHoverHeight + 0.01f, syncImmediately = true)
+                                                    },
+                                                    modifier =
+                                                    Modifier
+                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                        .testTag("world_hover_plus"),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Add,
+                                                        contentDescription = stringResource(R.string.hover_height_increase_cd),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    if (fly) {
+                        if (fly) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FilledTonalButton(
+                                    onClick = { pulseVerticalStep(1) },
+                                    interactionSource = upInteraction,
+                                    shape = MaterialTheme.shapes.small,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .semantics { contentDescription = "Up" }
+                                        .testTag("world_fly_up"),
+                                ) { Text(stringResource(R.string.world_world_up)) }
+                                FilledTonalButton(
+                                    onClick = { pulseVerticalStep(-1) },
+                                    interactionSource = downInteraction,
+                                    shape = MaterialTheme.shapes.small,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .semantics { contentDescription = "Down" }
+                                        .testTag("world_fly_down"),
+                                ) { Text(stringResource(R.string.world_world_down)) }
+                            }
+                        }
+
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FilledTonalButton(
-                                onClick = { pulseVerticalStep(1) },
-                                interactionSource = upInteraction,
+                            FilterChip(
+                                selected = camControlsExpanded || abs(localHoverHeight) > 0.004f,
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    val next = !camControlsExpanded
+                                    camControlsExpanded = next
+                                    if (!next) showHoverPopover = false
+                                },
                                 shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .semantics { contentDescription = "Up" }
-                                    .testTag("world_fly_up"),
-                            ) { Text(stringResource(R.string.world_world_up)) }
-                            FilledTonalButton(
-                                onClick = { pulseVerticalStep(-1) },
-                                interactionSource = downInteraction,
+                                leadingIcon = {
+                                    Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                label = { Text(stringResource(R.string.world_world_cam)) },
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_cam_controls_toggle"),
+                            )
+                            FilterChip(
+                                selected = fly,
+                                onClick = {
+                                    val nextFly = !fly
+                                    LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
+                                    fly = nextFly
+                                    if (!fly) {
+                                        upStepJob?.cancel()
+                                        stepUp = 0
+                                    }
+                                },
                                 shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .semantics { contentDescription = "Down" }
-                                    .testTag("world_fly_down"),
-                            ) { Text(stringResource(R.string.world_world_down)) }
-                        }
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        FilterChip(
-                            selected = camControlsExpanded || abs(localHoverHeight) > 0.004f,
-                            onClick = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                val next = !camControlsExpanded
-                                camControlsExpanded = next
-                                if (!next) showHoverPopover = false
-                            },
-                            shape = MaterialTheme.shapes.small,
-                            leadingIcon = {
-                                Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                            label = { Text(stringResource(R.string.world_world_cam)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("world_cam_controls_toggle"),
-                        )
-                        FilterChip(
-                            selected = fly,
-                            onClick = {
-                                val nextFly = !fly
-                                LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
-                                fly = nextFly
-                                if (!fly) {
-                                    upStepJob?.cancel()
-                                    stepUp = 0
-                                }
-                            },
-                            shape = MaterialTheme.shapes.small,
-                            label = { Text(stringResource(R.string.world_world_fly)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("world_fly_chip"),
-                        )
-                        if (wornHuds.isNotEmpty()) {
-                            Box {
-                                FilterChip(
-                                    selected = displayedHud != null,
-                                    onClick = {
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        if (wornHuds.size == 1) {
-                                            val only = wornHuds[0].localId
-                                            val nextId = if (displayedHud == only) null else only
-                                            renderer.selectHud(nextId)
-                                            displayedHud = renderer.displayedHudId
-                                            hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                                            if (displayedHud == null) hudEditLayoutMode = false
-                                        } else {
-                                            hudMenuOpen = true
-                                        }
-                                    },
-                                    shape = MaterialTheme.shapes.small,
-                                    label = { Text("HUD") },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("world_hud_button"),
-                                )
-                                DropdownMenu(expanded = hudMenuOpen, onDismissRequest = { hudMenuOpen = false }) {
-                                    for (option in wornHuds) {
-                                        DropdownMenuItem(
-                                            text = { Text(if (displayedHud == option.localId) "${option.label} · shown" else option.label) },
-                                            onClick = {
-                                                renderer.selectHud(option.localId)
+                                label = { Text(stringResource(R.string.world_world_fly)) },
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_fly_chip"),
+                            )
+                            if (wornHuds.isNotEmpty()) {
+                                Box {
+                                    FilterChip(
+                                        selected = displayedHud != null,
+                                        onClick = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            if (wornHuds.size == 1) {
+                                                val only = wornHuds[0].localId
+                                                val nextId = if (displayedHud == only) null else only
+                                                renderer.selectHud(nextId)
                                                 displayedHud = renderer.displayedHudId
                                                 hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                                if (displayedHud == null) hudEditLayoutMode = false
+                                            } else {
+                                                hudMenuOpen = true
+                                            }
+                                        },
+                                        shape = MaterialTheme.shapes.small,
+                                        label = { Text("HUD") },
+                                        modifier =
+                                        Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_hud_button"),
+                                    )
+                                    DropdownMenu(expanded = hudMenuOpen, onDismissRequest = { hudMenuOpen = false }) {
+                                        for (option in wornHuds) {
+                                            DropdownMenuItem(
+                                                text = { Text(if (displayedHud == option.localId) "${option.label} · shown" else option.label) },
+                                                onClick = {
+                                                    renderer.selectHud(option.localId)
+                                                    displayedHud = renderer.displayedHudId
+                                                    hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                                    hudMenuOpen = false
+                                                },
+                                            )
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.world_world_none)) },
+                                            onClick = {
+                                                renderer.selectHud(null)
+                                                displayedHud = null
+                                                hudEditLayoutMode = false
                                                 hudMenuOpen = false
                                             },
                                         )
                                     }
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.world_world_none)) },
-                                        onClick = {
-                                            renderer.selectHud(null)
-                                            displayedHud = null
-                                            hudEditLayoutMode = false
-                                            hudMenuOpen = false
-                                        },
-                                    )
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            // Persistent bottom-center HUD controls (visible Stand button when seated, quick-touch toast, & context sheet)
-            if (!zenMode && (isSeated || banner != null || pick != null)) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(
-                            start = 12.dp,
-                            end = 12.dp,
-                            top = 12.dp,
-                            bottom = if (pick != null) 12.dp else 72.dp,
-                        )
-                        .widthIn(max = 480.dp)
-                        .fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (isSeated) {
-                        FilledTonalButton(
-                            onClick = {
-                                performHaptic(HapticEffect.CONFIRM)
-                                host.session.standUp()
-                            },
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = cs.tertiaryContainer.copy(alpha = 0.94f),
-                                contentColor = cs.onTertiaryContainer,
-                            ),
-                            border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.7f)),
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
-                                .testTag("world_stand_up_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.EventSeat,
-                                contentDescription = null,
-                                modifier = Modifier.padding(end = 6.dp),
-                            )
-                            Text(stringResource(R.string.world_world_action_stand), style = MaterialTheme.typography.titleSmall)
-                        }
-                    }
-
-                    if (banner != null && pick == null) {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = cs.surface.copy(alpha = 0.92f),
-                            contentColor = cs.onSurface,
-                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f)),
-                            modifier = Modifier.testTag("world_quick_touch_banner"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Persistent bottom-center HUD controls (visible Stand button when seated, quick-touch toast, & context sheet)
+                if (!zenMode && (isSeated || banner != null || pick != null)) {
+                    Column(
+                        modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = 12.dp,
+                                end = 12.dp,
+                                top = 12.dp,
+                                bottom = if (pick != null) 12.dp else 72.dp,
+                            ).widthIn(max = 480.dp)
+                            .fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (isSeated) {
+                            FilledTonalButton(
+                                onClick = {
+                                    performHaptic(HapticEffect.CONFIRM)
+                                    host.session.standUp()
+                                },
+                                colors =
+                                ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = cs.tertiaryContainer.copy(alpha = 0.94f),
+                                    contentColor = cs.onTertiaryContainer,
+                                ),
+                                border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.7f)),
+                                shape = MaterialTheme.shapes.medium,
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
+                                    .testTag("world_stand_up_button"),
                             ) {
-                                Text(
-                                    text = banner.second,
-                                    style = MaterialTheme.typography.labelMedium,
+                                Icon(
+                                    imageVector = Icons.Filled.EventSeat,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(end = 6.dp),
                                 )
-                                TextButton(
-                                    onClick = {
-                                        selectedPick = banner.first
-                                        quickTouchBanner = null
-                                        activeTool = ActiveWorldTool.NONE
-                                    },
-                                    modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("world_quick_touch_open_sheet"),
-                                ) { Text(stringResource(R.string.world_world_menu)) }
+                                Text(stringResource(R.string.world_world_action_stand), style = MaterialTheme.typography.titleSmall)
                             }
                         }
-                    }
 
-                    if (pick != null) {
-                        val complexityReport = pick.fullId?.let { renderer.avatarComplexityOf(it) }
-                        WorldActionSheet(
-                            host = host,
-                            hit = pick,
-                            avatarComplexity = complexityReport,
-                            onFocusCamera = { pos ->
-                                renderer.cameraRig.focusOn(pos)
-                                camModeLabel = renderer.cameraRig.mode.label
-                            },
-                            onOpenBuildStudio = { targetHit, tab ->
-                                selectedPick = null
-                                buildStudioTarget = targetHit to tab
-                                activeTool = ActiveWorldTool.BUILD_STUDIO
-                            },
-                            onDismiss = { selectedPick = null },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-
-            if (!zenMode && pick == null) {
-                when (activeTool) {
-                    ActiveWorldTool.QUICK_PREFS -> QuickPrefsDrawer(
-                        host = host,
-                        cameraRig = renderer.cameraRig,
-                        isFlying = fly,
-                        onToggleFly = { nextFly ->
-                            fly = nextFly
-                            if (!fly) {
-                                upStepJob?.cancel()
-                                stepUp = 0
+                        if (banner != null && pick == null) {
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = cs.surface.copy(alpha = 0.92f),
+                                contentColor = cs.onSurface,
+                                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f)),
+                                modifier = Modifier.testTag("world_quick_touch_banner"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = banner.second,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            selectedPick = banner.first
+                                            quickTouchBanner = null
+                                            activeTool = ActiveWorldTool.NONE
+                                        },
+                                        modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("world_quick_touch_open_sheet"),
+                                    ) { Text(stringResource(R.string.world_world_menu)) }
+                                }
                             }
-                        },
-                        onCameraChanged = { camModeLabel = renderer.cameraRig.mode.label },
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 420.dp)
-                            .fillMaxWidth(),
-                    )
-                    ActiveWorldTool.AO -> WorldAoDrawer(
-                        host = host,
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 420.dp)
-                            .fillMaxWidth(),
-                    )
-                    ActiveWorldTool.AREA_SEARCH -> AreaSearchPanel(
-                        host = host,
-                        onFocusTarget = { pos ->
-                            renderer.cameraRig.focusOn(pos)
-                            camModeLabel = renderer.cameraRig.mode.label
-                        },
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 420.dp)
-                            .fillMaxWidth(),
-                    )
-                    ActiveWorldTool.PHOTOTOOLS -> PhototoolsDrawer(
-                        host = host,
-                        cameraRig = renderer.cameraRig,
-                        capturing = capturingPhoto,
-                        captureStatus = captureStatus,
-                        onCapture2d = { trigger2dSnapshot() },
-                        onCapture360 = { trigger360Panorama() },
-                        onHideHud = {
-                            activeTool = ActiveWorldTool.NONE
-                            onToggleZen()
-                        },
-                        onCameraChanged = { camModeLabel = renderer.cameraRig.mode.label },
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 400.dp)
-                            .fillMaxWidth(),
-                    )
-                    ActiveWorldTool.POSER -> PoserDrawer(
-                        host = host,
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 400.dp)
-                            .fillMaxWidth(),
-                    )
-                    ActiveWorldTool.MCP_CENTER -> ThemedToolPanel(
-                        title = "MCP Agent Center",
-                        subtitle = "Local AI Bridge · Permissions · Kill Switch",
-                        accentColor = cs.primary,
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 440.dp)
-                            .fillMaxWidth()
-                            .testTag("world_mcp_center_panel"),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 460.dp),
-                        ) {
-                            McpControlCenterScreen(host = host)
                         }
-                    }
-                    ActiveWorldTool.VOICE_MIXER -> VoiceControlsSheet(
-                        host = host,
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 400.dp)
-                            .fillMaxWidth(),
-                    )
-                    ActiveWorldTool.RLVA_AUDIT -> RlvaAuditSheet(
-                        host = host,
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 400.dp)
-                            .fillMaxWidth(),
-                    )
-                    ActiveWorldTool.GESTURES -> WorldGesturesSheet(
-                        host = host,
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 400.dp)
-                            .fillMaxWidth(),
-                    )
-                    ActiveWorldTool.BUILD_STUDIO -> {
-                        val targetHit = buildStudioTarget?.first
-                        val initialTab = buildStudioTarget?.second ?: BuildStudioTab.CREATE
-                        BuildStudioSheet(
-                            host = host,
-                            selectedObject = targetHit?.obj,
-                            initialFaceIndex = targetHit?.faceIndex ?: -1,
-                            initialTab = initialTab,
-                            onClose = {
-                                activeTool = ActiveWorldTool.NONE
-                                buildStudioTarget = null
-                            },
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
-                                .widthIn(max = 440.dp)
-                                .fillMaxWidth(),
-                        )
-                    }
-                    ActiveWorldTool.DIAGNOSTICS -> WorldDiagnosticsPanel(
-                        host = host,
-                        renderer = renderer,
-                        filter = renderFilterState,
-                        snapshot = diagnosticsSnapshot,
-                        activeTab = diagnosticsTab,
-                        onTabChange = { diagnosticsTab = it },
-                        pickHits = diagnosticHits,
-                        selectedHitIndex = selectedDiagnosticHitIndex,
-                        inspectedObject = inspectedDiagnosticObj,
-                        diagnosticPickMode = diagnosticPickMode,
-                        onToggleDiagnosticPickMode = {
-                            val next = !diagnosticPickMode
-                            diagnosticPickMode = next
-                            if (next) {
-                                activeTool = ActiveWorldTool.NONE
-                            }
-                        },
-                        onSelectPickHit = { idx ->
-                            selectedDiagnosticHitIndex = idx
-                            inspectedDiagnosticObj = diagnosticHits.getOrNull(idx)?.obj
-                        },
-                        onInspectObject = { obj ->
-                            inspectedDiagnosticObj = obj
-                            diagnosticsTab = DiagnosticsTab.INSPECT
-                        },
-                        onRefreshSnapshot = { snap ->
-                            diagnosticsSnapshot = snap
-                            renderFilterState = renderer.renderDebugFilter
-                        },
-                        onUpdateFilter = { updater ->
-                            renderer.updateRenderDebugFilter(updater)
-                            renderFilterState = renderer.renderDebugFilter
-                            diagnosticsSnapshot = renderer.captureSceneDiagnostics(includeMeshIntegrityCheck = false)
-                        },
-                        onResetFilters = {
-                            renderer.resetRenderDebugFilter(preserveMouselookPref = true)
-                            renderFilterState = renderer.renderDebugFilter
-                            diagnosticsSnapshot = renderer.captureSceneDiagnostics(includeMeshIntegrityCheck = false)
-                        },
-                        onFocusTarget = { pos ->
-                            renderer.cameraRig.focusOn(pos)
-                            camModeLabel = renderer.cameraRig.mode.label
-                        },
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 440.dp)
-                            .fillMaxWidth(),
-                    )
-                    ActiveWorldTool.TOOLS_MENU -> ThemedToolPanel(
-                        title = "World Tools",
-                        subtitle = "Photo, Stats, Teleports, Gestures, Search & Camera",
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 380.dp)
-                            .fillMaxWidth()
-                            .testTag("world_tools_drawer"),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 420.dp)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ThemedHudChip(
-                                label = "Photo",
-                                icon = Icons.Filled.CameraAlt,
-                                active = activeTool == ActiveWorldTool.PHOTOTOOLS,
-                                accent = cs.secondary,
-                                onClick = {
-                                    selectedPick = null
-                                    activeTool = ActiveWorldTool.PHOTOTOOLS
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_phototools_chip"),
-                            )
-                            ThemedHudChip(
-                                label = if (avatarPoseState.enabled) "Poser · ON" else "Poser",
-                                icon = Icons.Filled.AccessibilityNew,
-                                active = avatarPoseState.enabled || activeTool == ActiveWorldTool.POSER,
-                                accent = cs.secondary,
-                                onClick = {
-                                    selectedPick = null
-                                    activeTool = ActiveWorldTool.POSER
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_poser_chip"),
-                            )
-                            ThemedHudChip(
-                                label = if (miniMapState.visible) "Mini-Map · ON" else "Mini-Map",
-                                icon = Icons.Filled.Map,
-                                active = miniMapState.visible,
-                                accent = cs.primary,
-                                onClick = { host.setMiniMapVisible(!miniMapState.visible) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_minimap_chip"),
-                            )
-                            ThemedHudChip(
-                                label = if (mcpStatus is McpRuntimeStatus.Running) "MCP · ON" else "MCP Agent",
-                                icon = Icons.Filled.SmartToy,
-                                active = mcpStatus is McpRuntimeStatus.Running || activeTool == ActiveWorldTool.MCP_CENTER,
-                                accent = if (mcpKillSwitchEngaged) cs.error else cs.primary,
-                                onClick = {
-                                    selectedPick = null
-                                    activeTool = ActiveWorldTool.MCP_CENTER
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_mcp_agent_chip"),
-                            )
-                            ThemedHudChip(
-                                label = "Gestures",
-                                icon = Icons.Filled.WavingHand,
-                                active = activeTool == ActiveWorldTool.GESTURES,
-                                accent = cs.secondary,
-                                onClick = {
-                                    selectedPick = null
-                                    activeTool = ActiveWorldTool.GESTURES
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_gestures_chip"),
-                            )
-                            ThemedHudChip(
-                                label = "Search",
-                                icon = Icons.Filled.Search,
-                                active = activeTool == ActiveWorldTool.AREA_SEARCH,
-                                onClick = {
-                                    selectedPick = null
-                                    activeTool = ActiveWorldTool.AREA_SEARCH
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_area_search_chip"),
-                            )
-                            ThemedHudChip(
-                                label = "Camera: $camModeLabel",
-                                icon = Icons.Filled.Videocam,
-                                active = camMode != CameraMode.ORBIT,
-                                onClick = {
-                                    renderer.cameraRig.cycleMode(host.session.bodyYawRadians)
-                                    camMode = renderer.cameraRig.mode
+
+                        if (pick != null) {
+                            val complexityReport = pick.fullId?.let { renderer.avatarComplexityOf(it) }
+                            WorldActionSheet(
+                                host = host,
+                                hit = pick,
+                                avatarComplexity = complexityReport,
+                                onFocusCamera = { pos ->
+                                    renderer.cameraRig.focusOn(pos)
                                     camModeLabel = renderer.cameraRig.mode.label
                                 },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_camera_mode_chip"),
-                            )
-                            ThemedHudChip(
-                                label = if (quickTouch) "Quick-Touch" else "Sheet Tap",
-                                icon = Icons.Filled.Bolt,
-                                active = quickTouch,
-                                accent = cs.tertiary,
-                                onClick = { host.setQuickTouchEnabled(!quickTouch) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_quick_touch_chip"),
-                            )
-                            val statsVisible = showRenderStats || perfMonitorEnabled
-                            ThemedHudChip(
-                                label = if (statsVisible) "Stats · ON" else "Stats",
-                                icon = Icons.Filled.Speed,
-                                active = statsVisible,
-                                accent = cs.secondary,
-                                onClick = {
-                                    if (statsVisible) {
-                                        host.setShowRenderStats(false)
-                                        if (perfMonitorEnabled) host.setPerformanceMonitorEnabled(false)
-                                    } else {
-                                        host.setShowRenderStats(true)
-                                    }
+                                onOpenBuildStudio = { targetHit, tab ->
+                                    selectedPick = null
+                                    buildStudioTarget = targetHit to tab
+                                    activeTool = ActiveWorldTool.BUILD_STUDIO
                                 },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .semantics {
-                                        contentDescription = if (statsVisible) {
-                                            "Hide Filament and OpenGL ES render stats"
-                                        } else {
-                                            "Show Filament and OpenGL ES render stats"
-                                        }
-                                    }
-                                    .testTag("world_stats_toggle_chip"),
+                                onDismiss = { selectedPick = null },
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                            if (rlvaEnabled) {
-                                ThemedHudChip(
-                                    label = if (rlvaRestrictions.isEmpty()) "RLVa" else "RLVa (${rlvaRestrictions.size})",
-                                    icon = Icons.Filled.Shield,
-                                    active = rlvaRestrictions.isNotEmpty(),
-                                    accent = cs.tertiary,
-                                    onClick = {
-                                        selectedPick = null
-                                        activeTool = ActiveWorldTool.RLVA_AUDIT
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("world_rlva_badge"),
-                                )
-                            }
-                            if (developerMode && !diagnosticPickMode) {
-                                ThemedHudChip(
-                                    label = "Inspect 3D",
-                                    icon = Icons.Filled.BugReport,
-                                    active = renderFilterState.hasActiveOverrides,
-                                    accent = cs.tertiary,
-                                    onClick = {
-                                        selectedPick = null
-                                        diagnosticsSnapshot = renderer.captureSceneDiagnostics(includeMeshIntegrityCheck = true)
-                                        renderFilterState = renderer.renderDebugFilter
-                                        activeTool = ActiveWorldTool.DIAGNOSTICS
-                                        scope.launch {
-                                            surfaceViewRef?.let { SnapshotCapture.captureBugReportSnapshot(it)?.let(host::updateCachedViewportSnapshot) }
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("world_inspect_3d_button"),
-                                )
-                            }
-                        }
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                        SearchableTeleportHistoryDropdown(
-                            entries = recentTeleportLocations,
-                            onSelectEntry = { entry ->
-                                activeTool = ActiveWorldTool.NONE
-                                host.teleportToHistoryLocation(entry)
-                            },
-                            onClearHistory = { host.clearRecentTeleportLocations() },
-                            triggerTag = "world_tools_teleport_history_trigger",
-                            panelTag = "world_tools_teleport_history_dropdown",
-                            searchTag = "world_tools_teleport_history_search",
-                            itemTagPrefix = "world_tools_teleport_history_item",
-                        )
                         }
                     }
-                    ActiveWorldTool.NONE -> Unit
                 }
-            }
 
-            // Floating 3D Mini-Map HUD & Compass Waypoint Autopilot Strip (scoped so WorldScreen skips 10 Hz position recompositions)
-            if (!zenMode) {
-                WorldMinimapAndAutopilotHud(
-                    host = host,
-                    miniMapState = miniMapState,
-                    nearbyAvatars = nearbyAvatars,
-                    autoPilotState = autoPilotState,
-                    cameraYawRad = renderer.cameraRig.yaw,
-                    rlvaEnabled = rlvaEnabled,
-                    showMinimap = activeTool == ActiveWorldTool.NONE && pick == null,
-                )
+                if (!zenMode && pick == null) {
+                    when (activeTool) {
+                        ActiveWorldTool.QUICK_PREFS -> {
+                            QuickPrefsDrawer(
+                                host = host,
+                                cameraRig = renderer.cameraRig,
+                                isFlying = fly,
+                                onToggleFly = { nextFly ->
+                                    fly = nextFly
+                                    if (!fly) {
+                                        upStepJob?.cancel()
+                                        stepUp = 0
+                                    }
+                                },
+                                onCameraChanged = { camModeLabel = renderer.cameraRig.mode.label },
+                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                modifier =
+                                Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                                    .widthIn(max = 420.dp)
+                                    .fillMaxWidth(),
+                            )
+                        }
 
-                // Always-reachable Local MCP Server Kill Switch chip & live Agent Action Approval Card
-                if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
-                    McpHudKillSwitchChip(
-                        killSwitchEngaged = mcpKillSwitchEngaged,
-                        pendingCount = mcpPendingApprovals.size,
-                        onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
-                        onOpenCenter = {
-                            selectedPick = null
-                            activeTool = ActiveWorldTool.MCP_CENTER
-                        },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 10.dp, end = 64.dp),
+                        ActiveWorldTool.AO -> {
+                            WorldAoDrawer(
+                                host = host,
+                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                modifier =
+                                Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                                    .widthIn(max = 420.dp)
+                                    .fillMaxWidth(),
+                            )
+                        }
+
+                        ActiveWorldTool.AREA_SEARCH -> {
+                            AreaSearchPanel(
+                                host = host,
+                                onFocusTarget = { pos ->
+                                    renderer.cameraRig.focusOn(pos)
+                                    camModeLabel = renderer.cameraRig.mode.label
+                                },
+                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                modifier =
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                                    .widthIn(max = 420.dp)
+                                    .fillMaxWidth(),
+                            )
+                        }
+
+                        ActiveWorldTool.PHOTOTOOLS -> {
+                            PhototoolsDrawer(
+                                host = host,
+                                cameraRig = renderer.cameraRig,
+                                capturing = capturingPhoto,
+                                captureStatus = captureStatus,
+                                onCapture2d = { trigger2dSnapshot() },
+                                onCapture360 = { trigger360Panorama() },
+                                onHideHud = {
+                                    activeTool = ActiveWorldTool.NONE
+                                    onToggleZen()
+                                },
+                                onCameraChanged = { camModeLabel = renderer.cameraRig.mode.label },
+                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                modifier =
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                                    .widthIn(max = 400.dp)
+                                    .fillMaxWidth(),
+                            )
+                        }
+
+                        ActiveWorldTool.POSER -> {
+                            PoserDrawer(
+                                host = host,
+                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                modifier =
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                                    .widthIn(max = 400.dp)
+                                    .fillMaxWidth(),
+                            )
+                        }
+
+                        ActiveWorldTool.MCP_CENTER -> {
+                            ThemedToolPanel(
+                                title = "MCP Agent Center",
+                                subtitle = "Local AI Bridge · Permissions · Kill Switch",
+                                accentColor = cs.primary,
+                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                modifier =
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                                    .widthIn(max = 440.dp)
+                                    .fillMaxWidth()
+                                    .testTag("world_mcp_center_panel"),
+                            ) {
+                                Box(
+                                    modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 460.dp),
+                                ) {
+                                    McpControlCenterScreen(host = host)
+                                }
+                            }
+                        }
+
+                        ActiveWorldTool.VOICE_MIXER -> {
+                            VoiceControlsSheet(
+                                host = host,
+                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                modifier =
+                                Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                                    .widthIn(max = 400.dp)
+                                    .fillMaxWidth(),
+                            )
+                        }
+
+                        ActiveWorldTool.RLVA_AUDIT -> {
+                            RlvaAuditSheet(
+                                host = host,
+                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                modifier =
+                                Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                                    .widthIn(max = 400.dp)
+                                    .fillMaxWidth(),
+                            )
+                        }
+
+                        ActiveWorldTool.LOVENSE_CONTROL -> {
+                            LovenseControlSheet(
+                                host = host,
+                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                modifier =
+                                Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                                    .widthIn(max = 400.dp)
+                                    .fillMaxWidth(),
+                            )
+                        }
+
+                        ActiveWorldTool.GESTURES -> WorldGesturesSheet(
+                            host = host,
+                            onClose = { activeTool = ActiveWorldTool.NONE },
+                            modifier =
+                            Modifier
+                                .align(Alignment.TopStart)
+                                .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                                .widthIn(max = 400.dp)
+                                .fillMaxWidth(),
+                        )
+
+                        ActiveWorldTool.BUILD_STUDIO -> {
+                            val targetHit = buildStudioTarget?.first
+                            val initialTab = buildStudioTarget?.second ?: BuildStudioTab.CREATE
+                            BuildStudioSheet(
+                                host = host,
+                                selectedObject = targetHit?.obj,
+                                initialFaceIndex = targetHit?.faceIndex ?: -1,
+                                initialTab = initialTab,
+                                onClose = {
+                                    activeTool = ActiveWorldTool.NONE
+                                    buildStudioTarget = null
+                                },
+                                modifier =
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                                    .widthIn(max = 440.dp)
+                                    .fillMaxWidth(),
+                            )
+                        }
+
+                        ActiveWorldTool.DIAGNOSTICS -> {
+                            WorldDiagnosticsPanel(
+                                host = host,
+                                renderer = renderer,
+                                filter = renderFilterState,
+                                snapshot = diagnosticsSnapshot,
+                                activeTab = diagnosticsTab,
+                                onTabChange = { diagnosticsTab = it },
+                                pickHits = diagnosticHits,
+                                selectedHitIndex = selectedDiagnosticHitIndex,
+                                inspectedObject = inspectedDiagnosticObj,
+                                diagnosticPickMode = diagnosticPickMode,
+                                onToggleDiagnosticPickMode = {
+                                    val next = !diagnosticPickMode
+                                    diagnosticPickMode = next
+                                    if (next) {
+                                        activeTool = ActiveWorldTool.NONE
+                                    }
+                                },
+                                onSelectPickHit = { idx ->
+                                    selectedDiagnosticHitIndex = idx
+                                    inspectedDiagnosticObj = diagnosticHits.getOrNull(idx)?.obj
+                                },
+                                onInspectObject = { obj ->
+                                    inspectedDiagnosticObj = obj
+                                    diagnosticsTab = DiagnosticsTab.INSPECT
+                                },
+                                onRefreshSnapshot = { snap ->
+                                    diagnosticsSnapshot = snap
+                                    renderFilterState = renderer.renderDebugFilter
+                                },
+                                onUpdateFilter = { updater ->
+                                    renderer.updateRenderDebugFilter(updater)
+                                    renderFilterState = renderer.renderDebugFilter
+                                    diagnosticsSnapshot = renderer.captureSceneDiagnostics(includeMeshIntegrityCheck = false)
+                                },
+                                onResetFilters = {
+                                    renderer.resetRenderDebugFilter(preserveMouselookPref = true)
+                                    renderFilterState = renderer.renderDebugFilter
+                                    diagnosticsSnapshot = renderer.captureSceneDiagnostics(includeMeshIntegrityCheck = false)
+                                },
+                                onFocusTarget = { pos ->
+                                    renderer.cameraRig.focusOn(pos)
+                                    camModeLabel = renderer.cameraRig.mode.label
+                                },
+                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                modifier =
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                                    .widthIn(max = 440.dp)
+                                    .fillMaxWidth(),
+                            )
+                        }
+
+                        ActiveWorldTool.TOOLS_MENU -> {
+                            ThemedToolPanel(
+                                title = "World Tools",
+                                subtitle = "Photo, Stats, Teleports, Gestures, Search & Camera",
+                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                modifier =
+                                Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                                    .widthIn(max = 380.dp)
+                                    .fillMaxWidth()
+                                    .testTag("world_tools_drawer"),
+                            ) {
+                                Column(
+                                    modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 420.dp)
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        ThemedHudChip(
+                                            label = "Photo",
+                                            icon = Icons.Filled.CameraAlt,
+                                            active = activeTool == ActiveWorldTool.PHOTOTOOLS,
+                                            accent = cs.secondary,
+                                            onClick = {
+                                                selectedPick = null
+                                                activeTool = ActiveWorldTool.PHOTOTOOLS
+                                            },
+                                            modifier =
+                                            Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_phototools_chip"),
+                                        )
+                                        ThemedHudChip(
+                                            label = if (avatarPoseState.enabled) "Poser · ON" else "Poser",
+                                            icon = Icons.Filled.AccessibilityNew,
+                                            active = avatarPoseState.enabled || activeTool == ActiveWorldTool.POSER,
+                                            accent = cs.secondary,
+                                            onClick = {
+                                                selectedPick = null
+                                                activeTool = ActiveWorldTool.POSER
+                                            },
+                                            modifier =
+                                            Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_poser_chip"),
+                                        )
+                                        ThemedHudChip(
+                                            label = if (miniMapState.visible) "Mini-Map · ON" else "Mini-Map",
+                                            icon = Icons.Filled.Map,
+                                            active = miniMapState.visible,
+                                            accent = cs.primary,
+                                            onClick = { host.setMiniMapVisible(!miniMapState.visible) },
+                                            modifier =
+                                            Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_minimap_chip"),
+                                        )
+                                        ThemedHudChip(
+                                            label = if (mcpStatus is McpRuntimeStatus.Running) "MCP · ON" else "MCP Agent",
+                                            icon = Icons.Filled.SmartToy,
+                                            active = mcpStatus is McpRuntimeStatus.Running || activeTool == ActiveWorldTool.MCP_CENTER,
+                                            accent = if (mcpKillSwitchEngaged) cs.error else cs.primary,
+                                            onClick = {
+                                                selectedPick = null
+                                                activeTool = ActiveWorldTool.MCP_CENTER
+                                            },
+                                            modifier =
+                                            Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_mcp_agent_chip"),
+                                        )
+                                        ThemedHudChip(
+                                            label = "Gestures",
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_gestures_chip"),
+                                            icon = Icons.Filled.WavingHand,
+                                            active = activeTool == ActiveWorldTool.GESTURES,
+                                            accent = cs.secondary,
+                                            onClick = {
+                                                selectedPick = null
+                                                activeTool = ActiveWorldTool.GESTURES
+                                            },
+                                        )
+                                        ThemedHudChip(
+                                            label = "Search",
+                                            icon = Icons.Filled.Search,
+                                            active = activeTool == ActiveWorldTool.AREA_SEARCH,
+                                            onClick = {
+                                                selectedPick = null
+                                                activeTool = ActiveWorldTool.AREA_SEARCH
+                                            },
+                                            modifier =
+                                            Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_area_search_chip"),
+                                        )
+                                        ThemedHudChip(
+                                            label = "Camera: $camModeLabel",
+                                            icon = Icons.Filled.Videocam,
+                                            active = camMode != CameraMode.ORBIT,
+                                            onClick = {
+                                                renderer.cameraRig.cycleMode(host.session.bodyYawRadians)
+                                                camMode = renderer.cameraRig.mode
+                                                camModeLabel = renderer.cameraRig.mode.label
+                                            },
+                                            modifier =
+                                            Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_camera_mode_chip"),
+                                        )
+                                        ThemedHudChip(
+                                            label = if (quickTouch) "Quick-Touch" else "Sheet Tap",
+                                            icon = Icons.Filled.Bolt,
+                                            active = quickTouch,
+                                            accent = cs.tertiary,
+                                            onClick = { host.setQuickTouchEnabled(!quickTouch) },
+                                            modifier =
+                                            Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_quick_touch_chip"),
+                                        )
+                                        val statsVisible = showRenderStats || perfMonitorEnabled
+                                        ThemedHudChip(
+                                            label = if (statsVisible) "Stats · ON" else "Stats",
+                                            icon = Icons.Filled.Speed,
+                                            active = statsVisible,
+                                            accent = cs.secondary,
+                                            onClick = {
+                                                if (statsVisible) {
+                                                    host.setShowRenderStats(false)
+                                                    if (perfMonitorEnabled) host.setPerformanceMonitorEnabled(false)
+                                                } else {
+                                                    host.setShowRenderStats(true)
+                                                }
+                                            },
+                                            modifier =
+                                            Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .semantics {
+                                                    contentDescription =
+                                                        if (statsVisible) {
+                                                            "Hide Filament and OpenGL ES render stats"
+                                                        } else {
+                                                            "Show Filament and OpenGL ES render stats"
+                                                        }
+                                                }.testTag("world_stats_toggle_chip"),
+                                        )
+                                        if (rlvaEnabled) {
+                                            ThemedHudChip(
+                                                label = if (rlvaRestrictions.isEmpty()) "RLVa" else "RLVa (${rlvaRestrictions.size})",
+                                                icon = Icons.Filled.Shield,
+                                                active = rlvaRestrictions.isNotEmpty(),
+                                                accent = cs.tertiary,
+                                                onClick = {
+                                                    selectedPick = null
+                                                    activeTool = ActiveWorldTool.RLVA_AUDIT
+                                                },
+                                                modifier =
+                                                Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("world_rlva_badge"),
+                                            )
+                                        }
+                                        if (lovenseConfig.enabled) {
+                                            ThemedHudChip(
+                                                label = if (lovenseStatus.panicStopped) "Lovense · PAUSED" else "Lovense",
+                                                icon = Icons.Filled.Vibration,
+                                                active = lovenseStatus.isActiveOutput || lovenseStatus.panicStopped,
+                                                accent = if (lovenseStatus.panicStopped || lovenseStatus.isActiveOutput) cs.error else cs.tertiary,
+                                                onClick = {
+                                                    selectedPick = null
+                                                    activeTool = ActiveWorldTool.LOVENSE_CONTROL
+                                                },
+                                                modifier =
+                                                Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("world_tools_lovense_chip"),
+                                            )
+                                        }
+                                        if (developerMode && !diagnosticPickMode) {
+                                            ThemedHudChip(
+                                                label = "Inspect 3D",
+                                                icon = Icons.Filled.BugReport,
+                                                active = renderFilterState.hasActiveOverrides,
+                                                accent = cs.tertiary,
+                                                onClick = {
+                                                    selectedPick = null
+                                                    diagnosticsSnapshot = renderer.captureSceneDiagnostics(includeMeshIntegrityCheck = true)
+                                                    renderFilterState = renderer.renderDebugFilter
+                                                    activeTool = ActiveWorldTool.DIAGNOSTICS
+                                                    scope.launch {
+                                                        surfaceViewRef?.let { SnapshotCapture.captureBugReportSnapshot(it)?.let(host::updateCachedViewportSnapshot) }
+                                                    }
+                                                },
+                                                modifier =
+                                                Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("world_inspect_3d_button"),
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                                    SearchableTeleportHistoryDropdown(
+                                        entries = recentTeleportLocations,
+                                        onSelectEntry = { entry ->
+                                            activeTool = ActiveWorldTool.NONE
+                                            host.teleportToHistoryLocation(entry)
+                                        },
+                                        onClearHistory = { host.clearRecentTeleportLocations() },
+                                        triggerTag = "world_tools_teleport_history_trigger",
+                                        panelTag = "world_tools_teleport_history_dropdown",
+                                        searchTag = "world_tools_teleport_history_search",
+                                        itemTagPrefix = "world_tools_teleport_history_item",
+                                    )
+                                }
+                            }
+                        }
+
+                        ActiveWorldTool.NONE -> {
+                            // No active overlay tool
+                        }
+                    }
+                }
+
+                // Floating 3D Mini-Map HUD & Compass Waypoint Autopilot Strip (scoped so WorldScreen skips 10 Hz position recompositions)
+                if (!zenMode) {
+                    WorldMinimapAndAutopilotHud(
+                        host = host,
+                        miniMapState = miniMapState,
+                        nearbyAvatars = nearbyAvatars,
+                        autoPilotState = autoPilotState,
+                        cameraYawRad = renderer.cameraRig.yaw,
+                        rlvaEnabled = rlvaEnabled,
+                        showMinimap = activeTool == ActiveWorldTool.NONE && pick == null,
+                    )
+
+                    // Always-reachable Local MCP Server Kill Switch chip & live Agent Action Approval Card
+                    if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
+                        McpHudKillSwitchChip(
+                            killSwitchEngaged = mcpKillSwitchEngaged,
+                            pendingCount = mcpPendingApprovals.size,
+                            onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
+                            onOpenCenter = {
+                                selectedPick = null
+                                activeTool = ActiveWorldTool.MCP_CENTER
+                            },
+                            modifier =
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 10.dp, end = 64.dp),
+                        )
+                    }
+                    mcpPendingApprovals.firstOrNull()?.let { pendingApproval ->
+                        McpApprovalOverlayCard(
+                            pending = pendingApproval,
+                            queueCount = mcpPendingApprovals.size,
+                            onDecision = host::resolveMcpApproval,
+                            onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
+                            modifier =
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 112.dp, start = 12.dp, end = 12.dp),
+                        )
+                    }
+                }
+
+                // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets).
+                if (chatBarVisible) {
+                    WorldChatBar(
+                        host = host,
+                        focusRequester = worldChatFocusRequester,
+                        onOpenFullChat = onFocusChat,
+                        onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
+                        modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .widthIn(max = 680.dp)
+                            .alpha(if (hudEditLayoutMode) 0.45f else 1f),
                     )
                 }
-                mcpPendingApprovals.firstOrNull()?.let { pendingApproval ->
-                    McpApprovalOverlayCard(
-                        pending = pendingApproval,
-                        queueCount = mcpPendingApprovals.size,
-                        onDecision = host::resolveMcpApproval,
-                        onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 112.dp, start = 12.dp, end = 12.dp),
-                    )
-                }
             }
 
-            // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets).
-            if (chatBarVisible) {
-                WorldChatBar(
-                    host = host,
-                    focusRequester = worldChatFocusRequester,
-                    onOpenFullChat = onFocusChat,
-                    onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                        .widthIn(max = 680.dp)
-                        .alpha(if (hudEditLayoutMode) 0.45f else 1f),
-                )
-            }
-        }
-
-        // Static opaque scrim during 6-face 360° panorama capture so 6 rapid camera flips never flash (WCAG 2.3.1).
-        if (capturing360) {
-            Surface(
-                color = cs.background,
-                contentColor = cs.onBackground,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("world_panorama_capture_scrim"),
-            ) {
-                Column(
-                    modifier = Modifier
+            // Static opaque scrim during 6-face 360° panorama capture so 6 rapid camera flips never flash (WCAG 2.3.1).
+            if (capturing360) {
+                Surface(
+                    color = cs.background,
+                    contentColor = cs.onBackground,
+                    modifier =
+                    Modifier
                         .fillMaxSize()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                        .testTag("world_panorama_capture_scrim"),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.PanoramaPhotosphere,
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(40.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.world_world_capturing_360_panorama),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.world_world_holding_steady_display_while_6),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                    Column(
+                        modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PanoramaPhotosphere,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(40.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.world_world_capturing_360_panorama),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.world_world_holding_steady_display_while_6),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
-        }
         }
     }
 }
@@ -2863,11 +3159,13 @@ private fun DirectionalPadButton(
             }
         },
         interactionSource = interactionSource,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
+        colors =
+        IconButtonDefaults.filledTonalIconButtonColors(
             containerColor = cs.surface.copy(alpha = 0.80f),
             contentColor = cs.onSurface,
         ),
-        modifier = Modifier
+        modifier =
+        Modifier
             .size(48.dp)
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .testTag(testTag),
@@ -2909,7 +3207,8 @@ private fun BoxScope.WorldMinimapAndAutopilotHud(
             onCycleZoom = host::cycleMiniMapZoom,
             onToggleRotate = host::toggleMiniMapRotation,
             onClose = { host.setMiniMapVisible(false) },
-            modifier = Modifier
+            modifier =
+            Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 64.dp, end = 10.dp),
         )
@@ -2919,7 +3218,8 @@ private fun BoxScope.WorldMinimapAndAutopilotHud(
         waypoint = miniMapState.activeWaypoint,
         autoPilotState = autoPilotState,
         onStop = { host.stopWalkToWaypoint("Cancelled by user") },
-        modifier = Modifier
+        modifier =
+        Modifier
             .align(Alignment.TopCenter)
             .padding(top = 60.dp, start = 10.dp, end = 10.dp),
     )

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,14 +33,15 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,16 +49,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.annotation.StringRes
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.linkpoint.core.ViewerIdentity
@@ -76,13 +77,14 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
-import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -94,9 +96,32 @@ import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.io.File
 import java.time.*
 import java.time.format.DateTimeParseException
+import kotlin.math.roundToInt
+
+internal data class MoreBackResult<T>(
+    val stack: List<T>,
+    val restoredTab: Tab?,
+)
+
+internal object MoreRouteStack {
+    fun <T> push(stack: List<T>, target: T): List<T> = if (stack.lastOrNull() == target) stack else stack + target
+
+    fun <T> stepBack(stack: List<T>, returnTab: Tab?): MoreBackResult<T> {
+        if (stack.isEmpty()) return MoreBackResult(emptyList(), null)
+        val popped = stack.dropLast(1)
+        val restored = if (popped.isEmpty()) returnTab else null
+        return MoreBackResult(popped, restored)
+    }
+
+    fun <T : Enum<T>> encode(stack: List<T>): List<String> = stack.map { it.name }
+
+    fun <T : Enum<T>> decode(names: List<String>, entries: List<T>): List<T> = names.mapNotNull { name -> entries.firstOrNull { it.name == name } }
+}
 
 private enum class MoreSection(@param:StringRes val titleRes: Int) {
     AVATAR_CREATION(R.string.more_section_avatar_creation),
@@ -164,12 +189,6 @@ private enum class MoreScreen(
         icon = Icons.Filled.Radar,
         section = MoreSection.WORLD_SOCIAL,
     ),
-    OBJECTS(
-        labelRes = R.string.more_objects_label,
-        subtitleRes = R.string.more_objects_subtitle,
-        icon = Icons.Filled.ViewInAr,
-        section = MoreSection.WORLD_SOCIAL,
-    ),
     PARCEL(
         labelRes = R.string.more_parcel_label,
         subtitleRes = R.string.more_parcel_subtitle,
@@ -226,14 +245,22 @@ private enum class MoreScreen(
 }
 
 @Composable
-fun MoreScreen(host: ViewerHost) {
-    var screen by rememberSaveable { mutableStateOf<MoreScreen?>(null) }
-    var returnScreen by rememberSaveable { mutableStateOf<MoreScreen?>(null) }
+fun MoreScreen(
+    host: ViewerHost,
+    returnTab: Tab? = null,
+    onReturnToTab: (Tab) -> Unit = {},
+    onClearReturnTab: () -> Unit = {},
+) {
+    var backStack by rememberSaveable(
+        stateSaver = listSaver(
+            save = { stack -> MoreRouteStack.encode(stack) },
+            restore = { names -> MoreRouteStack.decode(names, MoreScreen.entries) },
+        ),
+    ) { mutableStateOf<List<MoreScreen>>(emptyList()) }
     val openSettingsRequested by host.openSettingsRequested.collectAsState()
     LaunchedEffect(openSettingsRequested) {
         if (openSettingsRequested) {
-            returnScreen = null
-            screen = MoreScreen.SETTINGS
+            backStack = listOf(MoreScreen.SETTINGS)
             host.openSettingsRequested.value = false
         }
     }
@@ -242,24 +269,24 @@ fun MoreScreen(host: ViewerHost) {
         val req = mcpMoreReq ?: return@LaunchedEffect
         val targetName = req.second
         if (targetName == null) {
-            returnScreen = null
-            screen = null
+            onClearReturnTab()
+            backStack = emptyList()
         } else {
             MoreScreen.entries.firstOrNull { it.name.equals(targetName, ignoreCase = true) }?.let { target ->
-                returnScreen = null
-                screen = target
+                onClearReturnTab()
+                backStack = listOf(target)
             }
         }
         host.consumeMoreNavigation(req.first)
     }
-    LaunchedEffect(screen) {
-        host.reportMoreSubscreen(screen?.name)
+    val s = backStack.lastOrNull()
+    LaunchedEffect(s) {
+        host.reportMoreSubscreen(s?.name)
     }
-    val s = screen
     val navigateBack: () -> Unit = {
-        val parent = returnScreen
-        returnScreen = null
-        screen = parent
+        val result = MoreRouteStack.stepBack(backStack, returnTab)
+        backStack = result.stack
+        result.restoredTab?.let(onReturnToTab)
     }
     BackHandler(enabled = s != null, onBack = navigateBack)
     if (s == null) {
@@ -269,8 +296,8 @@ fun MoreScreen(host: ViewerHost) {
         val presence by host.session.presenceConfig.collectAsState()
         val quickTiles = remember { MoreScreen.entries.filter { it.isQuickTile } }
         val openItem: (MoreScreen) -> Unit = { target ->
-            returnScreen = null
-            screen = target
+            onClearReturnTab()
+            backStack = MoreRouteStack.push(backStack, target)
         }
 
         val hubSpacing = SettingsThemeStyle.listSpacing(layout)
@@ -531,8 +558,11 @@ fun MoreScreen(host: ViewerHost) {
                                                         },
                                                     )
                                                     .background(
-                                                        if (navChrome == NavChrome.PIP_BOY) cs.primary.copy(alpha = 0.16f)
-                                                        else cs.primaryContainer.copy(alpha = 0.72f),
+                                                        if (navChrome == NavChrome.PIP_BOY) {
+                                                            cs.primary.copy(alpha = 0.16f)
+                                                        } else {
+                                                            cs.primaryContainer.copy(alpha = 0.72f)
+                                                        },
                                                     ),
                                                 contentAlignment = Alignment.Center,
                                             ) {
@@ -641,54 +671,98 @@ fun MoreScreen(host: ViewerHost) {
         return
     }
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             IconButton(
                 onClick = navigateBack,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("more_back_button"),
-            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = if (backStack.size == 1 && returnTab != null) {
+                        "Back to ${returnTab.label}"
+                    } else {
+                        "Back"
+                    },
+                )
+            }
+            Text(
+                text = stringResource(s.labelRes),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (returnTab != null && backStack.size == 1) {
+                AssistChip(
+                    onClick = navigateBack,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Public,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    label = { Text(stringResource(returnTab.labelRes)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("more_return_tab_chip"),
+                )
+            }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         when (s) {
             MoreScreen.GRID_SEARCH -> GridSearchScreen(host)
+
             MoreScreen.OUTFITS -> OutfitsAppearanceScreen(host)
+
             MoreScreen.INVENTORY -> InventoryScreen(host)
+
             MoreScreen.ASSET_UPLOAD -> AssetUploadScreen(host)
+
             MoreScreen.GESTURES -> GesturesScreen(host)
+
             MoreScreen.AREA_SEARCH -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
+
             MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
+
             MoreScreen.GROUPS -> GroupsScreen(host)
+
             MoreScreen.PARCEL -> ParcelAdminScreen(host)
+
             MoreScreen.SOUND -> SoundScreen(host)
-            MoreScreen.OBJECTS -> ObjectsScreen(host)
+
             MoreScreen.BLOCKED -> BlockedListScreen(host)
+
             MoreScreen.CONTACTS -> ContactsScreen(host)
+
             MoreScreen.CALENDAR -> CalendarScreen()
+
             MoreScreen.SETTINGS -> SettingsScreen(
                 host = host,
                 onOpenControls = {
-                    returnScreen = MoreScreen.SETTINGS
-                    screen = MoreScreen.CONTROLS
-                },
-                onOpenBugReports = {
-                    returnScreen = MoreScreen.SETTINGS
-                    screen = MoreScreen.DIAGNOSTICS
+                    backStack = MoreRouteStack.push(backStack, MoreScreen.CONTROLS)
                 },
                 onOpenDeveloperSettings = {
-                    returnScreen = MoreScreen.SETTINGS
-                    screen = MoreScreen.DEVELOPER_SETTINGS
+                    backStack = MoreRouteStack.push(backStack, MoreScreen.DEVELOPER_SETTINGS)
                 },
             )
+
             MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
                 host = host,
                 onOpenBugReports = {
-                    returnScreen = MoreScreen.DEVELOPER_SETTINGS
-                    screen = MoreScreen.DIAGNOSTICS
+                    backStack = MoreRouteStack.push(backStack, MoreScreen.DIAGNOSTICS)
                 },
             )
+
             MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
+
             MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
         }
     }
@@ -699,9 +773,18 @@ private fun ContactsScreen(host: ViewerHost) {
     val contacts by host.contacts.collectAsState()
     var editing by remember { mutableStateOf<Contact?>(null) }
     val ctx = LocalContext.current
-    if (contacts.isEmpty()) { Empty("Save friends from the People tab to keep them here."); return }
+    if (contacts.isEmpty()) {
+        Empty("Save friends from the People tab to keep them here.")
+        return
+    }
     val e = editing
-    if (e != null) { ContactEditor(e, onSave = { host.saveContact(it); editing = null }, onCancel = { editing = null }); return }
+    if (e != null) {
+        ContactEditor(e, onSave = {
+            host.saveContact(it)
+            editing = null
+        }, onCancel = { editing = null })
+        return
+    }
     LazyColumn(Modifier.fillMaxSize()) {
         items(contacts.sortedBy { it.name.lowercase() }, key = { it.id }) { c ->
             val contactUuid = remember(c.id) { runCatching { java.util.UUID.fromString(c.id) }.getOrNull() }
@@ -735,10 +818,12 @@ private fun ContactsScreen(host: ViewerHost) {
                 modifier = Modifier.clickable(role = Role.Button) { editing = c },
             )
             Row(Modifier.padding(start = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (l in c.links.filter { it.url != null }) AssistChip(onClick = {
-                    // Only validated http(s) links are ever stored, so this cannot open anything else.
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }, label = { Text(l.label) })
+                for (l in c.links.filter { it.url != null }) {
+                    AssistChip(onClick = {
+                        // Only validated http(s) links are ever stored, so this cannot open anything else.
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }, label = { Text(l.label) })
+                }
             }
         }
     }
@@ -755,9 +840,11 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
         Text(c.name, style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(note, { note = it.take(Contacts.MAX_NOTE) }, label = { Text(stringResource(R.string.shell_more_note)) }, modifier = Modifier.fillMaxWidth())
         Text(stringResource(R.string.shell_more_links), style = MaterialTheme.typography.labelLarge)
-        for (l in links) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${l.service.name.lowercase()}: ${l.label}", Modifier.weight(1f))
-            TextButton({ links = links - l }) { Text(stringResource(R.string.shell_more_remove)) }
+        for (l in links) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${l.service.name.lowercase()}: ${l.label}", Modifier.weight(1f))
+                TextButton({ links = links - l }) { Text(stringResource(R.string.shell_more_remove)) }
+            }
         }
         Row(
             modifier = Modifier.selectableGroup(),
@@ -767,7 +854,10 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
         }
         OutlinedTextField(
             value = input,
-            onValueChange = { input = it; error = null },
+            onValueChange = {
+                input = it
+                error = null
+            },
             label = { Text(stringResource(R.string.shell_more_username_id_or_address)) },
             singleLine = true,
             isError = error != null,
@@ -780,7 +870,11 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
         )
         OutlinedButton({
             when (val r = Contacts.normalizeLink(service, input)) {
-                is LinkResult.Ok -> { links = links.filter { it.service != service } + r.link; input = "" }
+                is LinkResult.Ok -> {
+                    links = links.filter { it.service != service } + r.link
+                    input = ""
+                }
+
                 is LinkResult.Error -> error = r.message
             }
         }) { Text(stringResource(R.string.shell_more_add_link)) }
@@ -803,7 +897,10 @@ private fun CalendarScreen() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.shell_more_turn_an_event_you_read), style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.shell_more_title)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(start, { start = it; error = null }, label = { Text(stringResource(R.string.shell_more_start_local_e_g_2026)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(start, {
+            start = it
+            error = null
+        }, label = { Text(stringResource(R.string.shell_more_start_local_e_g_2026)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, label = { Text(stringResource(R.string.shell_more_length_in_minutes)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(where, { where = it }, label = { Text(stringResource(R.string.shell_more_where_region_slurl)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(details, { details = it }, label = { Text(stringResource(R.string.shell_bug_report_details)) }, modifier = Modifier.fillMaxWidth())
@@ -820,8 +917,11 @@ private fun CalendarScreen() {
                 val len = minutes.toLongOrNull()?.takeIf { it > 0 } ?: throw IllegalArgumentException("Enter a length in minutes.")
                 val ics = Ics.build(IcsEvent(java.util.UUID.randomUUID().toString() + "@linkpoint", title.trim(), startAt, startAt.plusSeconds(len * 60), details.ifBlank { null }, where.ifBlank { null }, reminders = listOf(15)))
                 shareCalendarIcs(ctx, Ics.fileName(title), ics)
-            } catch (e: DateTimeParseException) { error = "Use the form 2026-11-05 19:30."
-            } catch (e: IllegalArgumentException) { error = e.message }
+            } catch (e: DateTimeParseException) {
+                error = "Use the form 2026-11-05 19:30."
+            } catch (e: IllegalArgumentException) {
+                error = e.message
+            }
         }) { Text(stringResource(R.string.shell_more_create_and_share_ics)) }
     }
 }
@@ -837,7 +937,6 @@ internal fun shareCalendarIcs(ctx: Context, name: String, ics: String) {
 internal fun SettingsScreen(
     host: ViewerHost,
     onOpenControls: () -> Unit = {},
-    onOpenBugReports: () -> Unit = {},
     onOpenDeveloperSettings: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
@@ -862,16 +961,24 @@ internal fun SettingsScreen(
     val maxArc by host.maxAvatarComplexity.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val lovenseConfig by host.lovenseConfig.collectAsState()
+    val lovenseStatus by host.lovenseStatus.collectAsState()
+    val lovenseScope = rememberCoroutineScope()
+    var lovenseHostText by rememberSaveable(lovenseConfig.host) { mutableStateOf(lovenseConfig.host) }
+    var lovenseHttpPortText by rememberSaveable(lovenseConfig.httpPort) { mutableStateOf(lovenseConfig.httpPort.toString()) }
+    var lovenseHttpsPortText by rememberSaveable(lovenseConfig.httpsPort) { mutableStateOf(lovenseConfig.httpsPort.toString()) }
+    var lovenseFeedback by remember { mutableStateOf<String?>(null) }
+    var lovenseBusy by remember { mutableStateOf(false) }
+    var showLovenseControl by remember { mutableStateOf(false) }
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
     val developerMode by host.developerModeEnabled.collectAsState()
     val performanceMonitor by host.performanceMonitorEnabled.collectAsState()
-    val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
     val reportCount by host.bugReporter.reports.collectAsState()
     val settingsView = LocalView.current
     var showRlvaAudit by remember { mutableStateOf(false) }
-    var family by rememberSaveable { mutableStateOf(PaletteFamily.ALL) }
+    var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
 
     val graphicsLabel = remember(
         drawDistanceMeters,
@@ -932,18 +1039,11 @@ internal fun SettingsScreen(
             }
             item(key = "settings_appearance_panel") {
                 val crtEnabled by host.crtEffectsEnabled.collectAsState()
-                val glassEnabled by host.glassEffectsEnabled.collectAsState()
-                AppearanceSettingsPanel(
+                AppearanceStudioLauncherCard(
                     currentLayoutKey = currentLayout,
                     currentPaletteKey = currentPalette,
-                    selectedFamily = family,
-                    onSelectFamily = { family = it },
-                    onSelectLayout = host::setLayout,
-                    onSelectPalette = host::setPalette,
                     crtEffectsEnabled = crtEnabled,
-                    onToggleCrtEffects = host::setCrtEffectsEnabled,
-                    glassEffectsEnabled = glassEnabled,
-                    onToggleGlassEffects = host::setGlassEffectsEnabled,
+                    onOpenStudio = { showAppearanceSheet = true },
                 )
             }
             item(key = "settings_graphics_panel") {
@@ -1026,8 +1126,11 @@ internal fun SettingsScreen(
                 ) {
                     ThemedSwitchRow(
                         title = "Enable RLVa (RestrainedLove API)",
-                        summary = if (rlvaEnabled) "Active (${rlvaRestrictions.size} restrictions) — objects you wear can issue @commands"
-                        else "Off by default — all scripted viewer restrictions are ignored",
+                        summary = if (rlvaEnabled) {
+                            "Active (${rlvaRestrictions.size} restrictions) — objects you wear can issue @commands"
+                        } else {
+                            "Off by default — all scripted viewer restrictions are ignored"
+                        },
                         checked = rlvaEnabled,
                         onCheckedChange = { host.setRlvaEnabled(it) },
                         modifier = Modifier.testTag("settings_rlva_toggle"),
@@ -1049,64 +1152,292 @@ internal fun SettingsScreen(
                     }
                 }
             }
+            item(key = "settings_lovense_panel") {
+                ThemedToolPanel(
+                    title = "Lovense Haptics (Standard API)",
+                    subtitle = when {
+                        !lovenseConfig.enabled -> "Disabled (opt-in)"
+                        lovenseStatus.panicStopped -> "Paused · Panic stop active"
+                        lovenseStatus.toys.isNotEmpty() -> "${lovenseStatus.toys.size} toy(s) · Cap ${lovenseConfig.intensityCap}/20"
+                        else -> "Enabled · ${lovenseConfig.host} · Cap ${lovenseConfig.intensityCap}/20"
+                    },
+                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                ) {
+                    ThemedSwitchRow(
+                        title = "Enable Lovense Standard API",
+                        summary = if (lovenseConfig.enabled) {
+                            "Relays consented OwnerSay haptic commands to Lovense Remote / Connect on your phone or LAN"
+                        } else {
+                            "Off by default — no local network traffic and no Bluetooth permissions required"
+                        },
+                        checked = lovenseConfig.enabled,
+                        onCheckedChange = { host.setLovenseEnabled(it) },
+                        modifier = Modifier.testTag("settings_lovense_toggle"),
+                    )
+                    if (lovenseConfig.enabled) {
+                        OutlinedTextField(
+                            value = lovenseHostText,
+                            onValueChange = { lovenseHostText = it },
+                            label = { Text(stringResource(R.string.settings_lovense_companion_host)) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_lovense_host_field"),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = lovenseHttpPortText,
+                                onValueChange = { lovenseHttpPortText = it.filter { ch -> ch.isDigit() }.take(5) },
+                                label = { Text(stringResource(R.string.settings_lovense_http_port)) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_lovense_http_port_field"),
+                            )
+                            OutlinedTextField(
+                                value = lovenseHttpsPortText,
+                                onValueChange = { lovenseHttpsPortText = it.filter { ch -> ch.isDigit() }.take(5) },
+                                label = { Text(stringResource(R.string.settings_lovense_https_port)) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_lovense_https_port_field"),
+                            )
+                        }
+                        ThemedSwitchRow(
+                            title = "Use local .lovense.club HTTPS",
+                            summary = "Uses scoped TLS only for loopback and private LAN *.lovense.club endpoints",
+                            checked = lovenseConfig.useHttps,
+                            onCheckedChange = { useHttps ->
+                                host.updateLovenseEndpoint(
+                                    host = lovenseHostText,
+                                    httpPort = lovenseHttpPortText.toIntOrNull() ?: lovenseConfig.httpPort,
+                                    httpsPort = lovenseHttpsPortText.toIntOrNull() ?: lovenseConfig.httpsPort,
+                                    useHttps = useHttps,
+                                )
+                            },
+                            modifier = Modifier.testTag("settings_lovense_https_toggle"),
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val candidateHost = lovenseHostText.trim().ifBlank { LovenseConfig.DEFAULT_HOST }
+                                if (!LovenseLocalTlsPolicy.isAllowedLocalEndpointHost(candidateHost)) {
+                                    lovenseFeedback = "Host must be 127.0.0.1, localhost, or a private LAN IP / .lovense.club host."
+                                } else {
+                                    host.updateLovenseEndpoint(
+                                        host = candidateHost,
+                                        httpPort = lovenseHttpPortText.toIntOrNull() ?: lovenseConfig.httpPort,
+                                        httpsPort = lovenseHttpsPortText.toIntOrNull() ?: lovenseConfig.httpsPort,
+                                        useHttps = lovenseConfig.useHttps,
+                                    )
+                                    lovenseFeedback = "Saved endpoint: ${LovenseLocalTlsPolicy.buildCommandUrl(host.lovenseConfig.value)}"
+                                }
+                            },
+                            shape = buttonShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_lovense_save_endpoint_button"),
+                        ) {
+                            Text(stringResource(R.string.settings_lovense_save_endpoint))
+                        }
+                        ThemedLabeledSlider(
+                            label = "Intensity Cap",
+                            value = lovenseConfig.intensityCap.toFloat(),
+                            onValueChange = { host.setLovenseIntensityCap(it.roundToInt()) },
+                            sliderModifier = Modifier.testTag("settings_lovense_intensity_slider"),
+                            valueRange = LovenseConfig.MIN_INTENSITY_CAP.toFloat()..LovenseConfig.MAX_INTENSITY_CAP.toFloat(),
+                            steps = LovenseConfig.MAX_INTENSITY_CAP - LovenseConfig.MIN_INTENSITY_CAP - 1,
+                            unit = SliderValueUnit.INTEGER,
+                            valueFormatter = { v -> "${v.roundToInt()} / 20 (${v.roundToInt() * 5}%)" },
+                            summary = "Clamps all scripted Function and Pattern motor levels to this ceiling",
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilledTonalButton(
+                                enabled = !lovenseBusy,
+                                onClick = {
+                                    lovenseBusy = true
+                                    lovenseFeedback = "Discovering toys…"
+                                    lovenseScope.launch {
+                                        try {
+                                            val res = host.discoverLovenseToys()
+                                            lovenseFeedback = if (res.ok) {
+                                                if (res.toys.isEmpty()) {
+                                                    "Connected — no paired toys reported"
+                                                } else {
+                                                    "Found ${res.toys.size} toy(s): ${res.toys.joinToString { it.displayName }}"
+                                                }
+                                            } else {
+                                                "Discovery failed: ${res.message}"
+                                            }
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            lovenseFeedback = "Discovery error: ${e.message ?: "unreachable"}"
+                                        } finally {
+                                            lovenseBusy = false
+                                        }
+                                    }
+                                },
+                                shape = buttonShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_lovense_discover_button"),
+                            ) {
+                                Text(stringResource(R.string.settings_lovense_discover_toys))
+                            }
+                            OutlinedButton(
+                                enabled = !lovenseBusy,
+                                onClick = {
+                                    lovenseBusy = true
+                                    lovenseFeedback = "Sending test pulse…"
+                                    lovenseScope.launch {
+                                        try {
+                                            val res = host.sendLovenseTestPulse()
+                                            lovenseFeedback = if (res.ok) "Test pulse sent!" else "Test pulse failed: ${res.message}"
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            lovenseFeedback = "Test pulse error: ${e.message ?: "unreachable"}"
+                                        } finally {
+                                            lovenseBusy = false
+                                        }
+                                    }
+                                },
+                                shape = buttonShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_lovense_test_pulse_button"),
+                            ) {
+                                Text(stringResource(R.string.settings_lovense_test_pulse))
+                            }
+                        }
+                        val statusLine = lovenseFeedback ?: lovenseStatus.lastError?.let { "Error: $it" }
+                        if (!statusLine.isNullOrBlank()) {
+                            Text(
+                                text = statusLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (lovenseStatus.lastError != null) cs.error else cs.onSurfaceVariant,
+                                modifier = Modifier.linkpointPoliteStatus(),
+                            )
+                        }
+                        if (lovenseStatus.toys.isNotEmpty()) {
+                            ThemedSectionTitle("Discovered Toys (${lovenseStatus.toys.size})")
+                            for (toy in lovenseStatus.toys) {
+                                val bat = if (toy.battery >= 0) "${toy.battery}%" else "—"
+                                Text(
+                                    text = "• ${toy.displayName} (${if (toy.connected) "Online" else "Offline"}, Battery: $bat)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurface,
+                                )
+                            }
+                        }
+                        if (lovenseConfig.trustedOwners.isNotEmpty()) {
+                            ThemedSectionTitle("Trusted Owners (${lovenseConfig.trustedOwners.size})")
+                            for (ownerId in lovenseConfig.trustedOwners) {
+                                val label = host.session.knownName(ownerId) ?: ownerId.toString().take(13)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(
+                                        onClick = { host.revokeLovenseOwner(ownerId) },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        Text(stringResource(R.string.settings_lovense_revoke))
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { showLovenseControl = !showLovenseControl },
+                            shape = buttonShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_lovense_control_button"),
+                        ) {
+                            Text(if (showLovenseControl) "Hide Control & Panic Stop" else "Open Control & Panic Stop Sheet")
+                        }
+                        if (showLovenseControl) {
+                            LovenseControlSheet(host = host, onClose = { showLovenseControl = false })
+                        }
+                    }
+                }
+            }
             storageAndCacheSettingsItems(host)
             item(key = "settings_diagnostics_panel") {
                 ThemedToolPanel(
-                    title = "Developer Settings, Diagnostics & Bug Reporting",
+                    title = "Developer & Diagnostics",
                     subtitle = "${reportCount.size} recorded · ${if (autoCapture) "auto-capture on" else "auto-capture off"}",
                     accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.DIAGNOSTICS, activeGroup, cs, lp),
                 ) {
                     FilledTonalButton(
                         onClick = onOpenDeveloperSettings,
                         shape = buttonShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
+                            .defaultMinSize(minHeight = 56.dp)
                             .testTag("settings_open_developer_settings"),
                     ) {
-                        Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(R.string.shell_more_developer_settings_3d_hud_log, if (developerMode) "On" else "Off", if (autoSaveDownloads) "On" else "Off", if (performanceMonitor) "On" else "Off"),
-                        )
-                    }
-                    ThemedSwitchRow(
-                        title = "Automatic Crash & Error Capture",
-                        summary = if (autoCapture) "Active — sanitizes & records crashes, ANRs, and shader errors (${reportCount.size} stored)"
-                        else "Disabled — crashes will not be automatically recorded",
-                        checked = autoCapture,
-                        onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
-                        modifier = Modifier.testTag("settings_bug_capture_toggle"),
-                    )
-                    ThemedSwitchRow(
-                        title = "Developer Mode (3D Scene Inspector)",
-                        summary = if (developerMode) "Active — shows the floating Inspect 3D & self-diagnostic sweep tool on the World view"
-                        else "Off — hides the floating 3D object inspector & layer debugger from the World view",
-                        checked = developerMode,
-                        onCheckedChange = { host.setDeveloperModeEnabled(it) },
-                        modifier = Modifier.testTag("settings_developer_mode_toggle"),
-                    )
-                    ThemedSwitchRow(
-                        title = "Hide Self in Mouselook",
-                        summary = if (hideSelfMouselook) "Active — hides your own avatar and worn attachments in first-person Mouselook"
-                        else "Off — keeps your avatar & attachments visible in Mouselook (also controllable live in Inspect 3D)",
-                        checked = hideSelfMouselook,
-                        onCheckedChange = { host.setHideSelfInMouselook(it) },
-                        modifier = Modifier.testTag("settings_hide_self_mouselook_toggle"),
-                    )
-                    OutlinedButton(
-                        onClick = onOpenBugReports,
-                        shape = buttonShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_open_bug_reports"),
-                    ) {
-                        Text(stringResource(R.string.shell_more_open_bug_reports_mobile_filamat, reportCount.size))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.more_developer_settings_label),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.shell_more_developer_settings_3d_hud_log,
+                                        if (developerMode) "On" else "Off",
+                                        if (autoSaveDownloads) "On" else "Off",
+                                        if (performanceMonitor) "On" else "Off",
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showAppearanceSheet) {
+        AppearanceBottomSheet(
+            host = host,
+            onDismiss = { showAppearanceSheet = false },
+        )
     }
 }
 
@@ -1160,8 +1491,11 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
         )
         ThemedSwitchRow(
             title = "Run local region",
-            summary = if (effectiveEnabled) "A foreground notification keeps the region available while Linkpoint runs"
-            else "Start or stop the simulator on this device",
+            summary = if (effectiveEnabled) {
+                "A foreground notification keeps the region available while Linkpoint runs"
+            } else {
+                "Start or stop the simulator on this device"
+            },
             checked = effectiveEnabled,
             onCheckedChange = { applySettings(it, shareable) },
             modifier = Modifier.testTag("settings_local_region_toggle"),
@@ -1171,8 +1505,11 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
             listOf(false to "Device only", true to "Share on Wi-Fi/LAN").forEach { (lan, label) ->
                 ThemedRadioRow(
                     title = label,
-                    summary = if (lan) "Other Linkpoint viewers on the same local network can visit"
-                    else "Only this app on this device can connect",
+                    summary = if (lan) {
+                        "Other Linkpoint viewers on the same local network can visit"
+                    } else {
+                        "Only this app on this device can connect"
+                    },
                     selected = shareable == lan,
                     onClick = { applySettings(effectiveEnabled, lan) },
                     modifier = Modifier.testTag(if (lan) "settings_local_region_lan" else "settings_local_region_device"),
@@ -1288,8 +1625,11 @@ internal fun BlockedListScreen(host: ViewerHost) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (filtered.isEmpty()) {
             Empty(
-                if (entries.isEmpty()) "Nobody and nothing is blocked."
-                else "No blocked entries match the current filter.",
+                if (entries.isEmpty()) {
+                    "Nobody and nothing is blocked."
+                } else {
+                    "No blocked entries match the current filter."
+                },
             )
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
@@ -1367,14 +1707,20 @@ private fun AddBlockDialog(
                     for (t in listOf(MuteType.AGENT, MuteType.OBJECT, MuteType.BY_NAME)) {
                         FilterChip(
                             selected = selectedType == t,
-                            onClick = { selectedType = t; error = null },
+                            onClick = {
+                                selectedType = t
+                                error = null
+                            },
                             label = { Text(t.label) },
                         )
                     }
                 }
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it; error = null },
+                    onValueChange = {
+                        name = it
+                        error = null
+                    },
                     label = { Text(if (selectedType == MuteType.BY_NAME) "Exact object/resident name" else "Display name (optional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -1382,7 +1728,10 @@ private fun AddBlockDialog(
                 if (selectedType != MuteType.BY_NAME) {
                     OutlinedTextField(
                         value = uuidInput,
-                        onValueChange = { uuidInput = it; error = null },
+                        onValueChange = {
+                            uuidInput = it
+                            error = null
+                        },
                         label = { Text("UUID") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -1423,4 +1772,3 @@ private fun AddBlockDialog(
         },
     )
 }
-

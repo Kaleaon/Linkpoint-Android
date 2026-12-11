@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +17,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,10 +33,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -75,7 +77,8 @@ fun ScriptPermissionBanner(
         title = "Script Permission Request",
         subtitle = "$objectLabel · Owner: $ownerLabel",
         accentColor = cs.tertiary,
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .testTag("script_permission_banner"),
@@ -84,7 +87,8 @@ fun ScriptPermissionBanner(
             text = stringResource(R.string.social_social_and_rlva_requests, permsLabel),
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
-            modifier = Modifier.linkpointAssertiveAlert(
+            modifier =
+            Modifier.linkpointAssertiveAlert(
                 announcement = "Script permission request from $objectLabel, owner $ownerLabel. Requests: $permsLabel",
             ),
         )
@@ -94,23 +98,23 @@ fun ScriptPermissionBanner(
         ) {
             OutlinedButton(
                 onClick = { host.session.answerScriptPermission(prompt, grant = false) },
-                modifier = Modifier
+                modifier =
+                Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
                         contentDescription = "Deny $permsLabel for $objectLabel (Owner: $ownerLabel)"
-                    }
-                    .testTag("script_permission_deny"),
+                    }.testTag("script_permission_deny"),
             ) {
                 Text(stringResource(R.string.social_social_and_rlva_deny))
             }
             Button(
                 onClick = { host.session.answerScriptPermission(prompt, grant = true) },
-                modifier = Modifier
+                modifier =
+                Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
                         contentDescription = "Grant $permsLabel to $objectLabel (Owner: $ownerLabel)"
-                    }
-                    .testTag("script_permission_grant"),
+                    }.testTag("script_permission_grant"),
             ) {
                 Text(stringResource(R.string.social_social_and_rlva_grant))
             }
@@ -156,26 +160,27 @@ fun RlvaAuditSheet(
             )
         } else {
             val rlva = host.session.rlva
-            val activeFlags = buildList {
-                if (!rlva.canFly()) add("Fly locked")
-                if (!rlva.canOpenInventory()) add("Inventory locked")
-                if (!rlva.canOpenWorldMap()) add("World Map locked")
-                if (!rlva.canShowMinimap()) add("Mini-Map hidden")
-                if (!rlva.canShowNames()) add("Names hidden")
-                if (!rlva.canShowLocation()) add("Location hidden")
-                if (!rlva.canAcceptTeleportLure()) add("TP lures blocked")
-                if (!rlva.canSetEnvironment()) add("Env locked")
-                rlva.maxTouchDistanceMeters()?.let { dist ->
-                    add("Touch ≤ ${"%.1f".format(dist)}m")
+            val activeFlags =
+                buildList {
+                    if (!rlva.canFly()) add("Fly locked")
+                    if (!rlva.canOpenInventory()) add("Inventory locked")
+                    if (!rlva.canOpenWorldMap()) add("World Map locked")
+                    if (!rlva.canShowMinimap()) add("Mini-Map hidden")
+                    if (!rlva.canShowNames()) add("Names hidden")
+                    if (!rlva.canShowLocation()) add("Location hidden")
+                    if (!rlva.canAcceptTeleportLure()) add("TP lures blocked")
+                    if (!rlva.canSetEnvironment()) add("Env locked")
+                    rlva.maxTouchDistanceMeters()?.let { dist ->
+                        add("Touch ≤ ${"%.1f".format(dist)}m")
+                    }
+                    rlva.minCameraDistanceMeters()?.let { floor ->
+                        add("Cam ≥ ${"%.1f".format(floor)}m")
+                    }
+                    rlva.maxCameraDistanceMeters()?.let { cap ->
+                        add("Cam ≤ ${"%.1f".format(cap)}m")
+                    }
+                    if (rlva.visionSphereState().active) add("Vision sphere")
                 }
-                rlva.minCameraDistanceMeters()?.let { floor ->
-                    add("Cam ≥ ${"%.1f".format(floor)}m")
-                }
-                rlva.maxCameraDistanceMeters()?.let { cap ->
-                    add("Cam ≤ ${"%.1f".format(cap)}m")
-                }
-                if (rlva.visionSphereState().active) add("Vision sphere")
-            }
             if (activeFlags.isNotEmpty()) {
                 Text(
                     text = stringResource(R.string.social_social_and_rlva_active_rlva_3_4_guards, activeFlags.joinToString(" · ")),
@@ -186,7 +191,8 @@ fun RlvaAuditSheet(
             }
             val grouped = restrictions.groupBy { it.objectId }
             LazyColumn(
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .heightIn(max = 260.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -247,7 +253,8 @@ fun RlvaLockedScreenPlaceholder(
 ) {
     val cs = MaterialTheme.colorScheme
     Box(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxSize()
             .padding(24.dp),
         contentAlignment = Alignment.Center,
@@ -280,7 +287,8 @@ fun RlvaLockedScreenPlaceholder(
                 active = true,
                 accent = cs.error,
                 onClick = onEmergencyClear,
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .testTag("rlva_locked_emergency_clear"),
             )
@@ -288,10 +296,253 @@ fun RlvaLockedScreenPlaceholder(
                 label = "Disable RLVa",
                 icon = Icons.Filled.Shield,
                 onClick = onDisableRlva,
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .testTag("rlva_locked_disable"),
             )
         }
+    }
+}
+
+/**
+ * Non-blocking consent banner shown when an unapproved in-world scripted object sends a
+ * Lovense Standard API `OwnerSay` command. Mirrors [ScriptPermissionBanner].
+ */
+@Composable
+fun LovenseConsentBanner(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val status by host.lovenseStatus.collectAsState()
+    if (!status.enabled || status.panicStopped) return
+    val prompt = status.pendingPrompts.firstOrNull() ?: return
+    val cs = MaterialTheme.colorScheme
+
+    val objectLabel = prompt.objectName.ifBlank { "Scripted Object" }
+    val ownerLabel = prompt.ownerName.ifBlank { "Unknown" }
+
+    ThemedToolPanel(
+        title = "Lovense Haptic Consent",
+        subtitle = "$objectLabel · Owner: $ownerLabel",
+        accentColor = cs.tertiary,
+        modifier =
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag("lovense_consent_banner"),
+    ) {
+        Text(
+            text = stringResource(R.string.social_lovense_requested_capped, prompt.commandSummary, status.intensityCap),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            modifier =
+            Modifier.linkpointAssertiveAlert(
+                announcement = "Lovense haptic request from $objectLabel, owner $ownerLabel. Command: ${prompt.commandSummary}",
+            ),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            OutlinedButton(
+                onClick = { host.denyLovensePrompt(prompt.objectId) },
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = "Deny Lovense control for $objectLabel"
+                    }.testTag("lovense_consent_deny"),
+            ) {
+                Text(stringResource(R.string.social_social_and_rlva_deny))
+            }
+            OutlinedButton(
+                onClick = {
+                    host.approveLovensePrompt(
+                        objectId = prompt.objectId,
+                        approveOwnerForSession = false,
+                        trustOwnerPermanently = false,
+                    )
+                },
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = "Allow $objectLabel for this session"
+                    }.testTag("lovense_consent_allow_session"),
+            ) {
+                Text(stringResource(R.string.social_lovense_allow_session))
+            }
+            if (prompt.ownerId != null) {
+                Button(
+                    onClick = {
+                        host.approveLovensePrompt(
+                            objectId = prompt.objectId,
+                            approveOwnerForSession = true,
+                            trustOwnerPermanently = true,
+                        )
+                    },
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics {
+                            contentDescription = "Trust owner $ownerLabel for Lovense control"
+                        }.testTag("lovense_consent_trust_owner"),
+                ) {
+                    Text(stringResource(R.string.social_lovense_trust_owner))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Floating control & 1-tap panic stop sheet for the Lovense Standard API local bridge.
+ * Mirrors [RlvaAuditSheet].
+ */
+@Composable
+fun LovenseControlSheet(
+    host: ViewerHost,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val config by host.lovenseConfig.collectAsState()
+    val status by host.lovenseStatus.collectAsState()
+    val cs = MaterialTheme.colorScheme
+
+    val subtitleText =
+        when {
+            !config.enabled -> "Lovense is OFF (opt-in in Settings)"
+            status.panicStopped -> "PAUSED · Panic stop engaged"
+            status.activeSessions.isNotEmpty() -> "${status.activeSessions.size} active · Cap ${status.intensityCap}/20"
+            status.toys.isNotEmpty() -> "${status.toys.size} toy(s) ready · Cap ${status.intensityCap}/20"
+            else -> "Ready · Cap ${status.intensityCap}/20"
+        }
+
+    ThemedToolPanel(
+        title = "Lovense Haptics",
+        subtitle = subtitleText,
+        accentColor = if (status.panicStopped || status.isActiveOutput) cs.error else cs.primary,
+        onClose = onClose,
+        modifier = modifier.testTag("lovense_control_sheet"),
+    ) {
+        if (!config.enabled) {
+            Text(
+                text = stringResource(R.string.social_lovense_disabled_notice),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            return@ThemedToolPanel
+        }
+
+        // Primary 1-tap safety shutoff always pinned at top of sheet.
+        ThemedHudChip(
+            label = if (status.panicStopped) "PANIC STOP ENGAGED (Tap to Re-Stop)" else "1-Tap PANIC STOP All Toys",
+            icon = Icons.Filled.StopCircle,
+            active = true,
+            accent = cs.error,
+            onClick = { host.panicStopLovense() },
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .semantics { contentDescription = "Panic stop all Lovense toys immediately" }
+                .testTag("lovense_panic_stop_button"),
+        )
+
+        if (status.panicStopped) {
+            ThemedHudChip(
+                label = "Resume Haptic Output",
+                icon = Icons.Filled.PlayArrow,
+                active = true,
+                accent = cs.primary,
+                onClick = { host.resumeLovense() },
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("lovense_resume_button"),
+            )
+        }
+
+        status.lastError?.takeIf { it.isNotBlank() }?.let { err ->
+            Text(
+                text = stringResource(R.string.social_lovense_last_status, err),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.error,
+            )
+        }
+
+        if (status.toys.isNotEmpty()) {
+            ThemedSectionTitle("Paired Toys (${status.toys.size})")
+            for (toy in status.toys) {
+                val batteryText = if (toy.battery >= 0) "${toy.battery}%" else "—"
+                val stateLabel = if (toy.connected) "Connected" else "Offline"
+                Text(
+                    text = stringResource(R.string.social_lovense_toy_summary, toy.displayName, stateLabel, batteryText),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurface,
+                )
+            }
+        } else {
+            Text(
+                text = stringResource(R.string.social_lovense_no_toys),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+
+        if (status.activeSessions.isNotEmpty()) {
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            ThemedSectionTitle("Active Scripted Objects (${status.activeSessions.size})")
+            LazyColumn(
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 180.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(status.activeSessions, key = { it.objectId }) { active ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = active.objectName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = active.lastCommand,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { host.revokeLovenseObject(active.objectId) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Text(stringResource(R.string.social_lovense_revoke))
+                        }
+                    }
+                }
+            }
+        }
+
+        ThemedHudChip(
+            label = "Disable Lovense",
+            icon = Icons.Filled.Vibration,
+            onClick = {
+                host.setLovenseEnabled(false)
+                onClose()
+            },
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("lovense_disable_button"),
+        )
     }
 }
