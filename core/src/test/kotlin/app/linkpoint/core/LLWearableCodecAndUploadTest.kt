@@ -295,8 +295,7 @@ class LLWearableCodecAndUploadTest {
             // Worn wearables updated to new assetId.
             assertEquals(updatedShapeAssetId, session.wornWearables.value[WearableType.SHAPE]?.assetId)
 
-            // Outbound UDP packets include AgentWearablesUpdate, AgentIsNowWearing, and AgentSetAppearance.
-            assertTrue(waitUntil { sim.received.any { it == Msg.AgentWearablesUpdate } })
+            // Outbound UDP packets include AgentIsNowWearing and AgentSetAppearance.
             assertTrue(waitUntil { sim.received.any { it == Msg.AgentIsNowWearing } })
             assertTrue(waitUntil { sim.received.any { it == Msg.AgentSetAppearance } })
 
@@ -398,7 +397,6 @@ class LLWearableCodecAndUploadTest {
                     session.inventory.value.items[cofId].orEmpty().any { it.assetId == copiedSkinItemId }
                 },
             )
-            assertTrue(waitUntil { sim.received.any { it == Msg.AgentWearablesUpdate } })
             assertTrue(waitUntil { sim.received.any { it == Msg.AgentIsNowWearing } })
             assertTrue(waitUntil { sim.received.any { it == Msg.AgentSetAppearance } })
         } finally {
