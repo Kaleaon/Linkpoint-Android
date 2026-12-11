@@ -843,7 +843,7 @@ class MobileNetworkRecoveryTest {
             s.probeOrReconnectAfterHandover()
 
             assertEquals(ConnectionState.DISCONNECTED, s.state.value)
-            assertTrue(notices.filterIsInstance<ViewerNotice.Disconnected>().isNotEmpty())
+            eventually { notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
             assertEquals("Handover probe must not re-POST consumed seed_capability", 1, seedFetches.get())
             assertNull("Handover escalation must not set activeError", recovery.activeError.value)
             assertTrue(

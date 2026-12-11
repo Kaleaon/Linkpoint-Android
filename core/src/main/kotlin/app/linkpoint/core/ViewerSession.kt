@@ -1455,8 +1455,8 @@ class ViewerSession(
                     "HANDOVER_RECONNECT_ESCALATED",
                     "Simulator did not answer after network handover; escalating to full reconnect",
                 )
-                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
                 teardown()
+                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
             }
         } finally {
             handoverInProgress.set(false)
@@ -1585,12 +1585,12 @@ class ViewerSession(
                                 // acquires a fresh seed instead of looping forever.
                                 _capabilities.value = emptyMap()
                                 environmentBaseUrl = null
+                                teardown()
                                 _notices.tryEmit(
                                     ViewerNotice.Disconnected(
                                         "The region's capabilities expired and could not be restored",
                                     ),
                                 )
-                                teardown()
                                 return@launch
                             }
                             errorRecoveryManager?.enqueueRetryAsync(
@@ -1636,12 +1636,12 @@ class ViewerSession(
                             "Region capabilities expired (${e.message}); disconnecting for re-login",
                         )
                         if (errorRecoveryManager != null) {
+                            teardown()
                             _notices.tryEmit(
                                 ViewerNotice.Disconnected(
                                     "The region's capabilities expired and could not be restored",
                                 ),
                             )
-                            teardown()
                         } else {
                             _notices.tryEmit(ViewerNotice.Error("The event queue is gone (HTTP 404)"))
                         }
@@ -1662,12 +1662,12 @@ class ViewerSession(
                         "Seed capability is gone (probe $seedGoneProbes/$MAX_SEED_GONE_PROBES)",
                     )
                     if (seedGoneProbes > MAX_SEED_GONE_PROBES) {
+                        teardown()
                         _notices.tryEmit(
                             ViewerNotice.Disconnected(
                                 "The region's capabilities expired and could not be restored",
                             ),
                         )
-                        teardown()
                         return@launch
                     }
                     if (seedGoneProbes == 1) {
@@ -2319,8 +2319,11 @@ class ViewerSession(
                 }
             }
             is Incoming.KickUser -> {
-                _notices.tryEmit(ViewerNotice.Disconnected(m.reason.ifBlank { "You were disconnected by the simulator" }))
-                scope.launch { teardown() }
+                val reason = m.reason.ifBlank { "You were disconnected by the simulator" }
+                scope.launch {
+                    teardown()
+                    _notices.tryEmit(ViewerNotice.Disconnected(reason))
+                }
             }
             Incoming.LogoutReply -> logoutDone?.complete(Unit)
             is Incoming.TerrainLayer -> try {
@@ -8546,8 +8549,8 @@ class ViewerSession(
             if (_state.value == ConnectionState.CONNECTED && clock() - c.lastReceivedAt > silenceTimeoutMs) {
                 val recovery = errorRecoveryManager
                 if (recovery == null) {
-                    _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
                     teardown()
+                    _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
                     return
                 }
                 _state.value = ConnectionState.RECONNECTING
@@ -8584,8 +8587,8 @@ class ViewerSession(
                 }
                 if (_state.value == ConnectionState.CONNECTED) continue
                 if (_state.value != ConnectionState.DISCONNECTED) {
-                    _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
                     teardown()
+                    _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
                     return
                 }
             }

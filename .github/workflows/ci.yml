@@ -84,7 +84,9 @@ jobs:
         if: always()
         uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
         with:
-          check_name: Core & MockGrid JUnit Report
+          check_name: |
+            Core JUnit Report
+            MockGrid JUnit Report
           report_paths: |
             core/build/test-results/test/TEST-*.xml
             mockgrid/build/test-results/test/TEST-*.xml
