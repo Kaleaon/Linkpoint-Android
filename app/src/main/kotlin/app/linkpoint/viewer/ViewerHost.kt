@@ -503,6 +503,7 @@ class ViewerHost(
     val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
     /** Opt-in Lovense local bridge configuration (strictly disabled by default). */
     val lovenseConfig = MutableStateFlow(prefs.loadLovenseConfig())
+    val lovenseStatus get() = session.lovenseStatus
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
     val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))
@@ -1642,6 +1643,16 @@ class ViewerHost(
 
     fun resumeLovense() {
         session.lovense.resume()
+    }
+
+    fun lovenseResume() = resumeLovense()
+
+    fun discoverLovenseToys() {
+        scope.launch { runCatching { session.lovense.discoverToys() } }
+    }
+
+    fun sendLovenseTestPulse() {
+        scope.launch { runCatching { session.lovense.sendTestPulse() } }
     }
 
     // ---- Black Dragon–Inspired Avatar Poser Studio ----
@@ -2812,6 +2823,24 @@ class ViewerHost(
                 )
             }
         }
+    }
+
+    /**
+     * Record an accepted inventory offer in the shopping-tools banner.
+     * Delivery into inventory is not confirmed by the accept itself, so the
+     * summary says exactly that instead of claiming the item arrived.
+     */
+    fun recordInventoryDelivery(itemName: String, source: String, itemCount: Int, confirmed: Boolean) {
+        val name = itemName.ifBlank { "Inventory item" }
+        val from = source.ifBlank { "unknown sender" }
+        unpackProgress.value = UnpackProgressState.Done(
+            name,
+            if (confirmed) {
+                "Delivered from $from ($itemCount item(s))."
+            } else {
+                "Accepted from $from ($itemCount item(s)); delivery not yet confirmed — check your inventory."
+            },
+        )
     }
 
     fun deleteUnpackedBox(boxLocalId: Long) {
