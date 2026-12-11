@@ -21,11 +21,26 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
-      - name: Verify executable permissions on gradlew and pre-commit hook
+      - name: Ensure origin/main ref is available for Spotless ratchet
+        run: |
+          if ! git rev-parse --verify origin/main >/dev/null 2>&1; then
+            git fetch --no-tags origin main:refs/remotes/origin/main
+          fi
+
+      - name: Verify executable permissions on gradlew, hooks, and tool scripts
         run: |
           test -x gradlew
-          test -x .githooks/pre-commit
+          for hook_file in .githooks/*; do
+            [ -f "$hook_file" ] || continue
+            test -x "$hook_file"
+          done
+          while IFS= read -r script_file; do
+            [ -z "$script_file" ] && continue
+            test -x "$script_file"
+          done < <(find tools -type f -name '*.sh' | sort)
 
       # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
       # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
@@ -72,6 +87,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
 
+      - name: Run Kotlin style check (Spotless)
+        run: ./gradlew spotlessCheck --build-cache --no-daemon --stacktrace
+
       - name: Run core unit tests and compile mockgrid
         run: ./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon --stacktrace
 
@@ -93,10 +111,17 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v5
 
-      - name: Verify executable permissions on gradlew and pre-commit hook
+      - name: Verify executable permissions on gradlew, hooks, and tool scripts
         run: |
           test -x gradlew
-          test -x .githooks/pre-commit
+          for hook_file in .githooks/*; do
+            [ -f "$hook_file" ] || continue
+            test -x "$hook_file"
+          done
+          while IFS= read -r script_file; do
+            [ -z "$script_file" ] && continue
+            test -x "$script_file"
+          done < <(find tools -type f -name '*.sh' | sort)
 
       # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
       # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
