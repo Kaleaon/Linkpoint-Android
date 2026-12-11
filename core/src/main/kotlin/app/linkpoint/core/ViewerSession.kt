@@ -7636,7 +7636,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y
@@ -8035,10 +8035,10 @@ class ViewerSession(
         val myZ = curPos?.z ?: 30f
         val tx = x.coerceIn(0f, 256f)
         val ty = y.coerceIn(0f, 256f)
-        val tz = (z ?: myZ).coerceIn(0f, 4096f)
+        val tz = z?.coerceIn(0f, 4096f)
         val dx = tx - myX
         val dy = ty - myY
-        val dz = tz - myZ
+        val dz = if (tz != null) tz - myZ else 0f
         val dist = kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
         val destLabel = label?.takeIf { it.isNotBlank() } ?: "(${tx.toInt()}, ${ty.toInt()})"
         autoPilotStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f)
@@ -8097,7 +8097,11 @@ class ViewerSession(
         return kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
     }
 
-    private fun stepAutoPilot() {
+    internal fun setAgentPositionForTest(pos: Vec3) {
+        _agentPosition.value = pos
+    }
+
+    internal fun stepAutoPilot() {
         val ap = _autoPilot.value
         if (ap is AutoPilotState.Idle) return
         if (_state.value != ConnectionState.CONNECTED) {
@@ -8111,7 +8115,7 @@ class ViewerSession(
 
         val tx: Float
         val ty: Float
-        val tz: Float
+        val tz: Float?
         when (ap) {
             is AutoPilotState.WalkingTo -> {
                 tx = ap.targetX
@@ -8130,7 +8134,7 @@ class ViewerSession(
                     coarseAv != null -> {
                         tx = coarseAv.x.toFloat()
                         ty = coarseAv.y.toFloat()
-                        tz = coarseAv.z.toFloat().coerceAtLeast(mz)
+                        tz = coarseAv.z.toFloat()
                     }
                     else -> {
                         stopAutoPilot("${ap.targetName} is no longer nearby")
@@ -8142,15 +8146,22 @@ class ViewerSession(
 
         val dx = tx - mx
         val dy = ty - my
-        val dz = tz - mz
+        val hasTargetZ = tz != null
+        val dz = if (tz != null) tz - mz else 0f
         val horizDist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
-        val totalDist = kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
+        val totalDist = if (hasTargetZ) {
+            kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
+        } else {
+            horizDist
+        }
         val yaw = if (horizDist > 0.05f) kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat() else bodyYaw
+        val wasFlying = (controlFlags and AgentControl.FLY) != 0L
+        val verticalArrived = !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
 
         when (ap) {
             is AutoPilotState.WalkingTo -> {
                 _autoPilot.value = ap.copy(distanceMeters = totalDist)
-                if (horizDist <= autoPilotStopDistance && kotlin.math.abs(dz) <= 3.5f) {
+                if (horizDist <= autoPilotStopDistance && verticalArrived) {
                     stopAutoPilot("Arrived at ${ap.label}")
                     return
                 }
@@ -8158,18 +8169,18 @@ class ViewerSession(
             is AutoPilotState.Following -> {
                 val latestName = names[ap.targetId] ?: ap.targetName
                 _autoPilot.value = ap.copy(targetName = latestName, distanceMeters = totalDist)
-                if (horizDist <= autoPilotStopDistance && kotlin.math.abs(dz) <= 3.5f) {
+                if (horizDist <= autoPilotStopDistance && verticalArrived) {
                     // Within follow distance: face the target and pause walking until they move again.
-                    setMovement(forward = 0, strafe = 0, up = 0, yaw = yaw, fly = false, fromAutoPilot = true)
+                    setMovement(forward = 0, strafe = 0, up = 0, yaw = yaw, fly = wasFlying, fromAutoPilot = true)
                     return
                 }
             }
         }
 
-        val shouldFly = kotlin.math.abs(dz) > 4.0f
+        val shouldFly = hasTargetZ && (wasFlying || kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE)
         val up = when {
-            shouldFly && dz > 2.0f -> 1
-            shouldFly && dz < -2.0f -> -1
+            shouldFly && dz > AUTOPILOT_VERTICAL_THRUST_Z -> 1
+            shouldFly && dz < -AUTOPILOT_VERTICAL_THRUST_Z -> -1
             else -> 0
         }
         val forward = if (horizDist > autoPilotStopDistance) 1 else 0
@@ -8394,6 +8405,8 @@ class ViewerSession(
         private const val MAX_CAP_REFRESHES = 4
         /** Seed-gone re-probes (1+2+4+8s backoff, ~15s total) before disconnecting for re-login. */
         private const val MAX_SEED_GONE_PROBES = 4
+        internal const val AUTOPILOT_ARRIVAL_Z_TOLERANCE = 3.5f
+        internal const val AUTOPILOT_VERTICAL_THRUST_Z = 1.5f
     }
 
     private suspend fun agentUpdateLoop() {

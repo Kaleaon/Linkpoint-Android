@@ -262,12 +262,12 @@ class RlvaSharedFolderAndVisionTest {
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
-                // Wait for region position so distance calculation has avatar coordinates.
+                // Wait for agent position so distance calculation has avatar coordinates.
                 val deadline = System.currentTimeMillis() + 5_000L
-                while (session.region.value?.position == null && System.currentTimeMillis() < deadline) {
+                while (session.agentPosition.value == null && System.currentTimeMillis() < deadline) {
                     delay(20)
                 }
-                val ownPos = session.region.value?.position ?: floatArrayOf(128f, 128f, 25f)
+                val ownPos = session.agentPosition.value ?: Vec3(128f, 128f, 25f)
 
                 val collarId = UUID.randomUUID()
                 val exemptSender = UUID.randomUUID()
@@ -284,8 +284,8 @@ class RlvaSharedFolderAndVisionTest {
                 assertTrue(session.rlvaVisionSphere.value.active)
 
                 // 1. Touch beyond 1.5m is refused; touch within 1.0m succeeds.
-                val farPos = Vec3(ownPos[0] + 5.0f, ownPos[1], ownPos[2])
-                val nearPos = Vec3(ownPos[0] + 1.0f, ownPos[1], ownPos[2])
+                val farPos = Vec3(ownPos.x + 5.0f, ownPos.y, ownPos.z)
+                val nearPos = Vec3(ownPos.x + 1.0f, ownPos.y, ownPos.z)
                 assertFalse(session.touchObject(2L, 0, farPos, Vec3.ZERO, Vec3.ZERO))
                 assertTrue(session.touchObject(2L, 0, nearPos, Vec3.ZERO, Vec3.ZERO))
 
