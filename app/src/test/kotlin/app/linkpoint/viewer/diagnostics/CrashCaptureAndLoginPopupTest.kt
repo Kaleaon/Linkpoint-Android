@@ -702,7 +702,10 @@ class CrashCaptureAndLoginPopupTest {
             assertEquals(BugReportStatus.SENT, sentReport.status)
             assertNull(sentReport.lastUploadError)
             assertTrue(receivedFingerprints.contains(report.fingerprint))
-            assertTrue(receivedAuthHeaders.all { it == "Bearer test-bug-report-key" })
+            assertTrue(
+                "Custom loopback endpoint must not receive embedded app Bearer header",
+                receivedAuthHeaders.all { it == null },
+            )
             assertTrue(receivedBodies.isNotEmpty())
             val uploadedJson = org.json.JSONObject(receivedBodies.last())
             assertEquals(1, uploadedJson.getInt("schema"))
@@ -820,7 +823,7 @@ class CrashCaptureAndLoginPopupTest {
             val dupBatch = runBlocking { reporter.uploadPendingReportsNow() }
             assertEquals(1, dupBatch.sent)
             assertEquals(BugReportStatus.SENT, reporter.reports.value.first { it.id == dupReport.id }.status)
-            assertEquals("Bearer secret-worker-key", authHeaders.last())
+            assertNull("Custom loopback endpoint must not receive embedded app Bearer header", authHeaders.last())
 
             // 2. 401 bad key keeps report queued (PENDING) and aborts rest of batch without tight-looping
             statusQueue += 401 to """{"error":"unauthorized"}"""
@@ -1209,12 +1212,96 @@ class CrashCaptureAndLoginPopupTest {
 
             val (endpoint, body, headers) = capturedCalls.single()
             assertEquals("https://bugs.example.test/v1/report", endpoint)
-            assertEquals("Bearer fake-uploader-key", headers["Authorization"])
+            assertNull("Custom HTTPS endpoint must not receive embedded app Bearer header", headers["Authorization"])
             assertEquals(report.fingerprint, headers["X-Linkpoint-Fingerprint"])
             assertEquals(BugReportSeverity.NON_FATAL_ERROR.name, headers["X-Linkpoint-Severity"])
             assertFalse("Payload must redact secrets", body.contains("tok_should_be_redacted"))
             assertEquals(BugReportStatus.SENT, reporter.reports.value.first { it.id == report.id }.status)
         } finally {
+            reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun bearerAuthHeaderIsScopedStrictlyToDefaultEndpointAndOmittedOnCustomLoopbackEndpoint() {
+        val reportsDir = Files.createTempDirectory("linkpoint-bearer-scope").toFile()
+        val loopbackAuthHeaders = CopyOnWriteArrayList<String?>()
+        val loopbackBodies = CopyOnWriteArrayList<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/ingest") { exchange ->
+            loopbackAuthHeaders += exchange.requestHeaders.getFirst("Authorization")
+            loopbackBodies += exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val resp = """{"ok":true}""".toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, resp.size.toLong())
+            exchange.responseBody.use { it.write(resp) }
+        }
+        server.start()
+
+        try {
+            // 1. Real loopback HTTP upload to custom http://127.0.0.1:<port>/ingest must omit Authorization header
+            val customLoopback = "http://127.0.0.1:${server.address.port}/ingest"
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
+            val prefs = Prefs(sp).apply {
+                bugAutoUploadEnabled = false
+                bugUploadEndpoint = customLoopback
+            }
+            val loopbackReporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "embedded-prod-key-do-not-leak",
+            )
+            loopbackReporter.captureEvent(
+                severity = BugReportSeverity.NON_FATAL_ERROR,
+                title = "Loopback custom endpoint test",
+                message = "Should upload without leaking embedded Bearer key",
+            )!!
+            val loopbackBatch = runBlocking { loopbackReporter.uploadPendingReportsNow() }
+            assertEquals(1, loopbackBatch.sent)
+            assertEquals(1, loopbackAuthHeaders.size)
+            assertEquals(1, loopbackBodies.size)
+            assertNull(
+                "Custom loopback endpoint must not receive embedded Bearer auth header",
+                loopbackAuthHeaders.single(),
+            )
+
+            // 2. Normalized DEFAULT_ENDPOINT matching rules
+            assertTrue(AutoBugReporter.isDefaultEndpoint(AutoBugReporter.DEFAULT_ENDPOINT))
+            assertTrue(AutoBugReporter.isDefaultEndpoint("HTTPS://BUG-REPORT-ENDPOINT.KALAEON.WORKERS.DEV:443/report/"))
+            assertFalse(AutoBugReporter.isDefaultEndpoint(customLoopback))
+            assertFalse(AutoBugReporter.isDefaultEndpoint("https://bug-report-endpoint.kalaeon.workers.dev.evil.test/report"))
+            assertFalse(AutoBugReporter.isDefaultEndpoint("https://bug-report-endpoint.kalaeon.workers.dev/other"))
+            assertFalse(AutoBugReporter.isDefaultEndpoint("https://bug-report-endpoint.kalaeon.workers.dev:8443/report"))
+            assertFalse(AutoBugReporter.isDefaultEndpoint("http://bug-report-endpoint.kalaeon.workers.dev/report"))
+
+            // 3. Explicit DEFAULT_ENDPOINT upload via injected uploader attaches Bearer header
+            val capturedHeaders = CopyOnWriteArrayList<Map<String, String>>()
+            val defaultPrefs = Prefs(CrashTestSharedPreferences(dropAsyncApply = false)).apply {
+                bugAutoUploadEnabled = false
+                bugUploadEndpoint = AutoBugReporter.DEFAULT_ENDPOINT
+            }
+            val defaultReporter = AutoBugReporter(
+                context = null,
+                prefs = defaultPrefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "embedded-prod-key",
+                reportUploader = { _, _, headers ->
+                    capturedHeaders += headers
+                    200
+                },
+            )
+            val defaultReport = defaultReporter.captureEvent(
+                severity = BugReportSeverity.NON_FATAL_ERROR,
+                title = "Default endpoint auth check",
+                message = "Should attach Bearer token for DEFAULT_ENDPOINT",
+            )!!
+            val defaultRes = runBlocking { defaultReporter.uploadReportByIdNow(defaultReport.id) }
+            assertTrue(defaultRes.uploaded)
+            assertEquals("Bearer embedded-prod-key", capturedHeaders.single()["Authorization"])
+        } finally {
+            server.stop(0)
             reportsDir.deleteRecursively()
         }
     }
