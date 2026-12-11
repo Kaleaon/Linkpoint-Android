@@ -475,7 +475,7 @@ fun FriendsScreen(host: ViewerHost) {
                         modifier = Modifier.testTag("friend_request_tp_${f.id}"),
                     )
                     ThemedHudChip(
-                        label = stringResource(R.string.social_people_pay_l),
+                        label = stringResource(R.string.social_people_pay_linden),
                         icon = Icons.Filled.AttachMoney,
                         enabled = f.id != host.session.selfId,
                         onClick = { host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—")) },
