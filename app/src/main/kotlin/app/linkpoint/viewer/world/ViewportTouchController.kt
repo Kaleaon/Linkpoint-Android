@@ -77,7 +77,11 @@ class ViewportTouchController(
                 val touchExploration = worldSv?.isTouchExplorationEnabled() == true
                 val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
                 if (handlePointerUp(pid, x, y, upTimeMs)) {
-                    dispatchTap(v, worldSv, x, y)
+                    worldSv?.recordTapPosition(x, y)
+                    v.performClick()
+                    if (worldSv == null) {
+                        onFallbackTap(v, x, y)
+                    }
                 }
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -91,7 +95,11 @@ class ViewportTouchController(
                 val touchExploration = worldSv?.isTouchExplorationEnabled() == true
                 val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
                 if (handlePointerUp(pid, x, y, upTimeMs)) {
-                    dispatchTap(v, worldSv, x, y)
+                    worldSv?.recordTapPosition(x, y)
+                    v.performClick()
+                    if (worldSv == null) {
+                        onFallbackTap(v, x, y)
+                    }
                 }
             }
         }
@@ -178,16 +186,6 @@ class ViewportTouchController(
             if (idx >= 0) {
                 tapDetector.updateOwnedPointer(pid, e.getX(idx), e.getY(idx))
             }
-        }
-    }
-
-    private fun dispatchTap(v: View, worldSv: WorldSurfaceView?, x: Float, y: Float) {
-        if (worldSv != null) {
-            worldSv.recordTapPosition(x, y)
-            v.performClick()
-        } else {
-            v.performClick()
-            onFallbackTap(v, x, y)
         }
     }
 
