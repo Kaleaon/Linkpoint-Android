@@ -24,7 +24,7 @@ class VoiceSessionTest {
         override var listener: VoiceDataChannelListener? = null
         override var isOpen: Boolean = false
         val sent = CopyOnWriteArrayList<String>()
-        var closed = false
+        @Volatile var closed = false
         override fun send(text: String): Boolean {
             if (!isOpen) return false
             sent += text
@@ -50,7 +50,7 @@ class VoiceSessionTest {
         var updatedIceServers: List<IceServerConfig>? = null
         var micEnabled: Boolean? = null
         var micCaptureAttached: Boolean = true
-        var closed = false
+        @Volatile var closed = false
         /** Hook fired inside createOffer, to gather ICE before the answer exists. */
         var duringOffer: (() -> Unit)? = null
 
@@ -360,7 +360,7 @@ class VoiceSessionTest {
         engine.peers.single().iceFailed()
         eventually { if (s.state.value == VoiceSessionState.FAILED) Unit else null }
         eventually { bodies(http, "https://sim/provision").firstOrNull { it["logout"] == true } }
-        assertTrue(engine.peers.single().closed)
+        eventually { if (engine.peers.single().closed) Unit else null }
         sc.cancel()
     }
 
