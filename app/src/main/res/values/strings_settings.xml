@@ -174,5 +174,8 @@
     <string name="settings_mcp_confirm_rotate_token_title">Rotate MCP Bearer Token?</string>
     <string name="settings_mcp_confirm_rotate_token_message">Immediately invalidates the current Bearer token. Connected MCP clients will need the new token to reconnect.</string>
     <string name="settings_mcp_confirm_clear_audit_title">Clear MCP Audit Log?</string>
-    <string name="settings_mcp_confirm_clear_audit_message">Permanently removes all %1$d recorded MCP tool-call audit entries.</string>
+    <plurals name="settings_mcp_confirm_clear_audit_message">
+        <item quantity="one">Permanently removes %1$d recorded MCP tool-call audit entry.</item>
+        <item quantity="other">Permanently removes all %1$d recorded MCP tool-call audit entries.</item>
+    </plurals>
 </resources>

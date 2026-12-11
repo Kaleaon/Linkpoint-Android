@@ -2835,4 +2835,17 @@ class ViewerHost(
             unpackProgress.value = UnpackProgressState.Idle
         }
     }
+
+    /** Records an accepted inventory offer delivery for diagnostics/tracking. */
+    fun recordInventoryDelivery(
+        itemName: String,
+        source: String,
+        itemCount: Int = 1,
+        confirmed: Boolean = false,
+    ) {
+        android.util.Log.i(
+            "Linkpoint",
+            "Inventory delivery ($itemCount, confirmed=$confirmed): $itemName from $source",
+        )
+    }
 }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
@@ -790,7 +791,7 @@ fun McpControlCenterScreen(
     if (showClearAuditConfirm) {
         ConfirmDestructiveDialog(
             title = stringResource(R.string.settings_mcp_confirm_clear_audit_title),
-            message = stringResource(R.string.settings_mcp_confirm_clear_audit_message, auditLog.size),
+            message = pluralStringResource(R.plurals.settings_mcp_confirm_clear_audit_message, auditLog.size, auditLog.size),
             confirmLabel = stringResource(R.string.settings_cache_settings_clear),
             onConfirm = {
                 showClearAuditConfirm = false

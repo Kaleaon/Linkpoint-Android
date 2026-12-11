@@ -120,6 +120,9 @@ android {
         warningsAsErrors = true
         checkReleaseBuilds = true
         informational += "LintBaseline"
+        // androidx.lifecycle:lifecycle-runtime:2.9.1 ships a custom lint jar referencing
+        // KtLightModifierList#getKotlinOrigin(), removed in AGP 9.5.3 / Kotlin 2.5.0.
+        informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
         baseline = file("lint-baseline.xml")
     }

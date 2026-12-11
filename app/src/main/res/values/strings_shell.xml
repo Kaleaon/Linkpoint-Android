@@ -226,7 +226,10 @@
     <string name="shell_root_confirm_logout_title">Log Out?</string>
     <string name="shell_root_confirm_logout_message">Disconnect from the current Second Life / OpenSim session and return to the login screen?</string>
     <string name="shell_more_contact_deleted_undo">Deleted contact \"%1$s\"</string>
-    <string name="shell_bug_report_cleared_undo">Cleared %1$d captured report(s)</string>
+    <plurals name="shell_bug_report_cleared_undo">
+        <item quantity="one">Cleared %1$d captured report</item>
+        <item quantity="other">Cleared %1$d captured reports</item>
+    </plurals>
     <string name="shell_bug_report_confirm_clear_shader_cache_title">Clear Shader Cache?</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_message">Deletes all compiled mobile .filamat shader cache files. They will be recompiled on the next 3D view load.</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_action">Clear Cache</string>

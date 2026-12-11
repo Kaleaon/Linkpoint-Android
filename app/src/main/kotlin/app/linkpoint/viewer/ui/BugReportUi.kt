@@ -1232,7 +1232,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                 val snapshot = host.bugReporter.snapshotReports()
                                 val clearedCount = snapshot.reports.size
                                 host.bugReporter.clearAll()
-                                val msg = ctx.getString(R.string.shell_bug_report_cleared_undo, clearedCount)
+                                val msg = ctx.resources.getQuantityString(R.plurals.shell_bug_report_cleared_undo, clearedCount, clearedCount)
                                 val undoLabel = ctx.getString(R.string.shell_undo_action)
                                 scope.launch {
                                     showUndoSnackbar(snack, msg, undoLabel) {
