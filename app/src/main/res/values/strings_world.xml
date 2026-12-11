@@ -218,4 +218,11 @@
     <string name="world_hud_pan_down_cd">Move HUD down</string>
     <string name="world_hud_pan_left_cd">Move HUD left</string>
     <string name="world_hud_pan_right_cd">Move HUD right</string>
+    <string name="world_phototools_sky_env_locked_rlva">Sky &amp; environment edits locked by RLVa (@setenv=n)</string>
+    <string name="world_sound_region_command">Region command: %1$s</string>
+    <string name="world_sound_state_playing">playing</string>
+    <string name="world_sound_state_paused">paused</string>
+    <string name="world_sound_state_stopped">stopped</string>
+    <string name="world_sound_region_command_at_seconds">" at %1$.0f s"</string>
+    <string name="world_action_buy_linden">Buy L$%1$d</string>
 </resources>
