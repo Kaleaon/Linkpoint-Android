@@ -11,10 +11,67 @@ Every `pull_request` and `push` to `main` (including documentation-only PRs so r
 
 Both workflows cache Gradle state via `gradle/actions/setup-gradle@v5` and cache `$ANDROID_HOME/platforms/android-37.0` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5` (re-accepting SDK licenses on every run while skipping `sdkmanager` package downloads on cache hits). On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
-To enable the matching local pre-commit guardrail in your clone:
+To enable the matching local `pre-commit` and `pre-push` guardrails (which run local checks before committing and reject direct pushes to `refs/heads/main`) in your clone:
 
 ```sh
 ./gradlew installGitHooks   # or: git config core.hooksPath .githooks
+```
+
+## Branch protection (`main` ruleset)
+
+`main` is intended to be protected by a GitHub repository ruleset targeting `refs/heads/main` with:
+
+- Pull requests required before merging
+- Force pushes and branch deletions blocked
+- Required status checks from `.github/workflows/ci.yml`:
+  - `Core & MockGrid JVM Tests`
+  - `Android App Unit Tests, Lint & Debug APK`
+- Admin/actor bypass disabled (`bypass_actors: []`)
+
+To create or verify the ruleset via GitHub CLI (`gh`):
+
+```sh
+gh api --method POST repos/Kaleaon/Linkpoint-Android/rulesets --input - <<'EOF'
+{
+  "name": "Protect main",
+  "target": "branch",
+  "enforcement": "active",
+  "bypass_actors": [],
+  "conditions": {
+    "ref_name": {
+      "include": ["refs/heads/main"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    { "type": "deletion" },
+    { "type": "non_fast_forward" },
+    {
+      "type": "pull_request",
+      "parameters": {
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": false,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": false
+      }
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": false,
+        "required_status_checks": [
+          { "context": "Core & MockGrid JVM Tests" },
+          { "context": "Android App Unit Tests, Lint & Debug APK" }
+        ]
+      }
+    }
+  ]
+}
+EOF
+
+# Verify active rulesets
+gh api repos/Kaleaon/Linkpoint-Android/rulesets
 ```
 
 ## Automatic release publishing (`.github/workflows/publish.yml`)

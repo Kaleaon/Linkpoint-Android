@@ -25,9 +25,9 @@ CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build t
   Needs `dotnet-sdk-8.0` and `libgdiplus`. Exit code is the result; `LIVE ...` lines in the Gradle output show what was measured.
 - Live tests are in `core/src/test/kotlin/app/linkpoint/core/OpenSimLiveTest.kt` and skip themselves unless `OPENSIM_LOGIN_URL` is set.
 
-## Pre-commit hook
+## Git hooks (`pre-commit` & `pre-push`)
 
-Enable the tracked Git pre-commit guardrail once per clone (configures `core.hooksPath = .githooks` and ensures `gradlew` + `.githooks/pre-commit` are executable):
+Enable the tracked Git guardrails once per clone (configures `core.hooksPath = .githooks` and ensures `gradlew`, `.githooks/pre-commit`, and `.githooks/pre-push` are executable; `pre-push` rejects direct pushes to `refs/heads/main`):
 
 ```sh
 ./gradlew installGitHooks   # or: git config core.hooksPath .githooks

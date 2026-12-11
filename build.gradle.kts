@@ -12,9 +12,11 @@ tasks.register<Exec>("installGitHooks") {
     workingDir = layout.projectDirectory.asFile
     val gradlewFile = layout.projectDirectory.file("gradlew").asFile
     val preCommitFile = layout.projectDirectory.file(".githooks/pre-commit").asFile
+    val prePushFile = layout.projectDirectory.file(".githooks/pre-push").asFile
     doFirst {
         if (gradlewFile.exists()) gradlewFile.setExecutable(true)
         if (preCommitFile.exists()) preCommitFile.setExecutable(true)
+        if (prePushFile.exists()) prePushFile.setExecutable(true)
     }
     commandLine("git", "config", "core.hooksPath", ".githooks")
 }
