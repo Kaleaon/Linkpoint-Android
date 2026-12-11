@@ -740,7 +740,7 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    modifier = Modifier.fillMaxWidth().worldTextInputFocus().testTag("shape_search"),
+                    modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput).testTag("shape_search"),
                     singleLine = true,
                     placeholder = { Text("Search ${VisualParams.EDITABLE_SLIDERS.size} shape sliders…") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
