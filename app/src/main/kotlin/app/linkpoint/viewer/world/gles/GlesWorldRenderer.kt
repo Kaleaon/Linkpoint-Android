@@ -159,6 +159,12 @@ class GlesWorldRenderer(
     @Volatile override var weatherSettings: app.linkpoint.core.env.WeatherSettings = app.linkpoint.core.env.WeatherSettings.DEFAULT
     @Volatile override var cinematicLook: app.linkpoint.core.scene.CinematicLookSettings = app.linkpoint.core.scene.CinematicLookSettings.DEFAULT
     @Volatile override var avatarPoseState: app.linkpoint.core.scene.AvatarPoseState = app.linkpoint.core.scene.AvatarPoseState.INACTIVE
+        set(value) {
+            if (field != value) {
+                field = value
+                avatarTracker.selfPoserOverrides = AvatarPoser.toQuaternionMap(value)
+            }
+        }
     @Volatile override var latestWeatherFrame: app.linkpoint.core.env.WeatherFrame = app.linkpoint.core.env.WeatherFrame.CLEAR
         private set
 
@@ -1270,6 +1276,27 @@ class GlesWorldRenderer(
 
     private fun stepDynamicGeometry(dt: Float) {
         var drawCacheInvalidated = false
+        fun reskinRiggedIfNeeded(d: GlesDrawnObject, ownerLocalId: Long, isAnimesh: Boolean) {
+            val decoded = d.riggedDecoded ?: return
+            val skin = decoded.skin ?: return
+            val pose: AvatarPose
+            val poseRevision: Long
+            if (isAnimesh) {
+                val st = avatarTracker.animeshStateFor(ownerLocalId) ?: return
+                pose = st.pose
+                poseRevision = st.poseRevision
+            } else {
+                val st = avatarTracker.stateFor(ownerLocalId) ?: return
+                if (st.jellyDolled) return
+                pose = st.pose
+                poseRevision = st.poseRevision
+            }
+            if (d.appliedPoseRevision != poseRevision) {
+                updateRiggedPose(d, skin, pose, decoded.faces)
+                d.appliedPoseRevision = poseRevision
+                drawCacheInvalidated = true
+            }
+        }
         for ((localId, d) in drawn.entries) {
             val o = session.scene.get(localId) ?: continue
             if (o.isAvatar) {
@@ -1308,12 +1335,7 @@ class GlesWorldRenderer(
                     }
                 }
                 if (d.isRiggedAttachment && d.riggedDecoded?.skin != null) {
-                    val st = avatarTracker.stateFor(d.ownerAvatarLocalId) ?: continue
-                    if (d.appliedPoseRevision != st.poseRevision) {
-                        updateRiggedPose(d, d.riggedDecoded.skin!!, st.pose, d.riggedDecoded.faces)
-                        d.appliedPoseRevision = st.poseRevision
-                        drawCacheInvalidated = true
-                    }
+                    reskinRiggedIfNeeded(d, d.ownerAvatarLocalId, isAnimesh = false)
                 } else if (d.baseFlexMesh != null && o.flexible != null && dt > 0f) {
                     val flex = o.flexible!!
                     for (i in d.faces.indices) {
@@ -1328,13 +1350,7 @@ class GlesWorldRenderer(
                     }
                 }
             } else if (d.isAnimesh && d.riggedDecoded?.skin != null) {
-                val rev = avatarTracker.animeshPoseRevision(localId)
-                val pose = avatarTracker.animeshPoseFor(localId) ?: continue
-                if (d.appliedPoseRevision != rev) {
-                    updateRiggedPose(d, d.riggedDecoded.skin!!, pose, d.riggedDecoded.faces)
-                    d.appliedPoseRevision = rev
-                    drawCacheInvalidated = true
-                }
+                reskinRiggedIfNeeded(d, localId, isAnimesh = true)
             } else if (d.baseFlexMesh != null && o.flexible != null && dt > 0f) {
                 val flex = o.flexible!!
                 for (i in d.faces.indices) {
