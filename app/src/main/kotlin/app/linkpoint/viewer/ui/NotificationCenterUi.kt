@@ -1005,7 +1005,43 @@ private fun NotificationCard(
                         }
 
                         NotificationKind.SIMULATOR_ALERT -> {
-                            DismissActionRow { host.session.dismissNotification(item.id) }
+                            if (RegionRestartAlertDetector.isRegionRestartAlert(item)) {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            host.session.teleportHome()
+                                            host.session.dismissNotification(item.id)
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("notif_region_restart_teleport_home"),
+                                    ) {
+                                        Text("TELEPORT HOME")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { host.session.dismissNotification(item.id) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("notif_region_restart_stay"),
+                                    ) {
+                                        Text("STAY")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { host.session.dismissNotification(item.id) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("notif_region_restart_dismiss"),
+                                    ) {
+                                        Text("DISMISS")
+                                    }
+                                }
+                            } else {
+                                DismissActionRow { host.session.dismissNotification(item.id) }
+                            }
                         }
                     }
                 }

@@ -61,12 +61,14 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import coil3.compose.AsyncImage
 import java.util.UUID
 import kotlin.math.PI
@@ -271,6 +273,9 @@ fun FriendsScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsState()
     val contacts by host.contacts.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val peopleEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_PEOPLE) }
+    val activePeopleSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_PEOPLE] ?: "all"
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriend by remember { mutableStateOf<Friend?>(null) }
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
@@ -331,13 +336,32 @@ fun FriendsScreen(host: ViewerHost) {
                 Text(stringResource(R.string.social_people_my_profile))
             }
         }
+        ThemedSegmentedSubViewBar(
+            entries = peopleEntries,
+            selectedId = activePeopleSubView,
+            onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_PEOPLE, it) },
+            testTagProvider = { entry -> "people_tab_${entry.id}" },
+        )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        if (friends.isEmpty()) {
+        val filteredFriends = remember(friends, activePeopleSubView) {
+            when (activePeopleSubView) {
+                "online" -> friends.filter { it.online == true }
+                "offline" -> friends.filter { it.online != true }
+                else -> friends
+            }
+        }
+        if (filteredFriends.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                Empty("The grid sent no friends list.")
+                Empty(
+                    when (activePeopleSubView) {
+                        "online" -> "No friends online right now."
+                        "offline" -> "No offline friends."
+                        else -> "The grid sent no friends list."
+                    },
+                )
             }
         } else {
-            val sorted = friends.sortedWith(compareByDescending<Friend> { it.online == true }.thenBy { it.name ?: "~" })
+            val sorted = filteredFriends.sortedWith(compareByDescending<Friend> { it.online == true }.thenBy { it.name ?: "~" })
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                 items(sorted, key = { it.id }) { f ->
                     val saved = contacts.any { it.id == f.id.toString() }
@@ -486,9 +510,20 @@ fun FriendsScreen(host: ViewerHost) {
 
 @Composable
 fun RadarScreen(host: ViewerHost) {
-    val nearby by host.session.nearby.collectAsState()
+    val rawNearby by host.session.nearby.collectAsState()
     val region by host.session.region.collectAsState()
     val friends by host.session.friends.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val radarEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_RADAR) }
+    val activeRadarSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_RADAR] ?: "nearby"
+    val nearby = remember(rawNearby, friends, activeRadarSubView) {
+        if (activeRadarSubView == "friends") {
+            val friendIds = friends.mapTo(HashSet()) { it.id }
+            rawNearby.filter { it.id in friendIds }
+        } else {
+            rawNearby
+        }
+    }
     val mutedIds by host.session.mutedIds.collectAsState()
     val autoPilot by host.session.autoPilot.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
@@ -1271,21 +1306,29 @@ fun RadarScreen(host: ViewerHost) {
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val availW = maxWidth
-        val availH = maxHeight
-        if (availW >= 600.dp) {
-            Row(Modifier.fillMaxSize()) {
-                val plotSize = minOf(availH, availW * 0.45f)
-                radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically))
-                VerticalDivider(color = cs.outlineVariant)
-                nearbyList(Modifier.weight(1f).fillMaxHeight())
-            }
-        } else {
-            val plotSize = minOf(availW, availH * 0.42f)
-            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                radarPlot(Modifier.size(plotSize))
-                nearbyList(Modifier.weight(1f).fillMaxWidth())
+    Column(Modifier.fillMaxSize()) {
+        ThemedSegmentedSubViewBar(
+            entries = radarEntries,
+            selectedId = activeRadarSubView,
+            onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, it) },
+            testTagProvider = { entry -> "radar_tab_${entry.id}" },
+        )
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val availW = maxWidth
+            val availH = maxHeight
+            if (availW >= 600.dp) {
+                Row(Modifier.fillMaxSize()) {
+                    val plotSize = minOf(availH, availW * 0.45f)
+                    radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically))
+                    VerticalDivider(color = cs.outlineVariant)
+                    nearbyList(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                val plotSize = minOf(availW, availH * 0.42f)
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    radarPlot(Modifier.size(plotSize))
+                    nearbyList(Modifier.weight(1f).fillMaxWidth())
+                }
             }
         }
     }

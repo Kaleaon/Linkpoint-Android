@@ -39,6 +39,7 @@ import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.draw.clip
@@ -47,6 +48,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.delay
 import java.text.DateFormat
@@ -60,13 +62,19 @@ fun ChatScreen(host: ViewerHost) {
     val mutedIds by host.session.mutedIds.collectAsState()
     val target by host.imTarget.collectAsState()
     val groupTarget by host.groupTarget.collectAsState()
-    var mode by rememberSaveable { mutableIntStateOf(0) }
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val chatEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_CHAT) }
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CHAT] ?: "local"
     val coalescer = remember { ChatAnnouncementCoalescer() }
     var liveAnnouncement by remember { mutableStateOf("") }
     var pendingVersion by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(target) { if (target != null) mode = 1 }
-    LaunchedEffect(groupTarget) { if (groupTarget != null) mode = 2 }
+    LaunchedEffect(target) {
+        if (target != null) host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+    }
+    LaunchedEffect(groupTarget) {
+        if (groupTarget != null) host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+    }
 
     LaunchedEffect(chat, mutedIds) {
         if (coalescer.ingest(chat, mutedIds)) {
@@ -127,14 +135,28 @@ fun ChatScreen(host: ViewerHost) {
                     )
                 }
             }
-            SecondaryTabRow(selectedTabIndex = mode) {
-                Tab(mode == 0, { mode = 0 }, text = { Text(stringResource(R.string.social_chat_local)) }, modifier = Modifier.testTag("chat_tab_local"))
-                Tab(mode == 1, { mode = 1 }, text = { Text(stringResource(R.string.social_chat_messages)) }, modifier = Modifier.testTag("chat_tab_messages"))
-                Tab(mode == 2, { mode = 2 }, text = { Text(stringResource(R.string.social_chat_groups)) }, modifier = Modifier.testTag("chat_tab_groups"))
-            }
-            when (mode) {
-                0 -> LocalChat(host, chat.filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM })
-                1 -> Messages(host, chat.filter { it.kind == ChatKind.IM }, target)
+            ThemedSegmentedSubViewBar(
+                entries = chatEntries,
+                selectedId = activeSubView,
+                onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, it) },
+                labelProvider = { entry ->
+                    when (entry.id) {
+                        "local" -> stringResource(R.string.social_chat_local)
+                        "im" -> stringResource(R.string.social_chat_messages)
+                        else -> stringResource(R.string.social_chat_groups)
+                    }
+                },
+                testTagProvider = { entry ->
+                    when (entry.id) {
+                        "local" -> "chat_tab_local"
+                        "im" -> "chat_tab_messages"
+                        else -> "chat_tab_groups"
+                    }
+                },
+            )
+            when (activeSubView) {
+                "local" -> LocalChat(host, chat.filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM })
+                "im" -> Messages(host, chat.filter { it.kind == ChatKind.IM }, target)
                 else -> GroupsChat(host, groupTarget)
             }
         }

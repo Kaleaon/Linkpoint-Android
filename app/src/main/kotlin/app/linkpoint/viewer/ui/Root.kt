@@ -55,7 +55,9 @@ import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -190,7 +192,6 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
 
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
-    val paymentTarget by host.paymentTarget.collectAsState()
     val profileTarget by host.profileTarget.collectAsState()
     val snack = remember { SnackbarHostState() }
     val imTarget by host.imTarget.collectAsState()
@@ -299,24 +300,8 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val activeContent = remember(host) {
         movableContentOf { currentTab: Tab, isZen: Boolean, toggleZen: () -> Unit ->
             val autoPilot by session.autoPilot.collectAsState()
-            val doNotDisturb by session.doNotDisturb.collectAsState()
             Box(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize()) {
-                    if (!isZen) {
-                        if (!doNotDisturb) {
-                            OffersBanner(host)
-                        }
-                        if (currentTab != Tab.RADAR) {
-                            AutoPilotStatusBanner(
-                                autoPilot = autoPilot,
-                                onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
-                            )
-                        }
-                        ScriptPermissionBanner(host)
-                        if (!doNotDisturb) {
-                            ScriptDialogCard(host)
-                        }
-                    }
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val availWidth = maxWidth
                         val useSplitCockpit = currentTab == Tab.WORLD && !isZen && availWidth >= 840.dp && splitCockpitEnabled
@@ -381,6 +366,25 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     recentLocations = recentTeleportLocations,
                     onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
                     onClearRecentHistory = { host.clearRecentTeleportLocations() },
+                )
+                if (!isZen && currentTab != Tab.RADAR) {
+                    AutoPilotFloatingChip(
+                        autoPilot = autoPilot,
+                        onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                }
+                SystemDialogSheetHost(
+                    host = host,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    isZen = isZen,
+                    renderPaymentModal = { target ->
+                        LindenPaymentModal(
+                            host = host,
+                            target = target,
+                            onDismiss = host::dismissPaymentModal,
+                        )
+                    },
                 )
             }
         }
@@ -706,13 +710,6 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     }
     if (showBalanceDialog) {
         BalanceAndPaymentsDialog(host = host, onDismiss = { showBalanceDialog = false })
-    }
-    paymentTarget?.let { target ->
-        LindenPaymentModal(
-            host = host,
-            target = target,
-            onDismiss = host::dismissPaymentModal,
-        )
     }
     profileTarget?.let { (id, name) ->
         ProfileDialog(
@@ -1649,6 +1646,9 @@ private fun LcarsSplitFrameShell(
                         .selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
+                    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+                    val activeMoreSubscreen by host.activeMoreSubscreen.collectAsState()
+                    val activeWorldToolName by host.activeWorldToolName.collectAsState()
                     Tab.entries.forEachIndexed { idx, t ->
                         val active = selectedTab == t
                         val bg = if (active) cs.onBackground else blockColors[idx % blockColors.size]
@@ -1700,6 +1700,81 @@ private fun LcarsSplitFrameShell(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                        if (active) {
+                            val subViewKey = when {
+                                t == Tab.MORE && activeMoreSubscreen == "OUTFITS" -> ScreenSubViewRegistry.SCREEN_OUTFITS
+                                t == Tab.WORLD && activeWorldToolName == "BUILD_STUDIO" -> ScreenSubViewRegistry.SCREEN_BUILD
+                                else -> t.name
+                            }
+                            val subEntries = host.subViews.entriesFor(subViewKey)
+                            if (subEntries.isNotEmpty()) {
+                                val selectedSubId = subViewSelections[subViewKey] ?: subEntries.first().id
+                                val activeSubBg = cs.primaryContainer
+                                val activeSubFg = ColorContrast.bestOnColor(
+                                    container = activeSubBg,
+                                    preferred = cs.onPrimaryContainer,
+                                    alternate = Color.Black,
+                                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 10.dp)
+                                        .selectableGroup()
+                                        .testTag("lcars_subview_group_${subViewKey.lowercase()}"),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    subEntries.forEach { entry ->
+                                        val isSubActive = entry.id == selectedSubId
+                                        val segBg = if (isSubActive) activeSubBg else cs.surfaceContainerHigh
+                                        val segFg = if (isSubActive) activeSubFg else cs.onSurfaceVariant
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .clip(
+                                                    RoundedCornerShape(
+                                                        topStart = 2.dp,
+                                                        bottomStart = 2.dp,
+                                                        topEnd = 14.dp,
+                                                        bottomEnd = 14.dp,
+                                                    ),
+                                                )
+                                                .background(segBg)
+                                                .selectable(
+                                                    selected = isSubActive,
+                                                    onClick = { host.subViews.select(subViewKey, entry.id) },
+                                                    role = Role.Tab,
+                                                )
+                                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                                .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = entry.shortLabel.uppercase(),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = segFg,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (entry.code.isNotBlank()) {
+                                                Text(
+                                                    text = entry.code,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 8.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = segFg.copy(alpha = 0.75f),
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     // Decorative LCARS lower spine fill block anchoring the vertical column

@@ -362,8 +362,23 @@ fun WorldScreen(
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
     var quickTouchBanner by remember { mutableStateOf<Pair<PickHit, String>?>(null) }
     var activeTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val worldSubView = subViewSelections[app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_WORLD] ?: "cam"
+    LaunchedEffect(worldSubView) {
+        when (worldSubView) {
+            "gfx" -> activeTool = ActiveWorldTool.QUICK_PREFS
+            "cam" -> if (activeTool == ActiveWorldTool.QUICK_PREFS) {
+                activeTool = ActiveWorldTool.NONE
+            }
+        }
+    }
     LaunchedEffect(activeTool) {
         host.reportWorldTool(activeTool.name)
+        if (activeTool == ActiveWorldTool.NONE &&
+            host.subViews.activeSubView(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_WORLD) == "gfx"
+        ) {
+            host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_WORLD, "cam")
+        }
     }
     val mcpWorldToolReq by host.pendingWorldToolNavigation.collectAsState()
     LaunchedEffect(mcpWorldToolReq) {

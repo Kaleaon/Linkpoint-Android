@@ -70,11 +70,13 @@ import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -98,24 +100,29 @@ fun OutfitsAppearanceScreen(
     host: ViewerHost,
     modifier: Modifier = Modifier,
 ) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val outfitEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_OUTFITS) }
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OUTFITS] ?: "outfits"
     Column(modifier = modifier.fillMaxSize()) {
-        SecondaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
-            Tab(
-                selected = tab == 0,
-                onClick = { tab = 0 },
-                text = { Text(stringResource(R.string.settings_outfits_appearance_outfits)) },
-                modifier = Modifier.testTag("outfits_tab_outfits"),
-            )
-            Tab(
-                selected = tab == 1,
-                onClick = { tab = 1 },
-                text = { Text(stringResource(R.string.settings_outfits_appearance_body_shape)) },
-                modifier = Modifier.testTag("outfits_tab_shape"),
-            )
-        }
-        when (tab) {
-            0 -> OutfitsAndWornTab(host)
+        ThemedSegmentedSubViewBar(
+            entries = outfitEntries,
+            selectedId = activeSubView,
+            onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, it) },
+            labelProvider = { entry ->
+                when (entry.id) {
+                    "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
+                    else -> stringResource(R.string.settings_outfits_appearance_body_shape)
+                }
+            },
+            testTagProvider = { entry ->
+                when (entry.id) {
+                    "outfits" -> "outfits_tab_outfits"
+                    else -> "outfits_tab_shape"
+                }
+            },
+        )
+        when (activeSubView) {
+            "outfits" -> OutfitsAndWornTab(host)
             else -> BodyShapeSlidersTab(host)
         }
     }

@@ -118,9 +118,14 @@ fun BuildStudioSheet(
             BuildStudioTab.CONTENTS,
         )
     }
-    var activeTab by remember(selectedObject?.localId, initialTab) {
-        mutableStateOf(if (initialTab in availableTabs) initialTab else availableTabs.first())
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    LaunchedEffect(selectedObject?.localId, initialTab) {
+        val target = if (initialTab in availableTabs) initialTab else availableTabs.first()
+        host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD, target.name.lowercase())
     }
+    val activeBuildId = subViewSelections[app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD]
+    val activeTab = availableTabs.firstOrNull { it.name.equals(activeBuildId, ignoreCase = true) }
+        ?: availableTabs.first()
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var editingScript by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var viewingNotecard by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -139,16 +144,25 @@ fun BuildStudioSheet(
         modifier = modifier.testTag("build_studio_sheet"),
     ) {
         if (availableTabs.size > 1) {
-            TabRow(selectedTabIndex = availableTabs.indexOf(activeTab).coerceAtLeast(0)) {
-                availableTabs.forEach { tab ->
-                    Tab(
-                        selected = activeTab == tab,
-                        onClick = { activeTab = tab },
-                        text = { Text(tab.label, maxLines = 1) },
-                        modifier = Modifier.testTag("build_tab_${tab.name.lowercase()}"),
+            val entries = remember(availableTabs) {
+                availableTabs.mapIndexed { idx, tab ->
+                    app.linkpoint.viewer.SubViewEntry(
+                        id = tab.name.lowercase(),
+                        label = tab.label,
+                        shortLabel = tab.label.take(3).uppercase(),
+                        code = "0${idx + 1}",
                     )
                 }
             }
+            app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar(
+                entries = entries,
+                selectedId = activeTab.name.lowercase(),
+                onSelect = { id ->
+                    host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD, id)
+                },
+                scrollable = true,
+                testTagProvider = { entry -> "build_tab_${entry.id}" },
+            )
         }
 
         Column(
