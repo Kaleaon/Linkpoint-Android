@@ -6,6 +6,8 @@ import app.linkpoint.viewer.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,17 +28,14 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -65,6 +64,8 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 /**
  * Runs an outfit Wear/Add coroutine action at the UI boundary so recoverable inventory or network
@@ -139,6 +140,7 @@ fun OutfitsAppearanceScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OutfitsAndWornTab(host: ViewerHost) {
     val inv by host.session.inventory.collectAsState()
@@ -290,54 +292,66 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 color = cs.surfaceContainerLow,
                 border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary)
-                    Text(
-                        text = folder.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ThemedHudChip(
-                        label = "Wear",
-                        icon = Icons.Filled.Checkroom,
-                        active = true,
-                        onClick = {
-                            scope.launch {
-                                status = executeOutfitWearAction(folder.name, replace = true) {
-                                    host.session.wearOutfitFolder(folder.id, replace = true)
-                                }
-                            }
-                        },
-                        modifier = Modifier.testTag("outfit_wear_${folder.id}"),
-                    )
-                    ThemedHudChip(
-                        label = "Add",
-                        onClick = {
-                            scope.launch {
-                                status = executeOutfitWearAction(folder.name, replace = false) {
-                                    host.session.wearOutfitFolder(folder.id, replace = false)
-                                }
-                            }
-                        },
-                        modifier = Modifier.testTag("outfit_add_${folder.id}"),
-                    )
-                    IconButton(
-                        onClick = { renameTarget = folder },
-                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_rename_${folder.id}"),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Rename outfit", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary)
+                        Text(
+                            text = folder.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
-                    IconButton(
-                        onClick = { deleteTarget = folder },
-                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_delete_${folder.id}"),
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete outfit", tint = cs.error, modifier = Modifier.size(18.dp))
+                        ThemedHudChip(
+                            label = "Wear",
+                            icon = Icons.Filled.Checkroom,
+                            active = true,
+                            onClick = {
+                                scope.launch {
+                                    status = executeOutfitWearAction(folder.name, replace = true) {
+                                        host.session.wearOutfitFolder(folder.id, replace = true)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_wear_${folder.id}"),
+                        )
+                        ThemedHudChip(
+                            label = "Add",
+                            onClick = {
+                                scope.launch {
+                                    status = executeOutfitWearAction(folder.name, replace = false) {
+                                        host.session.wearOutfitFolder(folder.id, replace = false)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_add_${folder.id}"),
+                        )
+                        IconButton(
+                            onClick = { renameTarget = folder },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfit_rename_${folder.id}"),
+                        ) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Rename outfit", modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(
+                            onClick = { deleteTarget = folder },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfit_delete_${folder.id}"),
+                        ) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete outfit", tint = cs.error, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
@@ -481,7 +495,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             title = { Text(stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name)) },
             text = { Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and)) },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         try {
                             host.session.purgeInventoryFolder(pendingDelete.id)
@@ -496,7 +510,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 ) { Text(stringResource(R.string.settings_outfits_appearance_delete_2)) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+                ThemedButton(onClick = { deleteTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
         )
     }
@@ -543,14 +557,15 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = {
                             applyParams(VisualParams.defaultParams())
                             syncStatus = "Reset local shape sliders"
                         },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.settings_outfits_appearance_reset_neutral)) }
-                    Button(
+                    ThemedButton(
                         onClick = {
                             host.session.syncAvatarAppearance(params)
                             syncStatus = "Synced body shape to grid"
