@@ -89,7 +89,7 @@ class OpenXrSessionManager(private val context: Context) : SensorEventListener {
 
     /** Zero the current head pose so the user's current direction becomes forward. */
     fun recenter() {
-        baseOrientationInv = conjugate(lastRawQuat)
+        baseOrientationInv = lastRawQuat.inverse()
         currentDeltaQuat = Quat.IDENTITY
         onHeadPose?.invoke(Quat.IDENTITY)
         _status.value = _status.value.copy(headYawDeg = 0f, headPitchDeg = 0f)
@@ -100,10 +100,10 @@ class OpenXrSessionManager(private val context: Context) : SensorEventListener {
         val qArr = FloatArray(4)
         SensorManager.getQuaternionFromVector(qArr, event.values)
         // Android returns [w, x, y, z] in ENU (Z-up) space — matches Second Life's Z-up world frame.
-        val raw = normalize(Quat(qArr[1], qArr[2], qArr[3], qArr[0]))
+        val raw = Quat(qArr[1], qArr[2], qArr[3], qArr[0]).normalized()
         lastRawQuat = raw
-        val invBase = baseOrientationInv ?: conjugate(raw).also { baseOrientationInv = it }
-        val delta = normalize(invBase * raw)
+        val invBase = baseOrientationInv ?: raw.inverse().also { baseOrientationInv = it }
+        val delta = (invBase * raw).normalized()
         currentDeltaQuat = delta
         onHeadPose?.invoke(delta)
 
@@ -117,11 +117,6 @@ class OpenXrSessionManager(private val context: Context) : SensorEventListener {
         )
     }
 
-    private fun normalize(q: Quat): Quat {
-        val len = kotlin.math.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
-        return if (len > 1e-6f) Quat(q.x / len, q.y / len, q.z / len, q.w / len) else Quat.IDENTITY
-    }
-
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     companion object {
@@ -132,7 +127,5 @@ class OpenXrSessionManager(private val context: Context) : SensorEventListener {
             "com.pvr.openxr",
             "org.freedesktop.monado.openxr_runtime",
         )
-
-        private fun conjugate(q: Quat): Quat = Quat(-q.x, -q.y, -q.z, q.w)
     }
 }

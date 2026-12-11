@@ -3,9 +3,12 @@ package app.linkpoint.core.scene
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetSourceKind
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import javax.xml.parsers.DocumentBuilderFactory
+import kotlin.math.max
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -104,16 +107,29 @@ object ColladaToGltfConverter {
         val startedNs = System.nanoTime()
         require(daeBytes.isNotEmpty()) { "Collada (.dae) payload is empty" }
 
-        val doc = ColladaDomParser.parseDocument(daeBytes)
+        val factory = DocumentBuilderFactory.newInstance()
+        for ((feature, value) in listOf(
+            "http://apache.org/xml/features/disallow-doctype-decl" to true,
+            "http://xml.org/sax/features/external-general-entities" to false,
+            "http://xml.org/sax/features/external-parameter-entities" to false,
+        )) {
+            runCatching { factory.setFeature(feature, value) }
+        }
+        factory.isExpandEntityReferences = false
+        val doc = try {
+            factory.newDocumentBuilder().parse(ByteArrayInputStream(daeBytes))
+        } catch (e: Exception) {
+            throw IllegalArgumentException("Invalid Collada (.dae) XML: ${e.message ?: "parse error"}", e)
+        }
 
         // 1. Parse <asset> metadata
         val assetEl = doc.getElementsByTagName("asset").item(0) as? Element
-        val upAxis = ColladaDomParser.firstChildByTag(assetEl, "up_axis")?.textContent?.trim()?.uppercase().orEmpty()
+        val upAxis = firstChildByTag(assetEl, "up_axis")?.textContent?.trim()?.uppercase().orEmpty()
             .ifBlank { "Y_UP" }
-        val unitMeter = ColladaDomParser.firstChildByTag(assetEl, "unit")?.getAttribute("meter")?.toFloatOrNull()
+        val unitMeter = firstChildByTag(assetEl, "unit")?.getAttribute("meter")?.toFloatOrNull()
             ?.takeIf { it.isFinite() && it > 0f } ?: 1f
-        val contributorEl = ColladaDomParser.firstChildByTag(assetEl, "contributor")
-        val authoringTool = ColladaDomParser.firstChildByTag(contributorEl, "authoring_tool")?.textContent?.trim().orEmpty()
+        val contributorEl = firstChildByTag(assetEl, "contributor")
+        val authoringTool = firstChildByTag(contributorEl, "authoring_tool")?.textContent?.trim().orEmpty()
             .ifBlank { "Unknown" }
 
         val scale = if (options.applyUnitScale) unitMeter else 1f
@@ -129,7 +145,7 @@ object ColladaToGltfConverter {
             val matEl = matNodes.item(i) as? Element ?: continue
             val matId = matEl.getAttribute("id").ifBlank { continue }
             val matName = matEl.getAttribute("name").ifBlank { matId }
-            val instEffect = ColladaDomParser.firstChildByTag(matEl, "instance_effect")
+            val instEffect = firstChildByTag(matEl, "instance_effect")
             val effectId = instEffect?.getAttribute("url")?.removePrefix("#").orEmpty()
             val effectInfo = effectsById[effectId]
             val info = ColladaMaterialInfo(
@@ -160,21 +176,165 @@ object ColladaToGltfConverter {
             }
         }
 
-        // 3. Parse <library_geometries> and apply unit scale / up-axis normalization
-        val primitives = ColladaDomParser.parseGeometries(doc).map { prim ->
-            val posArr = transformVec3Array(prim.positions, scale, rotateZUp, rotateXUp)
-            val normArr = if (prim.normals != null) {
-                ColladaDomParser.normalizeVec3Array(
-                    transformVec3Array(prim.normals, 1f, rotateZUp, rotateXUp),
-                )
-            } else {
-                ColladaDomParser.computeNormals(posArr, prim.indices)
+        // 3. Parse <library_geometries>
+        val primitives = ArrayList<PrimitiveWithMaterial>()
+        val geometries = doc.getElementsByTagName("geometry")
+        for (gIdx in 0 until geometries.length) {
+            val geomEl = geometries.item(gIdx) as? Element ?: continue
+            val geomName = geomEl.getAttribute("name").ifBlank {
+                geomEl.getAttribute("id").ifBlank { "Geometry #$gIdx" }
             }
-            val matIdx = symbolToMaterialIdx[prim.materialSymbol] ?: materialIndexById[prim.materialSymbol]
-            PrimitiveWithMaterial(
-                submesh = MeshUploadEncoder.SubmeshInput(prim.name, posArr, normArr, prim.uvs, prim.indices),
-                materialIndex = matIdx,
-            )
+            val meshEl = firstChildByTag(geomEl, "mesh") ?: continue
+
+            val floatArrays = HashMap<String, Pair<FloatArray, Int>>()
+            for (src in childElementsByTag(meshEl, "source")) {
+                val srcId = src.getAttribute("id")
+                val fa = firstChildByTag(src, "float_array")?.textContent.orEmpty()
+                val floats = parseFloatList(fa)
+                val accessor = firstChildByTag(firstChildByTag(src, "technique_common"), "accessor")
+                val stride = accessor?.getAttribute("stride")?.toIntOrNull() ?: 3
+                if (srcId.isNotBlank() && floats.isNotEmpty()) {
+                    floatArrays[srcId] = floats to stride
+                }
+            }
+
+            val vertexPosMap = HashMap<String, String>()
+            val vertexNormMap = HashMap<String, String>()
+            val vertexUvMap = HashMap<String, String>()
+            for (vertsEl in childElementsByTag(meshEl, "vertices")) {
+                val vid = vertsEl.getAttribute("id")
+                if (vid.isBlank()) continue
+                for (inp in childElementsByTag(vertsEl, "input")) {
+                    val ref = inp.getAttribute("source").removePrefix("#")
+                    if (ref.isBlank()) continue
+                    when (inp.getAttribute("semantic")) {
+                        "POSITION" -> vertexPosMap[vid] = ref
+                        "NORMAL" -> vertexNormMap[vid] = ref
+                        "TEXCOORD" -> if (vid !in vertexUvMap) vertexUvMap[vid] = ref
+                    }
+                }
+            }
+
+            val primGroups = childElementsByTag(meshEl, "triangles") + childElementsByTag(meshEl, "polylist")
+            for ((pIdx, pg) in primGroups.withIndex()) {
+                val inputs = childElementsByTag(pg, "input")
+                if (inputs.isEmpty()) continue
+                var maxOffset = 0
+                var posSrcId: String? = null; var posOffset = -1
+                var normSrcId: String? = null; var normOffset = -1
+                var uvSrcId: String? = null; var uvOffset = -1
+                for (inp in inputs) {
+                    val sem = inp.getAttribute("semantic")
+                    val off = inp.getAttribute("offset").toIntOrNull() ?: 0
+                    maxOffset = max(maxOffset, off)
+                    val rawSrc = inp.getAttribute("source").removePrefix("#")
+                    when (sem) {
+                        "VERTEX" -> {
+                            posSrcId = vertexPosMap[rawSrc] ?: rawSrc
+                            posOffset = off
+                            if (normSrcId == null && rawSrc in vertexNormMap) {
+                                normSrcId = vertexNormMap[rawSrc]
+                                normOffset = off
+                            }
+                            if (uvSrcId == null && rawSrc in vertexUvMap) {
+                                uvSrcId = vertexUvMap[rawSrc]
+                                uvOffset = off
+                            }
+                        }
+                        "POSITION" -> { posSrcId = rawSrc; posOffset = off }
+                        "NORMAL" -> { normSrcId = rawSrc; normOffset = off }
+                        "TEXCOORD" -> if (uvSrcId == null) { uvSrcId = rawSrc; uvOffset = off }
+                    }
+                }
+                val posData = posSrcId?.let { floatArrays[it] } ?: continue
+                val normData = normSrcId?.let { floatArrays[it] }
+                val uvData = uvSrcId?.let { floatArrays[it] }
+                val stride = maxOffset + 1
+
+                val pText = firstChildByTag(pg, "p")?.textContent.orEmpty()
+                val rawIndices = parseIntList(pText)
+                if (rawIndices.size < stride * 3) continue
+
+                val vcountList = if (pg.tagName == "polylist") {
+                    parseIntList(firstChildByTag(pg, "vcount")?.textContent.orEmpty())
+                } else {
+                    IntArray(0)
+                }
+
+                val cornerCount = rawIndices.size / stride
+                val triCorners = ArrayList<Int>(cornerCount)
+                if (vcountList.isEmpty()) {
+                    for (c in 0 until cornerCount - (cornerCount % 3)) triCorners += c
+                } else {
+                    var cursor = 0
+                    for (vc in vcountList) {
+                        if (cursor + vc > cornerCount) break
+                        for (k in 1 until vc - 1) {
+                            triCorners += cursor
+                            triCorners += cursor + k
+                            triCorners += cursor + k + 1
+                        }
+                        cursor += vc
+                    }
+                }
+                if (triCorners.size < 3) continue
+
+                val vertKeyMap = LinkedHashMap<String, Int>()
+                val outPos = ArrayList<Float>()
+                val outNorm = ArrayList<Float>()
+                val outUv = ArrayList<Float>()
+                val outIdx = IntArray(triCorners.size)
+
+                for ((i, corner) in triCorners.withIndex()) {
+                    val base = corner * stride
+                    val pi = rawIndices[base + posOffset]
+                    val ni = if (normOffset >= 0) rawIndices[base + normOffset] else -1
+                    val ui = if (uvOffset >= 0) rawIndices[base + uvOffset] else -1
+                    val key = "$pi/$ni/$ui"
+                    val mapped = vertKeyMap.getOrPut(key) {
+                        val idx = vertKeyMap.size
+                        val pStride = posData.second
+                        val rx = posData.first.getOrElse(pi * pStride) { 0f } * scale
+                        val ry = posData.first.getOrElse(pi * pStride + 1) { 0f } * scale
+                        val rz = posData.first.getOrElse(pi * pStride + 2) { 0f } * scale
+                        transformVec3(rx, ry, rz, rotateZUp, rotateXUp, outPos)
+
+                        if (normData != null && ni >= 0) {
+                            val nStride = normData.second
+                            val nx = normData.first.getOrElse(ni * nStride) { 0f }
+                            val ny = normData.first.getOrElse(ni * nStride + 1) { 0f }
+                            val nz = normData.first.getOrElse(ni * nStride + 2) { 1f }
+                            transformVec3(nx, ny, nz, rotateZUp, rotateXUp, outNorm)
+                        }
+                        if (uvData != null && ui >= 0) {
+                            val uStride = uvData.second
+                            outUv += uvData.first.getOrElse(ui * uStride) { 0f }
+                            outUv += uvData.first.getOrElse(ui * uStride + 1) { 0f }
+                        }
+                        idx
+                    }
+                    outIdx[i] = mapped
+                }
+
+                val posArr = outPos.toFloatArray()
+                val normArr = if (outNorm.size == posArr.size) {
+                    normalizeVec3Array(outNorm.toFloatArray(), fallback = Vec3(0f, 1f, 0f))
+                } else {
+                    computeSmoothNormals(posArr, outIdx, fallback = Vec3(0f, 1f, 0f))
+                }
+                val uvArr = if (outUv.size == (posArr.size / 3) * 2) {
+                    outUv.toFloatArray()
+                } else {
+                    FloatArray((posArr.size / 3) * 2)
+                }
+
+                val matSym = pg.getAttribute("material")
+                val matIdx = symbolToMaterialIdx[matSym] ?: materialIndexById[matSym]
+                primitives += PrimitiveWithMaterial(
+                    submesh = MeshUploadEncoder.SubmeshInput("$geomName #$pIdx", posArr, normArr, uvArr, outIdx),
+                    materialIndex = matIdx,
+                )
+            }
         }
 
         require(primitives.isNotEmpty()) { "Collada file contains no triangulated mesh geometry" }
@@ -461,18 +621,18 @@ object ColladaToGltfConverter {
         for (i in 0 until effectNodes.length) {
             val eff = effectNodes.item(i) as? Element ?: continue
             val id = eff.getAttribute("id").ifBlank { continue }
-            val profile = ColladaDomParser.firstChildByTag(eff, "profile_COMMON") ?: continue
-            val tech = ColladaDomParser.firstChildByTag(profile, "technique") ?: continue
-            val shader = ColladaDomParser.firstChildByTag(tech, "phong")
-                ?: ColladaDomParser.firstChildByTag(tech, "blinn")
-                ?: ColladaDomParser.firstChildByTag(tech, "lambert")
-                ?: ColladaDomParser.firstChildByTag(tech, "constant")
+            val profile = firstChildByTag(eff, "profile_COMMON") ?: continue
+            val tech = firstChildByTag(profile, "technique") ?: continue
+            val shader = firstChildByTag(tech, "phong")
+                ?: firstChildByTag(tech, "blinn")
+                ?: firstChildByTag(tech, "lambert")
+                ?: firstChildByTag(tech, "constant")
                 ?: continue
-            val diffuseColor = ColladaDomParser.firstChildByTag(ColladaDomParser.firstChildByTag(shader, "diffuse"), "color")
-                ?.textContent?.let(ColladaDomParser::parseFloatList)
-            val emissionColor = ColladaDomParser.firstChildByTag(ColladaDomParser.firstChildByTag(shader, "emission"), "color")
-                ?.textContent?.let(ColladaDomParser::parseFloatList)
-            val shininess = ColladaDomParser.firstChildByTag(ColladaDomParser.firstChildByTag(shader, "shininess"), "float")
+            val diffuseColor = firstChildByTag(firstChildByTag(shader, "diffuse"), "color")
+                ?.textContent?.let(::parseFloatList)
+            val emissionColor = firstChildByTag(firstChildByTag(shader, "emission"), "color")
+                ?.textContent?.let(::parseFloatList)
+            val shininess = firstChildByTag(firstChildByTag(shader, "shininess"), "float")
                 ?.textContent?.trim()?.toFloatOrNull()
             val baseColor = if (diffuseColor != null && diffuseColor.size >= 3) {
                 floatArrayOf(
@@ -511,39 +671,70 @@ object ColladaToGltfConverter {
         return out
     }
 
-    private fun transformVec3Array(
-        src: FloatArray,
-        scale: Float,
+    private fun transformVec3(
+        x: Float,
+        y: Float,
+        z: Float,
         rotateZUp: Boolean,
         rotateXUp: Boolean,
-    ): FloatArray {
-        val dst = FloatArray(src.size)
-        var i = 0
-        while (i + 2 < src.size) {
-            val x = src[i] * scale
-            val y = src[i + 1] * scale
-            val z = src[i + 2] * scale
-            when {
-                rotateZUp -> {
-                    // Right-handed Z-up -> Y-up (-90° around X): (x, y, z) -> (x, z, -y)
-                    dst[i] = x
-                    dst[i + 1] = z
-                    dst[i + 2] = -y
-                }
-                rotateXUp -> {
-                    // Right-handed X-up -> Y-up (+90° around Z): (x, y, z) -> (-y, x, z)
-                    dst[i] = -y
-                    dst[i + 1] = x
-                    dst[i + 2] = z
-                }
-                else -> {
-                    dst[i] = x
-                    dst[i + 1] = y
-                    dst[i + 2] = z
-                }
+        dst: MutableList<Float>,
+    ) {
+        when {
+            rotateZUp -> {
+                // Right-handed Z-up -> Y-up (-90° around X): (x, y, z) -> (x, z, -y)
+                dst += x
+                dst += z
+                dst += -y
             }
-            i += 3
+            rotateXUp -> {
+                // Right-handed X-up -> Y-up (+90° around Z): (x, y, z) -> (-y, x, z)
+                dst += -y
+                dst += x
+                dst += z
+            }
+            else -> {
+                dst += x
+                dst += y
+                dst += z
+            }
         }
-        return dst
+    }
+
+    private fun firstChildByTag(parent: Element?, tag: String): Element? {
+        parent ?: return null
+        var node = parent.firstChild
+        while (node != null) {
+            if (node is Element && node.tagName == tag) return node
+            node = node.nextSibling
+        }
+        return null
+    }
+
+    private fun childElementsByTag(parent: Element, tag: String): List<Element> {
+        val out = ArrayList<Element>()
+        var node = parent.firstChild
+        while (node != null) {
+            if (node is Element && node.tagName == tag) out += node
+            node = node.nextSibling
+        }
+        return out
+    }
+
+    private fun parseFloatList(raw: String): FloatArray {
+        if (raw.isBlank()) return FloatArray(0)
+        val list = ArrayList<Float>()
+        for (tok in raw.trim().split(Regex("\\s+"))) {
+            tok.toFloatOrNull()?.let { list += it }
+        }
+        return list.toFloatArray()
+    }
+
+    private fun parseIntList(raw: String): IntArray {
+        if (raw.isBlank()) return IntArray(0)
+        val list = ArrayList<Int>()
+        for (tok in raw.trim().split(Regex("\\s+"))) {
+            tok.toIntOrNull()?.let { list += it }
+        }
+        return list.toIntArray()
     }
 }

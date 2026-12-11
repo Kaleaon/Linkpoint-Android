@@ -4,7 +4,6 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /** Active camera control mode in the 3D world viewport. */
 enum class CameraMode(val label: String) {
@@ -461,9 +460,9 @@ class CameraRig {
      */
     fun resolveStereoEyes(avatarPos: Vec3, avatarEyeHeight: Float = 1.62f): Pair<CameraPose, CameraPose> {
         val mono = resolveMono(avatarPos, avatarEyeHeight)
-        val fwd = normalize(mono.center - mono.eye)
+        val fwd = (mono.center - mono.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
         val rotatedFwd = if (stereo.headRotation != Quat.IDENTITY) stereo.headRotation.rotate(fwd) else fwd
-        val right = normalize(cross(rotatedFwd, mono.up))
+        val right = rotatedFwd.cross(mono.up).normalized(1e-6f, Vec3(1f, 0f, 0f))
         val halfIpd = stereo.ipdMeters * 0.5f
         val leftEye = Vec3(mono.eye.x - right.x * halfIpd, mono.eye.y - right.y * halfIpd, mono.eye.z - right.z * halfIpd)
         val rightEye = Vec3(mono.eye.x + right.x * halfIpd, mono.eye.y + right.y * halfIpd, mono.eye.z + right.z * halfIpd)
@@ -556,12 +555,6 @@ class CameraRig {
                 avatarYaw = targetAvatarYaw,
                 effectiveTurn = effectiveTurn,
             )
-        }
-
-        private fun cross(a: Vec3, b: Vec3) = Vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
-        private fun normalize(v: Vec3): Vec3 {
-            val l = sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-            return if (l > 1e-6f) Vec3(v.x / l, v.y / l, v.z / l) else Vec3(1f, 0f, 0f)
         }
     }
 }

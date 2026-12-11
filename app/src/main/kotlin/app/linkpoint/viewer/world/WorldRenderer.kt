@@ -2148,9 +2148,9 @@ class WorldRenderer(
         if (targets.isEmpty()) return hudNodes
 
         val pose = lastCameraPose
-        val fwd = normalizeVec(pose.center - pose.eye)
-        val right = normalizeVec(crossVec(fwd, pose.up))
-        val camUp = normalizeVec(crossVec(right, fwd))
+        val fwd = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        val right = fwd.cross(pose.up).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        val camUp = right.cross(fwd).normalized(1e-6f, Vec3(1f, 0f, 0f))
         val tanHalfFov = tan(Math.toRadians((fovDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
         val safeAspect = (viewWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.2f)
         val minTargetPx = minOf(48, viewWidth, viewHeight).coerceAtLeast(1)
@@ -2159,7 +2159,7 @@ class WorldRenderer(
         val sceneNodes = ArrayList<VirtualWorldNode>(targets.size)
         for (t in targets) {
             val relCenter = t.worldPos - pose.eye
-            val centerDepth = dotVec(relCenter, fwd)
+            val centerDepth = relCenter.dot(fwd)
             if (centerDepth <= CAMERA_NEAR) continue
 
             val o = t.obj
@@ -2183,11 +2183,11 @@ class WorldRenderer(
             for (sx in cornerSigns) for (sy in cornerSigns) for (sz in cornerSigns) {
                 val worldCorner = t.worldPos + t.worldRot.rotate(Vec3(sx * half.x, sy * half.y, sz * half.z))
                 val v = worldCorner - pose.eye
-                val zCam = dotVec(v, fwd)
+                val zCam = v.dot(fwd)
                 if (zCam <= CAMERA_NEAR) continue
                 anyInFront = true
-                val ndcX = dotVec(v, right) / (zCam * safeAspect * tanHalfFov)
-                val ndcY = dotVec(v, camUp) / (zCam * tanHalfFov)
+                val ndcX = v.dot(right) / (zCam * safeAspect * tanHalfFov)
+                val ndcY = v.dot(camUp) / (zCam * tanHalfFov)
                 val px = (ndcX + 1f) * 0.5f * viewWidth
                 val py = (1f - ndcY) * 0.5f * viewHeight
                 if (px < minPx) minPx = px
@@ -2200,8 +2200,8 @@ class WorldRenderer(
                 continue
             }
 
-            val centerNdcX = dotVec(relCenter, right) / (centerDepth * safeAspect * tanHalfFov)
-            val centerNdcY = dotVec(relCenter, camUp) / (centerDepth * tanHalfFov)
+            val centerNdcX = relCenter.dot(right) / (centerDepth * safeAspect * tanHalfFov)
+            val centerNdcY = relCenter.dot(camUp) / (centerDepth * tanHalfFov)
             if (abs(centerNdcX) > 1.15f || abs(centerNdcY) > 1.15f) continue
 
             val cx = ((centerNdcX + 1f) * 0.5f * viewWidth).coerceIn(0f, viewWidth.toFloat())
@@ -2259,19 +2259,6 @@ class WorldRenderer(
             ?: WorldPicker.defaultTouchHit(obj, wt.first, dist)
         onWorldPick?.invoke(picked)
         return true
-    }
-
-    private fun dotVec(a: Vec3, b: Vec3): Float = a.x * b.x + a.y * b.y + a.z * b.z
-
-    private fun crossVec(a: Vec3, b: Vec3): Vec3 = Vec3(
-        a.y * b.z - a.z * b.y,
-        a.z * b.x - a.x * b.z,
-        a.x * b.y - a.y * b.x,
-    )
-
-    private fun normalizeVec(v: Vec3): Vec3 {
-        val len = sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-        return if (len > 1e-6f) Vec3(v.x / len, v.y / len, v.z / len) else Vec3(1f, 0f, 0f)
     }
 
     /** True when [decoded] can run on the mobile-compiled opaque `prim_lit_skinned` GPU vertex shader. */
