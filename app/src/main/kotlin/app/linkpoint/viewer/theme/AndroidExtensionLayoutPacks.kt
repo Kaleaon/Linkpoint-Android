@@ -23,6 +23,13 @@ object AndroidExtensionLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 12.dp,
         headerLetterSpacing = 0.25f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.SOFT,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 12.dp,
+        ),
     )
 
     val ORBITAL = LayoutPack(
@@ -40,6 +47,13 @@ object AndroidExtensionLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 10.dp,
         headerLetterSpacing = 1.0f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.SOFT,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 10.dp,
+        ),
     )
 
     val COMPACT = LayoutPack(
@@ -57,6 +71,13 @@ object AndroidExtensionLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 8.dp,
         headerLetterSpacing = 0.2f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.BOX,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 8.dp,
+        ),
     )
 
     val STARGATE = LayoutPack(
@@ -74,6 +95,13 @@ object AndroidExtensionLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 10.dp,
         headerLetterSpacing = 1.4f,
+        look = LayoutLook(
+            head = HeadStyle.SWEEP,
+            card = CardStyle.CHAMFER,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 8.dp,
+        ),
     )
 
     val WINAMP = LayoutPack(
@@ -91,6 +119,13 @@ object AndroidExtensionLayoutPacks {
         bodyFontFamily = FontFamily.Monospace,
         spacingUnit = 8.dp,
         headerLetterSpacing = 1.1f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.BOX,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 8.dp,
+        ),
     )
 
     val WIN95 = LayoutPack(
@@ -108,6 +143,13 @@ object AndroidExtensionLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 8.dp,
         headerLetterSpacing = 0.0f,
+        look = LayoutLook(
+            head = HeadStyle.SWEEP,
+            card = CardStyle.BOX,
+            seg = SegStyle.FILL,
+            chips = false,
+            gap = 8.dp,
+        ),
     )
 
     val PSP_XMB = LayoutPack(
@@ -125,6 +167,13 @@ object AndroidExtensionLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 10.dp,
         headerLetterSpacing = 0.45f,
+        look = LayoutLook(
+            head = HeadStyle.PIVOT,
+            card = CardStyle.SOFT,
+            seg = SegStyle.TEXT,
+            chips = false,
+            gap = 10.dp,
+        ),
     )
 
     val MAC_AQUA = LayoutPack(
@@ -142,6 +191,13 @@ object AndroidExtensionLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 10.dp,
         headerLetterSpacing = 0.15f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.SOFT,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 10.dp,
+        ),
     )
 
     val ALL: List<LayoutPack> = listOf(

@@ -69,6 +69,55 @@ fun NavChrome.supportsGlassEffects(): Boolean = this in setOf(
 )
 
 /**
+ * Semantic header layout style from linkpoint-design `layouts.js`.
+ */
+enum class HeadStyle {
+    STACK,
+    SWEEP,
+    PIVOT,
+    RULE,
+    EDITORIAL,
+}
+
+/**
+ * Semantic card & panel treatment from linkpoint-design `layouts.js` / `look.js`.
+ */
+enum class CardStyle {
+    BOX,
+    FLAT,
+    SOFT,
+    RULE,
+    QUIET,
+    CAP,
+    TONAL,
+    CHAMFER,
+}
+
+/**
+ * Semantic segmented control / tab strip treatment from linkpoint-design `layouts.js` / `look.js`.
+ */
+enum class SegStyle {
+    FILL,
+    PIVOT,
+    TEXT,
+}
+
+/**
+ * Composable semantic look tokens attached to every [LayoutPack], matching `layouts.js`.
+ * Drives card chrome, headers, segmented controls, chips, spacing, and reading measure
+ * without duplicating per-screen `when (navChrome)` switches.
+ */
+@Immutable
+data class LayoutLook(
+    val head: HeadStyle,
+    val card: CardStyle,
+    val seg: SegStyle,
+    val chips: Boolean,
+    val gap: Dp,
+    val measure: Dp? = null,
+)
+
+/**
  * Immutable structural geometry & typography contract for a layout pack.
  * Every layout pack pairs orthogonally with every Ktheme palette.
  */
@@ -88,6 +137,7 @@ data class LayoutPack(
     val bodyFontFamily: FontFamily,
     val spacingUnit: Dp,
     val headerLetterSpacing: Float,
+    val look: LayoutLook,
 )
 
 object LayoutPacks {

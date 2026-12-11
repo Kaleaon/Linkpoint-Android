@@ -56,6 +56,9 @@ val LocalLinkpoint = staticCompositionLocalOf {
 
 val LocalLinkpointLayout = staticCompositionLocalOf { LayoutPacks.DEFAULT }
 
+/** Semantic resolved look tokens for the active palette × layout pack, memoized per pair. */
+val LocalLinkpointLook = staticCompositionLocalOf { LookResolver.default() }
+
 /** Whether the optional Pip-Boy CRT scanline & phosphor vignette overlay is active. */
 val LocalCrtEffectsEnabled = staticCompositionLocalOf { true }
 
@@ -353,6 +356,7 @@ fun LinkpointTheme(
 ) {
     val scheme = remember(palette.key, layout.key) { buildLinkpointColorScheme(palette, layout) }
     val extra = remember(palette.key, layout.key) { buildLinkpointExtraColors(palette, layout) }
+    val resolvedLook = remember(palette.key, layout.key) { LookResolver.resolve(layout, scheme, extra) }
     val shapes = remember(layout.key) { LayoutPacks.shapesFor(layout) }
     val typography = remember(layout.key) { LayoutPacks.typographyFor(layout) }
 
@@ -372,6 +376,7 @@ fun LinkpointTheme(
     CompositionLocalProvider(
         LocalLinkpoint provides extra,
         LocalLinkpointLayout provides layout,
+        LocalLinkpointLook provides resolvedLook,
         LocalCrtEffectsEnabled provides crtEffectsEnabled,
         LocalGlassEffectsEnabled provides glassEffectsEnabled,
     ) {

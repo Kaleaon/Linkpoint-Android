@@ -31,7 +31,14 @@
       "displayFontFamily": "Monospace",
       "bodyFontFamily": "Monospace",
       "spacingUnitDp": 8,
-      "headerLetterSpacing": 1.2
+      "headerLetterSpacing": 1.2,
+      "look": {
+        "head": "STACK",
+        "card": "BOX",
+        "seg": "FILL",
+        "chips": true,
+        "gapDp": 9
+      }
     },
     {
       "canonicalId": "pipboy",
@@ -50,7 +57,14 @@
       "displayFontFamily": "Monospace",
       "bodyFontFamily": "Monospace",
       "spacingUnitDp": 8,
-      "headerLetterSpacing": 1.3
+      "headerLetterSpacing": 1.3,
+      "look": {
+        "head": "STACK",
+        "card": "BOX",
+        "seg": "FILL",
+        "chips": true,
+        "gapDp": 10
+      }
     },
     {
       "canonicalId": "swiss",
@@ -69,7 +83,14 @@
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
       "spacingUnitDp": 16,
-      "headerLetterSpacing": 0.2
+      "headerLetterSpacing": 0.2,
+      "look": {
+        "head": "RULE",
+        "card": "RULE",
+        "seg": "TEXT",
+        "chips": false,
+        "gapDp": 0
+      }
     },
     {
       "canonicalId": "brutalist",
@@ -88,7 +109,14 @@
       "displayFontFamily": "Monospace",
       "bodyFontFamily": "SansSerif",
       "spacingUnitDp": 8,
-      "headerLetterSpacing": 0
+      "headerLetterSpacing": 0,
+      "look": {
+        "head": "STACK",
+        "card": "BOX",
+        "seg": "FILL",
+        "chips": true,
+        "gapDp": 8
+      }
     },
     {
       "canonicalId": "skeuomorph",
@@ -107,7 +135,14 @@
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
       "spacingUnitDp": 12,
-      "headerLetterSpacing": 0.1
+      "headerLetterSpacing": 0.1,
+      "look": {
+        "head": "STACK",
+        "card": "SOFT",
+        "seg": "FILL",
+        "chips": true,
+        "gapDp": 12
+      }
     },
     {
       "canonicalId": "lcars",
@@ -126,7 +161,14 @@
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
       "spacingUnitDp": 8,
-      "headerLetterSpacing": 1.5
+      "headerLetterSpacing": 1.5,
+      "look": {
+        "head": "SWEEP",
+        "card": "CAP",
+        "seg": "FILL",
+        "chips": true,
+        "gapDp": 6
+      }
     },
     {
       "canonicalId": "metro",
@@ -145,7 +187,14 @@
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
       "spacingUnitDp": 12,
-      "headerLetterSpacing": -0.25
+      "headerLetterSpacing": -0.25,
+      "look": {
+        "head": "PIVOT",
+        "card": "FLAT",
+        "seg": "PIVOT",
+        "chips": false,
+        "gapDp": 2
+      }
     },
     {
       "canonicalId": "frutiger_aero",
@@ -164,7 +213,14 @@
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
       "spacingUnitDp": 10,
-      "headerLetterSpacing": 0.2
+      "headerLetterSpacing": 0.2,
+      "look": {
+        "head": "STACK",
+        "card": "SOFT",
+        "seg": "FILL",
+        "chips": true,
+        "gapDp": 11
+      }
     },
     {
       "canonicalId": "art_deco",
@@ -183,7 +239,14 @@
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
       "spacingUnitDp": 11,
-      "headerLetterSpacing": 1.4
+      "headerLetterSpacing": 1.4,
+      "look": {
+        "head": "RULE",
+        "card": "RULE",
+        "seg": "TEXT",
+        "chips": false,
+        "gapDp": 0
+      }
     },
     {
       "canonicalId": "press",
@@ -202,7 +265,15 @@
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "Serif",
       "spacingUnitDp": 14,
-      "headerLetterSpacing": 0.4
+      "headerLetterSpacing": 0.4,
+      "look": {
+        "head": "EDITORIAL",
+        "card": "QUIET",
+        "seg": "TEXT",
+        "chips": false,
+        "gapDp": 0,
+        "measureDp": 520
+      }
     },
     {
       "canonicalId": "modern_glass",
@@ -221,7 +292,14 @@
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
       "spacingUnitDp": 12,
-      "headerLetterSpacing": 0.15
+      "headerLetterSpacing": 0.15,
+      "look": {
+        "head": "STACK",
+        "card": "SOFT",
+        "seg": "FILL",
+        "chips": true,
+        "gapDp": 12
+      }
     },
     {
       "canonicalId": "material3",
@@ -240,7 +318,14 @@
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
       "spacingUnitDp": 12,
-      "headerLetterSpacing": 0.1
+      "headerLetterSpacing": 0.1,
+      "look": {
+        "head": "STACK",
+        "card": "TONAL",
+        "seg": "FILL",
+        "chips": true,
+        "gapDp": 10
+      }
     },
     {
       "canonicalId": "cyberpunk",
@@ -259,7 +344,14 @@
       "displayFontFamily": "Monospace",
       "bodyFontFamily": "Monospace",
       "spacingUnitDp": 10,
-      "headerLetterSpacing": 1.2
+      "headerLetterSpacing": 1.2,
+      "look": {
+        "head": "SWEEP",
+        "card": "CHAMFER",
+        "seg": "FILL",
+        "chips": true,
+        "gapDp": 10
+      }
     }
   ],
   "palettes": [

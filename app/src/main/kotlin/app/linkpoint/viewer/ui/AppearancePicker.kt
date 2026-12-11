@@ -61,6 +61,8 @@ import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.LinkpointCrystal
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 private val PRESET_GROUP_ORDER = listOf(
     PaletteFamily.TERMINAL_NEON,
@@ -225,13 +227,14 @@ internal fun AppearanceStudioLauncherCard(
                 }
             }
         }
-        FilledTonalButton(
+        ThemedButton(
             onClick = onOpenStudio,
             shape = buttonShape,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("settings_open_appearance_studio"),
+            variant = ThemedButtonVariant.TONAL,
         ) {
             Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
@@ -695,7 +698,7 @@ private fun AppearanceColourPackSection(
                 title = "Colour Presets (${Palettes.ALL.size})",
                 modifier = Modifier.weight(1f),
             )
-            TextButton(
+            ThemedButton(
                 onClick = {
                     performHaptic(HapticEffect.CHIP_TAP)
                     expandedGroupKeys = if (allVisibleExpanded) {
@@ -707,6 +710,7 @@ private fun AppearanceColourPackSection(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("colour_presets_expand_all_toggle"),
+                variant = ThemedButtonVariant.TEXT,
             ) {
                 Text(
                     text = if (allVisibleExpanded) "Minimize all" else "Expand all",

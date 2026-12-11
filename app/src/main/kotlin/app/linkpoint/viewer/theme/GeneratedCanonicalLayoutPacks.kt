@@ -22,6 +22,13 @@ object CanonicalLayoutPacks {
         bodyFontFamily = FontFamily.Monospace,
         spacingUnit = 8.dp,
         headerLetterSpacing = 1.2f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.BOX,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 9.dp,
+        ),
     )
 
     val PIP_BOY = LayoutPack(
@@ -39,6 +46,13 @@ object CanonicalLayoutPacks {
         bodyFontFamily = FontFamily.Monospace,
         spacingUnit = 8.dp,
         headerLetterSpacing = 1.3f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.BOX,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 10.dp,
+        ),
     )
 
     val SWISS = LayoutPack(
@@ -56,6 +70,13 @@ object CanonicalLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 16.dp,
         headerLetterSpacing = 0.2f,
+        look = LayoutLook(
+            head = HeadStyle.RULE,
+            card = CardStyle.RULE,
+            seg = SegStyle.TEXT,
+            chips = false,
+            gap = 0.dp,
+        ),
     )
 
     val BRUTALIST = LayoutPack(
@@ -73,6 +94,13 @@ object CanonicalLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 8.dp,
         headerLetterSpacing = 0.0f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.BOX,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 8.dp,
+        ),
     )
 
     val SKEUOMORPH = LayoutPack(
@@ -90,6 +118,13 @@ object CanonicalLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 12.dp,
         headerLetterSpacing = 0.1f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.SOFT,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 12.dp,
+        ),
     )
 
     val LCARS = LayoutPack(
@@ -107,6 +142,13 @@ object CanonicalLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 8.dp,
         headerLetterSpacing = 1.5f,
+        look = LayoutLook(
+            head = HeadStyle.SWEEP,
+            card = CardStyle.CAP,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 6.dp,
+        ),
     )
 
     val METRO = LayoutPack(
@@ -124,6 +166,13 @@ object CanonicalLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 12.dp,
         headerLetterSpacing = -0.25f,
+        look = LayoutLook(
+            head = HeadStyle.PIVOT,
+            card = CardStyle.FLAT,
+            seg = SegStyle.PIVOT,
+            chips = false,
+            gap = 2.dp,
+        ),
     )
 
     val FRUTIGER_AERO = LayoutPack(
@@ -141,6 +190,13 @@ object CanonicalLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 10.dp,
         headerLetterSpacing = 0.2f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.SOFT,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 11.dp,
+        ),
     )
 
     val RULE_RAIL = LayoutPack(
@@ -158,6 +214,13 @@ object CanonicalLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 11.dp,
         headerLetterSpacing = 1.4f,
+        look = LayoutLook(
+            head = HeadStyle.RULE,
+            card = CardStyle.RULE,
+            seg = SegStyle.TEXT,
+            chips = false,
+            gap = 0.dp,
+        ),
     )
 
     val PRESS = LayoutPack(
@@ -175,6 +238,14 @@ object CanonicalLayoutPacks {
         bodyFontFamily = FontFamily.Serif,
         spacingUnit = 14.dp,
         headerLetterSpacing = 0.4f,
+        look = LayoutLook(
+            head = HeadStyle.EDITORIAL,
+            card = CardStyle.QUIET,
+            seg = SegStyle.TEXT,
+            chips = false,
+            gap = 0.dp,
+            measure = 520.dp,
+        ),
     )
 
     val LIQUID_GLASS = LayoutPack(
@@ -192,6 +263,13 @@ object CanonicalLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 12.dp,
         headerLetterSpacing = 0.15f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.SOFT,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 12.dp,
+        ),
     )
 
     val M3_EXPRESSIVE = LayoutPack(
@@ -209,6 +287,13 @@ object CanonicalLayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 12.dp,
         headerLetterSpacing = 0.1f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.TONAL,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 10.dp,
+        ),
     )
 
     val CYBERPUNK = LayoutPack(
@@ -226,6 +311,13 @@ object CanonicalLayoutPacks {
         bodyFontFamily = FontFamily.Monospace,
         spacingUnit = 10.dp,
         headerLetterSpacing = 1.2f,
+        look = LayoutLook(
+            head = HeadStyle.SWEEP,
+            card = CardStyle.CHAMFER,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 10.dp,
+        ),
     )
 
     val ALL: List<LayoutPack> = listOf(
