@@ -30,15 +30,11 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -76,6 +72,9 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Full Second Life-grade Audio, Streaming, Media & Local Sounds mixer styled natively for all
@@ -210,7 +209,7 @@ fun SoundScreen(host: ViewerHost) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = customUrlDraft,
                         onValueChange = { customUrlDraft = it },
                         label = { Text(stringResource(R.string.world_sound_custom_stream_url_override_optional)) },
@@ -228,7 +227,7 @@ fun SoundScreen(host: ViewerHost) {
                         modifier = Modifier.fillMaxWidth().testTag("sound_custom_stream_input"),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
+                        ThemedButton(
                             enabled = customUrlDraft.isNotBlank() && StreamUrlResolver.isPlayableHttpUrl(customUrlDraft),
                             onClick = { host.parcelAudio.setCustomMusicUrl(customUrlDraft) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_play"),
@@ -238,12 +237,13 @@ fun SoundScreen(host: ViewerHost) {
                             Text(stringResource(R.string.world_sound_play_stream))
                         }
                         if (audio.customMusicUrl.isNotBlank()) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {
                                     customUrlDraft = ""
                                     host.parcelAudio.setCustomMusicUrl("")
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_clear"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.world_sound_use_parcel_stream))
                             }
@@ -395,28 +395,36 @@ fun SoundScreen(host: ViewerHost) {
                         val size = if (media.width > 0 && media.height > 0) " · ${media.width}×${media.height}" else ""
                         Text("$kind$size" + if (media.loop) " · loops" else "", style = MaterialTheme.typography.labelSmall)
                         Text(
-                            "Region command: " + when (playback.state) {
-                                MediaState.PLAYING -> "playing"
-                                MediaState.PAUSED -> "paused"
-                                MediaState.STOPPED -> "stopped"
-                            } + if (playback.timeSeconds > 0f) " at %.0f s".format(playback.timeSeconds) else "",
+                            stringResource(
+                                R.string.world_sound_region_command,
+                                when (playback.state) {
+                                    MediaState.PLAYING -> stringResource(R.string.world_sound_state_playing)
+                                    MediaState.PAUSED -> stringResource(R.string.world_sound_state_paused)
+                                    MediaState.STOPPED -> stringResource(R.string.world_sound_state_stopped)
+                                },
+                            ) + if (playback.timeSeconds > 0f) {
+                                stringResource(R.string.world_sound_region_command_at_seconds, playback.timeSeconds)
+                            } else {
+                                ""
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
                         )
                         if (media.isAudioOnly && media.url.isNotBlank()) {
-                            Button(
-                                onClick = { host.parcelAudio.setUserPlay(!audio.mediaStartedByUser) },
+                            val isMediaPlaying = audio.isMediaPlaying
+                            ThemedButton(
+                                onClick = { host.parcelAudio.toggleMediaPlayback() },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_media_toggle_play"),
                             ) {
-                                Icon(if (audio.mediaStartedByUser) Icons.Filled.Stop else Icons.Filled.PlayArrow, contentDescription = null)
+                                Icon(if (isMediaPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow, contentDescription = null)
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (audio.mediaStartedByUser) "Stop Media" else "Play Media")
+                                Text(if (isMediaPlaying) "Stop Media" else "Play Media")
                             }
                         } else if (media.url.isNotBlank()) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (isLikelyVideoUrl(media.url, media.type)) {
-                                    Button(
+                                    ThemedButton(
                                         onClick = { videoPlayerUrl = media.url },
                                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_media_play_video"),
                                     ) {
@@ -425,13 +433,14 @@ fun SoundScreen(host: ViewerHost) {
                                         Text(stringResource(R.string.world_sound_watch_in_app))
                                     }
                                 }
-                                OutlinedButton(
+                                ThemedButton(
                                     onClick = {
                                         runCatching {
                                             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(media.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                         }
                                     },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    variant = ThemedButtonVariant.OUTLINED,
                                 ) {
                                     Text(stringResource(R.string.world_sound_open_externally))
                                 }
@@ -459,13 +468,15 @@ fun SoundScreen(host: ViewerHost) {
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = { host.clearCacheBucket(CacheBucket.SOUNDS) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_clear_sounds_cache"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) { Text(stringResource(R.string.world_sound_clear_sounds)) }
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = { host.clearCacheBucket(CacheBucket.STREAMING) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_clear_streaming_cache"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) { Text(stringResource(R.string.world_sound_clear_streams)) }
                     }
                 }
@@ -545,7 +556,7 @@ private fun ParcelVideoPlayerDialog(host: ViewerHost, url: String, volume: Float
                     .aspectRatio(16f / 9f),
             )
             Spacer(Modifier.height(4.dp))
-            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+            ThemedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End), variant = ThemedButtonVariant.TEXT) {
                 Text(stringResource(R.string.world_sound_close_player))
             }
         }
