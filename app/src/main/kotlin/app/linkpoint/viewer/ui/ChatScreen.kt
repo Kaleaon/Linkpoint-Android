@@ -67,6 +67,7 @@ fun ChatScreen(host: ViewerHost) {
 
     LaunchedEffect(target) { if (target != null) mode = 1 }
     LaunchedEffect(groupTarget) { if (groupTarget != null) mode = 2 }
+    LaunchedEffect(mode) { if (mode == 0) host.backgroundNotifications.clearLocalChat() }
 
     LaunchedEffect(chat, mutedIds) {
         if (coalescer.ingest(chat, mutedIds)) {
@@ -241,6 +242,7 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
     var openId by remember { mutableStateOf<UUID?>(null) }
     var openName by remember { mutableStateOf("") }
     LaunchedEffect(target) { target?.let { openId = it.first; openName = it.second; host.imTarget.value = null } }
+    LaunchedEffect(openId) { openId?.let { host.backgroundNotifications.clearPrivateIm(it) } }
 
     val id = openId
     BackHandler(enabled = id != null) { openId = null }
@@ -358,6 +360,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
             host.groupTarget.value = null
         }
     }
+    LaunchedEffect(openGroupId) { openGroupId?.let { host.backgroundNotifications.clearGroupChat(it) } }
 
     val gid = openGroupId
     BackHandler(enabled = gid != null) { openGroupId = null }

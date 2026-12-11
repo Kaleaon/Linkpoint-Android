@@ -285,6 +285,7 @@ class ViewerHost(
 
     fun openNotificationDrawer() {
         notificationDrawerOpen.value = true
+        backgroundNotifications.clearWorldAlerts()
     }
 
     fun closeNotificationDrawer() {
@@ -398,10 +399,23 @@ class ViewerHost(
     val keepWorldSceneInBackground = MutableStateFlow(prefs.keepWorldSceneInBackground)
     /** Lumiya-style auto-reconnect: re-login at last location after an unexpected disconnect. */
     val autoReconnect = MutableStateFlow(prefs.autoReconnect)
-    val notifyImGroup = MutableStateFlow(prefs.notifyImGroup)
+    val notifyPrivateIm = MutableStateFlow(prefs.notifyPrivateIm)
+    val notifyGroupChat = MutableStateFlow(prefs.notifyGroupChat)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
+    val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     /** True while MainActivity is started; message notifications post only when false. */
     val appInForeground = MutableStateFlow(true)
+    /** Channel-separated, InboxStyle background notification manager with deep-link routing. */
+    val backgroundNotifications = BackgroundNotificationManager(
+        context = app,
+        session = session,
+        scope = scope,
+        appInForeground = appInForeground,
+        notifyPrivateIm = notifyPrivateIm,
+        notifyGroupChat = notifyGroupChat,
+        notifyLocalChat = notifyLocalChat,
+        notifyWorldAlerts = notifyWorldAlerts,
+    )
 
     // Retained for auto-relogin only (Lumiya keeps authParams in memory for the
     // process lifetime). Cleared on explicit logout / alt switch; never persisted
@@ -612,7 +626,7 @@ class ViewerHost(
                 }
             }
         }
-        startBackgroundMessageNotifications()
+        backgroundNotifications.start()
         scope.launch {
             session.state.collect { st ->
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
@@ -644,6 +658,7 @@ class ViewerHost(
                     groupTarget.value = null
                     notificationDrawerOpen.value = false
                     pendingWebLinkModal.value = null
+                    backgroundNotifications.cancelAllBackgroundNotifications()
                     unpackProgress.value = UnpackProgressState.Idle
                     aoController.reset()
                     aoRuntime.value = AoRuntimeState(
@@ -1223,76 +1238,49 @@ class ViewerHost(
         }
     }
 
-    /**
-     * Lumiya-style background message notifications: while the activity is not
-     * in the foreground and the session stays alive in the foreground service,
-     * incoming IMs/group chat (and optionally local chat) post notifications.
-     */
-    private fun startBackgroundMessageNotifications() {
-        scope.launch {
-            var lastChatId = -1L
-            var firstEmission = true
-            session.chat.collect { entries ->
-                if (firstEmission) {
-                    // History loaded at login is not new mail.
-                    firstEmission = false
-                    if (entries.isNotEmpty()) lastChatId = entries.maxOf { it.id }
-                    return@collect
-                }
-                val fresh = entries.filter { it.id > lastChatId }
-                if (entries.isNotEmpty()) lastChatId = maxOf(lastChatId, entries.maxOf { it.id })
-                if (appInForeground.value) return@collect
-                for (e in fresh) {
-                    if (e.outgoing) continue
-                    val wanted = when (e.kind) {
-                        ChatKind.IM,
-                        ChatKind.OBJECT_IM -> notifyImGroup.value
-                        ChatKind.LOCAL -> notifyLocalChat.value
-                        ChatKind.SYSTEM -> false
-                    }
-                    if (wanted) postMessageNotification(e.fromName, e.text, e.sessionId?.hashCode() ?: 100)
-                }
-            }
-        }
-        scope.launch {
-            val seenCounts = HashMap<java.util.UUID, Int>()
-            session.groupChat.collect { byGroup ->
-                for ((gid, list) in byGroup) {
-                    val prev = seenCounts[gid] ?: list.size
-                    seenCounts[gid] = list.size
-                    if (appInForeground.value || !notifyImGroup.value) continue
-                    val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
-                    for (idx in prev until list.size) {
-                        val g = list[idx]
-                        if (!g.outgoing) {
-                            postMessageNotification("$groupName · ${g.fromName}", g.text, gid.hashCode())
-                        }
-                    }
-                }
-            }
+    /** Updates foreground state from [MainActivity] and clears background notifications on return. */
+    fun onAppForegroundChanged(inForeground: Boolean) {
+        appInForeground.value = inForeground
+        if (inForeground) {
+            backgroundNotifications.onAppForegrounded()
         }
     }
 
-    private fun postMessageNotification(title: String, text: String, id: Int) {
-        val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return
-        nm.createNotificationChannel(
-            android.app.NotificationChannel(
-                "messages", "Messages", android.app.NotificationManager.IMPORTANCE_DEFAULT,
-            ),
-        )
-        val open = android.app.PendingIntent.getActivity(
-            app, id, Intent(app, MainActivity::class.java),
-            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val n = androidx.core.app.NotificationCompat.Builder(app, "messages")
-            .setContentTitle(title.ifBlank { "Linkpoint" })
-            .setContentText(text.take(240))
-            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text.take(1000)))
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        runCatching { nm.notify(2000 + (id and 0x3FF), n) }
+    /** Routes a tapped background notification deep link to the target chat thread or drawer. */
+    fun handleNotificationDeepLink(deepLink: NotificationDeepLink) {
+        when (deepLink.destination) {
+            NotificationDestination.PRIVATE_IM -> {
+                val targetId = deepLink.targetId
+                if (targetId != null) {
+                    val label = deepLink.displayName?.takeIf { it.isNotBlank() }
+                        ?: session.knownName(targetId)
+                        ?: "Resident"
+                    imTarget.value = targetId to label
+                    backgroundNotifications.clearPrivateIm(targetId)
+                } else {
+                    requestAppNavigation(tab = "CHAT")
+                }
+            }
+            NotificationDestination.GROUP_CHAT -> {
+                val groupId = deepLink.targetId
+                if (groupId != null) {
+                    val label = deepLink.displayName?.takeIf { it.isNotBlank() }
+                        ?: session.groups.value.firstOrNull { it.id == groupId }?.name
+                        ?: "Group"
+                    groupTarget.value = groupId to label
+                    backgroundNotifications.clearGroupChat(groupId)
+                } else {
+                    requestAppNavigation(tab = "CHAT")
+                }
+            }
+            NotificationDestination.LOCAL_CHAT -> {
+                requestAppNavigation(tab = "CHAT")
+                backgroundNotifications.clearLocalChat()
+            }
+            NotificationDestination.WORLD_ALERTS -> {
+                openNotificationDrawer()
+            }
+        }
     }
 
     fun logout() {
@@ -1301,6 +1289,7 @@ class ViewerHost(
         autoReconnectJob?.cancel()
         userInitiatedLogout = true
         lastDisconnectNotice.value = null
+        backgroundNotifications.cancelAllBackgroundNotifications()
         scope.launch {
             activeBeacon.value = null
             paymentTarget.value = null
@@ -1534,8 +1523,10 @@ class ViewerHost(
     }
 
     fun setAutoReconnect(on: Boolean) { prefs.autoReconnect = on; autoReconnect.value = on }
-    fun setNotifyImGroup(on: Boolean) { prefs.notifyImGroup = on; notifyImGroup.value = on }
+    fun setNotifyPrivateIm(on: Boolean) { prefs.notifyPrivateIm = on; notifyPrivateIm.value = on }
+    fun setNotifyGroupChat(on: Boolean) { prefs.notifyGroupChat = on; notifyGroupChat.value = on }
     fun setNotifyLocalChat(on: Boolean) { prefs.notifyLocalChat = on; notifyLocalChat.value = on }
+    fun setNotifyWorldAlerts(on: Boolean) { prefs.notifyWorldAlerts = on; notifyWorldAlerts.value = on }
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
         prefs.auroraGodRaysEnabled = enabled
@@ -2661,6 +2652,7 @@ class ViewerHost(
         scope.launch {
             notificationDrawerOpen.value = false
             pendingWebLinkModal.value = null
+            backgroundNotifications.cancelAllBackgroundNotifications()
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 activeBeacon.value = null
                 paymentTarget.value = null

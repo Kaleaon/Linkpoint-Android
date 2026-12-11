@@ -18,6 +18,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,6 +48,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -164,8 +167,10 @@ internal fun GraphicsSettingsPanel(
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
     val autoReconnect by host.autoReconnect.collectAsState()
-    val notifyImGroup by host.notifyImGroup.collectAsState()
+    val notifyPrivateIm by host.notifyPrivateIm.collectAsState()
+    val notifyGroupChat by host.notifyGroupChat.collectAsState()
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
+    val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val predictiveTelemetry by host.predictivePreloadTelemetry.collectAsState()
@@ -589,27 +594,89 @@ internal fun GraphicsSettingsPanel(
                     onCheckedChange = { host.setAutoReconnect(it) },
                     modifier = Modifier.testTag("settings_auto_reconnect_toggle"),
                 )
-                ThemedSwitchRow(
-                    title = "IM & Group Notifications in Background",
-                    summary = if (notifyImGroup) {
-                        "Active — incoming IMs and group chat notify while Linkpoint runs in the background"
+                NotificationCategorySettingRow(
+                    title = "Private IM Notifications in Background",
+                    summary = if (notifyPrivateIm) {
+                        "Active — direct IMs and object IMs notify on the Private IMs channel while backgrounded"
                     } else {
-                        "Off — no message notifications while backgrounded"
+                        "Off — private IMs stay quiet while backgrounded"
                     },
-                    checked = notifyImGroup,
-                    onCheckedChange = { host.setNotifyImGroup(it) },
-                    modifier = Modifier.testTag("settings_notify_im_group_toggle"),
+                    checked = notifyPrivateIm,
+                    onCheckedChange = { host.setNotifyPrivateIm(it) },
+                    channel = BackgroundNotificationChannel.PRIVATE_IM,
+                    onOpenChannelSettings = { ch ->
+                        host.backgroundNotifications.ensureChannelsRegistered()
+                        runCatching {
+                            ctx.startActivity(
+                                BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
+                            )
+                        }
+                    },
+                    toggleTag = "settings_notify_private_im_toggle",
+                    channelButtonTag = "settings_notify_private_im_channel_button",
                 )
-                ThemedSwitchRow(
+                NotificationCategorySettingRow(
+                    title = "Group Chat Notifications in Background",
+                    summary = if (notifyGroupChat) {
+                        "Active — incoming group chat notifies on the Group Chat channel while backgrounded"
+                    } else {
+                        "Off — group chat stays quiet while backgrounded"
+                    },
+                    checked = notifyGroupChat,
+                    onCheckedChange = { host.setNotifyGroupChat(it) },
+                    channel = BackgroundNotificationChannel.GROUP_CHAT,
+                    onOpenChannelSettings = { ch ->
+                        host.backgroundNotifications.ensureChannelsRegistered()
+                        runCatching {
+                            ctx.startActivity(
+                                BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
+                            )
+                        }
+                    },
+                    toggleTag = "settings_notify_group_chat_toggle",
+                    channelButtonTag = "settings_notify_group_chat_channel_button",
+                )
+                NotificationCategorySettingRow(
                     title = "Local Chat Notifications in Background",
                     summary = if (notifyLocalChat) {
-                        "Active — nearby local chat also notifies while backgrounded"
+                        "Active — nearby local chat notifies on the Local Chat channel while backgrounded"
                     } else {
                         "Off — nearby chat stays quiet in the background"
                     },
                     checked = notifyLocalChat,
                     onCheckedChange = { host.setNotifyLocalChat(it) },
-                    modifier = Modifier.testTag("settings_notify_local_chat_toggle"),
+                    channel = BackgroundNotificationChannel.LOCAL_CHAT,
+                    onOpenChannelSettings = { ch ->
+                        host.backgroundNotifications.ensureChannelsRegistered()
+                        runCatching {
+                            ctx.startActivity(
+                                BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
+                            )
+                        }
+                    },
+                    toggleTag = "settings_notify_local_chat_toggle",
+                    channelButtonTag = "settings_notify_local_chat_channel_button",
+                )
+                NotificationCategorySettingRow(
+                    title = "World Alert Notifications in Background",
+                    summary = if (notifyWorldAlerts) {
+                        "Active — teleport lures, friend requests, offers, and script dialogs notify unless Do Not Disturb is on"
+                    } else {
+                        "Off — world alerts stay inside the Notification Center drawer"
+                    },
+                    checked = notifyWorldAlerts,
+                    onCheckedChange = { host.setNotifyWorldAlerts(it) },
+                    channel = BackgroundNotificationChannel.WORLD_ALERTS,
+                    onOpenChannelSettings = { ch ->
+                        host.backgroundNotifications.ensureChannelsRegistered()
+                        runCatching {
+                            ctx.startActivity(
+                                BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
+                            )
+                        }
+                    },
+                    toggleTag = "settings_notify_world_alerts_toggle",
+                    channelButtonTag = "settings_notify_world_alerts_channel_button",
                 )
             }
 
@@ -910,5 +977,42 @@ internal fun GraphicsSettingsPanel(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun NotificationCategorySettingRow(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    channel: BackgroundNotificationChannel,
+    onOpenChannelSettings: (BackgroundNotificationChannel) -> Unit,
+    toggleTag: String,
+    channelButtonTag: String,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        ThemedSwitchRow(
+            title = title,
+            summary = summary,
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(toggleTag),
+        )
+        TextButton(
+            onClick = { onOpenChannelSettings(channel) },
+            modifier = Modifier.testTag(channelButtonTag),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Notifications,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.size(6.dp))
+            Text(stringResource(R.string.settings_notification_channel_shortcut, channel.displayName))
+        }
     }
 }
