@@ -639,6 +639,7 @@ fun MoreScreen(
             MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
                 host = host,
                 onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
+                onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, pushCurrent = true) },
             )
             MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
             MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)

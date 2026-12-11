@@ -143,6 +143,26 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal const val LOCAL_GRID_START_TIMEOUT_MS = 10_000L
+
+internal suspend fun ensureLocalGridReady(
+    statusFlow: StateFlow<LocalGridStatus> = LocalGridRuntime.status,
+    timeoutMs: Long = LOCAL_GRID_START_TIMEOUT_MS,
+    startLocalGrid: () -> Unit,
+): LocalGridStatus {
+    val current = statusFlow.value
+    if (current is LocalGridStatus.Hosting) return current
+    if (current is LocalGridStatus.Stopped || current is LocalGridStatus.Failed) {
+        startLocalGrid()
+    }
+    return withTimeoutOrNull(timeoutMs) {
+        statusFlow.first { it is LocalGridStatus.Hosting || it is LocalGridStatus.Failed }
+    } ?: LocalGridStatus.Failed(
+        "Local region simulator did not start within ${timeoutMs / 1000} seconds.",
+    )
+}
 
 /** What the login screen shows after an attempt. */
 sealed class LoginUi {
@@ -1027,9 +1047,11 @@ class ViewerHost(
         tosAccepted: Boolean = prefs.tosAccepted(grid.key),
     ) {
         if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
-        // TPV compliance: never assert agree_to_tos on the user's behalf. The login screen
-        // presents the grid's Terms of Service and collects explicit acceptance first.
-        if (!tosAccepted) {
+        val isLocalGrid = grid.key == Grid.LOCAL.key
+        // TPV compliance: never assert agree_to_tos on the user's behalf for external grids.
+        // The login screen presents the grid's Terms of Service and collects explicit acceptance first.
+        // The built-in On-device Local Region is hosted locally on this device and has no external ToS.
+        if (!isLocalGrid && !tosAccepted) {
             loginUi.value = LoginUi.Failed(
                 "Please read and accept ${grid.label}'s Terms of Service on the login screen before logging in.",
             )
@@ -1051,6 +1073,18 @@ class ViewerHost(
             }
             connectivityObserver.start()
             try {
+                if (isLocalGrid) {
+                    val readyStatus = ensureLocalGridReady(
+                        startLocalGrid = { startLocalGrid(prefs.localGridShareable) },
+                    )
+                    if (readyStatus is LocalGridStatus.Failed) {
+                        loginUi.value = LoginUi.Failed(readyStatus.message)
+                        if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
+                            stopSessionForegroundService()
+                        }
+                        return@launch
+                    }
+                }
                 val req = LoginRequest(
                     grid = grid,
                     username = name,
@@ -2145,6 +2179,9 @@ class ViewerHost(
     fun startLocalGrid(shareable: Boolean = false) {
         prefs.localGridEnabled = true
         prefs.localGridShareable = shareable
+        if (LocalGridRuntime.status.value !is LocalGridStatus.Hosting) {
+            LocalGridRuntime.update(LocalGridStatus.Starting)
+        }
         val intent = Intent(app, LocalGridService::class.java)
             .putExtra(LocalGridService.EXTRA_ENABLED, true)
             .putExtra(LocalGridService.EXTRA_SHAREABLE, shareable)

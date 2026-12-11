@@ -3,10 +3,20 @@ package app.linkpoint.viewer.ui
 import android.content.SharedPreferences
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
+import app.linkpoint.viewer.LOCAL_GRID_START_TIMEOUT_MS
+import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.ensureLocalGridReady
+import java.io.File
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -56,10 +66,18 @@ private class MfaTestSharedPreferences : SharedPreferences {
 class LoginMfaFlowTest {
 
     @Test
-    fun mfaFieldIsShownUpfrontOnSecondLifeGridsAndOnChallengeForAnyGrid() {
-        assertTrue(LoginMfaUiLogic.shouldShowMfaField(LoginUi.Idle, Grid.AGNI.key, ""))
-        assertTrue(LoginMfaUiLogic.shouldShowMfaField(LoginUi.Idle, Grid.ADITI.key, ""))
+    fun mfaFieldIsShownOnlyOnChallengeOrWhenInputExists() {
+        assertFalse(LoginMfaUiLogic.shouldShowMfaField(LoginUi.Idle, Grid.AGNI.key, ""))
+        assertFalse(LoginMfaUiLogic.shouldShowMfaField(LoginUi.Idle, Grid.ADITI.key, ""))
         assertFalse(LoginMfaUiLogic.shouldShowMfaField(LoginUi.Idle, Grid.OSGRID.key, ""))
+        assertFalse(LoginMfaUiLogic.shouldShowMfaField(LoginUi.Idle, Grid.LOCAL.key, ""))
+        assertTrue(
+            LoginMfaUiLogic.shouldShowMfaField(
+                LoginUi.NeedsMfa("Enter your 6-digit code"),
+                Grid.AGNI.key,
+                "",
+            ),
+        )
         assertTrue(
             LoginMfaUiLogic.shouldShowMfaField(
                 LoginUi.NeedsMfa("Enter your 6-digit code"),
@@ -67,6 +85,7 @@ class LoginMfaFlowTest {
                 "",
             ),
         )
+        assertTrue(LoginMfaUiLogic.shouldShowMfaField(LoginUi.Idle, Grid.AGNI.key, "123456"))
         assertTrue(LoginMfaUiLogic.shouldShowMfaField(LoginUi.Idle, Grid.OSGRID.key, "123456"))
     }
 
@@ -147,5 +166,172 @@ class LoginMfaFlowTest {
         prefs.clearMfaHash(Grid.AGNI.key, "chris.resident")
         assertFalse(sp.contains(targetKey))
         assertTrue(sp.contains(otherKey))
+    }
+
+    @Test
+    fun submitBlockerReasonExplainsEveryDisabledStateAndBypassesTosForLocalGrid() {
+        // Missing both credentials
+        val missingBoth = LoginMfaUiLogic.submitBlockerReason(
+            ui = LoginUi.Idle,
+            gridLabel = Grid.AGNI.label,
+            name = " ",
+            password = "",
+            tosAccepted = false,
+            customStartMode = false,
+            hasSelectedDestination = false,
+            mfaInput = "",
+        )
+        assertNotNull(missingBoth)
+        assertTrue(missingBoth!!.contains("avatar name", ignoreCase = true))
+
+        // Missing password only
+        val missingPass = LoginMfaUiLogic.submitBlockerReason(
+            ui = LoginUi.Idle,
+            gridLabel = Grid.AGNI.label,
+            name = "Alex Resident",
+            password = "",
+            tosAccepted = true,
+            customStartMode = false,
+            hasSelectedDestination = false,
+            mfaInput = "",
+        )
+        assertNotNull(missingPass)
+        assertTrue(missingPass!!.contains("password", ignoreCase = true))
+
+        // Invalid custom start destination
+        val invalidStart = LoginMfaUiLogic.submitBlockerReason(
+            ui = LoginUi.Idle,
+            gridLabel = Grid.AGNI.label,
+            name = "Alex Resident",
+            password = "secret",
+            tosAccepted = true,
+            customStartMode = true,
+            hasSelectedDestination = false,
+            mfaInput = "",
+        )
+        assertNotNull(invalidStart)
+        assertTrue(invalidStart!!.contains("region", ignoreCase = true))
+
+        // Missing MFA code during NeedsMfa
+        val missingMfa = LoginMfaUiLogic.submitBlockerReason(
+            ui = LoginUi.NeedsMfa("Enter code"),
+            gridLabel = Grid.AGNI.label,
+            name = "Alex Resident",
+            password = "secret",
+            tosAccepted = true,
+            customStartMode = false,
+            hasSelectedDestination = false,
+            mfaInput = "",
+        )
+        assertNotNull(missingMfa)
+        assertTrue(missingMfa!!.contains("authenticator", ignoreCase = true))
+
+        // Unchecked ToS on external grid names the grid clearly
+        val missingTos = LoginMfaUiLogic.submitBlockerReason(
+            ui = LoginUi.Idle,
+            gridLabel = Grid.AGNI.label,
+            name = "Alex Resident",
+            password = "secret",
+            tosAccepted = false,
+            customStartMode = false,
+            hasSelectedDestination = false,
+            mfaInput = "",
+            requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(Grid.AGNI.key),
+        )
+        assertEquals("Accept ${Grid.AGNI.label} Terms of Service to log in.", missingTos)
+
+        // On-device Local Region bypasses ToS gating completely
+        assertFalse(LoginMfaUiLogic.requiresTermsAcceptance(Grid.LOCAL.key))
+        assertTrue(LoginMfaUiLogic.requiresTermsAcceptance(Grid.AGNI.key))
+        assertTrue(LoginMfaUiLogic.requiresTermsAcceptance(Grid.ADITI.key))
+        assertTrue(LoginMfaUiLogic.requiresTermsAcceptance(Grid.OSGRID.key))
+
+        assertNull(
+            LoginMfaUiLogic.submitBlockerReason(
+                ui = LoginUi.Idle,
+                gridLabel = Grid.LOCAL.label,
+                name = "Alex Resident",
+                password = "secret",
+                tosAccepted = false,
+                customStartMode = false,
+                hasSelectedDestination = false,
+                mfaInput = "",
+                requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(Grid.LOCAL.key),
+            ),
+        )
+        assertTrue(
+            LoginMfaUiLogic.canSubmitLogin(
+                ui = LoginUi.Idle,
+                name = "Alex Resident",
+                password = "secret",
+                tosAccepted = false,
+                customStartMode = false,
+                hasSelectedDestination = false,
+                mfaInput = "",
+                requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(Grid.LOCAL.key),
+            ),
+        )
+    }
+
+    @Test
+    fun ensureLocalGridReadyAutoStartsAndAwaitsHostingOrSurfacesFailureAndTimeout() = runBlocking {
+        assertEquals(10_000L, LOCAL_GRID_START_TIMEOUT_MS)
+
+        // 1. Already hosting: returns immediately without calling startLocalGrid
+        val hosting = LocalGridStatus.Hosting("http://127.0.0.1:9000/login", shareable = false, inviteCode = null)
+        val alreadyHostingFlow = MutableStateFlow<LocalGridStatus>(hosting)
+        var startCalls = 0
+        val ready1 = ensureLocalGridReady(statusFlow = alreadyHostingFlow, timeoutMs = 500L) {
+            startCalls++
+        }
+        assertEquals(hosting, ready1)
+        assertEquals(0, startCalls)
+
+        // 2. Stopped -> calls startLocalGrid and awaits Hosting
+        val stoppedFlow = MutableStateFlow<LocalGridStatus>(LocalGridStatus.Stopped)
+        startCalls = 0
+        val ready2 = ensureLocalGridReady(statusFlow = stoppedFlow, timeoutMs = 1_000L) {
+            startCalls++
+            stoppedFlow.value = LocalGridStatus.Starting
+            launch {
+                delay(20L)
+                stoppedFlow.value = hosting
+            }
+        }
+        assertEquals(1, startCalls)
+        assertEquals(hosting, ready2)
+
+        // 3. Previously Failed -> restarts cleanly and surfaces fresh failure if startup fails
+        val failedFlow = MutableStateFlow<LocalGridStatus>(LocalGridStatus.Failed("stale error"))
+        startCalls = 0
+        val ready3 = ensureLocalGridReady(statusFlow = failedFlow, timeoutMs = 1_000L) {
+            startCalls++
+            failedFlow.value = LocalGridStatus.Starting
+            launch {
+                delay(20L)
+                failedFlow.value = LocalGridStatus.Failed("Port 9000 already in use")
+            }
+        }
+        assertEquals(1, startCalls)
+        assertEquals(LocalGridStatus.Failed("Port 9000 already in use"), ready3)
+
+        // 4. Timeout while stuck in Starting -> returns bounded Failed status
+        val stuckFlow = MutableStateFlow<LocalGridStatus>(LocalGridStatus.Stopped)
+        val ready4 = ensureLocalGridReady(statusFlow = stuckFlow, timeoutMs = 50L) {
+            stuckFlow.value = LocalGridStatus.Starting
+        }
+        assertTrue(ready4 is LocalGridStatus.Failed)
+    }
+
+    @Test
+    fun loginScreenStreamlinesTopBarBugReportButtonAndInlineHelpers() {
+        val direct = File("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        val loginSrc = (if (direct.exists()) direct else File("app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")).readText()
+
+        assertFalse("Top bar must not render login_mcp_button", loginSrc.contains("login_mcp_button"))
+        assertTrue("StartupOverlay.MCP_AGENT navigation must remain supported", loginSrc.contains("StartupOverlay.MCP_AGENT"))
+        assertTrue("Send bug report button must be gated on savedCrashCount > 0", loginSrc.contains("if (savedCrashCount > 0)"))
+        assertTrue("Inline submit blocker helper must be tagged", loginSrc.contains("login_submit_blocker_reason"))
+        assertTrue("Local simulator status line must be tagged", loginSrc.contains("login_local_grid_status"))
     }
 }
