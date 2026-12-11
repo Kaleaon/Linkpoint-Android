@@ -117,6 +117,8 @@ object Msg {
     val AlertMessage = low(134)
     /** AgentAlertMessage: Low 135, Trusted, Unencoded (message_template.msg). Targeted alert for a single agent with modal flag. */
     val AgentAlertMessage = low(135)
+    /** MeanCollisionAlert: Low 136, Trusted, Zerocoded (message_template.msg). Reports avatar bumps, pushes, and object collisions. */
+    val MeanCollisionAlert = low(136)
     val ChatFromSimulator = low(139)
     val RegionHandshake = low(148)
     val RegionHandshakeReply = low(149)

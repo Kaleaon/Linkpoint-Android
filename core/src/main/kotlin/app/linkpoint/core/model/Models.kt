@@ -17,6 +17,8 @@ data class ChatEntry(
     val sessionId: UUID? = null,
     val outgoing: Boolean = false,
     val timestampMs: Long,
+    /** Resolved conversation peer name (recipient on outgoing IMs, sender on incoming IMs). */
+    val peerName: String? = null,
 )
 
 data class Friend(val id: UUID, val name: String?, val online: Boolean?, val rightsGiven: Int, val rightsHas: Int)
@@ -468,6 +470,8 @@ object GroupPowers {
     const val ROLE_REMOVE_MEMBER: Long = 1L shl 9
     const val ROLE_CHANGE_ACTIONS: Long = 1L shl 10
     const val GROUP_CHANGE_IDENTITY: Long = 1L shl 11
+    /** Deed land and buy land for group (`GP_LAND_DEED = 0x1 << 11`). */
+    const val GP_LAND_DEED: Long = 1L shl 11
     const val NOTICES_SEND: Long = 1L shl 42
     const val NOTICES_RECEIVE: Long = 1L shl 43
     const val ALL_POWERS: Long = -1L
@@ -479,10 +483,17 @@ data class GroupInfo(
     val id: UUID,
     val name: String,
     val acceptNotices: Boolean,
-    val groupPowers: Long = 0L,
+    val powers: Long = 0L,
+    val contribution: Int = 0,
     val listInProfile: Boolean = true,
 ) {
-    fun hasPower(power: Long): Boolean = GroupPowers.hasPower(groupPowers, power)
+    /** Alias for [powers] used by group management callers. */
+    val groupPowers: Long get() = powers
+
+    fun hasPower(power: Long): Boolean = GroupPowers.hasPower(powers, power)
+
+    /** True when the resident holds the `GP_LAND_DEED` ability to buy or deed land for this group. */
+    val canBuyLandForGroup: Boolean get() = (powers and GroupPowers.GP_LAND_DEED) != 0L
 }
 
 data class ParcelInfo(
@@ -497,6 +508,10 @@ data class ParcelInfo(
     val passPrice: Int = 0,
     val passHours: Float = 0f,
     val landingType: Int = 0,
+    /** Authorized buyer UUID when a parcel sale is restricted to a specific resident, or null when open to anyone. */
+    val authBuyerId: UUID? = null,
+    /** True when the parcel is currently owned by a group rather than an individual resident. */
+    val ownerIsGroup: Boolean = false,
 )
 
 /** Official Second Life ParcelFlags bits (llparcel.h). */
@@ -511,6 +526,7 @@ object ParcelFlags {
     const val USE_ACCESS_GROUP = 0x00000100L
     const val USE_ACCESS_LIST = 0x00000200L
     const val USE_BAN_LIST = 0x00000400L
+    const val USE_PASS_LIST = 0x00000800L
     const val SHOW_DIRECTORY = 0x00002000L
     const val ALLOW_DEED_TO_GROUP = 0x00008000L
     const val RESTRICT_PUSHOBJECT = 0x00200000L
@@ -655,6 +671,7 @@ sealed class PendingOffer {
         val objectId: UUID? = null,
         val isTaskOffer: Boolean = false,
         val fromGroup: Boolean = false,
+        val isOffline: Boolean = false,
     ) : PendingOffer() {
         override val fromAgentId: UUID get() = fromId
         val assetTypeLabel: String get() = assetTypeLabelFor(assetType)
@@ -1266,6 +1283,127 @@ sealed class PaymentSubmissionResult {
     data class Sent(val notice: PaymentNotice) : PaymentSubmissionResult()
     data class Rejected(val reason: PaymentValidationResult) : PaymentSubmissionResult()
     data object Disconnected : PaymentSubmissionResult()
+}
+
+/** Quick pre-modal availability check for enabling/disabling the Buy Land entry button. */
+sealed class ParcelBuyAvailability {
+    data object Available : ParcelBuyAvailability()
+    data object NotForSale : ParcelBuyAvailability()
+    data class RestrictedToAnotherBuyer(val authorizedBuyerId: UUID) : ParcelBuyAvailability()
+}
+
+/** Local validation outcome before transmitting `ParcelBuy` or `ParcelBuyPass`. */
+sealed class ParcelPurchaseValidationResult {
+    data class Valid(val price: Int) : ParcelPurchaseValidationResult()
+    data object NoParcelSelected : ParcelPurchaseValidationResult()
+    data object NotForSale : ParcelPurchaseValidationResult()
+    data object InvalidPrice : ParcelPurchaseValidationResult()
+    data class RestrictedToAnotherBuyer(val authorizedBuyerId: UUID) : ParcelPurchaseValidationResult()
+    data object BalanceUnavailable : ParcelPurchaseValidationResult()
+    data class InsufficientBalance(val available: Int, val required: Int) : ParcelPurchaseValidationResult() {
+        val shortfall: Int get() = (required - available).coerceAtLeast(0)
+    }
+    data object CovenantNotLoaded : ParcelPurchaseValidationResult()
+    data object CovenantNotAccepted : ParcelPurchaseValidationResult()
+    data object NoEligibleGroupSelected : ParcelPurchaseValidationResult()
+    data class MissingGroupLandDeedPower(val groupName: String) : ParcelPurchaseValidationResult()
+    data object PassNotEnabled : ParcelPurchaseValidationResult()
+}
+
+/** Outcome of `ViewerSession.buyCurrentParcel` or `ViewerSession.buyParcelPass`. */
+sealed class ParcelPurchaseSubmissionResult {
+    data class Sent(val notice: PaymentNotice) : ParcelPurchaseSubmissionResult()
+    data class Rejected(val reason: ParcelPurchaseValidationResult) : ParcelPurchaseSubmissionResult()
+    data object Disconnected : ParcelPurchaseSubmissionResult()
+}
+
+/**
+ * Pure local validator for `ParcelBuy` (Low 213) and `ParcelBuyPass` (Low 206), mirroring the
+ * Official Second Life Viewer (`llfloaterbuyland.cpp`) guardrails.
+ */
+object ParcelPurchaseValidator {
+    private val ZERO_UUID = UUID(0L, 0L)
+
+    /** True when the estate covenant UUID is non-zero and requires display + explicit acceptance. */
+    fun requiresCovenantAcceptance(covenantId: UUID?): Boolean =
+        covenantId != null && covenantId != ZERO_UUID
+
+    /** Determine whether the Buy Land button should be enabled for [parcel] and [selfId]. */
+    fun checkAvailability(parcel: ParcelInfo, selfId: UUID?): ParcelBuyAvailability {
+        if ((parcel.parcelFlags and ParcelFlags.FOR_SALE) == 0L) {
+            return ParcelBuyAvailability.NotForSale
+        }
+        val authBuyer = parcel.authBuyerId?.takeIf { it != ZERO_UUID }
+        if (authBuyer != null && authBuyer != selfId) {
+            return ParcelBuyAvailability.RestrictedToAnotherBuyer(authBuyer)
+        }
+        return ParcelBuyAvailability.Available
+    }
+
+    /** Validate a personal or group land purchase prior to transmitting `ParcelBuy`. */
+    fun validatePurchase(
+        parcel: ParcelInfo?,
+        selfId: UUID?,
+        currentBalance: Int?,
+        buyForGroup: Boolean = false,
+        selectedGroup: GroupInfo? = null,
+        covenantId: UUID? = null,
+        covenantLoaded: Boolean = false,
+        covenantAccepted: Boolean = false,
+    ): ParcelPurchaseValidationResult {
+        if (parcel == null || parcel.localId < 0) {
+            return ParcelPurchaseValidationResult.NoParcelSelected
+        }
+        if ((parcel.parcelFlags and ParcelFlags.FOR_SALE) == 0L) {
+            return ParcelPurchaseValidationResult.NotForSale
+        }
+        if (parcel.salePrice < 0) {
+            return ParcelPurchaseValidationResult.InvalidPrice
+        }
+        val authBuyer = parcel.authBuyerId?.takeIf { it != ZERO_UUID }
+        if (authBuyer != null && authBuyer != selfId) {
+            return ParcelPurchaseValidationResult.RestrictedToAnotherBuyer(authBuyer)
+        }
+        if (buyForGroup) {
+            if (selectedGroup == null || selectedGroup.id == ZERO_UUID) {
+                return ParcelPurchaseValidationResult.NoEligibleGroupSelected
+            }
+            if (!selectedGroup.canBuyLandForGroup) {
+                return ParcelPurchaseValidationResult.MissingGroupLandDeedPower(selectedGroup.name)
+            }
+        }
+        if (requiresCovenantAcceptance(covenantId)) {
+            if (!covenantLoaded) return ParcelPurchaseValidationResult.CovenantNotLoaded
+            if (!covenantAccepted) return ParcelPurchaseValidationResult.CovenantNotAccepted
+        }
+        if (parcel.salePrice > 0) {
+            if (currentBalance == null) return ParcelPurchaseValidationResult.BalanceUnavailable
+            if (currentBalance < parcel.salePrice) {
+                return ParcelPurchaseValidationResult.InsufficientBalance(currentBalance, parcel.salePrice)
+            }
+        }
+        return ParcelPurchaseValidationResult.Valid(parcel.salePrice)
+    }
+
+    /** Validate a timed parcel access pass purchase prior to transmitting `ParcelBuyPass`. */
+    fun validatePassPurchase(
+        parcel: ParcelInfo?,
+        currentBalance: Int?,
+    ): ParcelPurchaseValidationResult {
+        if (parcel == null || parcel.localId < 0) {
+            return ParcelPurchaseValidationResult.NoParcelSelected
+        }
+        if ((parcel.parcelFlags and ParcelFlags.USE_PASS_LIST) == 0L || parcel.passPrice <= 0) {
+            return ParcelPurchaseValidationResult.PassNotEnabled
+        }
+        if (currentBalance == null) {
+            return ParcelPurchaseValidationResult.BalanceUnavailable
+        }
+        if (currentBalance < parcel.passPrice) {
+            return ParcelPurchaseValidationResult.InsufficientBalance(currentBalance, parcel.passPrice)
+        }
+        return ParcelPurchaseValidationResult.Valid(parcel.passPrice)
+    }
 }
 
 /** Official Second Life mute entry types (`LLMute::EType` in `llmutelist.h`). */
