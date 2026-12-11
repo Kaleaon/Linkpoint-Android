@@ -6,7 +6,10 @@ import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.Sky
-import org.junit.Assert.*
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -28,23 +31,52 @@ class DynamicCubemapTest {
     private fun nightSky(): Sky {
         val d = Env.DEFAULT_SKY
         return Sky(
-            doubleArrayOf(0.1, 0.1, 0.15), doubleArrayOf(0.02, 0.02, 0.05),
-            doubleArrayOf(0.05, 0.06, 0.12), doubleArrayOf(0.02, 0.03, 0.08),
-            d.hazeHorizon, d.hazeDensity, d.densityMultiplier, d.distanceMultiplier, d.maxY,
-            d.glow, d.cloudShadow, d.gamma,
-            doubleArrayOf(0.0, 0.7071, 0.0, 0.7071), doubleArrayOf(0.0, -0.7071, 0.0, 0.7071),
-            d.moonBrightness, d.starBrightness, d.sunScale, d.moonScale, d.cloudColor,
-            d.cloudPosDensity1, d.cloudPosDensity2, d.cloudScale, d.cloudScrollRate, d.cloudVariance, d.cloudId, d.bloomId,
-            d.sunId, d.moonId,
-            d.moistureLevel, d.dropletRadius, d.iceLevel, d.rainbowId, d.haloId,
+            doubleArrayOf(0.1, 0.1, 0.15),
+            doubleArrayOf(0.02, 0.02, 0.05),
+            doubleArrayOf(0.05, 0.06, 0.12),
+            doubleArrayOf(0.02, 0.03, 0.08),
+            d.hazeHorizon,
+            d.hazeDensity,
+            d.densityMultiplier,
+            d.distanceMultiplier,
+            d.maxY,
+            d.glow,
+            d.cloudShadow,
+            d.gamma,
+            doubleArrayOf(0.0, 0.7071, 0.0, 0.7071),
+            doubleArrayOf(0.0, -0.7071, 0.0, 0.7071),
+            d.moonBrightness,
+            d.starBrightness,
+            d.sunScale,
+            d.moonScale,
+            d.cloudColor,
+            d.cloudPosDensity1,
+            d.cloudPosDensity2,
+            d.cloudScale,
+            d.cloudScrollRate,
+            d.cloudVariance,
+            d.cloudId,
+            d.bloomId,
+            d.sunId,
+            d.moonId,
+            d.moistureLevel,
+            d.dropletRadius,
+            d.iceLevel,
+            d.rainbowId,
+            d.haloId,
         )
     }
+
     private fun midnightSample(): EnvSample {
         val sky = nightSky()
         return EnvSample(sky, Env.DEFAULT_WATER, Env.skyState(sky), false)
     }
 
-    private fun assertDirEquals(expected: DoubleArray, actual: DoubleArray, eps: Double = 1e-9) {
+    private fun assertDirEquals(
+        expected: DoubleArray,
+        actual: DoubleArray,
+        eps: Double = 1e-9,
+    ) {
         for (i in 0 until 3) assertEquals("dir[$i]", expected[i], actual[i], eps)
     }
 
@@ -150,13 +182,14 @@ class DynamicCubemapTest {
         val sample = noonSample()
         val cube = DynamicCubemap.generate(sample.sky, sample.state, 64)
         val disp = DoubleArray(3)
-        val checks = listOf(
-            Triple(DynamicCubemap.FACE_POS_Z, 32, 32),
-            Triple(DynamicCubemap.FACE_POS_X, 32, 32),
-            Triple(DynamicCubemap.FACE_NEG_Z, 32, 32),
-            Triple(DynamicCubemap.FACE_NEG_Y, 10, 20),
-            Triple(DynamicCubemap.FACE_POS_Y, 40, 5),
-        )
+        val checks =
+            listOf(
+                Triple(DynamicCubemap.FACE_POS_Z, 32, 32),
+                Triple(DynamicCubemap.FACE_POS_X, 32, 32),
+                Triple(DynamicCubemap.FACE_NEG_Z, 32, 32),
+                Triple(DynamicCubemap.FACE_NEG_Y, 10, 20),
+                Triple(DynamicCubemap.FACE_POS_Y, 40, 5),
+            )
         for ((face, x, y) in checks) {
             val dir = cube.texelDirection(face, x, y)
             DynamicSH.skyRadiance(sample.sky, sample.state, dir[0], dir[1], dir[2], disp)

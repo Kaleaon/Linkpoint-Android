@@ -12,13 +12,13 @@ import app.linkpoint.core.scene.ObjectMedia
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class ObjectMediaTest {
     private val updateId = UUID.fromString("11111111-2222-3333-4444-555555555555")
@@ -54,25 +54,43 @@ class ObjectMediaTest {
     }
 
     @Test fun parseEntryReadsAllFieldsWithDefaults() {
-        val entry = ObjectMedia.parseEntry(
-            mapOf(
-                "home_url" to "https://example.com/home",
-                "current_url" to "https://example.com/now",
-                "auto_loop" to true, "auto_play" to true, "auto_scale" to false, "auto_zoom" to true,
-                "controls" to 1, "width_pixels" to 1024, "height_pixels" to 512,
-                "alt_image_enable" to true, "first_click_interact" to true,
-                "whitelist_enable" to true, "whitelist" to listOf("https://example.com/"),
-                "perms_interact" to 2, "perms_control" to 1,
-            ),
-        )
+        val entry =
+            ObjectMedia.parseEntry(
+                mapOf(
+                    "home_url" to "https://example.com/home",
+                    "current_url" to "https://example.com/now",
+                    "auto_loop" to true,
+                    "auto_play" to true,
+                    "auto_scale" to false,
+                    "auto_zoom" to true,
+                    "controls" to 1,
+                    "width_pixels" to 1024,
+                    "height_pixels" to 512,
+                    "alt_image_enable" to true,
+                    "first_click_interact" to true,
+                    "whitelist_enable" to true,
+                    "whitelist" to listOf("https://example.com/"),
+                    "perms_interact" to 2,
+                    "perms_control" to 1,
+                ),
+            )
         assertEquals(
             MediaEntry(
-                homeUrl = "https://example.com/home", currentUrl = "https://example.com/now",
-                autoLoop = true, autoPlay = true, autoScale = false, autoZoom = true,
-                controls = 1, widthPx = 1024, heightPx = 512,
-                altImageEnable = true, firstClickInteract = true,
-                whitelistEnable = true, whitelist = listOf("https://example.com/"),
-                permsInteract = 2, permsControl = 1,
+                homeUrl = "https://example.com/home",
+                currentUrl = "https://example.com/now",
+                autoLoop = true,
+                autoPlay = true,
+                autoScale = false,
+                autoZoom = true,
+                controls = 1,
+                widthPx = 1024,
+                heightPx = 512,
+                altImageEnable = true,
+                firstClickInteract = true,
+                whitelistEnable = true,
+                whitelist = listOf("https://example.com/"),
+                permsInteract = 2,
+                permsControl = 1,
             ),
             entry,
         )
@@ -82,17 +100,19 @@ class ObjectMediaTest {
     }
 
     @Test fun parseResponseKeepsFaceOrderWithNulls() {
-        val (entries, version) = ObjectMedia.parseResponse(
-            mapOf(
-                "object_media_data" to listOf(
-                    mapOf("home_url" to "https://example.com/a", "auto_loop" to true),
-                    null,
-                    mapOf("home_url" to "https://example.com/c", "width_pixels" to 256),
-                    "not-a-map",
+        val (entries, version) =
+            ObjectMedia.parseResponse(
+                mapOf(
+                    "object_media_data" to
+                        listOf(
+                            mapOf("home_url" to "https://example.com/a", "auto_loop" to true),
+                            null,
+                            mapOf("home_url" to "https://example.com/c", "width_pixels" to 256),
+                            "not-a-map",
+                        ),
+                    "media_version" to version2,
                 ),
-                "media_version" to version2,
-            ),
-        )
+            )
         assertEquals(4, entries.size)
         assertEquals("https://example.com/a", entries[0]?.homeUrl)
         assertTrue(entries[0]?.autoLoop == true)
@@ -113,7 +133,12 @@ class ObjectMediaTest {
     }
 
     @Test fun mediaTextureIdsAreStableAcrossRefetch() {
-        val entries = listOf(MediaEntry(homeUrl = "https://example.com/a"), null, MediaEntry(homeUrl = "https://example.com/c"))
+        val entries =
+            listOf(
+                MediaEntry(homeUrl = "https://example.com/a"),
+                null,
+                MediaEntry(homeUrl = "https://example.com/c"),
+            )
         val first = ObjectMedia.mediaTextureIdsFor(entries, emptyList())
         assertEquals(3, first.size)
         assertTrue(first[0] != ObjectMedia.NULL_ID)
@@ -123,7 +148,15 @@ class ObjectMediaTest {
         // Re-fetch with the same entries keeps the ids — no texture churn.
         assertEquals(first, ObjectMedia.mediaTextureIdsFor(entries, first))
         // A face losing media drops to the null id; a face gaining media gets a fresh one.
-        val second = ObjectMedia.mediaTextureIdsFor(listOf(null, MediaEntry(homeUrl = "https://example.com/b"), MediaEntry(homeUrl = "https://example.com/c")), first)
+        val second =
+            ObjectMedia.mediaTextureIdsFor(
+                listOf(
+                    null,
+                    MediaEntry(homeUrl = "https://example.com/b"),
+                    MediaEntry(homeUrl = "https://example.com/c"),
+                ),
+                first,
+            )
         assertEquals(ObjectMedia.NULL_ID, second[0])
         assertTrue(second[1] != ObjectMedia.NULL_ID)
         assertEquals(first[2], second[2])
@@ -136,9 +169,13 @@ class ObjectMediaTest {
         assertEquals(version1, parsed["media_version"])
     }
 
-    private fun spec(mediaVersion: String = version1) = ObjectSpec(
-        77, fullId = UUID(5, 77), position = Vec3(10f, 20f, 30f), mediaVersion = mediaVersion,
-    )
+    private fun spec(mediaVersion: String = version1) =
+        ObjectSpec(
+            77,
+            fullId = UUID(5, 77),
+            position = Vec3(10f, 20f, 30f),
+            mediaVersion = mediaVersion,
+        )
 
     private fun fullObj(spec: ObjectSpec) =
         (ObjectDecoder.decode(Msg.ObjectUpdate, ObjectPackets.full(spec)).single() as ObjectChange.Full).obj
@@ -146,7 +183,11 @@ class ObjectMediaTest {
     @Test fun fullAndCompressedUpdatesCarryTheMediaVersion() {
         val s = spec()
         assertEquals(version1, fullObj(s).mediaVersion)
-        val compressed = (ObjectDecoder.decode(Msg.ObjectUpdateCompressed, ObjectPackets.compressed(s)).single() as ObjectChange.Full).obj
+        val compressed =
+            (
+                ObjectDecoder.decode(Msg.ObjectUpdateCompressed, ObjectPackets.compressed(s)).single()
+                    as ObjectChange.Full
+            ).obj
         assertEquals(version1, compressed.mediaVersion)
         // No media URL at all is null, not an empty string.
         assertNull(fullObj(spec("")).mediaVersion)
@@ -213,10 +254,11 @@ class ObjectMediaTest {
         assertTrue(store.drainDirtyMediaObjects().isEmpty())
 
         // Terse motion packets never mark media dirty.
-        val terse = app.linkpoint.core.net.Received(
-            Msg.ImprovedTerseObjectUpdate,
-            ObjectPackets.terse(77L, Vec3(12f, 22f, 30f)),
-        )
+        val terse =
+            app.linkpoint.core.net.Received(
+                Msg.ImprovedTerseObjectUpdate,
+                ObjectPackets.terse(77L, Vec3(12f, 22f, 30f)),
+            )
         store.process(terse)
         assertTrue(store.drainDirtyMediaObjects().isEmpty())
 
@@ -227,9 +269,13 @@ class ObjectMediaTest {
 
     @Test fun markAllMediaDirtyCatchesUpEarlyObjectsAndRequeueSupportsCapRollover() {
         val store = SceneStore()
-        store.process(objectUpdatePacket(ObjectSpec(10, fullId = UUID(1, 10), position = Vec3.ZERO, mediaVersion = version1)))
+        store.process(
+            objectUpdatePacket(ObjectSpec(10, fullId = UUID(1, 10), position = Vec3.ZERO, mediaVersion = version1)),
+        )
         store.process(objectUpdatePacket(ObjectSpec(11, fullId = UUID(1, 11), position = Vec3.ZERO, mediaVersion = "")))
-        store.process(objectUpdatePacket(ObjectSpec(12, fullId = UUID(1, 12), position = Vec3.ZERO, mediaVersion = version2)))
+        store.process(
+            objectUpdatePacket(ObjectSpec(12, fullId = UUID(1, 12), position = Vec3.ZERO, mediaVersion = version2)),
+        )
         // Drain before capability arrival (simulates ObjectUpdate arriving before ObjectMedia cap).
         assertEquals(setOf(10L, 12L), store.drainDirtyMediaObjects().map { it.localId }.toSet())
         assertTrue(store.drainDirtyMediaObjects().isEmpty())
@@ -249,14 +295,18 @@ class ObjectMediaTest {
         val id = UUID(5, 77)
         store.process(objectUpdatePacket(ObjectSpec(77, fullId = id, position = Vec3.ZERO, mediaVersion = version1)))
         // Kill before draining media dirty set.
-        store.process(app.linkpoint.core.net.Received(Msg.KillObject, ObjectPackets.kill(listOf(77L))))
+        store.process(
+            app.linkpoint.core.net
+                .Received(Msg.KillObject, ObjectPackets.kill(listOf(77L))),
+        )
         assertTrue(store.drainDirtyMediaObjects().isEmpty())
         assertEquals(setOf(id), store.drainKilledFullIds())
         assertTrue(store.drainKilledFullIds().isEmpty())
     }
 
     private fun objectUpdatePacket(spec: ObjectSpec) =
-        app.linkpoint.core.net.Received(Msg.ObjectUpdate, ObjectPackets.full(spec))
+        app.linkpoint.core.net
+            .Received(Msg.ObjectUpdate, ObjectPackets.full(spec))
 
     // The session-level fetch (ViewerSession.fetchObjectMedia) is not unit-tested
     // here: it needs a live cap HTTP endpoint, which the sandbox cannot provide

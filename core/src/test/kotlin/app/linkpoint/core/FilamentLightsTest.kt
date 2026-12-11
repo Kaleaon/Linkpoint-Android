@@ -11,10 +11,13 @@ import app.linkpoint.core.scene.filamentIntensityCandela
 import app.linkpoint.core.scene.resolveFilamentLights
 import app.linkpoint.core.scene.selectNearbyLights
 import app.linkpoint.core.scene.spotConeAngles
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import java.util.UUID
 import kotlin.math.PI
-import org.junit.Assert.*
-import org.junit.Test
 
 /**
  * Filament-side mapping of the nearby punctual lights (design §6, E-3
@@ -140,10 +143,13 @@ class FilamentLightsTest {
     @Test fun radiusZeroLightIsNotSynced() {
         // Selection keeps a radius-0 light (no radius check in calc_light_dist);
         // the renderer skips it (viewer skips s ≤ 0.001 at render time).
-        val near = selectNearbyLights(
-            listOf(LightCandidate(1, Vec3(5f, 0f, 0f), params.copy(radius = 0f))),
-            cam, farClip = 128f, deferred = true,
-        )
+        val near =
+            selectNearbyLights(
+                listOf(LightCandidate(1, Vec3(5f, 0f, 0f), params.copy(radius = 0f))),
+                cam,
+                farClip = 128f,
+                deferred = true,
+            )
         assertEquals(1, near.size)
         assertTrue(resolveFilamentLights(near).isEmpty())
     }
@@ -169,10 +175,13 @@ class FilamentLightsTest {
     @Test fun selectionCarriesRotationAndImageThrough() {
         val image = LightImageParams(texId, PI.toFloat() / 3f, 0f, 0f)
         val rotY = Quat(0f, 0.70710678f, 0f, 0.70710678f)
-        val near = selectNearbyLights(
-            listOf(LightCandidate(7, Vec3(4f, 0f, 0f), params, rotation = rotY, lightImage = image)),
-            cam, farClip = 128f, deferred = true,
-        )
+        val near =
+            selectNearbyLights(
+                listOf(LightCandidate(7, Vec3(4f, 0f, 0f), params, rotation = rotY, lightImage = image)),
+                cam,
+                farClip = 128f,
+                deferred = true,
+            )
         val spec = resolveFilamentLights(near).single()
         assertEquals(7L, spec.localId)
         assertEquals(-1f, spec.direction!!.x, 0.001f)

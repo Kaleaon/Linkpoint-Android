@@ -3,7 +3,7 @@ package app.linkpoint.core.scene
 import java.util.UUID
 import kotlin.math.PI
 
-/**
+/*
  * Filament-side mapping of the nearby punctual lights (design §6, E-3
  * renderer remainder; pinned official viewer cf58687 — spec-capture
  * browser-task:1d2f0ed8, 00:17–00:42 CST — and Filament 1.53.4
@@ -94,13 +94,19 @@ data class FilamentLightSpec(
     val colorR: Float,
     val colorG: Float,
     val colorB: Float,
-    /** Colour alpha = intensity (viewer: no separate intensity field); the projector's linear colour is colorRGB × colorA. */
+    /**
+     * Colour alpha = intensity (viewer: no separate intensity field);
+     * the projector's linear colour is colorRGB × colorA.
+     */
     val colorA: Float = 1f,
     /** Luminous intensity in candela (Filament `intensityCandela`). */
     val intensityCandela: Float,
     /** Falloff distance = the viewer's discard radius (`radius × 1.5`). */
     val falloff: Float,
-    /** Viewer distance-attenuation falloff = stored `LightParams.falloff` × 0.5 (the deferred shader uniform); distinct from [falloff], which is Filament's falloff distance. */
+    /**
+     * Viewer distance-attenuation falloff = stored `LightParams.falloff` × 0.5 (the deferred shader uniform);
+     * distinct from [falloff], which is Filament's falloff distance.
+     */
     val lightFalloff: Float = 0f,
     /** Light radius (the `LightParams` radius; the spot-shadow priority uses it). */
     val radius: Float,
@@ -117,8 +123,9 @@ data class FilamentLightSpec(
  * Colour is NOT included — Filament takes it separately via `.color()`.
  */
 fun filamentIntensityCandela(params: LightParams): Float {
-    val viewerAtHalf = 3.25f *
-        legacyDistanceAttenuation(0.5f, params.falloff * DEFERRED_LIGHT_FALLOFF)
+    val viewerAtHalf =
+        3.25f *
+            legacyDistanceAttenuation(0.5f, params.falloff * DEFERRED_LIGHT_FALLOFF)
     return viewerAtHalf * FILAMENT_INTENSITY_CALIBRATION *
         params.radius * params.radius * params.intensity
 }
@@ -153,23 +160,24 @@ fun resolveFilamentLights(nearby: List<NearbyLight>): List<FilamentLightSpec> {
         if (eff < LIGHT_MIN_INTENSITY) continue
         val spot = n.lightImage?.isSpotlight == true
         val (inner, outer) = if (spot) spotConeAngles(n.lightImage) else 0f to 0f
-        out += FilamentLightSpec(
-            localId = n.localId,
-            isSpot = spot,
-            position = n.position,
-            direction = if (spot) n.rotation.rotate(Vec3(0f, 0f, -1f)).normalized() else null,
-            colorR = p.colorR,
-            colorG = p.colorG,
-            colorB = p.colorB,
-            colorA = p.intensity,
-            intensityCandela = filamentIntensityCandela(p),
-            falloff = lightSize(p.radius, deferred = true),
-            lightFalloff = p.falloff * DEFERRED_LIGHT_FALLOFF,
-            radius = p.radius,
-            spotInner = inner,
-            spotOuter = outer,
-            projectionTexture = if (spot) n.lightImage.texture else null,
-        )
+        out +=
+            FilamentLightSpec(
+                localId = n.localId,
+                isSpot = spot,
+                position = n.position,
+                direction = if (spot) n.rotation.rotate(Vec3(0f, 0f, -1f)).normalized() else null,
+                colorR = p.colorR,
+                colorG = p.colorG,
+                colorB = p.colorB,
+                colorA = p.intensity,
+                intensityCandela = filamentIntensityCandela(p),
+                falloff = lightSize(p.radius, deferred = true),
+                lightFalloff = p.falloff * DEFERRED_LIGHT_FALLOFF,
+                radius = p.radius,
+                spotInner = inner,
+                spotOuter = outer,
+                projectionTexture = if (spot) n.lightImage.texture else null,
+            )
     }
     return out
 }

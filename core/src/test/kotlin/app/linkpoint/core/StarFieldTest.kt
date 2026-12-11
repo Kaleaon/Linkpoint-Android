@@ -15,7 +15,6 @@ import kotlin.math.sqrt
  * tangent to the sphere with the viewer's vertex order and texcoords.
  */
 class StarFieldTest {
-
     @Test fun generatesOneThousandStars() {
         val stars = StarField.generate()
         assertEquals(StarField.STAR_COUNT, stars.size)
@@ -72,15 +71,20 @@ class StarFieldTest {
             val dir = star.direction
             for (v in 0 until 6) {
                 val base = (i * 6 + v) * 3
-                val dot = quads.positions[base] * dir[0] + quads.positions[base + 1] * dir[1] + quads.positions[base + 2] * dir[2]
+                val dot =
+                    quads.positions[base] * dir[0] + quads.positions[base + 1] * dir[1] +
+                        quads.positions[base + 2] * dir[2]
                 assertEquals(1.0, dot, 1e-5)
             }
             val edge = star.quadEdge / StarField.DOME_RADIUS
             val b0 = i * 6 * 3
-            val up = sqrt((0 until 3).sumOf { k ->
-                val d = (quads.positions[b0 + 3 + k] - quads.positions[b0 + k]).toDouble()
-                d * d
-            })
+            val up =
+                sqrt(
+                    (0 until 3).sumOf { k ->
+                        val d = (quads.positions[b0 + 3 + k] - quads.positions[b0 + k]).toDouble()
+                        d * d
+                    },
+                )
             assertEquals(edge, up, 1e-5)
         }
     }
@@ -92,10 +96,13 @@ class StarFieldTest {
         val star = StarField.Star(doubleArrayOf(0.0, 0.0, 1.0), doubleArrayOf(1.0, 1.0, 1.0), 20.0)
         val quads = StarField.buildQuads(listOf(star))
         val b0 = 0
-        val up = sqrt((0 until 3).sumOf { k ->
-            val d = (quads.positions[b0 + 3 + k] - quads.positions[b0 + k]).toDouble()
-            d * d
-        })
+        val up =
+            sqrt(
+                (0 until 3).sumOf { k ->
+                    val d = (quads.positions[b0 + 3 + k] - quads.positions[b0 + k]).toDouble()
+                    d * d
+                },
+            )
         assertEquals(20.0 / StarField.DOME_RADIUS, up, 1e-5)
         assertTrue("zenith quad collapsed", up > 0.0)
     }

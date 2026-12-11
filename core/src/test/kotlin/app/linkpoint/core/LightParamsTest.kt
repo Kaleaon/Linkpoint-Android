@@ -12,9 +12,12 @@ import app.linkpoint.core.scene.PARAMS_LIGHT
 import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
 import app.linkpoint.core.scene.legacyDistanceAttenuation
 import app.linkpoint.core.scene.lightSize
-import java.util.UUID
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 /**
  * Punctual light parameters (design §6, E-3): the PARAMS_LIGHT (0x20) and
@@ -23,12 +26,23 @@ import org.junit.Test
  */
 class LightParamsTest {
     private fun lightPayload(
-        r: Int, g: Int, b: Int, a: Int,
-        radius: Float, cutoff: Float, falloff: Float,
-    ): ByteArray = WireWriter()
-        .u8(r).u8(g).u8(b).u8(a)
-        .f32(radius).f32(cutoff).f32(falloff)
-        .toByteArray()
+        r: Int,
+        g: Int,
+        b: Int,
+        a: Int,
+        radius: Float,
+        cutoff: Float,
+        falloff: Float,
+    ): ByteArray =
+        WireWriter()
+            .u8(r)
+            .u8(g)
+            .u8(b)
+            .u8(a)
+            .f32(radius)
+            .f32(cutoff)
+            .f32(falloff)
+            .toByteArray()
 
     @Test fun paramTypeIs0x20() {
         // Pinned official viewer cf58687, indra/llprimitive/llprimitive.h:194
@@ -87,7 +101,13 @@ class LightParamsTest {
 
     @Test fun imageParsesTextureThenFovFocusAmbiance() {
         val tex = UUID.fromString("11111111-2222-3333-4444-555555555555")
-        val payload = WireWriter().uuid(tex).f32(1.2f).f32(-0.5f).f32(0.25f).toByteArray()
+        val payload =
+            WireWriter()
+                .uuid(tex)
+                .f32(1.2f)
+                .f32(-0.5f)
+                .f32(0.25f)
+                .toByteArray()
         val img = LightImageParams.parse(payload)!!
         assertEquals(tex, img.texture)
         assertEquals(1.2f, img.fov, 0.001f)
@@ -97,9 +117,15 @@ class LightParamsTest {
     }
 
     @Test fun imageWithNullTextureIsNotASpot() {
-        val img = LightImageParams.parse(
-            WireWriter().uuid(UUID(0, 0)).f32(1f).f32(0f).f32(0f).toByteArray(),
-        )!!
+        val img =
+            LightImageParams.parse(
+                WireWriter()
+                    .uuid(UUID(0, 0))
+                    .f32(1f)
+                    .f32(0f)
+                    .f32(0f)
+                    .toByteArray(),
+            )!!
         assertFalse(img.isSpotlight)
     }
 
@@ -140,12 +166,20 @@ class LightParamsTest {
 
     @Test fun fullAndCompressedUpdatesCarryLightParams() {
         val tex = UUID.fromString("11111111-2222-3333-4444-555555555555")
-        val spec = ObjectSpec(
-            87, fullId = UUID(5, 87), position = app.linkpoint.core.scene.Vec3(10f, 20f, 30f),
-            light = LightParams(1f, 128f / 255f, 0f, 204f / 255f, radius = 10f, falloff = 0.75f, cutoff = 45f),
-            lightImage = LightImageParams(tex, 1.2f, -0.5f, 0.25f),
-        )
-        for ((id, body) in listOf(Msg.ObjectUpdate to ObjectPackets.full(spec), Msg.ObjectUpdateCompressed to ObjectPackets.compressed(spec))) {
+        val spec =
+            ObjectSpec(
+                87,
+                fullId = UUID(5, 87),
+                position =
+                    app.linkpoint.core.scene
+                        .Vec3(10f, 20f, 30f),
+                light = LightParams(1f, 128f / 255f, 0f, 204f / 255f, radius = 10f, falloff = 0.75f, cutoff = 45f),
+                lightImage = LightImageParams(tex, 1.2f, -0.5f, 0.25f),
+            )
+        for ((id, body) in listOf(
+            Msg.ObjectUpdate to ObjectPackets.full(spec),
+            Msg.ObjectUpdateCompressed to ObjectPackets.compressed(spec),
+        )) {
             val o = (ObjectDecoder.decode(id, body).single() as ObjectChange.Full).obj
             assertTrue(o.isLight)
             assertTrue(o.isSpotlight)
@@ -161,7 +195,14 @@ class LightParamsTest {
     }
 
     @Test fun objectsWithoutTheBlockHaveNoLight() {
-        val spec = ObjectSpec(88, fullId = UUID(5, 88), position = app.linkpoint.core.scene.Vec3(0f, 0f, 0f))
+        val spec =
+            ObjectSpec(
+                88,
+                fullId = UUID(5, 88),
+                position =
+                    app.linkpoint.core.scene
+                        .Vec3(0f, 0f, 0f),
+            )
         val o = (ObjectDecoder.decode(Msg.ObjectUpdate, ObjectPackets.full(spec)).single() as ObjectChange.Full).obj
         assertNull(o.light)
         assertNull(o.lightImage)
