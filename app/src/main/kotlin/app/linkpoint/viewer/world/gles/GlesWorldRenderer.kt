@@ -127,6 +127,7 @@ class GlesWorldRenderer(
     animFetcher: AnimFetcher? = null,
     private val predictivePreloader: PredictiveTexturePreloader = PredictiveTexturePreloader(),
     private val sharedPool: SharedRenderResourcePool = SharedRenderResourcePool(),
+    private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
@@ -208,7 +209,11 @@ class GlesWorldRenderer(
     @Volatile override var gpuSkinningEnabled: Boolean = true
 
     @Volatile override var stereoPreviewEnabled: Boolean = false
+    @Volatile override var stereoHeadTrackingPaused: Boolean = false
 
+    @Volatile private var lastStereoEyes: Pair<CameraPose, CameraPose>? = null
+    private var lastA11ySyncFingerprint: Int = 0
+    private var lastA11ySyncNanos: Long = 0L
     @Volatile override var drawDistanceMeters: Float = WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS
         set(value) {
             val clamped = WorldRenderOptimization.clampDrawDistance(value)
@@ -472,6 +477,36 @@ class GlesWorldRenderer(
         attachedSurface?.invalidateVirtualNodes()
     }
 
+    override fun nudgeCameraPitch(deltaRadians: Float) {
+        cameraRig.orbit(deltaYaw = 0f, deltaPitch = deltaRadians)
+        attachedSurface?.invalidateVirtualNodes()
+    }
+
+    override fun activateFocusedHudPrim(): Boolean {
+        if (destroyed || stereoPreviewEnabled) return false
+        if (displayedHudId == null) return false
+        val sv = attachedSurface ?: return false
+        val w = sv.width
+        val h = sv.height
+        if (w <= 0 || h <= 0) return false
+        val focused = sv.focusedVirtualNode()?.takeIf { it.isHudPrim }
+        if (focused != null) {
+            val handled = hudPass?.activateVirtualPrim(
+                displayedHudId, hudScaleFactor, hudOffsetX, hudOffsetY,
+                focused.localId, focused.centerXPx, focused.centerYPx, w, h,
+            ) == true
+            if (handled) LinkpointHaptics.perform(sv, HapticEffect.HUD_TAP, hapticsEnabled)
+            return handled
+        }
+        if (!hudEditLayoutMode &&
+            hudPass?.onTap(displayedHudId, hudScaleFactor, hudOffsetX, hudOffsetY, w * 0.5f, h * 0.5f, w, h) == true
+        ) {
+            LinkpointHaptics.perform(sv, HapticEffect.HUD_TAP, hapticsEnabled)
+            return true
+        }
+        return false
+    }
+
     override fun resetHudLayout() {
         hudScaleFactor = 1f
         hudOffsetX = 0f
@@ -497,8 +532,21 @@ class GlesWorldRenderer(
     override fun currentEyePosition(): Vec3 = lastCameraPose.eye
 
     override fun pickCenter(): PickHit? {
-        val pose = lastCameraPose
-        val ray = WorldPicker.centerRay(pose.eye, pose.center, fovDegrees, aspect.coerceAtLeast(0.2f))
+        val stereoEyes = if (stereoPreviewEnabled && viewportWidth >= 2) {
+            lastStereoEyes ?: cameraRig.resolveStereoEyes(
+                Vec3(targetX, targetY, targetZ),
+                headTrackingPaused = stereoHeadTrackingPaused,
+            )
+        } else {
+            null
+        }
+        val pose = stereoEyes?.first ?: lastCameraPose
+        val pickAspect = if (stereoEyes != null && viewportWidth >= 2) {
+            (viewportWidth / 2).toFloat() / viewportHeight.coerceAtLeast(1).toFloat()
+        } else {
+            aspect
+        }.coerceAtLeast(0.2f)
+        val ray = WorldPicker.centerRay(pose.eye, pose.center, fovDegrees, pickAspect)
         return WorldPicker.pick(
             ray = ray,
             scene = session.scene,
@@ -507,6 +555,22 @@ class GlesWorldRenderer(
             transformProvider = ::pickTransformForObject,
             isRiggedProvider = ::isRiggedMeshObject,
         )
+    }
+
+    override fun pickDiagnosticCenter(): Boolean {
+        val sv = attachedSurface ?: return false
+        val w = sv.width
+        val h = sv.height
+        if (w <= 0 || h <= 0) return false
+        val centerX = if (stereoPreviewEnabled && w >= 2) w * 0.25f else w * 0.5f
+        val centerY = h * 0.5f
+        val wasDiag = diagnosticPickMode
+        diagnosticPickMode = true
+        return try {
+            dispatchViewportTap(sv, centerX, centerY)
+        } finally {
+            diagnosticPickMode = wasDiag
+        }
     }
 
     override fun captureSceneDiagnostics(
@@ -1054,6 +1118,29 @@ class GlesWorldRenderer(
 
         if (budget.predictivePreloadsAllowed) {
             textures?.let { runPredictiveTexturePreload(it, nowNanos) }
+        }
+
+        if (drawSetMutated || nowNanos - lastA11ySyncNanos >= 1_000_000_000L) {
+            lastA11ySyncNanos = nowNanos
+            var a11yFp = (displayedHudId?.hashCode() ?: 0) * 31 + wornHuds.size
+            for ((localId, d) in drawn.entries) {
+                if (localId == selfLocalId || d.isBodyAttachment) continue
+                val o = session.scene.get(localId) ?: continue
+                val interactive =
+                    o.isAvatar ||
+                        (o.updateFlags and 0x00000084L) != 0L ||
+                        !o.text.isNullOrBlank() ||
+                        session.objectPropertiesFor(o.localId, o.fullId)?.name?.isNotBlank() == true
+                if (!interactive) continue
+                a11yFp = a11yFp * 31 + localId.hashCode()
+                a11yFp = a11yFp * 31 + (d.worldCenterPos.x * 10f).toInt()
+                a11yFp = a11yFp * 31 + (d.worldCenterPos.y * 10f).toInt()
+                a11yFp = a11yFp * 31 + (d.worldCenterPos.z * 10f).toInt()
+            }
+            if (drawSetMutated || a11yFp != lastA11ySyncFingerprint) {
+                lastA11ySyncFingerprint = a11yFp
+                attachedSurface?.invalidateVirtualNodes()
+            }
         }
 
         stats =
@@ -2033,7 +2120,12 @@ class GlesWorldRenderer(
             GLES20.glDepthFunc(GLES20.GL_LESS)
             val halfW = viewportWidth / 2
             val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
-            val (leftEye, rightEye) = cameraRig.resolveStereoEyes(Vec3(targetX, targetY, targetZ))
+            val (leftEye, rightEye) =
+                cameraRig.resolveStereoEyes(
+                    Vec3(targetX, targetY, targetZ),
+                    headTrackingPaused = stereoHeadTrackingPaused,
+                )
+            lastStereoEyes = leftEye to rightEye
             renderWorldViewport(
                 0,
                 0,
@@ -2071,6 +2163,10 @@ class GlesWorldRenderer(
                 directToneMap = true,
             )
         } else {
+            if (lastStereoEyes != null) {
+                lastStereoEyes = null
+                attachedSurface?.invalidateVirtualNodes()
+            }
             val wantOffscreenPost =
                 (aurora.bloomEnabled || grade.active) && !batterySaverEnabled &&
                     lib[GlesShaderProgramId.POST_BLOOM] != null
@@ -2110,7 +2206,9 @@ class GlesWorldRenderer(
                     cameraFar = CAMERA_FAR,
                 )
             }
-            hudPass?.syncAndDraw(lib[GlesShaderProgramId.HUD], displayedHudId, hudScaleFactor, hudOffsetX, hudOffsetY)
+            if (hudPass?.syncAndDraw(lib[GlesShaderProgramId.HUD], displayedHudId, hudScaleFactor, hudOffsetX, hudOffsetY) == true) {
+                attachedSurface?.invalidateVirtualNodes()
+            }
         }
     }
 
@@ -2391,6 +2489,19 @@ class GlesWorldRenderer(
                     }
                 d.appliedPbrAlphaMode[i] = pbr?.alphaMode?.name
 
+                val legacyMatId = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID }
+                val legacyMat =
+                    if (legacyMatId != null) {
+                        legacyMaterialFetcher?.request(legacyMatId)
+                        val peeked = legacyMaterialFetcher?.peek(legacyMatId)
+                        if (peeked == null && legacyMaterialFetcher != null && legacyMaterialFetcher.isPending(legacyMatId)) {
+                            anyPendingTextures = true
+                        }
+                        peeked
+                    } else {
+                        null
+                    }
+
                 val alpha =
                     if (pbr != null) {
                         (rawAlpha * pbr.baseColor.getOrElse(3) { 1f }).coerceIn(0f, 1f)
@@ -2444,6 +2555,7 @@ class GlesWorldRenderer(
                         isBom = isBom,
                         pbrAlphaMode = pbr?.alphaMode,
                         textureFullyTransparent = glesTex?.isFullyTransparent == true,
+                        legacyAlphaMode = legacyMat?.diffuseAlphaMode,
                     )
                 d.appliedHidden[i] = hidden
                 if (hidden) continue
@@ -2488,33 +2600,21 @@ class GlesWorldRenderer(
                     emissiveTex = null
                 }
 
-                val bomClearAlphaSkin = isBom && glesTex?.isFullyTransparent == true
-                val isTransparent: Boolean
-                val alphaCutoff: Float
-                if (pbr != null) {
-                    when (pbr.alphaMode) {
-                        AlphaMode.OPAQUE -> {
-                            isTransparent = false
-                            alphaCutoff = 0f
-                        }
-
-                        AlphaMode.MASK -> {
-                            isTransparent = false
-                            alphaCutoff = pbr.alphaCutoff
-                        }
-
-                        AlphaMode.BLEND -> {
-                            isTransparent = true
-                            alphaCutoff = 0f
-                        }
-                    }
-                } else {
-                    val useAlphaMask =
-                        isBom && glesTex != null && glesTex.hasAlpha && !glesTex.isFullyTransparent && alpha >= 0.98f
-                    isTransparent =
-                        !useAlphaMask && (alpha < 0.98f || (!bomClearAlphaSkin && glesTex?.hasAlpha == true))
-                    alphaCutoff = if (useAlphaMask) 0.5f else 0f
-                }
+                val resolvedAlpha =
+                    AlphaResolver.resolve(
+                        hud = false,
+                        isInvisibleTexture = isInvisibleTex,
+                        faceAlpha = alpha,
+                        isBom = isBom,
+                        textureHasAlpha = glesTex?.hasAlpha == true,
+                        textureFullyTransparent = glesTex?.isFullyTransparent == true,
+                        pbrAlphaMode = pbr?.alphaMode,
+                        pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
+                        legacyAlphaMode = legacyMat?.diffuseAlphaMode,
+                        legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
+                    )
+                val isTransparent = resolvedAlpha.isBlended
+                val alphaCutoff = if (resolvedAlpha.isMasked) resolvedAlpha.alphaCutoff else 0f
                 if (isTransparent) d.hasTransparentFace = true
                 val fullbright = app?.fullbright == true
                 val rot = app?.rotation ?: 0f
@@ -2538,7 +2638,7 @@ class GlesWorldRenderer(
                             Triple(rgba[0], rgba[1], rgba[2])
                         }
                     }
-                val effectiveAlpha = if (pbr?.alphaMode == AlphaMode.OPAQUE) 1f else alpha
+                val effectiveAlpha = if (resolvedAlpha.isOpaque) 1f else alpha
                 val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
                 val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
                 val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
@@ -2948,7 +3048,24 @@ class GlesWorldRenderer(
         }
         val pose = lastCameraPose
         val fov = fovDegrees
-        val aspectRatio = w.toFloat() / h.coerceAtLeast(1).toFloat()
+        val stereoEyes = if (stereoPreviewEnabled && w >= 2) {
+            lastStereoEyes ?: cameraRig.resolveStereoEyes(
+                Vec3(targetX, targetY, targetZ),
+                headTrackingPaused = stereoHeadTrackingPaused,
+            )
+        } else {
+            null
+        }
+        val eyeMap = cameraRig.resolveEyeViewport(
+            xPx = tapX,
+            yPx = tapY,
+            viewWidth = w,
+            viewHeight = h,
+            stereoEnabled = stereoPreviewEnabled,
+            monoPose = pose,
+            stereoEyes = stereoEyes,
+        )
+        val activePose = eyeMap.pose
         val gen = pickGeneration.incrementAndGet()
 
         if (isDiagPick) {
@@ -2956,7 +3073,7 @@ class GlesWorldRenderer(
                 GlesSceneDiagnostics.buildDiagnosticRayTargets(
                     session = session,
                     drawn = drawn,
-                    pose = pose,
+                    pose = activePose,
                     fov = fov,
                     culler = frustumCuller,
                     selfLocalId = ownLocalId,
@@ -2971,13 +3088,13 @@ class GlesWorldRenderer(
                 if (destroyed || pickGeneration.get() != gen) return@execute
                 val ray =
                     WorldPicker.screenToRay(
-                        (tapX / w).coerceIn(0f, 1f),
-                        (tapY / h).coerceIn(0f, 1f),
-                        pose.eye,
-                        pose.center,
-                        pose.up,
+                        eyeMap.normX,
+                        eyeMap.normY,
+                        activePose.eye,
+                        activePose.center,
+                        activePose.up,
                         fov,
-                        aspectRatio,
+                        eyeMap.aspect,
                     )
                 val hydrated =
                     targets.map { t ->
@@ -2996,13 +3113,13 @@ class GlesWorldRenderer(
             if (destroyed || pickGeneration.get() != gen) return@execute
             val ray =
                 WorldPicker.screenToRay(
-                    (tapX / w).coerceIn(0f, 1f),
-                    (tapY / h).coerceIn(0f, 1f),
-                    pose.eye,
-                    pose.center,
-                    pose.up,
+                    eyeMap.normX,
+                    eyeMap.normY,
+                    activePose.eye,
+                    activePose.center,
+                    activePose.up,
                     fov,
-                    aspectRatio,
+                    eyeMap.aspect,
                 )
             val hit =
                 WorldPicker.pick(
@@ -3024,25 +3141,44 @@ class GlesWorldRenderer(
         width: Int,
         height: Int,
     ): List<VirtualWorldNode> {
+        if (destroyed || width <= 0 || height <= 0) return emptyList()
+        val isStereo = stereoPreviewEnabled && width >= 2
         val hudNodes =
-            hudPass
-                ?.virtualNodes(
-                    displayedHudId,
-                    hudScaleFactor,
-                    hudOffsetX,
-                    hudOffsetY,
-                    width,
-                    height,
-                ).orEmpty()
-        if (displayedHudId != null && hudNodes.isNotEmpty()) return hudNodes
-        return GlesSceneDiagnostics.projectVirtualWorldNodes(
-            session,
-            lastCameraPose,
-            fovDegrees,
-            ownLocalId,
-            width,
-            height,
-        )
+            if (isStereo) {
+                emptyList()
+            } else {
+                hudPass
+                    ?.virtualNodes(displayedHudId, hudScaleFactor, hudOffsetX, hudOffsetY, width, height)
+                    .orEmpty()
+            }
+        val stereoEyes =
+            if (isStereo) {
+                lastStereoEyes
+                    ?: cameraRig.resolveStereoEyes(
+                        Vec3(targetX, targetY, targetZ),
+                        headTrackingPaused = stereoHeadTrackingPaused,
+                    )
+            } else {
+                null
+            }
+        val activePose = stereoEyes?.first ?: lastCameraPose
+        val vpWidth = if (isStereo) (width / 2).coerceAtLeast(1) else width
+        val sceneNodes =
+            GlesSceneDiagnostics.projectVirtualWorldNodes(
+                session = session,
+                pose = activePose,
+                fovDegrees = fovDegrees,
+                selfLocalId = ownLocalId,
+                width = width,
+                height = height,
+                viewportOffsetX = 0,
+                viewportWidth = vpWidth,
+            )
+        if (hudNodes.isEmpty()) return sceneNodes
+        val combined = ArrayList<VirtualWorldNode>(hudNodes.size + sceneNodes.size)
+        combined.addAll(hudNodes)
+        combined.addAll(sceneNodes)
+        return combined
     }
 
     private fun handleVirtualNodeClick(
@@ -3052,17 +3188,17 @@ class GlesWorldRenderer(
     ): Boolean {
         val sv = attachedSurface ?: return false
         return if (node.isHudPrim) {
-            hudPass?.onTap(
+            hudPass?.activateVirtualPrim(
                 displayedHudId,
                 hudScaleFactor,
                 hudOffsetX,
                 hudOffsetY,
+                node.localId,
                 node.centerXPx,
                 node.centerYPx,
                 width,
                 height,
-            ) ==
-                true
+            ) == true
         } else {
             dispatchViewportTap(sv, node.centerXPx, node.centerYPx)
         }
