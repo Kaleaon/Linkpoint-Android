@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="render_engine_filament_name">Filament (PBR)</string>
     <string name="render_engine_filament_subtitle">Physically based PBR materials, sky IBL, cascaded sun shadows, and bloom</string>
     <string name="render_engine_gles_name">OpenGL ES (Lumiya)</string>
@@ -11,7 +11,13 @@
     <string name="settings_cache_settings_note_configured_cap_exceeds_current">Note: Configured cap exceeds current free space — LRU eviction trims caches automatically to keep space safe.</string>
     <string name="settings_cache_settings_apply">Apply</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Store Caches in App-Private External Storage</string>
-    <string name="settings_cache_settings_clear_all_caches">Clear All Caches</string>
+    <string name="settings_cache_settings_clear_current_grid">Clear Grid Cache</string>
+    <string name="settings_cache_settings_clear_all_grids">Clear All Grids</string>
+    <string name="settings_cache_settings_clear_current_grid_title">Clear cache for %1$s?</string>
+    <string name="settings_cache_settings_clear_current_grid_body">This deletes cached sounds, streaming segments, textures, meshes, glTF PBR assets, animations, and downloads for %1$s (%2$s). Other grids remain cached.</string>
+    <string name="settings_cache_settings_clear_all_grids_title">Clear caches for all grids?</string>
+    <string name="settings_cache_settings_clear_all_grids_body">This deletes cached assets across all grids (%1$s total) and removes any legacy cache files.</string>
+    <string name="settings_cache_settings_clear_grid_confirm">Clear Grid</string>
     <string name="settings_cache_settings_automatic_disk_space_purging">Automatic Disk-Space Purging</string>
     <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">Automatically evicts older cached files when free storage drops below threshold or cache reaches 90%, keeping recent avatar glTF &amp; textures longer.</string>
     <string name="settings_cache_settings_minimum_free_disk_space_headroom">Minimum Free Disk Space Headroom: %1$s</string>
@@ -20,8 +26,6 @@
     <string name="settings_cache_settings_clear">Clear</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Saved Login Passwords (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">Clear All Saved Passwords (%1$s)</string>
-    <string name="settings_cache_settings_clear_all_caches_2">Clear all caches?</string>
-    <string name="settings_cache_settings_this_deletes_cached_local_sounds">This deletes cached local sounds, streaming segments, textures, meshes, glTF PBR assets, animations, and downloads (%1$s).</string>
     <string name="settings_cache_settings_clear_all">Clear All</string>
     <string name="settings_cache_settings_cancel">Cancel</string>
     <string name="settings_cache_settings_clear_saved_passwords">Clear saved passwords?</string>
@@ -152,9 +156,12 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">Updates fitted-mesh collision volumes locally &amp; syncs VisualParams to the grid</string>
     <string name="settings_outfits_appearance_body_shape_studio">Body Shape Studio</string>
     <string name="settings_outfits_appearance_live_3d_preview">Live 3D Preview</string>
-    <string name="settings_outfits_appearance_search_sliders">Search shape sliders</string>
-    <string name="settings_outfits_appearance_clear_search">Clear search</string>
-    <string name="settings_outfits_appearance_no_matching_sliders">No shape sliders match \"%1$s\".</string>
+    <plurals name="settings_outfits_appearance_shape_search_placeholder">
+        <item quantity="one">Search %1$d shape slider…</item>
+        <item quantity="other">Search %1$d shape sliders…</item>
+    </plurals>
+    <string name="settings_outfits_appearance_shape_search_clear_cd">Clear search</string>
+    <string name="settings_outfits_appearance_shape_search_empty">No shape sliders match \"%1$s\".</string>
     <string name="settings_outfits_appearance_hydrating_shape">Waiting for avatar appearance…</string>
     <string name="settings_outfits_appearance_reverted_shape">Reverted to pre-edit shape</string>
     <string name="settings_outfits_appearance_reset_local_shape">Reset local shape sliders</string>
@@ -191,7 +198,7 @@
     <string name="settings_rlva_trusted_owner_uuid_label">Trusted Owner UUID</string>
     <string name="settings_rlva_trusted_owner_add">Add</string>
     <string name="settings_rlva_trusted_owner_empty">No trusted owners added yet. Paste an avatar UUID above to allow their objects.</string>
-    <string name="settings_rlva_trusted_owner_invalid">Enter a valid non-zero UUID (e.g. 12345678-1234-1234-1234-123456789abc).</string>
+    <string name="settings_rlva_trusted_owner_invalid" tools:ignore="TypographyDashes">Enter a valid non-zero UUID (e.g. 12345678-1234-1234-1234-123456789abc).</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Remove trusted owner %1$s</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.</string>

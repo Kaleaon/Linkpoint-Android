@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +55,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -79,6 +82,8 @@ internal fun BodyShapeStudioContent(
     var editorState by remember(selfId) {
         mutableStateOf(BodyShapeEditorState.initial(host.session.scene.avatarAppearance(selfId)))
     }
+    val categories = remember { VisualParams.SHAPE_CATEGORIES }
+    var selectedCategory by rememberSaveable { mutableStateOf(categories.firstOrNull() ?: "Body") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var syncStatus by remember { mutableStateOf<String?>(null) }
     val cs = MaterialTheme.colorScheme
@@ -106,8 +111,15 @@ internal fun BodyShapeStudioContent(
         }
     }
 
-    val grouped = remember(searchQuery) {
-        filterShapeSliders(VisualParams.EDITABLE_SLIDERS, searchQuery)
+    val allGrouped = remember { VisualParams.EDITABLE_SLIDERS.groupBy { it.category } }
+    val trimmedQuery = searchQuery.trim()
+    val grouped = remember(trimmedQuery, selectedCategory) {
+        if (trimmedQuery.isNotEmpty()) {
+            filterShapeSliders(VisualParams.EDITABLE_SLIDERS, trimmedQuery)
+        } else {
+            val catSliders = allGrouped[selectedCategory].orEmpty()
+            if (catSliders.isEmpty()) emptyMap() else mapOf(selectedCategory to catSliders)
+        }
     }
 
     LazyColumn(
@@ -141,7 +153,7 @@ internal fun BodyShapeStudioContent(
                             syncStatus = resetMessage
                         },
                         onSyncToGrid = {
-                            host.session.syncAvatarAppearance(editorState.params)
+                            host.session.syncAvatarAppearance(padVisualParams(editorState.params))
                             editorState = editorState.onSyncedToGrid()
                             syncStatus = syncedMessage
                         },
@@ -184,7 +196,7 @@ internal fun BodyShapeStudioContent(
                             syncStatus = resetMessage
                         },
                         onSyncToGrid = {
-                            host.session.syncAvatarAppearance(editorState.params)
+                            host.session.syncAvatarAppearance(padVisualParams(editorState.params))
                             editorState = editorState.onSyncedToGrid()
                             syncStatus = syncedMessage
                         },
@@ -201,7 +213,15 @@ internal fun BodyShapeStudioContent(
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text(stringResource(R.string.settings_outfits_appearance_search_sliders)) },
+                placeholder = {
+                    Text(
+                        pluralStringResource(
+                            R.plurals.settings_outfits_appearance_shape_search_placeholder,
+                            VisualParams.EDITABLE_SLIDERS.size,
+                            VisualParams.EDITABLE_SLIDERS.size,
+                        ),
+                    )
+                },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = if (searchQuery.isNotEmpty()) {
                     {
@@ -211,7 +231,7 @@ internal fun BodyShapeStudioContent(
                         ) {
                             Icon(
                                 Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.settings_outfits_appearance_clear_search),
+                                contentDescription = stringResource(R.string.settings_outfits_appearance_shape_search_clear_cd),
                             )
                         }
                     }
@@ -226,10 +246,32 @@ internal fun BodyShapeStudioContent(
             )
         }
 
+        item(key = "shape_category_chips") {
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shape_category_row"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(categories, key = { it }) { category ->
+                    val count = allGrouped[category]?.size ?: 0
+                    ThemedChip(
+                        selected = trimmedQuery.isEmpty() && selectedCategory == category,
+                        onClick = {
+                            selectedCategory = category
+                            if (searchQuery.isNotEmpty()) searchQuery = ""
+                        },
+                        label = { Text("$category ($count)") },
+                        modifier = Modifier.testTag("shape_cat_chip_$category"),
+                    )
+                }
+            }
+        }
+
         if (grouped.isEmpty()) {
             item(key = "shape_no_matches") {
                 Text(
-                    text = stringResource(R.string.settings_outfits_appearance_no_matching_sliders, searchQuery.trim()),
+                    text = stringResource(R.string.settings_outfits_appearance_shape_search_empty, trimmedQuery),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp),
@@ -238,12 +280,12 @@ internal fun BodyShapeStudioContent(
         } else {
             for ((category, sliders) in grouped) {
                 item(key = "shape_cat_$category") {
-                    ThemedSectionTitle(category)
+                    ThemedSectionTitle("$category (${sliders.size})")
                 }
                 items(sliders, key = { it.id }) { spec ->
                     val value = VisualParams.readSlider(editorState.params, spec)
                     ThemedLabeledSlider(
-                        label = spec.label,
+                        label = if (trimmedQuery.isNotEmpty()) "${spec.label} (${spec.category})" else spec.label,
                         value = value,
                         onValueChange = { nextVal ->
                             val nextState = editorState.onSliderChanged(spec, nextVal)

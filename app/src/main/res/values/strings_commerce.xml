@@ -11,15 +11,7 @@
     <string name="upload_perm_copy">Copy</string>
     <string name="upload_perm_transfer">Transfer</string>
     <string name="upload_progress_label">Uploading %1$s to grid…</string>
-    <plurals name="upload_cost_linden">
-        <item quantity="one">L$%1$d</item>
-        <item quantity="other">L$%1$d</item>
-    </plurals>
-    <string name="upload_cost_free">Free</string>
-    <string name="upload_btn_convert_first">Convert .dae to glTF Before Upload</string>
-    <string name="upload_btn_converting">Converting Collada → glTF 2.0…</string>
-    <string name="upload_btn_converted_mesh">Upload Converted Mesh to Grid (%1$s)</string>
-    <string name="upload_btn_generic">Upload %1$s to Grid (%2$s)</string>
+    <string name="upload_quoting_label">Quoting %1$s upload fee…</string>
     <string name="upload_panel_title">Local Asset Upload Studio</string>
     <string name="upload_panel_subtitle">Meshes (.dae → glTF 2.0), Images, Animations, Sounds, Materials &amp; Scripts</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">Converting Collada XML geometries, normals, UVs, and materials to binary glTF 2.0 (.glb)…</string>
@@ -46,14 +38,24 @@
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s bytes UTF-8</string>
     <string name="commerce_inventory_shopping_too_saving">Saving…</string>
     <string name="commerce_linden_payment_modal_your_balance">Your Balance</string>
+    <string name="commerce_linden_payment_modal_asset">Asset</string>
+    <string name="commerce_linden_payment_modal_asset_type">Asset Type</string>
+    <string name="commerce_linden_payment_modal_target_folder">Target Folder</string>
+    <string name="commerce_linden_payment_modal_upload_fee">Upload Fee</string>
+    <string name="commerce_linden_payment_modal_balance_after">Balance After</string>
+    <string name="commerce_linden_payment_modal_recipient">Recipient</string>
+    <string name="commerce_linden_payment_modal_object">Object</string>
     <string name="commerce_linden_payment_modal_owner">Owner</string>
     <string name="commerce_linden_payment_modal_this_object_has_hidden_all">This object has hidden all L$ payment buttons and custom input.</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">Custom L$ Amount</string>
     <string name="commerce_linden_payment_modal_enter_positive_l_integer">Enter positive L$ integer</string>
     <string name="commerce_linden_payment_modal_payment_note_optional">Payment note (optional)</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">Please confirm exact payment details</string>
+    <string name="commerce_linden_payment_modal_confirm_upload_fee">Confirm Upload Fee</string>
+    <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Please confirm quoted L$ upload fee</string>
     <string name="commerce_linden_payment_modal_back">Back</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">Confirm Pay L$ %1$s</string>
+    <string name="commerce_linden_payment_modal_confirm_upload_l">Confirm Upload (L$ %1$s)</string>
     <string name="commerce_linden_payment_modal_current_balance">Current Balance</string>
     <string name="commerce_linden_payment_modal_refresh">Refresh</string>
     <string name="commerce_linden_payment_modal_buy_l">Buy L$</string>
@@ -89,4 +91,8 @@
     <string name="commerce_upload_quoted_fee_remaining">Quoted Fee: %1$s  →  Remaining: %2$s</string>
     <string name="commerce_upload_refresh_balance">Refresh Balance</string>
     <string name="commerce_upload_balance_pill">Balance: %1$s</string>
+    <string name="commerce_object_buy_sale_type">"Sale type: %1$s · "</string>
+    <string name="commerce_object_buy_your_balance_label">"Your balance: "</string>
+    <string name="commerce_object_buy_remaining_label">"Remaining: "</string>
+    <string name="commerce_object_buy_insufficient_balance">Insufficient balance: you need %1$s but have %2$s.</string>
 </resources>

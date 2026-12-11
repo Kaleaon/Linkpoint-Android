@@ -108,7 +108,8 @@ class BodyShapeStudioTest {
 
         val heightMatches = filterShapeSliders(VisualParams.EDITABLE_SLIDERS, "  HEIGHT ")
         assertTrue(heightMatches.values.flatten().any { it.paramIndex == VisualParams.IDX_HEIGHT })
-        assertTrue(heightMatches.values.flatten().any { it.paramIndex == VisualParams.IDX_HOVER })
+        val hoverMatches = filterShapeSliders(VisualParams.EDITABLE_SLIDERS, "  HOVER ")
+        assertTrue(hoverMatches.values.flatten().any { it.paramIndex == VisualParams.IDX_HOVER })
 
         val emptyMatches = filterShapeSliders(VisualParams.EDITABLE_SLIDERS, "zzzz-nonexistent")
         assertTrue(emptyMatches.isEmpty())
@@ -126,6 +127,8 @@ class BodyShapeStudioTest {
         assertTrue("Must keep shape_slider_<id> testTag", studioSrc.contains("\"shape_slider_\${spec.id}\""))
         assertTrue("Must expose shape_revert testTag", studioSrc.contains("\"shape_revert\""))
         assertTrue("Must expose shape_slider_search testTag", studioSrc.contains("\"shape_slider_search\""))
+        assertTrue("Must preserve shape_category_row testTag", studioSrc.contains("\"shape_category_row\""))
+        assertTrue("Must preserve shape_cat_chip_<category> testTag", studioSrc.contains("\"shape_cat_chip_\$category\""))
         assertTrue("Search field must wire worldTextInputFocus", studioSrc.contains(".worldTextInputFocus(host.worldInput)"))
         assertTrue("Sync button must be gated on editorState.hydrated", studioSrc.contains("enabled = editorState.hydrated"))
 
