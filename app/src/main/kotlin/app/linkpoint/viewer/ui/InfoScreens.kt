@@ -1424,7 +1424,7 @@ private fun InventoryActionBottomSheet(
                                 .padding(horizontal = 16.dp, vertical = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            FilterChip(
+                            ThemedChip(
                                 selected = stackSlotAttachment,
                                 onClick = { stackSlotAttachment = true },
                                 label = { Text(stringResource(R.string.social_info_add_stack)) },
@@ -1432,7 +1432,7 @@ private fun InventoryActionBottomSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("attach_picker_mode_add"),
                             )
-                            FilterChip(
+                            ThemedChip(
                                 selected = !stackSlotAttachment,
                                 onClick = { stackSlotAttachment = false },
                                 label = { Text(stringResource(R.string.social_info_wear_replace)) },
