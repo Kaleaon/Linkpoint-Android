@@ -32,8 +32,13 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -460,6 +465,248 @@ class CacheAndCredentialsTest {
             engine.stop()
             scope.cancel()
         }
+    }
+
+    @Test
+    fun assetCacheManagerPreservesAllBucketsAcrossRestarts() {
+        val root = File(tempRoot, "cross-session")
+        val first = AssetCacheManager(
+            initialRootDir = root,
+            initialTotalLimitBytes = 64L * 1024L * 1024L,
+        )
+        val buckets = first.allDiskCaches()
+        val expected = LinkedHashMap<Pair<CacheBucket, String>, ByteArray>()
+        for ((bucket, cache) in buckets) {
+            for (i in 0 until 10) {
+                val key = "${bucket.dirName}_asset_$i"
+                val payload = ByteArray(4096) { idx -> ((bucket.ordinal * 31 + i * 7 + idx) and 0xFF).toByte() }
+                cache.putImmediate(key, payload)
+                expected[bucket to key] = payload
+            }
+        }
+        assertEquals(50, expected.size)
+
+        // Re-instantiate AssetCacheManager on the same root directory and verify 100% survival.
+        val reopened = AssetCacheManager(
+            initialRootDir = root,
+            initialTotalLimitBytes = 64L * 1024L * 1024L,
+        )
+        var survivingFiles = 0
+        for ((_, cache) in reopened.allDiskCaches()) {
+            assertEquals(10, cache.entryCount())
+            assertEquals(10L * 4096L, cache.bytesUsed())
+            survivingFiles += cache.directory().listFiles()?.count { it.isFile && it.name.endsWith(".dat") } ?: 0
+        }
+        assertEquals(50, survivingFiles)
+
+        for ((pair, payload) in expected) {
+            val (bucket, key) = pair
+            val cache = reopened.allDiskCaches().first { it.first == bucket }.second
+            assertTrue("Expected key $key to be present in $bucket", cache.contains(key))
+            assertArrayEquals("Payload mismatch for $key in $bucket", payload, cache.get(key))
+        }
+    }
+
+    @Test
+    fun assetCacheManagerAppliesInitialBucketEnabledBeforeConstruction() {
+        val root = File(tempRoot, "initial-enabled")
+        val allEnabled = AssetCacheManager(
+            initialRootDir = root,
+            initialTotalLimitBytes = 100L * 1024L * 1024L,
+        )
+        val defaultTexturesLimit = allEnabled.bucketLimitBytes(CacheBucket.TEXTURES)
+
+        val subsetEnabled = AssetCacheManager(
+            initialRootDir = root,
+            initialTotalLimitBytes = 100L * 1024L * 1024L,
+            initialBucketEnabled = mapOf(
+                CacheBucket.SOUNDS to false,
+                CacheBucket.STREAMING to false,
+            ),
+        )
+        assertFalse(subsetEnabled.isBucketEnabled(CacheBucket.SOUNDS))
+        assertFalse(subsetEnabled.sounds.enabled)
+        assertEquals(0L, subsetEnabled.sounds.maxBytes())
+        assertEquals(0L, subsetEnabled.bucketLimitBytes(CacheBucket.STREAMING))
+        assertTrue(subsetEnabled.textures.maxBytes() > defaultTexturesLimit)
+    }
+
+    @Test
+    fun deferredIndexingSkipsConstructorScanAndMergesStartupWrites() = runBlocking {
+        val root = File(tempRoot, "deferred-startup")
+        val texturesDir = File(root, CacheBucket.TEXTURES.dirName).apply { mkdirs() }
+        val fileCount = 1_000
+        val fileSize = 512
+        for (i in 0 until fileCount) {
+            val file = File(texturesDir, DiskByteCache.hashedFileName("tex_$i"))
+            file.writeBytes(ByteArray(fileSize) { ((i + it) and 0xFF).toByte() })
+        }
+
+        // Construct with eagerScan = false: zero directory scans or deletions on calling thread.
+        val manager = AssetCacheManager(
+            initialRootDir = root,
+            initialTotalLimitBytes = 64L * 1024L * 1024L,
+            freeSpaceProvider = { 2L * 1024L * 1024L * 1024L },
+            eagerScan = false,
+        )
+        assertFalse("Textures bucket should not be indexed synchronously", manager.textures.isIndexed())
+        assertEquals(0, manager.textures.entryCount())
+        assertEquals(0L, manager.textures.bytesUsed())
+        assertEquals(
+            fileCount,
+            texturesDir.listFiles()?.count { it.isFile && it.name.endsWith(".dat") } ?: 0,
+        )
+
+        // Direct lookups before indexing still serve hits without returning false misses.
+        assertTrue(manager.textures.contains("tex_0"))
+        val directHit = manager.textures.get("tex_0")
+        assertNotNull(directHit)
+        assertEquals(fileSize, directHit!!.size)
+        assertEquals(0.toByte(), directHit[0])
+
+        // Write a new entry during startup before background indexing runs.
+        val startupPayload = ByteArray(1024) { 42 }
+        manager.textures.putImmediate("startup_new", startupPayload)
+
+        val overviewUpdated = CompletableDeferred<Long>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = scope,
+            sweepIntervalMs = 60_000L,
+            onOverviewChanged = { overview ->
+                val texStat = overview.buckets.first { it.bucket == CacheBucket.TEXTURES }
+                if (texStat.entryCount >= fileCount + 1) {
+                    overviewUpdated.complete(texStat.bytesUsed)
+                }
+            },
+        )
+        try {
+            engine.start()
+            withTimeout(10_000) {
+                engine.awaitIndexed()
+                val reportedBytes = overviewUpdated.await()
+                assertEquals(fileCount.toLong() * fileSize + startupPayload.size, reportedBytes)
+            }
+            assertTrue(manager.textures.isIndexed())
+            assertEquals(fileCount + 1, manager.textures.entryCount())
+            assertEquals(fileCount.toLong() * fileSize + startupPayload.size, manager.textures.bytesUsed())
+            assertArrayEquals(startupPayload, manager.textures.get("startup_new"))
+            val lastExisting = manager.textures.get("tex_${fileCount - 1}")
+            assertNotNull(lastExisting)
+            assertEquals(((fileCount - 1) and 0xFF).toByte(), lastExisting!![0])
+        } finally {
+            engine.stop()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun diskByteCacheSupportsConcurrentReadsWritesAndContains() {
+        val dir = File(tempRoot, "concurrent-io")
+        val cache = DiskByteCache(dir, initialMaxBytes = 32L * 1024L * 1024L)
+        val payloadSize = 8 * 1024
+        val sharedKeyCount = 24
+        for (i in 0 until sharedKeyCount) {
+            cache.putImmediate("shared_$i", ByteArray(payloadSize) { (i + 1).toByte() })
+        }
+
+        val threadCount = 8
+        val pool = Executors.newFixedThreadPool(threadCount)
+        val startGate = CountDownLatch(1)
+        val doneGate = CountDownLatch(threadCount)
+        val failure = AtomicReference<Throwable?>(null)
+        val readHits = AtomicInteger(0)
+        val writesCompleted = AtomicInteger(0)
+
+        try {
+            for (t in 0 until threadCount) {
+                pool.submit {
+                    try {
+                        startGate.await(5, TimeUnit.SECONDS)
+                        if (t % 2 == 0) {
+                            // Reader threads: verify no corrupt/partial reads across concurrent overwrites.
+                            repeat(120) { iter ->
+                                val key = "shared_${iter % sharedKeyCount}"
+                                assertTrue(cache.contains(key))
+                                val bytes = cache.get(key)
+                                assertNotNull("Expected non-null read for $key", bytes)
+                                assertEquals(payloadSize, bytes!!.size)
+                                val firstByte = bytes[0]
+                                for (b in bytes) {
+                                    if (b != firstByte) {
+                                        throw AssertionError("Corrupt/torn read for $key")
+                                    }
+                                }
+                                readHits.incrementAndGet()
+                            }
+                        } else {
+                            // Writer threads: overwrite shared keys and add per-thread keys concurrently.
+                            repeat(40) { iter ->
+                                val sharedIdx = (t + iter) % sharedKeyCount
+                                val fill = ((t * 17 + iter) and 0x7F).toByte()
+                                cache.putImmediate("shared_$sharedIdx", ByteArray(payloadSize) { fill })
+                                val uniqueKey = "writer_${t}_$iter"
+                                cache.putImmediate(uniqueKey, ByteArray(2048) { fill })
+                                writesCompleted.incrementAndGet()
+                            }
+                        }
+                    } catch (e: Throwable) {
+                        failure.compareAndSet(null, e)
+                    } finally {
+                        doneGate.countDown()
+                    }
+                }
+            }
+            startGate.countDown()
+            assertTrue("Concurrent cache operations timed out", doneGate.await(30, TimeUnit.SECONDS))
+            failure.get()?.let { throw it }
+            assertEquals(4 * 120, readHits.get())
+            assertEquals(4 * 40, writesCompleted.get())
+
+            // Verify all unique writes survived without loss.
+            for (t in 1 until threadCount step 2) {
+                for (iter in 0 until 40) {
+                    val uniqueKey = "writer_${t}_$iter"
+                    val expectedFill = ((t * 17 + iter) and 0x7F).toByte()
+                    assertTrue(cache.contains(uniqueKey))
+                    val data = cache.get(uniqueKey)
+                    assertNotNull(data)
+                    assertEquals(2048, data!!.size)
+                    assertEquals(expectedFill, data[0])
+                }
+            }
+            // No leftover temp files.
+            val leftoverTmp = dir.listFiles()?.count { it.name.endsWith(".tmp") } ?: 0
+            assertEquals(0, leftoverTmp)
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun containsChecksInMemoryIndexAndPendingReaderWithoutDiskStat() {
+        val dir = File(tempRoot, "contains-mem")
+        val cache = DiskByteCache(dir, initialMaxBytes = 1024L * 1024L)
+        cache.putImmediate("k1", ByteArray(64) { 9 })
+        assertTrue(cache.contains("k1"))
+        assertFalse(cache.contains("missing"))
+
+        // Externally delete backing file: contains() must rely on in-memory index without hitting disk.
+        val backingFile = File(dir, DiskByteCache.hashedFileName("k1"))
+        assertTrue(backingFile.delete())
+        assertTrue("Indexed contains() should not perform a synchronous disk stat", cache.contains("k1"))
+
+        // get() gracefully detects missing file and cleans up metadata.
+        assertNull(cache.get("k1"))
+        assertFalse(cache.contains("k1"))
+        assertEquals(0, cache.entryCount())
+        assertEquals(0L, cache.bytesUsed())
+
+        // Pending write-behind entries are reported by contains() before hitting disk.
+        cache.pendingReader = { key -> if (key == "pending_key") ByteArray(16) { 3 } else null }
+        assertTrue(cache.contains("pending_key"))
+        assertFalse(cache.contains("other_key"))
     }
 
     private fun minimalOggVorbisBytes(): ByteArray {
