@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -196,6 +197,17 @@ open class ViewerService : Service() {
         const val EXTRA_STATUS = "status"
         private const val CHANNEL = "connection"
 
+        // ServiceInfo.FOREGROUND_SERVICE_TYPE_* bitmask constants are inlined ints; every usage
+        // below is explicitly guarded by sdkInt >= Build.VERSION_CODES.Q / R.
+        @SuppressLint("InlinedApi")
+        private const val FGS_TYPE_DATA_SYNC = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+
+        @SuppressLint("InlinedApi")
+        private const val FGS_TYPE_MEDIA_PLAYBACK = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+
+        @SuppressLint("InlinedApi")
+        private const val FGS_TYPE_MICROPHONE = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+
         internal fun applyForegroundServiceWithFallback(
             sdkInt: Int,
             requestedFgsType: Int,
@@ -205,7 +217,7 @@ open class ViewerService : Service() {
             requestedFgsType
         } catch (se: SecurityException) {
             val micFlag = if (sdkInt >= Build.VERSION_CODES.R) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                FGS_TYPE_MICROPHONE
             } else {
                 0
             }
@@ -225,12 +237,12 @@ open class ViewerService : Service() {
             hasRecordAudioPermission: Boolean,
         ): Int {
             if (sdkInt < Build.VERSION_CODES.Q) return 0
-            var fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            var fgsType = FGS_TYPE_DATA_SYNC
             if (mediaActive) {
-                fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                fgsType = fgsType or FGS_TYPE_MEDIA_PLAYBACK
             }
             if (voiceActive && hasRecordAudioPermission && sdkInt >= Build.VERSION_CODES.R) {
-                fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                fgsType = fgsType or FGS_TYPE_MICROPHONE
             }
             return fgsType
         }
@@ -261,7 +273,7 @@ open class ViewerService : Service() {
                 hasRecordAudioPermission = hasRecordAudioPermission,
             )
             val micPromoted = sdkInt >= Build.VERSION_CODES.R &&
-                (fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0
+                (fgsType and FGS_TYPE_MICROPHONE) != 0
             if (voiceActive) {
                 val title = voiceCallLabel?.takeIf { it.isNotBlank() } ?: defaultVoiceTitle
                 val parts = buildList {
