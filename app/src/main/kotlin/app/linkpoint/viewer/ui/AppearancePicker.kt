@@ -157,21 +157,17 @@ fun AppearanceBottomSheet(
 }
 
 /**
- * Full-panel Appearance & Theme Preset Group card for [SettingsScreen], styled by the
- * active [LayoutPack] chrome and [PaletteFamily] preset group accent.
+ * Compact Appearance & Theme Studio launcher card for [SettingsScreen].
+ * Displays the miniature layout wireframe, active layout pack, palette, and CRT status,
+ * and opens [AppearanceBottomSheet] for full pack/palette selection.
  */
 @Composable
-fun AppearanceSettingsPanel(
+internal fun AppearanceStudioLauncherCard(
     currentLayoutKey: String,
     currentPaletteKey: String,
-    selectedFamily: PaletteFamily,
-    onSelectFamily: (PaletteFamily) -> Unit,
-    onSelectLayout: (String) -> Unit,
-    onSelectPalette: (String) -> Unit,
-    crtEffectsEnabled: Boolean = LocalCrtEffectsEnabled.current,
-    onToggleCrtEffects: ((Boolean) -> Unit)? = null,
-    glassEffectsEnabled: Boolean = LocalGlassEffectsEnabled.current,
-    onToggleGlassEffects: ((Boolean) -> Unit)? = null,
+    crtEffectsEnabled: Boolean,
+    onOpenStudio: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -179,48 +175,62 @@ fun AppearanceSettingsPanel(
     val activeLayout = LayoutPacks.byKey(currentLayoutKey)
     val activeGroup = activePalette.family()
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
+    val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
+    val modeLabel = if (activePalette.light) "Light" else "Dark"
+    val crtLabel = if (crtEffectsEnabled) "CRT On" else "CRT Off"
 
     ThemedToolPanel(
-        title = "Theme, Layout & Preset Groups",
-        subtitle = "${activeLayout.name} · ${activePalette.name} (${activeGroup.label})",
+        title = "Theme & Layout Studio",
+        subtitle = "${activeLayout.name} · ${activePalette.name} ($modeLabel) · $crtLabel",
         accentColor = panelAccent,
+        modifier = modifier.testTag("settings_appearance_launcher_card"),
     ) {
-        LiveDesignPreviewCard(
-            activeLayout = activeLayout,
-            activePalette = activePalette,
-            crtEffectsEnabled = crtEffectsEnabled,
-            glassEffectsEnabled = glassEffectsEnabled,
-        )
-        FeaturedDesignCombosStrip(
-            currentLayoutKey = currentLayoutKey,
-            currentPaletteKey = currentPaletteKey,
-            onSelectCombo = { combo ->
-                onSelectLayout(combo.layoutKey)
-                onSelectPalette(combo.paletteKey)
-            },
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 4.dp),
-            color = cs.outlineVariant.copy(alpha = 0.65f),
-        )
-        AppearanceLayoutPackSection(
-            currentLayoutKey = currentLayoutKey,
-            crtEffectsEnabled = crtEffectsEnabled,
-            glassEffectsEnabled = glassEffectsEnabled,
-            onSelectLayout = onSelectLayout,
-            onToggleCrtEffects = onToggleCrtEffects,
-            onToggleGlassEffects = onToggleGlassEffects,
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 4.dp),
-            color = cs.outlineVariant.copy(alpha = 0.65f),
-        )
-        AppearanceColourPackSection(
-            currentPaletteKey = currentPaletteKey,
-            selectedFamily = selectedFamily,
-            onSelectFamily = onSelectFamily,
-            onSelectPalette = onSelectPalette,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LayoutWireframePreview(
+                chrome = activeLayout.navChrome,
+                selected = true,
+                modifier = Modifier.size(width = 64.dp, height = 48.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "${activeLayout.name} · ${activePalette.name}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SettingsAccentBadge(text = activeGroup.label, accent = cs.secondary)
+                    SettingsAccentBadge(
+                        text = crtLabel,
+                        accent = if (crtEffectsEnabled) lp.ok else cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        FilledTonalButton(
+            onClick = onOpenStudio,
+            shape = buttonShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_open_appearance_studio"),
+        ) {
+            Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Open Theme & Layout Studio")
+        }
     }
 }
 

@@ -175,6 +175,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val session = host.session
     val layout = LocalLinkpointLayout.current
     var tab by rememberSaveable { mutableStateOf(Tab.CHAT) }
+    var returnTab by rememberSaveable { mutableStateOf<Tab?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(false) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
     var showBalanceDialog by rememberSaveable { mutableStateOf(false) }
@@ -227,6 +228,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     }
     LaunchedEffect(tab) {
         if (tab != Tab.WORLD && zenMode) zenMode = false
+        if (tab != Tab.MORE && returnTab != null) returnTab = null
         host.reportAppTab(tab.name)
     }
     LaunchedEffect(zenMode) {
@@ -277,6 +279,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 onToggleZen = toggleZen,
                 onFocusChat = focusChat,
                 onOpenGraphicsSettings = {
+                    returnTab = Tab.WORLD
                     host.openSettingsRequested.value = true
                     tab = Tab.MORE
                 },
@@ -350,7 +353,15 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                             }
                                         }
                                     }
-                                    Tab.MORE -> MoreScreen(host)
+                                    Tab.MORE -> MoreScreen(
+                                        host = host,
+                                        returnTab = returnTab,
+                                        onReturnToTab = { target ->
+                                            returnTab = null
+                                            tab = target
+                                        },
+                                        onClearReturnTab = { returnTab = null },
+                                    )
                                 }
                             }
                         }

@@ -328,11 +328,6 @@ fun LoginScreen(host: ViewerHost) {
                 StartupOverlay.SETTINGS -> SettingsScreen(
                     host = host,
                     onOpenControls = { startupOverlay = StartupOverlay.CONTROLS },
-                    onOpenBugReports = {
-                        openedDiagnosticsDirectly = false
-                        openedFromDeveloperSettings = false
-                        startupOverlay = StartupOverlay.DIAGNOSTICS
-                    },
                     onOpenDeveloperSettings = { startupOverlay = StartupOverlay.DEVELOPER_SETTINGS },
                 )
                 StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
