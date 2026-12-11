@@ -176,16 +176,28 @@ class GlesEngineTest {
         assertTrue("GlesWorldRenderer must apply shared transparent-face hiding", glesRenderer.contains("WorldRenderOptimization.shouldHideTransparentFace("))
     }
 
+    private fun readCanonicalMat(name: String): String {
+        val prop = System.getProperty("linkpoint.materials.dir")
+        val candidates = listOfNotNull(
+            prop?.let { java.io.File(it, name) },
+            java.io.File("materials/$name"),
+            java.io.File("../materials/$name"),
+        )
+        val file = candidates.firstOrNull { it.isFile }
+            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
+        return file.readText()
+    }
+
     @Test
     fun auroraMaterialsAndControlsHaveBackendParityContracts() {
-        val auroraMat = MatFileParser.parse(readAppSource("src/main/assets/materials/aurora_sky.mat"))
+        val auroraMat = MatFileParser.parse(readCanonicalMat("aurora_sky.mat"))
         assertEquals("aurora_sky", auroraMat.name)
         assertEquals("unlit", auroraMat.shadingModel)
         assertEquals("add", auroraMat.blending)
         assertEquals(listOf("direction"), auroraMat.variables)
         assertTrue(auroraMat.parameters.any { it.name == "uAuroraStrength" })
 
-        val godRaysMat = MatFileParser.parse(readAppSource("src/main/assets/materials/god_rays.mat"))
+        val godRaysMat = MatFileParser.parse(readCanonicalMat("god_rays.mat"))
         assertEquals("god_rays", godRaysMat.name)
         assertEquals("unlit", godRaysMat.shadingModel)
         assertEquals("add", godRaysMat.blending)

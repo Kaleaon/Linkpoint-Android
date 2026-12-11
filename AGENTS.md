@@ -13,6 +13,9 @@ CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build t
 
 - Full CI check suite (all modules + AAR metadata + lint + debug APK):
   `./gradlew :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug --build-cache`
+- Filament shader compilation & freshness check (required whenever any file in `materials/` changes; CI downloads Filament v1.81.0 `matc` and fails if `app/src/main/assets/materials/*.filamat` is stale or missing):
+  `MATC=/path/to/filament-v1.81.0/filament/bin/matc ./tools/compile_materials.sh`
+  Verify freshness with `git diff --exit-code -- app/src/main/assets/materials`.
 - Individual checks:
   - Core JVM protocol & decoder unit tests (includes a fake grid over real sockets): `./gradlew :core:test`
   - App JVM unit tests: `./gradlew :app:testDebugUnitTest`

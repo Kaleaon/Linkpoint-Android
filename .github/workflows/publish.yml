@@ -111,10 +111,41 @@ jobs:
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
 
-      - name: Make gradlew executable
-        # AI Studio imports have stripped this bit before; never let a
-        # missing +x be the reason a publish fails.
-        run: chmod +x gradlew
+      - name: Verify executable permissions on gradlew and material compiler
+        # AI Studio imports have stripped +x before; keep gradlew executable and require compile_materials.sh to be executable.
+        run: |
+          chmod +x gradlew
+          test -x tools/compile_materials.sh
+
+      - name: Cache Filament 1.81.0 matc toolchain
+        id: cache-filament-matc
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/filament-1.81.0
+          key: filament-matc-linux-1.81.0-ce4ee046
+
+      - name: Download and verify Filament 1.81.0 matc
+        if: steps.cache-filament-matc.outputs.cache-hit != 'true'
+        run: |
+          FILAMENT_DIR="${RUNNER_TEMP}/filament-1.81.0"
+          FILAMENT_TGZ="${FILAMENT_DIR}/filament-v1.81.0-linux.tgz"
+          EXPECTED_SHA256="ce4ee046c9ed7254448bca2a08fd25afce5481ec48d8c457391d19bfddda3a1f"
+          mkdir -p "$FILAMENT_DIR"
+          curl -fsSL -o "$FILAMENT_TGZ" "https://github.com/google/filament/releases/download/v1.81.0/filament-v1.81.0-linux.tgz"
+          echo "${EXPECTED_SHA256}  ${FILAMENT_TGZ}" | sha256sum -c -
+          tar -xzf "$FILAMENT_TGZ" -C "$FILAMENT_DIR"
+          rm -f "$FILAMENT_TGZ"
+          test -x "${FILAMENT_DIR}/filament/bin/matc"
+
+      - name: Compile Filament materials and verify .filamat freshness
+        run: |
+          MATC="${RUNNER_TEMP}/filament-1.81.0/filament/bin/matc" ./tools/compile_materials.sh
+          git diff --exit-code -- app/src/main/assets/materials
+          if [ -n "$(git status --porcelain -- app/src/main/assets/materials)" ]; then
+            echo "ERROR: Untracked or modified files detected in app/src/main/assets/materials after matc compilation." >&2
+            git status --short -- app/src/main/assets/materials >&2
+            exit 1
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5

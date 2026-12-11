@@ -21,9 +21,11 @@ import java.io.File
 class WeatherPrecipMaterialTest {
 
     private fun readWeatherPrecipMat(): String {
-        val candidates = listOf(
-            File("src/main/assets/materials/weather_precip.mat"),
-            File("app/src/main/assets/materials/weather_precip.mat"),
+        val prop = System.getProperty("linkpoint.materials.dir")
+        val candidates = listOfNotNull(
+            prop?.let { File(it, "weather_precip.mat") },
+            File("materials/weather_precip.mat"),
+            File("../materials/weather_precip.mat"),
         )
         val file = candidates.firstOrNull { it.isFile }
             ?: throw AssertionError("weather_precip.mat not found; tried: ${candidates.joinToString()}")
