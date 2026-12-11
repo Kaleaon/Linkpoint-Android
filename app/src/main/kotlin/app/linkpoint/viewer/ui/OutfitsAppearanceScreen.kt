@@ -49,7 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -557,7 +557,7 @@ private fun BodyShapeSlidersTab(
     onCompleteTabSwitch: (Int) -> Unit = {},
     onCancelTabSwitch: () -> Unit = {},
 ) {
-    val resources = LocalResources.current
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val selfId = host.session.selfId
     val wornWearables by host.session.wornWearables.collectAsState()
@@ -619,7 +619,7 @@ private fun BodyShapeSlidersTab(
             PendingShapeLeaveAction.ResetNeutral -> {
                 applyLocalParams(VisualParams.defaultParams())
                 statusIsError = false
-                statusMessage = resources.getString(R.string.settings_outfits_appearance_shape_reset_status)
+                statusMessage = ctx.getString(R.string.settings_outfits_appearance_shape_reset_status)
             }
             null -> Unit
         }
@@ -635,24 +635,24 @@ private fun BodyShapeSlidersTab(
                 is ShapeSaveResult.Success -> {
                     savedBaseline = params.copyOf()
                     statusIsError = false
-                    statusMessage = resources.getString(R.string.settings_outfits_appearance_shape_saved_status, res.item.name)
+                    statusMessage = ctx.getString(R.string.settings_outfits_appearance_shape_saved_status, res.item.name)
                     if (afterSuccess != null) finishPendingActionIfNeeded(afterSuccess)
                 }
                 is ShapeSaveResult.BlockedByRlva -> {
                     statusIsError = true
-                    statusMessage = resources.getString(R.string.settings_outfits_appearance_shape_rlva_blocked)
+                    statusMessage = ctx.getString(R.string.settings_outfits_appearance_shape_rlva_blocked)
                     if (afterSuccess is PendingShapeLeaveAction.SwitchTab) onCancelTabSwitch()
                     pendingLeaveAction = null
                 }
                 is ShapeSaveResult.NotModifiable -> {
                     statusIsError = true
-                    statusMessage = resources.getString(R.string.settings_outfits_appearance_shape_readonly_hint)
+                    statusMessage = ctx.getString(R.string.settings_outfits_appearance_shape_readonly_hint)
                     if (afterSuccess is PendingShapeLeaveAction.SwitchTab) onCancelTabSwitch()
                     pendingLeaveAction = null
                 }
                 is ShapeSaveResult.Error -> {
                     statusIsError = true
-                    statusMessage = resources.getString(R.string.settings_outfits_appearance_shape_save_failed, res.reason)
+                    statusMessage = ctx.getString(R.string.settings_outfits_appearance_shape_save_failed, res.reason)
                     if (afterSuccess is PendingShapeLeaveAction.SwitchTab) onCancelTabSwitch()
                     pendingLeaveAction = null
                 }
@@ -678,24 +678,24 @@ private fun BodyShapeSlidersTab(
                 is ShapeSaveResult.Success -> {
                     savedBaseline = params.copyOf()
                     statusIsError = false
-                    statusMessage = resources.getString(R.string.settings_outfits_appearance_shape_saved_as_status, res.item.name)
+                    statusMessage = ctx.getString(R.string.settings_outfits_appearance_shape_saved_as_status, res.item.name)
                     if (afterSuccess != null) finishPendingActionIfNeeded(afterSuccess)
                 }
                 is ShapeSaveResult.BlockedByRlva -> {
                     statusIsError = true
-                    statusMessage = resources.getString(R.string.settings_outfits_appearance_shape_rlva_blocked)
+                    statusMessage = ctx.getString(R.string.settings_outfits_appearance_shape_rlva_blocked)
                     if (afterSuccess is PendingShapeLeaveAction.SwitchTab) onCancelTabSwitch()
                     pendingLeaveAction = null
                 }
                 is ShapeSaveResult.NotModifiable -> {
                     statusIsError = true
-                    statusMessage = resources.getString(R.string.settings_outfits_appearance_shape_readonly_hint)
+                    statusMessage = ctx.getString(R.string.settings_outfits_appearance_shape_readonly_hint)
                     if (afterSuccess is PendingShapeLeaveAction.SwitchTab) onCancelTabSwitch()
                     pendingLeaveAction = null
                 }
                 is ShapeSaveResult.Error -> {
                     statusIsError = true
-                    statusMessage = resources.getString(R.string.settings_outfits_appearance_shape_save_failed, res.reason)
+                    statusMessage = ctx.getString(R.string.settings_outfits_appearance_shape_save_failed, res.reason)
                     if (afterSuccess is PendingShapeLeaveAction.SwitchTab) onCancelTabSwitch()
                     pendingLeaveAction = null
                 }
@@ -774,7 +774,7 @@ private fun BodyShapeSlidersTab(
                             } else {
                                 applyLocalParams(VisualParams.defaultParams())
                                 statusIsError = false
-                                statusMessage = resources.getString(R.string.settings_outfits_appearance_shape_reset_status)
+                                statusMessage = ctx.getString(R.string.settings_outfits_appearance_shape_reset_status)
                             }
                         },
                         enabled = !saving,
@@ -946,14 +946,14 @@ private fun BodyShapeSlidersTab(
                             is PendingShapeLeaveAction.SwitchTab -> {
                                 applyLocalParams(savedBaseline.copyOf())
                                 statusIsError = false
-                                statusMessage = resources.getString(R.string.settings_outfits_appearance_shape_discarded_status)
+                                statusMessage = ctx.getString(R.string.settings_outfits_appearance_shape_discarded_status)
                                 pendingLeaveAction = null
                                 onCompleteTabSwitch(pendingAction.targetTab)
                             }
                             PendingShapeLeaveAction.ResetNeutral -> {
                                 applyLocalParams(VisualParams.defaultParams())
                                 statusIsError = false
-                                statusMessage = resources.getString(R.string.settings_outfits_appearance_shape_reset_status)
+                                statusMessage = ctx.getString(R.string.settings_outfits_appearance_shape_reset_status)
                                 pendingLeaveAction = null
                             }
                         }
