@@ -28,17 +28,14 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -69,6 +66,8 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlin.experimental.ExperimentalTypeInference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 /**
  * Runs an outfit Wear/Add coroutine action at the UI boundary so recoverable inventory or network
@@ -522,7 +521,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             title = { Text(stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name)) },
             text = { Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and)) },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         deleteTarget = null
                         scope.launch {
@@ -534,7 +533,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 ) { Text(stringResource(R.string.settings_outfits_appearance_delete_2)) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+                ThemedButton(onClick = { deleteTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
         )
     }
@@ -581,14 +580,15 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = {
                             applyParams(VisualParams.defaultParams())
                             syncStatus = "Reset local shape sliders"
                         },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.settings_outfits_appearance_reset_neutral)) }
-                    Button(
+                    ThemedButton(
                         onClick = {
                             host.session.syncAvatarAppearance(params)
                             syncStatus = "Synced body shape to grid"

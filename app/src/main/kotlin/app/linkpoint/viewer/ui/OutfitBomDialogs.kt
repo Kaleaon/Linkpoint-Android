@@ -24,15 +24,10 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,7 +47,11 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 @Composable
@@ -72,7 +71,7 @@ fun SaveOutfitDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(
+                ThemedTextField(
                     value = name,
                     onValueChange = { name = it.take(63) },
                     label = { Text(stringResource(R.string.settings_outfit_bom_dialogs_outfit_name)) },
@@ -85,14 +84,14 @@ fun SaveOutfitDialog(
             }
         },
         confirmButton = {
-            Button(
+            ThemedButton(
                 enabled = name.trim().isNotEmpty(),
                 onClick = { onSave(name.trim()) },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("save_outfit_confirm"),
             ) { Text(stringResource(R.string.settings_outfit_bom_dialogs_save_outfit)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+            ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
     )
 }
@@ -109,7 +108,7 @@ fun RenameOutfitDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_outfit_bom_dialogs_rename_outfit)) },
         text = {
-            OutlinedTextField(
+            ThemedTextField(
                 value = name,
                 onValueChange = { name = it.take(63) },
                 label = { Text(stringResource(R.string.settings_outfit_bom_dialogs_outfit_name)) },
@@ -121,14 +120,14 @@ fun RenameOutfitDialog(
             )
         },
         confirmButton = {
-            Button(
+            ThemedButton(
                 enabled = name.trim().isNotEmpty(),
                 onClick = { onRename(name.trim()) },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rename_outfit_confirm"),
             ) { Text(stringResource(R.string.settings_outfit_bom_dialogs_rename)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+            ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
     )
 }
@@ -200,9 +199,10 @@ fun AttachmentPointPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            ThemedButton(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                variant = ThemedButtonVariant.TEXT,
             ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
     )
@@ -277,9 +277,10 @@ fun BomWearablesStatusCard(
                         color = cs.onSurfaceVariant,
                     )
                 }
-                OutlinedButton(
+                ThemedButton(
                     onClick = onRebake,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_rebake_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(6.dp))
@@ -294,15 +295,20 @@ fun BomWearablesStatusCard(
                     for ((slot, slotLabel, itemName) in wearableEntries) {
                         val isMandatory = slot?.isMandatoryBodyPart == true
                         if (!isMandatory && slot != null && onTakeOffWearable != null) {
-                            AssistChip(
+                            ThemedChip(
                                 onClick = { onTakeOffWearable(slot, itemName) },
-                                label = { Text("$slotLabel: $itemName", maxLines = 1) },
-                                trailingIcon = {
-                                    Icon(
-                                        Icons.Filled.Close,
-                                        contentDescription = "Take off $itemName",
-                                        modifier = Modifier.size(16.dp),
-                                    )
+                                label = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text("$slotLabel: $itemName", maxLines = 1)
+                                        Icon(
+                                            Icons.Filled.Close,
+                                            contentDescription = "Take off $itemName",
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
