@@ -25,6 +25,7 @@ import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
 
@@ -114,6 +115,16 @@ sealed class Incoming {
         val avatarId: UUID,
         val animations: List<UUID>,
     ) : Incoming()
+    /** AvatarSitResponse (High 21): simulator reply to AgentRequestSit with target, autopilot, sit transform, and camera offsets. */
+    data class AvatarSitResponse(
+        val targetId: UUID,
+        val autoPilot: Boolean,
+        val sitPosition: Vec3,
+        val sitRotation: Quat,
+        val cameraEyeOffset: Vec3,
+        val cameraAtOffset: Vec3,
+        val forceMouselook: Boolean,
+    ) : Incoming()
     /** AgentWearablesUpdate (Low 382): active wearable slots (body parts & clothing) reported by the simulator. */
     data class AgentWearablesUpdate(
         val agentId: UUID,
@@ -163,6 +174,14 @@ sealed class Incoming {
     ) : Incoming()
     data class TeleportStart(val flags: Long) : Incoming()
     data class TeleportProgress(val flags: Long, val message: String) : Incoming()
+    data class TeleportFinish(
+        val ip: String,
+        val port: Int,
+        val regionHandle: Long,
+        val seedCap: String,
+        val simAccess: Int,
+        val flags: Long,
+    ) : Incoming()
     data class TeleportFailed(val reason: String) : Incoming()
     data class TeleportLocal(val position: FloatArray, val lookAt: FloatArray, val flags: Long) : Incoming()
     data class CrossedRegion(val ip: String, val port: Int, val regionHandle: Long, val seedCap: String, val position: FloatArray, val lookAt: FloatArray) : Incoming()
@@ -289,6 +308,7 @@ sealed class Incoming {
         val simApproved: Boolean,
         val transactionId: UUID,
         val items: List<InventoryItem>,
+        val callbackIds: List<Long> = emptyList(),
     ) : Incoming()
     /** BulkUpdateInventory (Low 281): live simulator bulk delivery of folders and/or items. */
     data class BulkUpdateInventory(
@@ -2200,6 +2220,17 @@ object Messages {
             }
             Msg.TeleportStart -> Incoming.TeleportStart(r.u32())
             Msg.TeleportProgress -> { r.uuid(); Incoming.TeleportProgress(r.u32(), r.str1()) }
+            Msg.TeleportFinish -> {
+                r.uuid() // AgentID
+                r.u32()  // LocationID
+                val ip = r.ipv4()
+                val port = r.port()
+                val handle = r.u64()
+                val seed = r.str2()
+                val simAccess = r.u8()
+                val flags = r.u32()
+                Incoming.TeleportFinish(ip, port, handle, seed, simAccess, flags)
+            }
             Msg.TeleportFailed -> { r.uuid(); Incoming.TeleportFailed(r.str1()) }
             Msg.TeleportLocal -> { r.uuid(); r.u32(); Incoming.TeleportLocal(r.vec3(), r.vec3(), r.u32()) }
             Msg.CrossedRegion -> {
@@ -2207,6 +2238,24 @@ object Messages {
                 val ip = r.ipv4(); val port = r.port(); val handle = r.u64(); val seed = r.str2()
                 val pos = r.vec3(); val lookAt = r.vec3()
                 Incoming.CrossedRegion(ip, port, handle, seed, pos, lookAt)
+            }
+            Msg.AvatarSitResponse -> {
+                val targetId = r.uuid()
+                val autoPilot = r.bool()
+                val sp = r.vec3()
+                val sr = r.vec3()
+                val eye = r.vec3()
+                val at = r.vec3()
+                val forceMouselook = r.bool()
+                Incoming.AvatarSitResponse(
+                    targetId = targetId,
+                    autoPilot = autoPilot,
+                    sitPosition = Vec3(sp[0], sp[1], sp[2]),
+                    sitRotation = Quat.fromPacked(sr[0], sr[1], sr[2]),
+                    cameraEyeOffset = Vec3(eye[0], eye[1], eye[2]),
+                    cameraAtOffset = Vec3(at[0], at[1], at[2]),
+                    forceMouselook = forceMouselook,
+                )
             }
             Msg.SoundTrigger -> Incoming.SoundTrigger(r.uuid(), r.uuid(), r.uuid(), r.uuid(), r.u64(), r.vec3(), r.f32())
             Msg.AttachedSound -> Incoming.AttachedSound(r.uuid(), r.uuid(), r.uuid(), r.f32(), r.u8())
@@ -2590,10 +2639,11 @@ object Messages {
                 val simApproved = r.bool()
                 val transactionId = r.uuid()
                 val count = r.u8()
+                val callbackIds = ArrayList<Long>(count)
                 val items = List(count) {
                     val itemId = r.uuid()
                     val folderId = r.uuid()
-                    r.u32() // CallbackID
+                    callbackIds += r.u32() // CallbackID
                     val creatorId = r.uuid()
                     val ownerId = r.uuid()
                     val groupId = r.uuid()
@@ -2642,6 +2692,7 @@ object Messages {
                     simApproved = simApproved,
                     transactionId = transactionId,
                     items = items,
+                    callbackIds = callbackIds,
                 )
             }
             Msg.BulkUpdateInventory -> {

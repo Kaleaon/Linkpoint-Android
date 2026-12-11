@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Choreographer
-import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.ViewConfiguration
@@ -36,9 +35,13 @@ import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
+import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
+import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
+import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
+import app.linkpoint.viewer.world.shared.SharedWornHudTracker
 import com.google.android.filament.*
 import java.nio.ByteBuffer
 import java.util.Collections
@@ -241,6 +244,11 @@ class WorldRenderer(
         val appliedNormal = arrayOfNulls<UUID>(faces.size)
         val appliedMr = arrayOfNulls<UUID>(faces.size)
         val appliedEmissive = arrayOfNulls<UUID>(faces.size)
+        /** Pending replacement texture UUIDs per face requested while the previous texture stays bound. */
+        val desiredBase = arrayOfNulls<UUID>(faces.size)
+        val desiredNormal = arrayOfNulls<UUID>(faces.size)
+        val desiredMr = arrayOfNulls<UUID>(faces.size)
+        val desiredEmissive = arrayOfNulls<UUID>(faces.size)
         /** True when face `i` currently binds a predictive low-res preview mipmap awaiting full-res promotion. */
         val appliedPreview = BooleanArray(faces.size)
         /** True when any secondary PBR texture on face `i` is currently a predictive preview mipmap. */
@@ -461,9 +469,7 @@ class WorldRenderer(
         Thread(r, "linkpoint-world-picker").apply { isDaemon = true }
     }
     private val pickGeneration = AtomicLong(0L)
-    private val sculptFaceCache = object : LinkedHashMap<String, List<MeshFace>>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<MeshFace>>?): Boolean = size > 64
-    }
+    private val pickingSupport = SharedWorldPickingSupport(session.scene, meshes, sculpts, sharedPool) { lodFactor }
     private var frustumCuller: FrustumCuller? = null
     private var elapsedSeconds = 0f
     private var beaconEntity: Int = 0
@@ -604,15 +610,15 @@ class WorldRenderer(
                 field = value
                 predictivePreloader.enabled = value
                 if (!value) {
-                    predictiveWarmQueue.clear()
-                    bgPrepWorker.clearQueuedPreloadIds()
+                    predictivePreloadCoordinator.clearAll()
                 }
             }
         }
 
-    /** Ring of recently preloaded texture IDs eligible for spare-budget GPU preview-mip warming. */
-    private val predictiveWarmQueue = ArrayDeque<UUID>()
-    private var lastPredictivePreloadScheduleNs: Long = 0L
+    private val predictivePreloadCoordinator = SharedPredictivePreloadCoordinator(
+        bgPrepWorker, predictivePreloader, session.scene, { session.selfId }, sharedPool,
+        textureFetcherRef, materialFetcher::peek, prepareTopDownSlab = true, maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
+    )
 
     // ---- HUD state (multi-HUD anchored compositor; rendered by [hudRenderer]) ---------------
     private val multiHudState = MultiHudState(
@@ -633,6 +639,7 @@ class WorldRenderer(
     override val hudOffsetY: Float get() = multiHudState.activeTransform().offsetY
     /** The worn HUDs the menu offers, refreshed on the object sync cadence. */
     @Volatile override var wornHuds: List<HudOption> = emptyList(); private set
+    private val wornHudTracker = SharedWornHudTracker(session.scene, session::knownName)
     private val hudRenderer = HudRenderer(engine, session, meshes, sculpts, this)
     @Volatile private var activeHudGrab: HudPickHit? = null
 
@@ -773,31 +780,19 @@ class WorldRenderer(
      * worn non-hidden HUDs auto-display at their AttachmentPoint anchors, and detached HUDs
      * are removed from the visible set automatically.
      */
-    private fun updateWornHuds() {
-        val me = ownLocalId
-        if (me == null) {
-            wornHuds = emptyList()
-            multiHudState.clearWornTracking()
-            return
-        }
-        val list = session.scene.wornHudCandidates(me)
-            .mapNotNull { o ->
-                val point = AttachmentPoint.of(o.attachmentPoint) ?: return@mapNotNull null
-                val name = o.fullId?.let { session.knownName(it) }
-                if (name != null && name.startsWith("#")) return@mapNotNull null
-                HudOption(o.localId, o.attachmentPoint, name ?: "HUD · ${point.name}", point.name)
-            }
-        wornHuds = list
-        val changed = multiHudState.reconcileWornHuds(list.map { it.localId })
-        if (changed) {
+    private fun updateWornHuds() = wornHudTracker.updateMultiHud(
+        ownLocalId = ownLocalId,
+        multiHudState = multiHudState,
+        onWornHudsChanged = { wornHuds = it },
+        onVisibilityChanged = {
             val activeGrab = activeHudGrab
             if (activeGrab != null && activeGrab.hudRootId !in visibleHudIds) {
                 cancelActiveHudGrab()
             }
             if (visibleHudIds.isEmpty()) hudEditLayoutMode = false
             attachedSurface?.invalidateVirtualNodes()
-        }
-    }
+        },
+    )
 
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val vsyncController = AdaptiveVSyncController()
@@ -808,8 +803,7 @@ class WorldRenderer(
         power = DevicePowerState(),
     )
     private var appliedDisplayTelemetry: DisplayPowerTelemetry? = null
-    private var appliedSurfaceFrameRate: Float = -1f
-    private var appliedSurfaceFixedCompat: Boolean = false
+    private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
 
     private var lastStructuralVersion = -1L
     private var lastSync = 0L
@@ -925,33 +919,8 @@ class WorldRenderer(
         }
     }
 
-    private fun applySurfaceFrameRate(surface: Surface?, decision: VSyncDecision) {
-        if (surface == null || !surface.isValid) return
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        if (appliedSurfaceFrameRate == decision.surfaceFrameRateHint &&
-            appliedSurfaceFixedCompat == decision.fixedSourceCompatibility
-        ) {
-            return
-        }
-        val compatibility = if (decision.fixedSourceCompatibility) {
-            Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
-        } else {
-            Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
-        }
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                surface.setFrameRate(
-                    decision.surfaceFrameRateHint,
-                    compatibility,
-                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS,
-                )
-            } else {
-                surface.setFrameRate(decision.surfaceFrameRateHint, compatibility)
-            }
-            appliedSurfaceFrameRate = decision.surfaceFrameRateHint
-            appliedSurfaceFixedCompat = decision.fixedSourceCompatibility
-        }
-    }
+    private fun applySurfaceFrameRate(surface: Surface?, decision: VSyncDecision) =
+        surfaceFrameRateApplier.apply(surface, decision)
 
     private fun applyTransformIfChanged(
         d: Drawn,
@@ -990,7 +959,7 @@ class WorldRenderer(
         sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
         sv.virtualNodesProvider = { width, height -> buildVirtualAccessibilityNodes(width, height) }
         sv.virtualNodeClickHandler = { node, width, height -> handleVirtualNodeClick(node, width, height) }
-        sv.setOnTouchListener(Touch())
+        sv.setOnTouchListener(createTouchController())
     }
 
     private fun dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean {
@@ -1108,7 +1077,7 @@ class WorldRenderer(
         if (!destroyed && holder.surface.isValid) {
             lastBackgroundWarmupNanos = 0L
             swapChainCoordinator.onSurfaceCreated { engine.createSwapChain(holder.surface) }
-            appliedSurfaceFrameRate = -1f
+            surfaceFrameRateApplier.reset()
             vsyncDirty = true
         }
     }
@@ -1137,7 +1106,7 @@ class WorldRenderer(
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (destroyed) return
-        appliedSurfaceFrameRate = -1f
+        surfaceFrameRateApplier.reset()
         swapChainCoordinator.onSurfaceDestroyed()
         lastBackgroundWarmupNanos = 0L
     }
@@ -1475,80 +1444,13 @@ class WorldRenderer(
     }
 
     /** Thread-safe check whether [o] renders as a rigged mesh (attachment or Animesh). */
-    internal fun isRiggedMeshObject(o: SimObject): Boolean {
-        if (o.isAvatar || o.pcode != PCode.PRIM) return false
-        val s = o.sculpt ?: return false
-        if (s.kind != SculptKind.MESH) return false
-        val attachRoot = session.scene.attachmentRoot(o)
-        val isBodyAttach = attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)
-        if (!isBodyAttach && !o.isAnimesh) return false
-        val decoded = meshes.peek(s.assetId) ?: return false
-        return decoded.skin != null && decoded.faces.any { it.isRigged }
-    }
+    internal fun isRiggedMeshObject(o: SimObject): Boolean = pickingSupport.isRiggedMeshObject(o)
 
     /** Thread-safe world transform for picking, resolving bone-anchored and rigged body attachments. */
-    internal fun pickTransformForObject(o: SimObject): Pair<Vec3, Quat>? {
-        val attachRoot = session.scene.attachmentRoot(o) ?: return session.scene.worldTransform(o)
-        if (AttachmentPoint.isHud(attachRoot.attachmentPoint)) return null
-        val ownerAv = session.scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }
-            ?: return session.scene.worldTransform(o)
-        val (avPos, avRot) = session.scene.worldTransform(ownerAv) ?: return null
-        if (isRiggedMeshObject(o)) {
-            return avPos to avRot
-        }
-        val pose = AvatarRig.computePose(ownerAv.scale.z)
-        val (bonePos, boneRot) = pose.attachmentTransform(attachRoot.attachmentPoint)
-        val (relPos, relRot) = if (o.localId == attachRoot.localId) {
-            attachRoot.position to attachRoot.rotation
-        } else {
-            session.scene.relativeTransform(o, attachRoot) ?: return null
-        }
-        val finalLocalPos = bonePos + boneRot.rotate(relPos)
-        val finalLocalRot = boneRot * relRot
-        return (avPos + avRot.rotate(finalLocalPos)) to (avRot * finalLocalRot)
-    }
+    internal fun pickTransformForObject(o: SimObject): Pair<Vec3, Quat>? = pickingSupport.pickTransformForObject(o)
 
     /** Thread-safe CPU triangle faces for exact ray-picking of prims, meshes, sculpts, and rigged attachments. */
-    internal fun cpuFacesForPick(o: SimObject, distance: Float): List<MeshFace>? {
-        if (o.isAvatar || o.pcode != PCode.PRIM) return null
-        val s = o.sculpt
-        if (s != null) {
-            if (s.kind != SculptKind.MESH) {
-                val key = "${s.assetId}:${s.type}"
-                synchronized(sculptFaceCache) { sculptFaceCache[key]?.let { return it } }
-                sharedPool.getGeometry(SharedGeometryKey.Sculpt(s.assetId, s.type, 0))?.faces?.let { cached ->
-                    synchronized(sculptFaceCache) { sculptFaceCache[key] = cached }
-                    return cached
-                }
-                if (!sculpts.request(s.assetId)) return null
-                val image = sculpts.peek(s.assetId) ?: return null
-                val built = listOf(Sculpt.build(image, s.type))
-                sharedPool.putGeometry(SharedGeometryKey.Sculpt(s.assetId, s.type, 0), built)
-                synchronized(sculptFaceCache) { sculptFaceCache[key] = built }
-                return built
-            }
-            val lod = MeshLod.selectLodName(distance, meshRadius(o), lodFactor)
-            meshes.request(s.assetId)
-            val decoded = meshes.peek(s.assetId, lod) ?: return null
-            val skin = decoded.skin
-            if (skin != null && decoded.faces.any { it.isRigged }) {
-                val attachRoot = session.scene.attachmentRoot(o)
-                val ownerAv = if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
-                    session.scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }
-                } else {
-                    null
-                }
-                if (ownerAv != null || o.isAnimesh) {
-                    val h = ownerAv?.scale?.z ?: o.scale.z.coerceIn(0.5f, 3f)
-                    val pose = AvatarRig.computePose(h)
-                    val pal = MeshSkinner.palette(skin, pose)
-                    return decoded.faces.map { MeshSkinner.skinFace(it, skin, pose, pal) }
-                }
-            }
-            return decoded.faces
-        }
-        return WorldPicker.primFaces(o.params)
-    }
+    internal fun cpuFacesForPick(o: SimObject, distance: Float): List<MeshFace>? = pickingSupport.cpuFacesForPick(o, distance)
 
     /** Current world eye position (used by 360-degree panorama cubemap capture). */
     override fun currentEyePosition(): Vec3 = lastCameraPose.eye
@@ -1620,7 +1522,7 @@ class WorldRenderer(
             if (motionBatch.localIds.isNotEmpty()) {
                 patchMovedDrawnTransforms(motionBatch.localIds)
             }
-            if (currentBudget.predictivePreloadsAllowed && now - lastPredictivePreloadScheduleNs >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
+            if (currentBudget.predictivePreloadsAllowed && now - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
                 schedulePredictiveTexturePreloadAsync(now)
             }
         }
@@ -1805,6 +1707,7 @@ class WorldRenderer(
             ownAvatarId = me,
             cameraPos = camVec,
             readyAttachmentIds = drawn.keys,
+            pbrResolver = ::resolvePbrNoFetch,
         )
         val keep = HashSet<Long>()
         var pending = 0; var failed = 0; var skippedSculpts = 0
@@ -2021,7 +1924,11 @@ class WorldRenderer(
         syncAvatarJointOverrides()
         // Re-evaluate progressive BoM classic-slot hiding immediately after new attachment meshes appear,
         // so the replaced classic head/body hides on the exact frame the BoM mesh becomes visible.
-        val hiddenChangedAvatars = avatarRenderer.refreshHiddenClassicSlots(session.scene, drawn.keys)
+        val hiddenChangedAvatars = avatarRenderer.refreshHiddenClassicSlots(
+            session.scene,
+            drawn.keys,
+            pbrResolver = ::resolvePbrNoFetch,
+        )
         for (avId in hiddenChangedAvatars) {
             val avDrawn = drawn[avId] ?: continue
             val avObj = session.scene.get(avId) ?: continue
@@ -2070,100 +1977,35 @@ class WorldRenderer(
         )
     }
 
-    private fun drawnNeedsTextureRefresh(d: Drawn, uploaded: Set<UUID>): Boolean {
-        for (i in d.faces.indices) {
-            if (d.applied[i] in uploaded ||
-                d.appliedNormal[i] in uploaded ||
-                d.appliedMr[i] in uploaded ||
-                d.appliedEmissive[i] in uploaded
-            ) {
-                return true
-            }
-            if ((d.applied[i] == null && !d.appliedHidden[i]) || d.appliedPreview[i] || d.appliedPbrPreview[i]) {
-                return true
-            }
-        }
-        return false
-    }
-
-    /**
-     * Schedule an off-thread predictive mipmap preload pass on [bgPrepWorker] without blocking the
-     * Choreographer UI thread. Overlapping submissions are dropped while a prior pass is running.
-     */
-    private fun schedulePredictiveTexturePreloadAsync(nowNanos: Long) {
-        if (!currentBudget.predictivePreloadsAllowed || !predictiveTexturePreloadingEnabled) return
-        lastPredictivePreloadScheduleNs = nowNanos
-        val pose = lastCameraPose
-        val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
-        val fov = fovDegrees
-        val drawDist = drawDistanceMeters
-        val batterySaver = batterySaverEnabled
-        val selfId = session.selfId
-        bgPrepWorker.schedulePredictivePreload(
-            preloader = predictivePreloader,
-            pose = pose,
-            aspect = safeAspect,
-            viewportFovDegrees = fov,
-            drawDistanceMeters = drawDist,
-            scene = session.scene,
-            selfId = selfId,
-            nowMs = System.currentTimeMillis(),
-            sharedPool = sharedPool,
-            textureFetcher = textureFetcherRef,
-            prepareTopDownSlab = true,
-            peekMaterial = materialFetcher::peek,
-            isTextureAlreadyReadyOrQueued = { id ->
-                gpuTextures.isResidentFull(id) ||
-                    sharedPool.peekTexture(id) != null ||
-                    sharedPool.streamState(id) != null ||
-                    textureFetcherRef.hasAny(id)
-            },
-            requestMip = { id, targetDim ->
-                sharedPool.prefetchTextureMipAsync(
-                    fetcher = textureFetcherRef,
-                    id = id,
-                    targetMaxDimension = targetDim,
-                    prepareTopDownSlab = true,
-                )
-            },
-            batterySaver = batterySaver,
+    private fun drawnNeedsTextureRefresh(d: Drawn, uploaded: Set<UUID>): Boolean =
+        drawnFacesNeedTextureRefresh(
+            faceCount = d.faces.size,
+            applied = d.applied,
+            appliedNormal = d.appliedNormal,
+            appliedMr = d.appliedMr,
+            appliedEmissive = d.appliedEmissive,
+            desiredBase = d.desiredBase,
+            desiredNormal = d.desiredNormal,
+            desiredMr = d.desiredMr,
+            desiredEmissive = d.desiredEmissive,
+            appliedHidden = d.appliedHidden,
+            appliedPreview = d.appliedPreview,
+            appliedPbrPreview = d.appliedPbrPreview,
+            uploaded = uploaded,
         )
-    }
 
-    /**
-     * Schedule off-thread predictive preload planning for avatars and world objects in the camera's
-     * immediate outer frustum / motion trajectory, drain newly queued IDs, and warm already-decoded
-     * preview mipmaps onto the GPU strictly on the UI thread when spare upload budget remains.
-     */
+    private fun schedulePredictiveTexturePreloadAsync(nowNanos: Long) =
+        predictivePreloadCoordinator.scheduleAsync(
+            nowNanos, currentBudget.predictivePreloadsAllowed, predictiveTexturePreloadingEnabled,
+            lastCameraPose, aspect.toFloat(), fovDegrees, drawDistanceMeters, batterySaverEnabled, gpuTextures::isResidentFull,
+        )
+
     private fun runPredictiveTexturePreload(nowNanos: Long) {
-        if (!predictiveTexturePreloadingEnabled) {
-            bgPrepWorker.clearQueuedPreloadIds()
-            return
-        }
-        schedulePredictiveTexturePreloadAsync(nowNanos)
-        val newlyQueued = bgPrepWorker.drainQueuedPreloadIds()
-        for (id in newlyQueued) {
-            if (predictiveWarmQueue.size >= MAX_PREDICTIVE_WARM_QUEUE) {
-                predictiveWarmQueue.removeFirst()
-            }
-            predictiveWarmQueue.addLast(id)
-        }
-        val maxWarm = (2 - gpuTextures.warmReadyPrefetches(2)).coerceAtLeast(0)
-        if (maxWarm <= 0 || predictiveWarmQueue.isEmpty()) return
-        var warmed = 0
-        var inspected = 0
-        val maxInspect = predictiveWarmQueue.size
-        while (warmed < maxWarm && inspected < maxInspect && predictiveWarmQueue.isNotEmpty()) {
-            inspected++
-            val id = predictiveWarmQueue.removeFirst()
-            if (gpuTextures.isResidentFull(id)) continue
-            if (gpuTextures.warmPreviewMip(id)) {
-                warmed++
-            } else if ((sharedPool.streamState(id) != null || textureFetcherRef.hasAny(id)) && gpuTextures.peekResident(id) == null) {
-                // Still decoding in background: re-enqueue to warm on a subsequent sync.
-                predictiveWarmQueue.addLast(id)
-            }
-        }
+        predictivePreloadCoordinator.run(
+            nowNanos, currentBudget.predictivePreloadsAllowed, predictiveTexturePreloadingEnabled,
+            lastCameraPose, aspect.toFloat(), fovDegrees, drawDistanceMeters, batterySaverEnabled,
+            gpuTextures::isResidentFull, gpuTextures::warmReadyPrefetches, gpuTextures::warmPreviewMip,
+        ) { gpuTextures.peekResident(it) != null }
     }
 
     /**
@@ -2556,6 +2398,7 @@ class WorldRenderer(
                 ownAvatarId = session.selfId,
                 cameraPos = Vec3(camPos[0], camPos[1], camPos[2]),
                 readyAttachmentIds = drawn.keys,
+                pbrResolver = ::resolvePbrNoFetch,
             )
         }
         val maxSkinD2 = AVATAR_SKIN_DISTANCE * AVATAR_SKIN_DISTANCE
@@ -3114,7 +2957,7 @@ class WorldRenderer(
      * whose `mLODScaleBias` the trunk does not model; 0.5·|scale| is the bounding sphere of
      * the scaled unit prim. Avatars never reach here (they draw as prims).
      */
-    internal fun meshRadius(o: SimObject): Float = 0.5f * o.scale.length()
+    internal fun meshRadius(o: SimObject): Float = SharedWorldPickingSupport.meshRadius(o)
 
     /** `RenderVolumeLODFactor` (viewer default 1.0, wired from Settings → Graphics). */
     @Volatile override var lodFactor: Float = WorldRenderOptimization.DEFAULT_LOD_FACTOR
@@ -3498,7 +3341,13 @@ class WorldRenderer(
             if (d.applied[i] == effectiveId && d.appliedHidden[i] == (staticHidden || hudInvisible) && d.appliedIsBom[i] == isBom &&
                 d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
                 d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp &&
-                !d.appliedPreview[i] && !d.appliedPbrPreview[i]) continue
+                !d.appliedPreview[i] && !d.appliedPbrPreview[i]) {
+                d.desiredBase[i] = null
+                d.desiredNormal[i] = null
+                d.desiredMr[i] = null
+                d.desiredEmissive[i] = null
+                continue
+            }
 
             if (staticHidden || hudInvisible) {
                 val hiddenMi = if (hud) {
@@ -3513,11 +3362,15 @@ class WorldRenderer(
                 }
                 rm.setMaterialInstanceAt(inst, i, hiddenMi)
                 d.applied[i] = null
+                d.desiredBase[i] = null
                 d.appliedHidden[i] = true
                 d.appliedIsBom[i] = isBom
                 d.appliedNormal[i] = normalId
                 d.appliedMr[i] = mrId
                 d.appliedEmissive[i] = emissiveId
+                d.desiredNormal[i] = null
+                d.desiredMr[i] = null
+                d.desiredEmissive[i] = null
                 d.appliedPreview[i] = false
                 d.appliedPbrPreview[i] = false
                 d.pbrFp[i] = fp
@@ -3575,7 +3428,13 @@ class WorldRenderer(
                 if (cpuSkinRequiredIds.add(o.localId)) forceSync = true
                 return
             }
-            if (effectiveId != null && tex == null) continue // still downloading; retry next sync
+            if (effectiveId != null && tex == null) {
+                d.desiredBase[i] = effectiveId
+                d.desiredNormal[i] = if (normalId != null && normalId != d.appliedNormal[i]) normalId else null
+                d.desiredMr[i] = if (mrId != null && mrId != d.appliedMr[i]) mrId else null
+                d.desiredEmissive[i] = if (emissiveId != null && emissiveId != d.appliedEmissive[i]) emissiveId else null
+                continue // still downloading; retry next sync
+            }
             val texHidden = WorldRenderOptimization.shouldHideTransparentFace(
                 hud = hud,
                 isInvisibleTexture = false,
@@ -3614,6 +3473,10 @@ class WorldRenderer(
                 d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
                 d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp &&
                 d.appliedPreview[i] == baseIsPreview && d.appliedPbrPreview[i] == pbrIsPreview) {
+                d.desiredBase[i] = null
+                d.desiredNormal[i] = if (normalId != null && normalTex == null) normalId else null
+                d.desiredMr[i] = if (mrId != null && mrTex == null) mrId else null
+                d.desiredEmissive[i] = if (emissiveId != null && emissiveTex == null) emissiveId else null
                 continue
             }
             if (texHidden) {
@@ -3627,11 +3490,15 @@ class WorldRenderer(
                 }
                 rm.setMaterialInstanceAt(inst, i, hiddenMi)
                 d.applied[i] = effectiveId
+                d.desiredBase[i] = null
                 d.appliedHidden[i] = true
                 d.appliedIsBom[i] = isBom
                 d.appliedNormal[i] = normalId
                 d.appliedMr[i] = mrId
                 d.appliedEmissive[i] = emissiveId
+                d.desiredNormal[i] = null
+                d.desiredMr[i] = null
+                d.desiredEmissive[i] = null
                 d.appliedPreview[i] = baseIsPreview
                 d.appliedPbrPreview[i] = pbrIsPreview
                 d.pbrFp[i] = fp
@@ -3654,11 +3521,27 @@ class WorldRenderer(
             )
             rm.setMaterialInstanceAt(inst, i, mi)
             d.applied[i] = effectiveId
+            d.desiredBase[i] = null
             d.appliedHidden[i] = false
             d.appliedIsBom[i] = isBom
-            if (normalId == null || normalTex != null) d.appliedNormal[i] = normalId
-            if (mrId == null || mrTex != null) d.appliedMr[i] = mrId
-            if (emissiveId == null || emissiveTex != null) d.appliedEmissive[i] = emissiveId
+            if (normalId == null || normalTex != null) {
+                d.appliedNormal[i] = normalId
+                d.desiredNormal[i] = null
+            } else {
+                d.desiredNormal[i] = normalId
+            }
+            if (mrId == null || mrTex != null) {
+                d.appliedMr[i] = mrId
+                d.desiredMr[i] = null
+            } else {
+                d.desiredMr[i] = mrId
+            }
+            if (emissiveId == null || emissiveTex != null) {
+                d.appliedEmissive[i] = emissiveId
+                d.desiredEmissive[i] = null
+            } else {
+                d.desiredEmissive[i] = emissiveId
+            }
             d.appliedPreview[i] = baseIsPreview
             d.appliedPbrPreview[i] = pbrIsPreview
             d.pbrFp[i] = fp
@@ -3695,6 +3578,10 @@ class WorldRenderer(
                 for (i in d.faces.indices) {
                     rm.setMaterialInstanceAt(inst, i, mi)
                     d.applied[i] = null
+                    d.desiredBase[i] = null
+                    d.desiredNormal[i] = null
+                    d.desiredMr[i] = null
+                    d.desiredEmissive[i] = null
                     d.appliedHidden[i] = false
                     d.appliedPreview[i] = false
                     d.pbrFp[i] = -2
@@ -3745,6 +3632,7 @@ class WorldRenderer(
             val hidden = bomHidden || resolved.isInvisible || (tex?.isFullyTransparent == true)
 
             if (!hidden && effectiveId != null && tex == null) {
+                d.desiredBase[i] = effectiveId
                 // Baked texture is downloading; if this face was previously hidden (e.g. mesh body detached),
                 // immediately unhide with neutral fallback tone until the texture arrives.
                 if (d.appliedHidden[i]) {
@@ -3770,7 +3658,10 @@ class WorldRenderer(
             val appliedId = if (hidden) null else effectiveId
             val baseIsPreview = !hidden && (tex?.isPreviewMip == true)
             if (d.applied[i] == appliedId && d.appliedHidden[i] == hidden &&
-                d.appliedPreview[i] == baseIsPreview && d.pbrFp[i] == 1) continue
+                d.appliedPreview[i] == baseIsPreview && d.pbrFp[i] == 1) {
+                d.desiredBase[i] = null
+                continue
+            }
 
             val (mi, shaderLabel) = if (hidden) {
                 val hiddenMi = if (d.isGpuSkinned) {
@@ -3785,6 +3676,7 @@ class WorldRenderer(
             }
             rm.setMaterialInstanceAt(inst, i, mi)
             d.applied[i] = appliedId
+            d.desiredBase[i] = null
             d.appliedHidden[i] = hidden
             d.appliedPreview[i] = baseIsPreview
             d.pbrFp[i] = 1
@@ -4355,147 +4247,89 @@ class WorldRenderer(
 
     // ---- input ---------------------------------------------------------------------------------
 
-    private inner class Touch : android.view.View.OnTouchListener {
-        private val tapDetector = ViewportTapDetector(
-            touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(16f),
-            tapMaxDurationMs = TAP_MAX_MS,
-        )
-
-        private var lastDownTimeMs = 0L
-
-        override fun onTouch(v: android.view.View, e: MotionEvent): Boolean {
-            val worldSv = v as? WorldSurfaceView
+    private fun createTouchController(): ViewportTouchController = ViewportTouchController(
+        cameraRig = cameraRig,
+        touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(16f),
+        tapMaxDurationMs = TAP_MAX_MS,
+        isHudEditActive = { displayedHudId != null && hudEditLayoutMode },
+        onHudPinch = { ratio ->
+            multiHudState.multiplyScale(ratio)
+        },
+        onHudPan = { panDx, panDy, viewHeight ->
+            // Dragging pans the active HUD only while Adjust HUD mode is explicitly active.
+            val unit = (viewHeight.coerceAtLeast(1) / 2f) // pixels per view unit (half-height = 1)
+            multiHudState.nudgeOffset(-panDx / unit, -panDy / unit)
+        },
+        onHudGrabDown = { v, x, y ->
             val hudEditActive = displayedHudId != null && hudEditLayoutMode
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    lastDownTimeMs = e.eventTime
-                    tapDetector.onDown(e.x, e.y, e.eventTime)
-                    worldSv?.onViewportTouchDown?.invoke()
-                    if (!hudEditActive && !diagnosticPickMode && visibleHudIds.isNotEmpty() && v.width > 0 && v.height > 0) {
-                        val hit = hudRenderer.pickAt(e.x, e.y, v.width, v.height)
-                        if (hit != null && session.beginTouchObject(
-                                hit.pick.localId,
-                                hit.pick.faceIndex,
-                                hit.position,
-                                hit.pick.uv,
-                                hit.pick.st,
-                            )
-                        ) {
-                            activeHudGrab = hit
-                            LinkpointHaptics.perform(v, HapticEffect.HUD_TAP, hapticsEnabled)
-                        } else {
-                            activeHudGrab = null
-                        }
-                    } else {
-                        cancelActiveHudGrab()
-                    }
-                }
-                MotionEvent.ACTION_POINTER_DOWN -> {
-                    if (activeHudGrab != null) return true
-                    if (e.pointerCount == 2) {
-                        LinkpointHaptics.perform(v, HapticEffect.GESTURE_START, hapticsEnabled)
-                    }
-                    if (e.pointerCount >= 2) tapDetector.onPointerDown(spread(e))
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val grab = activeHudGrab
-                    if (grab != null) {
-                        val repick = if (v.width > 0 && v.height > 0) {
-                            hudRenderer.pickHud(grab.hudRootId, e.x, e.y, v.width, v.height)
-                        } else {
-                            null
-                        }
-                        val nextPos = repick?.position
-                            ?: app.linkpoint.core.scene.HudLayout.touchPosition(
-                                grab.point,
-                                e.x,
-                                e.y,
-                                v.width.coerceAtLeast(1).toFloat(),
-                                v.height.coerceAtLeast(1).toFloat(),
-                            )
-                        val nextFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
-                        val nextUv = repick?.pick?.uv ?: grab.pick.uv
-                        val nextSt = repick?.pick?.st ?: grab.pick.st
-                        activeHudGrab = if (repick != null) {
-                            repick
-                        } else {
-                            grab.copy(position = nextPos)
-                        }
-                        session.updateTouchObject(grab.pick.localId, nextFace, nextPos, nextUv, nextSt)
-                        return true
-                    }
-                    val move = tapDetector.onMove(
-                        x = e.x,
-                        y = e.y,
-                        pointerCount = e.pointerCount,
-                        spreadPx = if (e.pointerCount >= 2) spread(e) else 0f,
+            if (!hudEditActive && !diagnosticPickMode && visibleHudIds.isNotEmpty() && v.width > 0 && v.height > 0) {
+                val hit = hudRenderer.pickAt(x, y, v.width, v.height)
+                if (hit != null && session.beginTouchObject(
+                        hit.pick.localId,
+                        hit.pick.faceIndex,
+                        hit.position,
+                        hit.pick.uv,
+                        hit.pick.st,
                     )
-                    if (move.isPinching) {
-                        if (hudEditActive) {
-                            multiHudState.multiplyScale(move.pinchRatio)
-                        } else {
-                            distance = (distance / move.pinchRatio.coerceAtLeast(0.05f)).coerceIn(1.5f, 80f)
-                        }
-                    } else if (move.isDragging && (move.panDx != 0f || move.panDy != 0f)) {
-                        if (hudEditActive) {
-                            // Dragging pans the active HUD only while Adjust HUD mode is explicitly active.
-                            val unit = (v.height.coerceAtLeast(1) / 2f) // pixels per view unit (half-height = 1)
-                            multiHudState.nudgeOffset(-move.panDx / unit, -move.panDy / unit)
-                        } else {
-                            cameraRig.handleTouchDrag(move.panDx, move.panDy)
-                        }
-                    }
+                ) {
+                    activeHudGrab = hit
+                    LinkpointHaptics.perform(v, HapticEffect.HUD_TAP, hapticsEnabled)
+                    true
+                } else {
+                    activeHudGrab = null
+                    false
                 }
-                MotionEvent.ACTION_POINTER_UP -> {
-                    if (activeHudGrab != null) return true
-                    val remIdx = if (e.actionIndex == 0 && e.pointerCount > 1) 1 else 0
-                    tapDetector.onPointerUp(e.getX(remIdx), e.getY(remIdx))
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    cancelActiveHudGrab()
-                    tapDetector.onCancel()
-                }
-                MotionEvent.ACTION_UP -> {
-                    val grab = activeHudGrab
-                    if (grab != null) {
-                        activeHudGrab = null
-                        val repick = if (v.width > 0 && v.height > 0) {
-                            hudRenderer.pickHud(grab.hudRootId, e.x, e.y, v.width, v.height)
-                        } else {
-                            null
-                        }
-                        val endPos = repick?.position
-                            ?: app.linkpoint.core.scene.HudLayout.touchPosition(
-                                grab.point,
-                                e.x,
-                                e.y,
-                                v.width.coerceAtLeast(1).toFloat(),
-                                v.height.coerceAtLeast(1).toFloat(),
-                            )
-                        val endFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
-                        val endUv = repick?.pick?.uv ?: grab.pick.uv
-                        val endSt = repick?.pick?.st ?: grab.pick.st
-                        session.endTouchObject(grab.pick.localId, endFace, endPos, endUv, endSt)
-                        tapDetector.onCancel()
-                        return true
-                    }
-                    val touchExploration = worldSv?.isTouchExplorationEnabled() == true
-                    val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
-                    if (tapDetector.onUp(e.x, e.y, upTimeMs)) {
-                        if (worldSv != null) {
-                            worldSv.recordTapPosition(e.x, e.y)
-                            v.performClick()
-                        } else {
-                            v.performClick()
-                            dispatchViewportTap(v, e.x, e.y)
-                        }
-                    }
-                }
+            } else {
+                cancelActiveHudGrab()
+                false
             }
-            return true
-        }
-        private fun spread(e: MotionEvent): Float { val dx = e.getX(0) - e.getX(1); val dy = e.getY(0) - e.getY(1); return sqrt(dx * dx + dy * dy).coerceAtLeast(1f) }
-    }
+        },
+        onHudGrabMove = { v, x, y ->
+            val grab = activeHudGrab ?: return@ViewportTouchController
+            val repick = if (v.width > 0 && v.height > 0) {
+                hudRenderer.pickHud(grab.hudRootId, x, y, v.width, v.height)
+            } else {
+                null
+            }
+            val nextPos = repick?.position
+                ?: app.linkpoint.core.scene.HudLayout.touchPosition(
+                    grab.point,
+                    x,
+                    y,
+                    v.width.coerceAtLeast(1).toFloat(),
+                    v.height.coerceAtLeast(1).toFloat(),
+                )
+            val nextFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
+            val nextUv = repick?.pick?.uv ?: grab.pick.uv
+            val nextSt = repick?.pick?.st ?: grab.pick.st
+            activeHudGrab = repick ?: grab.copy(position = nextPos)
+            session.updateTouchObject(grab.pick.localId, nextFace, nextPos, nextUv, nextSt)
+        },
+        onHudGrabUp = { v, x, y ->
+            val grab = activeHudGrab ?: return@ViewportTouchController
+            activeHudGrab = null
+            val repick = if (v.width > 0 && v.height > 0) {
+                hudRenderer.pickHud(grab.hudRootId, x, y, v.width, v.height)
+            } else {
+                null
+            }
+            val endPos = repick?.position
+                ?: app.linkpoint.core.scene.HudLayout.touchPosition(
+                    grab.point,
+                    x,
+                    y,
+                    v.width.coerceAtLeast(1).toFloat(),
+                    v.height.coerceAtLeast(1).toFloat(),
+                )
+            val endFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
+            val endUv = repick?.pick?.uv ?: grab.pick.uv
+            val endSt = repick?.pick?.st ?: grab.pick.st
+            session.endTouchObject(grab.pick.localId, endFace, endPos, endUv, endSt)
+        },
+        onHudGrabCancel = { cancelActiveHudGrab() },
+        isHapticsEnabled = { hapticsEnabled },
+        onFallbackTap = { view, x, y -> dispatchViewportTap(view, x, y) },
+    )
 
     // ---- 3D render diagnostics & tap-to-inspect ------------------------------------------------
 
@@ -4763,7 +4597,7 @@ class WorldRenderer(
         pickGeneration.incrementAndGet()
         pickExecutor.shutdownNow()
         bgPrepWorker.shutdown()
-        synchronized(sculptFaceCache) { sculptFaceCache.clear() }
+        pickingSupport.clearSculptFaceCache()
         stop()
         engine.flushAndWait() // let in-flight frames finish before resources go away
         for (d in drawn.values) destroyDrawn(d)
@@ -4795,7 +4629,7 @@ class WorldRenderer(
         particleBatches.clear()
         particleTextureApplied.clear()
         particleBatchTextures.clear()
-        predictiveWarmQueue.clear()
+        predictivePreloadCoordinator.clearWarmQueue()
         if (sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener) {
             sharedPool.textureStreamer.onTexturePooled = null
         }
@@ -4876,4 +4710,43 @@ class WorldRenderer(
             transforms = emptyMap(),
         )
     }
+}
+
+/**
+ * Pure per-face upload-matching check used by [WorldRenderer.drawnNeedsTextureRefresh].
+ * Returns true when any face has an applied or pending desired texture UUID in [uploaded],
+ * has an unbound visible base slot, or is awaiting full-res promotion from a preview mip.
+ */
+internal fun drawnFacesNeedTextureRefresh(
+    faceCount: Int,
+    applied: Array<UUID?>,
+    appliedNormal: Array<UUID?>,
+    appliedMr: Array<UUID?>,
+    appliedEmissive: Array<UUID?>,
+    desiredBase: Array<UUID?>,
+    desiredNormal: Array<UUID?>,
+    desiredMr: Array<UUID?>,
+    desiredEmissive: Array<UUID?>,
+    appliedHidden: BooleanArray,
+    appliedPreview: BooleanArray,
+    appliedPbrPreview: BooleanArray,
+    uploaded: Set<UUID>,
+): Boolean {
+    for (i in 0 until faceCount) {
+        if (applied[i] in uploaded ||
+            appliedNormal[i] in uploaded ||
+            appliedMr[i] in uploaded ||
+            appliedEmissive[i] in uploaded ||
+            desiredBase[i] in uploaded ||
+            desiredNormal[i] in uploaded ||
+            desiredMr[i] in uploaded ||
+            desiredEmissive[i] in uploaded
+        ) {
+            return true
+        }
+        if ((applied[i] == null && !appliedHidden[i]) || appliedPreview[i] || appliedPbrPreview[i]) {
+            return true
+        }
+    }
+    return false
 }

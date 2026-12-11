@@ -5,7 +5,6 @@ import android.opengl.GLES20
 import android.opengl.Matrix
 import android.os.Build
 import android.view.Choreographer
-import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.ViewConfiguration
@@ -28,8 +27,12 @@ import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
+import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
+import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
+import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
+import app.linkpoint.viewer.world.shared.SharedWornHudTracker
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -86,7 +89,7 @@ class GlesWorldRenderer(
     private val primCache = HashMap<PrimCacheKey, List<GlesMeshBuffer>>()
     private val meshCache = HashMap<MeshCacheKey, List<GlesMeshBuffer>>()
     private val sculptCache = HashMap<String, List<GlesMeshBuffer>>()
-    private val sculptFaceCache = HashMap<String, List<MeshFace>>()
+    private val pickingSupport = SharedWorldPickingSupport(session.scene, meshes, sculpts, sharedPool) { lodFactor }
     private val emitters = HashMap<Long, Pair<Int, ParticleEmitter>>()
     private val waterPrimMeshes = ArrayList<Pair<GlesMeshBuffer, FloatArray>>()
     private var waterHiddenLocalIds: Set<Long> = emptySet()
@@ -158,8 +161,7 @@ class GlesWorldRenderer(
             field = value
             predictivePreloader.enabled = value
             if (!value) {
-                predictiveWarmQueue.clear()
-                bgPrepWorker.clearQueuedPreloadIds()
+                predictivePreloadCoordinator.clearAll()
             }
         }
     @Volatile override var auroraSettings: AuroraRenderSettings = AuroraRenderSettings.DEFAULT
@@ -200,6 +202,7 @@ class GlesWorldRenderer(
     override val hudOffsetX: Float get() = multiHudState.activeTransform().offsetX
     override val hudOffsetY: Float get() = multiHudState.activeTransform().offsetY
     @Volatile private var activeHudGrab: HudPickHit? = null
+    private val wornHudTracker = SharedWornHudTracker(session.scene, session::knownName)
 
     // ---- Lifecycle & timing ----
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
@@ -210,8 +213,7 @@ class GlesWorldRenderer(
         displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
         power = DevicePowerState(),
     )
-    private var appliedSurfaceFrameRate: Float = -1f
-    private var appliedSurfaceFixedCompat: Boolean = false
+    private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     @Volatile private var attachedSurface: WorldSurfaceView? = null
     @Volatile private var destroyed = false
     private var started = false
@@ -246,11 +248,13 @@ class GlesWorldRenderer(
     private val scratchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     private val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
     private var hasPendingDrawTextures: Boolean = true
-    private val predictiveWarmQueue = ArrayDeque<UUID>()
-    private var lastPredictivePreloadScheduleNanos: Long = 0L
     private val frameGovernor = AdaptiveFrameGovernor()
     @Volatile private var currentBudget = frameGovernor.currentSnapshot
     private val bgPrepWorker = BackgroundFramePrepWorker("linkpoint-gles-frame-prep")
+    private val predictivePreloadCoordinator = SharedPredictivePreloadCoordinator(
+        bgPrepWorker, predictivePreloader, session.scene, { session.selfId }, sharedPool, textureFetcher,
+        peekMaterial = { id -> materialFetcher?.peek(id) }, prepareTopDownSlab = false, maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
+    )
     private val lightPosRangeBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
     private val lightColorIntBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
 
@@ -521,7 +525,7 @@ class GlesWorldRenderer(
         sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
         sv.virtualNodesProvider = { w, h -> buildVirtualAccessibilityNodes(w, h) }
         sv.virtualNodeClickHandler = { node, w, h -> handleVirtualNodeClick(node, w, h) }
-        sv.setOnTouchListener(Touch())
+        sv.setOnTouchListener(createTouchController())
     }
 
     override fun start() {
@@ -548,7 +552,7 @@ class GlesWorldRenderer(
         if (destroyed) return
         if (!glContext.attachWindowSurface(holder.surface)) return
         ensureGlInitialized()
-        appliedSurfaceFrameRate = -1f
+        surfaceFrameRateApplier.reset()
         vsyncDirty = true
     }
 
@@ -564,7 +568,7 @@ class GlesWorldRenderer(
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (destroyed) return
-        appliedSurfaceFrameRate = -1f
+        surfaceFrameRateApplier.reset()
         // Keep EGLContext + shaders + VBOs + GL textures alive on the 1x1 pbuffer so
         // switching tabs (background retention) resumes instantaneously without rebuilding.
         glContext.detachWindowSurface()
@@ -725,6 +729,7 @@ class GlesWorldRenderer(
             ownAvatarId = selfId,
             cameraPos = pose.eye,
             readyAttachmentIds = drawn.keys,
+            pbrResolver = ::resolvePbrNoFetch,
         )
 
         val structuralVer = session.scene.structuralVersion
@@ -745,7 +750,7 @@ class GlesWorldRenderer(
             if (motionBatch.localIds.isNotEmpty()) {
                 patchMovedDrawnTransforms(motionBatch.localIds)
             }
-            if (currentBudget.predictivePreloadsAllowed && nowNanos - lastPredictivePreloadScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
+            if (currentBudget.predictivePreloadsAllowed && nowNanos - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
                 textures?.let { schedulePredictiveTexturePreloadAsync(it, nowNanos) }
             }
         }
@@ -911,7 +916,7 @@ class GlesWorldRenderer(
             }
         }
         avatarTracker.updateJointOverrides(avatarSkins, animeshSkins)
-        avatarTracker.refreshHiddenClassicSlots(session.scene, drawn.keys)
+        avatarTracker.refreshHiddenClassicSlots(session.scene, drawn.keys, pbrResolver = ::resolvePbrNoFetch)
 
         if (budget.predictivePreloadsAllowed) {
             textures?.let { runPredictiveTexturePreload(it, nowNanos) }
@@ -953,6 +958,13 @@ class GlesWorldRenderer(
             waterPrims = waterPrimMeshes.size,
             engineLabel = glContext.engineLabel,
         )
+    }
+
+    private fun resolvePbrNoFetch(o: SimObject, faceIndex: Int): ResolvedPbr? {
+        val matId = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        if (matId == null && matOverride == null) return null
+        return ResolvedPbr.resolve(matId?.let { materialFetcher?.peek(it) }, matOverride)
     }
 
     private fun buildDrawnObject(
@@ -1348,16 +1360,21 @@ class GlesWorldRenderer(
     ) {
         val faceJoints = d.faceActiveJoints
         if (faceJoints != null) {
-            val pal = MeshSkinner.palette(skin, pose)
+            val flatPal = avatarTracker.flattenBonePalette(skin, pose, d.boneScratch)
+            d.boneScratch = flatPal
             val scratch = d.faceBoneScratch?.takeIf { it.size == d.faces.size }
                 ?: arrayOfNulls<FloatArray?>(d.faces.size).also { d.faceBoneScratch = it }
+            var cpuPal: Array<FloatArray>? = null
             for (i in d.faces.indices) {
                 val active = faceJoints.getOrNull(i)
                 if (active != null && d.faces[i].isRigged) {
-                    scratch[i] = MeshSkinner.flattenCompactedPalette(pal, active, scratch[i])
+                    scratch[i] = MeshSkinner.flattenCompactedPalette(flatPal, active, scratch[i])
                 } else {
                     val rawFace = rawFaces.firstOrNull { it.faceIndex == d.faces[i].faceIndex } ?: rawFaces.getOrNull(i)
                     if (rawFace != null) {
+                        val pal = cpuPal ?: Array(skin.jointNames.size) { j ->
+                            flatPal.copyOfRange(j * 16, j * 16 + 16)
+                        }.also { cpuPal = it }
                         GlesGeometryBuilder.updateStaticVertices(
                             d.faces[i],
                             MeshSkinner.skinFace(rawFace, skin, pose, pal),
@@ -2122,79 +2139,19 @@ class GlesWorldRenderer(
         return anyPendingTextures
     }
 
-    private fun schedulePredictiveTexturePreloadAsync(tex: GlesTextureCache, nowNanos: Long) {
-        if (!currentBudget.predictivePreloadsAllowed || !predictiveTexturePreloadingEnabled) return
-        lastPredictivePreloadScheduleNanos = nowNanos
-        val pose = lastCameraPose
-        val safeAspect = aspect.coerceAtLeast(0.2f)
-        val fov = fovDegrees
-        val drawDist = drawDistanceMeters
-        val batterySaver = batterySaverEnabled
-        val selfId = session.selfId
-        bgPrepWorker.schedulePredictivePreload(
-            preloader = predictivePreloader,
-            pose = pose,
-            aspect = safeAspect,
-            viewportFovDegrees = fov,
-            drawDistanceMeters = drawDist,
-            scene = session.scene,
-            selfId = selfId,
-            nowMs = System.currentTimeMillis(),
-            sharedPool = sharedPool,
-            textureFetcher = textureFetcher,
-            prepareTopDownSlab = false,
-            peekMaterial = { id -> materialFetcher?.peek(id) },
-            isTextureAlreadyReadyOrQueued = { id ->
-                tex.isResidentFull(id) ||
-                    sharedPool.peekTexture(id) != null ||
-                    sharedPool.streamState(id) != null ||
-                    textureFetcher.hasAny(id)
-            },
-            requestMip = { id, targetDim ->
-                sharedPool.prefetchTextureMipAsync(
-                    fetcher = textureFetcher,
-                    id = id,
-                    targetMaxDimension = targetDim,
-                    prepareTopDownSlab = false,
-                )
-            },
-            batterySaver = batterySaver,
+    private fun schedulePredictiveTexturePreloadAsync(tex: GlesTextureCache, nowNanos: Long) =
+        predictivePreloadCoordinator.scheduleAsync(
+            nowNanos, currentBudget.predictivePreloadsAllowed, predictiveTexturePreloadingEnabled,
+            lastCameraPose, aspect, fovDegrees, drawDistanceMeters, batterySaverEnabled, tex::isResidentFull,
         )
-    }
 
     private fun runPredictiveTexturePreload(tex: GlesTextureCache, nowNanos: Long) {
-        if (!predictiveTexturePreloadingEnabled) {
-            bgPrepWorker.clearQueuedPreloadIds()
-            return
-        }
-        schedulePredictiveTexturePreloadAsync(tex, nowNanos)
-        val newlyQueued = bgPrepWorker.drainQueuedPreloadIds()
-        for (id in newlyQueued) {
-            if (predictiveWarmQueue.size >= MAX_PREDICTIVE_WARM_QUEUE) {
-                predictiveWarmQueue.removeFirst()
-            }
-            predictiveWarmQueue.addLast(id)
-        }
-        val streamerWarmed = tex.warmReadyPrefetches(2)
-        val maxWarm = (2 - streamerWarmed).coerceAtLeast(0)
-        var warmQueueWarmed = 0
-        if (maxWarm > 0 && predictiveWarmQueue.isNotEmpty()) {
-            var inspected = 0
-            val maxInspect = predictiveWarmQueue.size
-            while (warmQueueWarmed < maxWarm && inspected < maxInspect && predictiveWarmQueue.isNotEmpty()) {
-                inspected++
-                val id = predictiveWarmQueue.removeFirst()
-                if (tex.isResidentFull(id)) continue
-                if (tex.warmPreviewMip(id)) {
-                    warmQueueWarmed++
-                } else if ((sharedPool.streamState(id) != null || textureFetcher.hasAny(id)) && tex.peekResident(id) == null) {
-                    predictiveWarmQueue.addLast(id)
-                }
-            }
-        }
-        if ((streamerWarmed > 0 || warmQueueWarmed > 0) && hasPendingDrawTextures) {
-            retainedDrawCache.invalidate()
-        }
+        val warmed = predictivePreloadCoordinator.run(
+            nowNanos, currentBudget.predictivePreloadsAllowed, predictiveTexturePreloadingEnabled,
+            lastCameraPose, aspect, fovDegrees, drawDistanceMeters, batterySaverEnabled,
+            tex::isResidentFull, tex::warmReadyPrefetches, tex::warmPreviewMip,
+        ) { tex.peekResident(it) != null }
+        if (warmed > 0 && hasPendingDrawTextures) retainedDrawCache.invalidate()
     }
 
     private fun uploadKhrUniform(prog: GlesProgram, xformName: String, rotName: String, khr: TextureTransform?) {
@@ -2398,31 +2355,19 @@ class GlesWorldRenderer(
         }
     }
 
-    private fun updateWornHuds() {
-        val me = ownLocalId
-        if (me == null) {
-            wornHuds = emptyList()
-            multiHudState.clearWornTracking()
-            return
-        }
-        val list = session.scene.wornHudCandidates(me)
-            .mapNotNull { o ->
-                val point = AttachmentPoint.of(o.attachmentPoint) ?: return@mapNotNull null
-                val name = o.fullId?.let { session.knownName(it) }
-                if (name != null && name.startsWith("#")) return@mapNotNull null
-                HudOption(o.localId, o.attachmentPoint, name ?: "HUD · ${point.name}", point.name)
-            }
-        wornHuds = list
-        val changed = multiHudState.reconcileWornHuds(list.map { it.localId })
-        if (changed) {
+    private fun updateWornHuds() = wornHudTracker.updateMultiHud(
+        ownLocalId = ownLocalId,
+        multiHudState = multiHudState,
+        onWornHudsChanged = { wornHuds = it },
+        onVisibilityChanged = {
             val activeGrab = activeHudGrab
             if (activeGrab != null && activeGrab.hudRootId !in visibleHudIds) {
                 cancelActiveHudGrab()
             }
             if (visibleHudIds.isEmpty()) hudEditLayoutMode = false
             attachedSurface?.invalidateVirtualNodes()
-        }
-    }
+        },
+    )
 
     private fun dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean {
         val w = hostView.width; val h = hostView.height
@@ -2543,77 +2488,11 @@ class GlesWorldRenderer(
         }
     }
 
-    private fun isRiggedMeshObject(o: SimObject): Boolean {
-        if (o.isAvatar || o.pcode != PCode.PRIM) return false
-        val s = o.sculpt ?: return false
-        if (s.kind != SculptKind.MESH) return false
-        val attachRoot = session.scene.attachmentRoot(o)
-        val isBodyAttach = attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)
-        if (!isBodyAttach && !o.isAnimesh) return false
-        val decoded = meshes.peek(s.assetId) ?: return false
-        return decoded.skin != null && decoded.faces.any { it.isRigged }
-    }
+    private fun isRiggedMeshObject(o: SimObject): Boolean = pickingSupport.isRiggedMeshObject(o)
 
-    private fun pickTransformForObject(o: SimObject): Pair<Vec3, Quat>? {
-        val attachRoot = session.scene.attachmentRoot(o) ?: return session.scene.worldTransform(o)
-        if (AttachmentPoint.isHud(attachRoot.attachmentPoint)) return null
-        val ownerAv = session.scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }
-            ?: return session.scene.worldTransform(o)
-        val (avPos, avRot) = session.scene.worldTransform(ownerAv) ?: return null
-        if (isRiggedMeshObject(o)) {
-            return avPos to avRot
-        }
-        val pose = AvatarRig.computePose(ownerAv.scale.z)
-        val (bonePos, boneRot) = pose.attachmentTransform(attachRoot.attachmentPoint)
-        val (relPos, relRot) = if (o.localId == attachRoot.localId) {
-            attachRoot.position to attachRoot.rotation
-        } else {
-            session.scene.relativeTransform(o, attachRoot) ?: return null
-        }
-        val finalLocalPos = bonePos + boneRot.rotate(relPos)
-        val finalLocalRot = boneRot * relRot
-        return (avPos + avRot.rotate(finalLocalPos)) to (avRot * finalLocalRot)
-    }
+    private fun pickTransformForObject(o: SimObject): Pair<Vec3, Quat>? = pickingSupport.pickTransformForObject(o)
 
-    private fun cpuFacesForPick(o: SimObject, distance: Float): List<MeshFace>? {
-        if (o.isAvatar || o.pcode != PCode.PRIM) return null
-        val s = o.sculpt
-        if (s != null) {
-            if (s.kind != SculptKind.MESH) {
-                val key = "${s.assetId}:${s.type}"
-                synchronized(sculptFaceCache) { sculptFaceCache[key]?.let { return it } }
-                sharedPool.getGeometry(SharedGeometryKey.Sculpt(s.assetId, s.type, 0))?.faces?.let { cached ->
-                    synchronized(sculptFaceCache) { sculptFaceCache[key] = cached }
-                    return cached
-                }
-                if (!sculpts.request(s.assetId)) return null
-                val image = sculpts.peek(s.assetId) ?: return null
-                val built = listOf(Sculpt.build(image, s.type))
-                sharedPool.putGeometry(SharedGeometryKey.Sculpt(s.assetId, s.type, 0), built)
-                return built.also { synchronized(sculptFaceCache) { sculptFaceCache[key] = it } }
-            }
-            val lod = MeshLod.selectLodName(distance, maxOf(abs(o.scale.x), abs(o.scale.y), abs(o.scale.z), 0.5f), lodFactor)
-            meshes.request(s.assetId)
-            val decoded = meshes.peek(s.assetId, lod) ?: return null
-            val skin = decoded.skin
-            if (skin != null && decoded.faces.any { it.isRigged }) {
-                val attachRoot = session.scene.attachmentRoot(o)
-                val ownerAv = if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
-                    session.scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }
-                } else {
-                    null
-                }
-                if (ownerAv != null || o.isAnimesh) {
-                    val h = ownerAv?.scale?.z ?: o.scale.z.coerceIn(0.5f, 3f)
-                    val pose = AvatarRig.computePose(h)
-                    val pal = MeshSkinner.palette(skin, pose)
-                    return decoded.faces.map { MeshSkinner.skinFace(it, skin, pose, pal) }
-                }
-            }
-            return decoded.faces
-        }
-        return PrimVolume.build(o.params).faces
-    }
+    private fun cpuFacesForPick(o: SimObject, distance: Float): List<MeshFace>? = pickingSupport.cpuFacesForPick(o, distance)
 
     private fun syncVSyncAndDisplayInfo() {
         val telem = displayPowerMonitor.telemetry.value
@@ -2626,20 +2505,8 @@ class GlesWorldRenderer(
         applySurfaceFrameRate(attachedSurface?.holder?.surface, decision)
     }
 
-    private fun applySurfaceFrameRate(surface: Surface?, decision: VSyncDecision) {
-        if (surface == null || !surface.isValid || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        if (appliedSurfaceFrameRate == decision.surfaceFrameRateHint && appliedSurfaceFixedCompat == decision.fixedSourceCompatibility) return
-        val compat = if (decision.fixedSourceCompatibility) Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE else Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                surface.setFrameRate(decision.surfaceFrameRateHint, compat, Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS)
-            } else {
-                surface.setFrameRate(decision.surfaceFrameRateHint, compat)
-            }
-            appliedSurfaceFrameRate = decision.surfaceFrameRateHint
-            appliedSurfaceFixedCompat = decision.fixedSourceCompatibility
-        }
-    }
+    private fun applySurfaceFrameRate(surface: Surface?, decision: VSyncDecision) =
+        surfaceFrameRateApplier.apply(surface, decision)
 
     private fun objectSignature(o: SimObject, lod: String?, ownerKey: Long): Int {
         var h = o.pcode.hashCode()
@@ -2660,7 +2527,8 @@ class GlesWorldRenderer(
         if (sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener) {
             sharedPool.textureStreamer.onTexturePooled = null
         }
-        predictiveWarmQueue.clear()
+        predictivePreloadCoordinator.clearWarmQueue()
+        pickingSupport.clearSculptFaceCache()
         pickExecutor.shutdownNow()
         bgPrepWorker.shutdown()
         attachedSurface?.holder?.removeCallback(this)
@@ -2691,143 +2559,88 @@ class GlesWorldRenderer(
         glContext.destroy()
     }
 
-    private inner class Touch : android.view.View.OnTouchListener {
-        private val tapDetector = ViewportTapDetector(
-            touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(16f),
-            tapMaxDurationMs = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS,
-        )
-        private var lastDownTimeMs = 0L
-
-        override fun onTouch(v: android.view.View, e: MotionEvent): Boolean {
-            val worldSv = v as? WorldSurfaceView
+    private fun createTouchController(): ViewportTouchController = ViewportTouchController(
+        cameraRig = cameraRig,
+        touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(16f),
+        tapMaxDurationMs = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS,
+        isHudEditActive = { displayedHudId != null && hudEditLayoutMode },
+        onHudPinch = { ratio ->
+            multiHudState.multiplyScale(ratio)
+        },
+        onHudPan = { panDx, panDy, viewHeight ->
+            val unit = (viewHeight.coerceAtLeast(1) / 2f)
+            multiHudState.nudgeOffset(-panDx / unit, -panDy / unit)
+        },
+        onHudGrabDown = { v, x, y ->
             val hudEditActive = displayedHudId != null && hudEditLayoutMode
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    lastDownTimeMs = e.eventTime
-                    tapDetector.onDown(e.x, e.y, e.eventTime)
-                    worldSv?.onViewportTouchDown?.invoke()
-                    if (!hudEditActive && !diagnosticPickMode && visibleHudIds.isNotEmpty() && v.width > 0 && v.height > 0) {
-                        val hit = hudPass?.pickAt(visibleHudIds, ::hudTransformFor, e.x, e.y, v.width, v.height)
-                        if (hit != null && session.beginTouchObject(
-                                hit.pick.localId,
-                                hit.pick.faceIndex,
-                                hit.position,
-                                hit.pick.uv,
-                                hit.pick.st,
-                            )
-                        ) {
-                            activeHudGrab = hit
-                            LinkpointHaptics.perform(v, HapticEffect.HUD_TAP, hapticsEnabled)
-                        } else {
-                            activeHudGrab = null
-                        }
-                    } else {
-                        cancelActiveHudGrab()
-                    }
+            if (!hudEditActive && !diagnosticPickMode && visibleHudIds.isNotEmpty() && v.width > 0 && v.height > 0) {
+                val hit = hudPass?.pickAt(visibleHudIds, ::hudTransformFor, x, y, v.width, v.height)
+                if (hit != null && session.beginTouchObject(
+                        hit.pick.localId,
+                        hit.pick.faceIndex,
+                        hit.position,
+                        hit.pick.uv,
+                        hit.pick.st,
+                    )
+                ) {
+                    activeHudGrab = hit
+                    LinkpointHaptics.perform(v, HapticEffect.HUD_TAP, hapticsEnabled)
+                    true
+                } else {
+                    activeHudGrab = null
+                    false
                 }
-                MotionEvent.ACTION_POINTER_DOWN -> {
-                    if (activeHudGrab != null) return true
-                    if (e.pointerCount == 2) LinkpointHaptics.perform(v, HapticEffect.GESTURE_START, hapticsEnabled)
-                    if (e.pointerCount >= 2) tapDetector.onPointerDown(spread(e))
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val grab = activeHudGrab
-                    if (grab != null) {
-                        val repick = if (v.width > 0 && v.height > 0) {
-                            hudPass?.pickHud(grab.hudRootId, hudTransformFor(grab.hudRootId), e.x, e.y, v.width, v.height)
-                        } else {
-                            null
-                        }
-                        val nextPos = repick?.position
-                            ?: HudLayout.touchPosition(
-                                grab.point,
-                                e.x,
-                                e.y,
-                                v.width.coerceAtLeast(1).toFloat(),
-                                v.height.coerceAtLeast(1).toFloat(),
-                            )
-                        val nextFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
-                        val nextUv = repick?.pick?.uv ?: grab.pick.uv
-                        val nextSt = repick?.pick?.st ?: grab.pick.st
-                        activeHudGrab = if (repick != null) {
-                            repick
-                        } else {
-                            grab.copy(position = nextPos)
-                        }
-                        session.updateTouchObject(grab.pick.localId, nextFace, nextPos, nextUv, nextSt)
-                        return true
-                    }
-                    val move = tapDetector.onMove(e.x, e.y, e.pointerCount, if (e.pointerCount >= 2) spread(e) else 0f)
-                    if (move.isPinching) {
-                        if (hudEditActive) {
-                            multiHudState.multiplyScale(move.pinchRatio)
-                        } else {
-                            distance = (distance / move.pinchRatio.coerceAtLeast(0.05f)).coerceIn(1.5f, 80f)
-                        }
-                    } else if (move.isDragging && (move.panDx != 0f || move.panDy != 0f)) {
-                        if (hudEditActive) {
-                            val unit = (v.height.coerceAtLeast(1) / 2f)
-                            multiHudState.nudgeOffset(-move.panDx / unit, -move.panDy / unit)
-                        } else {
-                            cameraRig.handleTouchDrag(move.panDx, move.panDy)
-                        }
-                    }
-                }
-                MotionEvent.ACTION_POINTER_UP -> {
-                    if (activeHudGrab != null) return true
-                    val remIdx = if (e.actionIndex == 0 && e.pointerCount > 1) 1 else 0
-                    tapDetector.onPointerUp(e.getX(remIdx), e.getY(remIdx))
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    cancelActiveHudGrab()
-                    tapDetector.onCancel()
-                }
-                MotionEvent.ACTION_UP -> {
-                    val grab = activeHudGrab
-                    if (grab != null) {
-                        activeHudGrab = null
-                        val repick = if (v.width > 0 && v.height > 0) {
-                            hudPass?.pickHud(grab.hudRootId, hudTransformFor(grab.hudRootId), e.x, e.y, v.width, v.height)
-                        } else {
-                            null
-                        }
-                        val endPos = repick?.position
-                            ?: HudLayout.touchPosition(
-                                grab.point,
-                                e.x,
-                                e.y,
-                                v.width.coerceAtLeast(1).toFloat(),
-                                v.height.coerceAtLeast(1).toFloat(),
-                            )
-                        val endFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
-                        val endUv = repick?.pick?.uv ?: grab.pick.uv
-                        val endSt = repick?.pick?.st ?: grab.pick.st
-                        session.endTouchObject(grab.pick.localId, endFace, endPos, endUv, endSt)
-                        tapDetector.onCancel()
-                        return true
-                    }
-                    val touchExploration = worldSv?.isTouchExplorationEnabled() == true
-                    val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
-                    if (tapDetector.onUp(e.x, e.y, upTimeMs)) {
-                        if (worldSv != null) {
-                            worldSv.recordTapPosition(e.x, e.y)
-                            v.performClick()
-                        } else {
-                            v.performClick()
-                            dispatchViewportTap(v, e.x, e.y)
-                        }
-                    }
-                }
+            } else {
+                cancelActiveHudGrab()
+                false
             }
-            return true
-        }
-
-        private fun spread(e: MotionEvent): Float {
-            val dx = e.getX(0) - e.getX(1)
-            val dy = e.getY(0) - e.getY(1)
-            return sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-        }
-    }
+        },
+        onHudGrabMove = { v, x, y ->
+            val grab = activeHudGrab ?: return@ViewportTouchController
+            val repick = if (v.width > 0 && v.height > 0) {
+                hudPass?.pickHud(grab.hudRootId, hudTransformFor(grab.hudRootId), x, y, v.width, v.height)
+            } else {
+                null
+            }
+            val nextPos = repick?.position
+                ?: HudLayout.touchPosition(
+                    grab.point,
+                    x,
+                    y,
+                    v.width.coerceAtLeast(1).toFloat(),
+                    v.height.coerceAtLeast(1).toFloat(),
+                )
+            val nextFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
+            val nextUv = repick?.pick?.uv ?: grab.pick.uv
+            val nextSt = repick?.pick?.st ?: grab.pick.st
+            activeHudGrab = repick ?: grab.copy(position = nextPos)
+            session.updateTouchObject(grab.pick.localId, nextFace, nextPos, nextUv, nextSt)
+        },
+        onHudGrabUp = { v, x, y ->
+            val grab = activeHudGrab ?: return@ViewportTouchController
+            activeHudGrab = null
+            val repick = if (v.width > 0 && v.height > 0) {
+                hudPass?.pickHud(grab.hudRootId, hudTransformFor(grab.hudRootId), x, y, v.width, v.height)
+            } else {
+                null
+            }
+            val endPos = repick?.position
+                ?: HudLayout.touchPosition(
+                    grab.point,
+                    x,
+                    y,
+                    v.width.coerceAtLeast(1).toFloat(),
+                    v.height.coerceAtLeast(1).toFloat(),
+                )
+            val endFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
+            val endUv = repick?.pick?.uv ?: grab.pick.uv
+            val endSt = repick?.pick?.st ?: grab.pick.st
+            session.endTouchObject(grab.pick.localId, endFace, endPos, endUv, endSt)
+        },
+        onHudGrabCancel = { cancelActiveHudGrab() },
+        isHapticsEnabled = { hapticsEnabled },
+        onFallbackTap = { view, x, y -> dispatchViewportTap(view, x, y) },
+    )
 
     private companion object {
         const val CAMERA_NEAR = 0.1f
