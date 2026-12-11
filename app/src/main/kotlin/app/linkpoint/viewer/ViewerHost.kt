@@ -109,6 +109,7 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.StreamingCacheController
+import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
@@ -350,6 +351,7 @@ class ViewerHost(
     val contacts = MutableStateFlow(prefs.loadContacts())
     val movementControlStyle = MutableStateFlow(prefs.movementControlStyle)
     val joystickHorizontalMode = MutableStateFlow(prefs.joystickHorizontalMode)
+    val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
     val chatLogStore = ChatLogStore(File(app.filesDir, "chat_logs"))
     private val aoController = ClientAoController()
@@ -2706,6 +2708,11 @@ class ViewerHost(
     fun setJoystickHorizontalMode(mode: JoystickHorizontalMode) {
         prefs.joystickHorizontalMode = mode
         joystickHorizontalMode.value = mode
+    }
+
+    fun setThumbstickPlacement(placement: ThumbstickPlacement) {
+        prefs.thumbstickPlacement = placement
+        thumbstickPlacement.value = placement
     }
 
     // ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------

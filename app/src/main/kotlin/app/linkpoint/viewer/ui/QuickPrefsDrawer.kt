@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,75 +10,53 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
-import app.linkpoint.core.scene.CameraMode
-import app.linkpoint.core.scene.CameraRig
-import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.JoystickHorizontalMode
-import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.ui.components.SliderValueUnit
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Compact, theme-adapted in-world **Quick-Prefs** drawer (inspired by Firestorm Quick Preferences),
- * directly accessible from the World HUD cockpit bar without leaving the 3D scene or burying
- * daily-driver adjustments inside Settings.
+ * Compact, theme-adapted in-world **Quick-Prefs** sheet (inspired by Firestorm Quick Preferences),
+ * directly accessible from the World HUD cockpit bar without duplicating movement, flight, hover,
+ * or camera controls owned by the thumb-zone HUD and Cam bottom sheet.
  */
 @Composable
 fun QuickPrefsDrawer(
     host: ViewerHost,
-    cameraRig: CameraRig,
-    onCameraChanged: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val movementStyle by host.movementControlStyle.collectAsState()
-    val joystickAxisMode by host.joystickHorizontalMode.collectAsState()
-    val alwaysRun by host.session.alwaysRun.collectAsState()
-    val isFlying by host.session.isFlying.collectAsState()
-    val parcelAllowsFly by host.session.parcelAllowsFly.collectAsState()
-    val hoverHeight by host.localHoverHeight.collectAsState()
+    val thumbstickPlacement by host.thumbstickPlacement.collectAsState()
     val drawDistance by host.drawDistanceMeters.collectAsState()
     val maxComplexity by host.maxAvatarComplexity.collectAsState()
     val glowOn by host.glowOn.collectAsState()
     val batterySaver by host.batterySaverEnabled.collectAsState()
     val presenceCfg by host.session.presenceConfig.collectAsState()
-    val savedBookmarks by host.cameraBookmarks.collectAsState()
     val phototoolsSky by host.phototoolsSkyState.collectAsState()
-
-    var activeCamPreset by remember { mutableStateOf("Rear") }
 
     ThemedToolPanel(
         title = "Quick-Prefs",
-        subtitle = "Movement · Camera · Lighting · Graphics",
+        subtitle = "Presence · Thumbstick · Lighting · Graphics",
         accentColor = cs.primary,
         onClose = onClose,
         modifier = modifier.testTag("world_quick_prefs_drawer"),
@@ -107,15 +82,17 @@ fun QuickPrefsDrawer(
                         selected = presenceCfg.status == status,
                         onClick = { host.setPresenceStatus(status) },
                         label = { Text(status.shortLabel) },
-                        modifier = Modifier.testTag("quick_prefs_presence_${status.name.lowercase()}"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("quick_prefs_presence_${status.name.lowercase()}"),
                     )
                 }
             }
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
-            // Movement & Touch Joystick controls
-            ThemedSectionTitle("Movement & Controls")
+            // Thumbstick Placement (Left / Right / Auto-Hide)
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_thumbstick_section))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -123,144 +100,15 @@ fun QuickPrefsDrawer(
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                for (style in MovementControlStyle.entries) {
+                for (placement in ThumbstickPlacement.entries) {
                     FilterChip(
-                        selected = movementStyle == style,
-                        onClick = { host.setMovementControlStyle(style) },
-                        label = { Text(style.label) },
-                        modifier = Modifier.testTag("quick_prefs_move_${style.name.lowercase()}"),
+                        selected = thumbstickPlacement == placement,
+                        onClick = { host.setThumbstickPlacement(placement) },
+                        label = { Text(placement.label) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("quick_prefs_thumbstick_${placement.name.lowercase()}"),
                     )
-                }
-            }
-            if (movementStyle == MovementControlStyle.JOYSTICK) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (axis in JoystickHorizontalMode.entries) {
-                        FilterChip(
-                            selected = joystickAxisMode == axis,
-                            onClick = { host.setJoystickHorizontalMode(axis) },
-                            label = { Text(axis.label) },
-                            modifier = Modifier.testTag("quick_prefs_stick_${axis.name.lowercase()}"),
-                        )
-                    }
-                }
-            }
-
-            ThemedSwitchRow(
-                title = "Always Run",
-                checked = alwaysRun,
-                onCheckedChange = { host.session.setAlwaysRun(it) },
-                modifier = Modifier.testTag("quick_prefs_always_run"),
-            )
-            ThemedSwitchRow(
-                title = "Flight Mode",
-                checked = isFlying,
-                onCheckedChange = { host.session.setFlying(it) },
-                summary = if (!parcelAllowsFly) "Parcel restricts flying" else null,
-                modifier = Modifier.testTag("quick_prefs_fly"),
-            )
-
-            // Hover Height with 1-tap reset
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.world_quick_prefs_hover_height, String.format(Locale.US, "%+.2f m", hoverHeight)),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurface,
-                )
-                TextButton(
-                    onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
-                    enabled = abs(hoverHeight) > 0.004f,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("quick_prefs_hover_reset"),
-                ) {
-                    Text(stringResource(R.string.world_quick_prefs_reset_0_00m))
-                }
-            }
-            ThemedLabeledSlider(
-                label = "Hover Height",
-                value = hoverHeight,
-                onValueChange = { next ->
-                    val snapped = if (abs(next) < 0.015f) 0f else next
-                    host.setLocalHoverHeight(snapped)
-                },
-                valueRange = -0.50f..0.50f,
-                unit = SliderValueUnit.METERS,
-                valueFormatter = { String.format(Locale.US, "%+.2f m", it) },
-                showHeader = false,
-                sliderModifier = Modifier.testTag("quick_prefs_hover_slider"),
-            )
-
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-
-            // Camera Presets
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedSectionTitle("Camera Presets")
-                ThemedHudChip(
-                    label = "Reset",
-                    icon = Icons.Filled.RestartAlt,
-                    onClick = {
-                        cameraRig.resetToDefault(host.session.bodyYawRadians)
-                        activeCamPreset = "Behind"
-                        onCameraChanged()
-                    },
-                    modifier = Modifier.testTag("quick_prefs_cam_reset"),
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for (preset in listOf("Behind", "Front", "Left", "Right", "Overhead", "Mouselook")) {
-                    FilterChip(
-                        selected = activeCamPreset == preset,
-                        onClick = {
-                            activeCamPreset = preset
-                            applyQuickCameraPreset(cameraRig, preset, host.session.bodyYawRadians)
-                            onCameraChanged()
-                        },
-                        label = { Text(preset) },
-                        modifier = Modifier.testTag("quick_prefs_cam_${preset.lowercase()}"),
-                    )
-                }
-            }
-            if (savedBookmarks.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (bookmark in savedBookmarks) {
-                        val chipKey = "bookmark:${bookmark.id}"
-                        FilterChip(
-                            selected = activeCamPreset == chipKey,
-                            onClick = {
-                                activeCamPreset = chipKey
-                                cameraRig.applyBookmark(bookmark)
-                                onCameraChanged()
-                            },
-                            label = { Text(bookmark.name) },
-                            modifier = Modifier.testTag("quick_prefs_bookmark_${bookmark.id}"),
-                        )
-                    }
                 }
             }
 
@@ -282,7 +130,9 @@ fun QuickPrefsDrawer(
                             applyQuickSkyPreset(host, preset)
                         },
                         label = { Text(preset) },
-                        modifier = Modifier.testTag("quick_prefs_sky_${preset.lowercase()}"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("quick_prefs_sky_${preset.lowercase()}"),
                     )
                 }
             }
@@ -321,22 +171,6 @@ fun QuickPrefsDrawer(
                 onCheckedChange = host::setBatterySaverEnabled,
                 modifier = Modifier.testTag("quick_prefs_battery_saver"),
             )
-        }
-    }
-}
-
-private fun applyQuickCameraPreset(rig: CameraRig, preset: String, avatarYaw: Float) {
-    when (preset) {
-        "Behind", "Rear" -> rig.snapToPreset(CameraSnapPreset.BEHIND, avatarYaw)
-        "Front" -> rig.snapToPreset(CameraSnapPreset.FRONT, avatarYaw)
-        "Left", "Side" -> rig.snapToPreset(CameraSnapPreset.LEFT, avatarYaw)
-        "Right" -> rig.snapToPreset(CameraSnapPreset.RIGHT, avatarYaw)
-        "Overhead" -> rig.snapToPreset(CameraSnapPreset.OVERHEAD, avatarYaw)
-        "Mouselook" -> {
-            if (rig.mode != CameraMode.MOUSELOOK) {
-                rig.yaw = CameraRig.wrapAngle(avatarYaw)
-                rig.toggleMouselook()
-            }
         }
     }
 }

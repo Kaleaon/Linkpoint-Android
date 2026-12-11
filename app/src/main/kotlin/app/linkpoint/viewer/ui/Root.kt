@@ -316,6 +316,11 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     host.openSettingsRequested.value = true
                     tab = Tab.MORE
                 },
+                onOpenMoreDestination = { destination ->
+                    returnTab = Tab.WORLD
+                    host.requestAppNavigation(moreScreen = destination)
+                    tab = Tab.MORE
+                },
             )
         }
     }

@@ -29,13 +29,9 @@
     <string name="render_fallback_settings_action">Graphics Settings</string>
     <string name="render_fallback_dismiss_cd">Dismiss render fallback notice</string>
     <string name="render_engine_status_gpu">Detected GPU: %1$s · Active: %2$s</string>
-    <string name="hover_height_chip">Hover</string>
-    <string name="hover_height_panel_title">Avatar Hover Height</string>
     <string name="hover_height_decrease_cd">Lower hover height by 0.01 meters</string>
     <string name="hover_height_increase_cd">Raise hover height by 0.01 meters</string>
     <string name="hover_height_reset">Reset</string>
-    <string name="hover_height_close_cd">Close hover height slider</string>
-    <string name="camera_controls_panel_title">Camera Position</string>
     <string name="camera_mode_follow">Follow</string>
     <string name="camera_mode_free_orbit">Free Orbit</string>
     <string name="camera_mode_pan_only">Pan Only</string>
