@@ -680,6 +680,7 @@ class ViewerHost(
                 awayMessage = prefs.awayMessage,
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
+                busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
             ),
         )
         session.lovense.updateConfig(lovenseConfig.value)
@@ -2566,15 +2567,18 @@ class ViewerHost(
         awayMessage: String,
         busyMessage: String,
         busyAutoDeclineTp: Boolean,
+        busyAutoDeclineInventory: Boolean = prefs.busyAutoDeclineInventory,
     ) {
         prefs.awayMessage = awayMessage
         prefs.busyMessage = busyMessage
         prefs.busyAutoDeclineTp = busyAutoDeclineTp
+        prefs.busyAutoDeclineInventory = busyAutoDeclineInventory
         session.updatePresenceConfig(
             session.presenceConfig.value.copy(
                 awayMessage = prefs.awayMessage,
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
+                busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
             ),
         )
     }

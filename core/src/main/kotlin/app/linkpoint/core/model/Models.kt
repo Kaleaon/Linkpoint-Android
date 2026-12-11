@@ -628,6 +628,7 @@ sealed class PendingOffer {
         val objectId: UUID? = null,
         val isTaskOffer: Boolean = false,
         val fromGroup: Boolean = false,
+        val isOffline: Boolean = false,
     ) : PendingOffer() {
         override val fromAgentId: UUID get() = fromId
         val assetTypeLabel: String get() = assetTypeLabelFor(assetType)
