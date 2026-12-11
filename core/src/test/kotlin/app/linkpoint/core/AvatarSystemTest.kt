@@ -210,6 +210,123 @@ class AvatarSystemTest {
     }
 
     @Test
+    fun avatarTextureSlotsMatchOfficialETextureIndexAndResolveExtendedBomSlots() {
+        // Verify all 11 baked BoM slot indices match Second Life's LLAvatarAppearanceDefines::ETextureIndex.
+        assertEquals(8, AvatarTextureSlots.HEAD_BAKED)
+        assertEquals(9, AvatarTextureSlots.UPPER_BAKED)
+        assertEquals(10, AvatarTextureSlots.LOWER_BAKED)
+        assertEquals(11, AvatarTextureSlots.EYES_BAKED)
+        assertEquals(19, AvatarTextureSlots.SKIRT_BAKED)
+        assertEquals(20, AvatarTextureSlots.HAIR_BAKED)
+        assertEquals(40, AvatarTextureSlots.LEFTARM_BAKED)
+        assertEquals(41, AvatarTextureSlots.LEFTLEG_BAKED)
+        assertEquals(42, AvatarTextureSlots.AUX1_BAKED)
+        assertEquals(43, AvatarTextureSlots.AUX2_BAKED)
+        assertEquals(44, AvatarTextureSlots.AUX3_BAKED)
+
+        // Verify classic fallback slot indices (including the 4 clothing/bodypaint slots).
+        assertEquals(0, AvatarTextureSlots.HEAD_BODYPAINT)
+        assertEquals(1, AvatarTextureSlots.UPPER_SHIRT)
+        assertEquals(2, AvatarTextureSlots.LOWER_PANTS)
+        assertEquals(3, AvatarTextureSlots.EYES_IRIS)
+        assertEquals(4, AvatarTextureSlots.HAIR)
+        assertEquals(5, AvatarTextureSlots.UPPER_BODYPAINT)
+        assertEquals(6, AvatarTextureSlots.LOWER_BODYPAINT)
+        assertEquals(18, AvatarTextureSlots.SKIRT)
+
+        // Verify AvatarAppearanceResolver resolves extended baked slots 19, 20, and 40..44.
+        val avatarId = UUID.randomUUID()
+        val extendedBomCases = listOf(
+            Triple(AvatarTextureSlots.BOM_SKIRT, AvatarTextureSlots.SKIRT_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_HAIR, AvatarTextureSlots.HAIR_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_LEFTARM, AvatarTextureSlots.LEFTARM_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_LEFTLEG, AvatarTextureSlots.LEFTLEG_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_AUX1, AvatarTextureSlots.AUX1_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_AUX2, AvatarTextureSlots.AUX2_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_AUX3, AvatarTextureSlots.AUX3_BAKED, UUID.randomUUID()),
+        )
+        val extendedTe = TextureEntry(
+            face(FaceAppearance.BLANK_ID),
+            extendedBomCases.associate { (_, slot, texId) -> slot to face(texId) },
+        )
+        val state = AvatarAppearanceState(avatarId, textures = extendedTe)
+        for ((bomUuid, expectedSlot, expectedTex) in extendedBomCases) {
+            assertEquals(expectedTex, AvatarAppearanceResolver.bakedTextureFor(expectedSlot, state, null))
+            val resolved = AvatarAppearanceResolver.resolveTexture(bomUuid, state, null)
+            assertTrue("Expected isBom for slot $expectedSlot", resolved.isBom)
+            assertFalse("Expected visible for slot $expectedSlot", resolved.isInvisible)
+            assertEquals(expectedSlot, resolved.bomSlot)
+            assertEquals(expectedTex, resolved.textureId)
+        }
+
+        // Verify classic fallback checks clothing (UPPER_SHIRT=1, LOWER_PANTS=2) before bodypaint (5, 6).
+        val shirtTex = UUID.randomUUID()
+        val upperPaintTex = UUID.randomUUID()
+        val pantsTex = UUID.randomUUID()
+        val lowerPaintTex = UUID.randomUUID()
+        val bothLayersState = AvatarAppearanceState(
+            avatarId,
+            textures = TextureEntry(
+                face(FaceAppearance.BLANK_ID),
+                mapOf(
+                    1 to face(shirtTex),
+                    5 to face(upperPaintTex),
+                    2 to face(pantsTex),
+                    6 to face(lowerPaintTex),
+                ),
+            ),
+        )
+        assertEquals(shirtTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, bothLayersState, null))
+        assertEquals(pantsTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.LOWER_BAKED, bothLayersState, null))
+
+        val bodypaintOnlyState = AvatarAppearanceState(
+            avatarId,
+            textures = TextureEntry(
+                face(FaceAppearance.BLANK_ID),
+                mapOf(
+                    5 to face(upperPaintTex),
+                    6 to face(lowerPaintTex),
+                ),
+            ),
+        )
+        assertEquals(upperPaintTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, bodypaintOnlyState, null))
+        assertEquals(lowerPaintTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.LOWER_BAKED, bodypaintOnlyState, null))
+    }
+
+    @Test
+    fun textureEntryRoundTripsExtendedBakedSlotsAndClamps64BitFaceMask() {
+        val defaultTex = FaceAppearance.BLANK_ID
+        val validFaces = mapOf(
+            AvatarTextureSlots.SKIRT_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.HAIR_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.LEFTARM_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.LEFTLEG_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.AUX1_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.AUX2_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.AUX3_BAKED to UUID.randomUUID(),
+            63 to UUID.randomUUID(),
+        )
+        val withOutOfRange = validFaces.mapValues { (_, id) -> face(id) } + mapOf(
+            -1 to face(UUID.randomUUID()),
+            64 to face(UUID.randomUUID()),
+        )
+        val original = TextureEntry(face(defaultTex), withOutOfRange)
+        val encoded = original.serialize()
+        val parsed = TextureEntry.parse(encoded)
+        assertNotNull(parsed)
+
+        for ((slot, expectedId) in validFaces) {
+            assertTrue("Expected slot $slot in explicitFaces after round-trip", slot in parsed!!.explicitFaces)
+            assertEquals("Slot $slot texture mismatch after round-trip", expectedId, parsed.face(slot).textureId)
+        }
+        // Bit 63 must not wrap `1L shl 64` onto face 0, and out-of-range faces must be dropped.
+        assertFalse("Bit 63 must not wrap into face 0", 0 in parsed!!.explicitFaces)
+        assertEquals(defaultTex, parsed.face(0).textureId)
+        assertFalse(-1 in parsed.explicitFaces)
+        assertFalse(64 in parsed.explicitFaces)
+    }
+
+    @Test
     fun rigCoversAllBodyAttachmentPointsAndDistinctMotionPoses() {
         val stand = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, motion = AvatarMotionPose.STAND, phaseSeconds = 0f)
         val walk = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, motion = AvatarMotionPose.WALK, phaseSeconds = 0.35f)
@@ -633,7 +750,8 @@ class AvatarSystemTest {
         assertEquals(headTex, mergedNonAuth.face(AvatarTextureSlots.HEAD_BAKED).textureId)
         assertEquals(upperTex, mergedNonAuth.face(AvatarTextureSlots.UPPER_BAKED).textureId)
 
-        // Authoritative AvatarAppearance updates concrete slots (including IMG_INVISIBLE) while keeping known slots over placeholders.
+        // Authoritative AvatarAppearance replaces the full snapshot: concrete slots update,
+        // and omitted slots or slots reset to NULL_ID / IMG_DEFAULT_AVATAR clear stale textures.
         val rebakeTe = TextureEntry(
             face(FaceAppearance.BLANK_ID),
             mapOf(
@@ -649,8 +767,10 @@ class AvatarSystemTest {
         )!!
         assertEquals(AvatarTextureSlots.IMG_INVISIBLE, mergedAuth.face(AvatarTextureSlots.HEAD_BAKED).textureId)
         assertEquals(newUpperTex, mergedAuth.face(AvatarTextureSlots.UPPER_BAKED).textureId)
+        assertEquals(AvatarTextureSlots.IMG_DEFAULT_AVATAR, mergedAuth.face(AvatarTextureSlots.LOWER_BAKED).textureId)
 
-        // End-to-end SceneStore: applyAvatarAppearance merges across packets and KillObject cleans up stale state.
+        // End-to-end SceneStore: authoritative applyAvatarAppearance replaces previous snapshot
+        // (clearing slots omitted from the new snapshot) and KillObject cleans up stale state.
         store.putForTest(
             SimObject(
                 localId = 50L,
@@ -664,13 +784,16 @@ class AvatarSystemTest {
             simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.HEAD_BAKED, headTex),
             ByteArray(0), 1, 1, Vec3.ZERO,
         )
+        val afterFirstPacket = store.avatarAppearance(avatarId)!!
+        assertEquals(headTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, afterFirstPacket, null))
+
         store.applyAvatarAppearance(
             avatarId,
             simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.UPPER_BAKED, newUpperTex),
             ByteArray(0), 2, 2, Vec3.ZERO,
         )
         val afterSecondPacket = store.avatarAppearance(avatarId)!!
-        assertEquals(headTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, afterSecondPacket, null))
+        assertNull(AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, afterSecondPacket, null))
         assertEquals(newUpperTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, afterSecondPacket, null))
 
         // KillObject removes both the avatar object and its cached avatarAppearance entry.
@@ -865,6 +988,536 @@ class AvatarSystemTest {
                 assertSame("flattenCompactedPalette must reuse provided scratch array", scratchPerAvatar[a], out)
             }
         }
+    }
+
+    private fun matrixColumnNorms(m: FloatArray): Vec3 {
+        val sx = sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2])
+        val sy = sqrt(m[4] * m[4] + m[5] * m[5] + m[6] * m[6])
+        val sz = sqrt(m[8] * m[8] + m[9] * m[9] + m[10] * m[10])
+        return Vec3(sx, sy, sz)
+    }
+
+    private fun standardDescendantsOf(rootName: String): List<AvatarRig.JointDef> {
+        val ancestors = HashSet<String>().apply { add(rootName) }
+        val result = ArrayList<AvatarRig.JointDef>()
+        for (j in AvatarRig.JOINTS) {
+            val isCollisionVolume = j.scale.x != 1f || j.scale.y != 1f || j.scale.z != 1f
+            if (!isCollisionVolume && j.parent != null && j.parent in ancestors) {
+                ancestors += j.name
+                result += j
+            }
+        }
+        return result
+    }
+
+    @Test
+    fun morphScalePropagatesToSkeletonAndBentoDescendantsWithoutDoubleScalingCollisionVolumes() {
+        val neckScale = Vec3(1.15f, 1.15f, 1.10f)
+        val headScale = Vec3(1.25f, 1.25f, 1.25f)
+        val leftHandScale = Vec3(1.30f, 1.30f, 1.30f)
+        val rightHandScale = Vec3(0.85f, 0.85f, 0.85f)
+        val leftFootScale = Vec3(1.20f, 1.20f, 1.20f)
+        val rightFootScale = Vec3(0.90f, 0.90f, 0.90f)
+
+        val morph = AvatarShapeMorph(
+            jointScales = mapOf(
+                "mNeck" to neckScale,
+                "NECK" to neckScale,
+                "mHead" to headScale,
+                "HEAD" to headScale,
+                "mWristLeft" to leftHandScale,
+                "L_HAND" to leftHandScale,
+                "mWristRight" to rightHandScale,
+                "R_HAND" to rightHandScale,
+                "mFootLeft" to leftFootScale,
+                "L_FOOT" to leftFootScale,
+                "mFootRight" to rightFootScale,
+                "R_FOOT" to rightFootScale,
+            ),
+            hasVisualParams = true,
+        )
+
+        val basePose = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.STAND)
+        val scaledPose = AvatarRig.computePose(
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.STAND,
+            shapeMorph = morph,
+        )
+
+        val expectedHeadWorldScale = Vec3(
+            neckScale.x * headScale.x,
+            neckScale.y * headScale.y,
+            neckScale.z * headScale.z,
+        )
+
+        // All 47 standard/Bento descendants of mHead inherit neck * head world scale.
+        val headDescendants = standardDescendantsOf("mHead")
+        assertEquals("Expected 47 standard/Bento descendants of mHead", 47, headDescendants.size)
+        for (j in headDescendants) {
+            val ws = scaledPose.jointScale(j.name)
+            assertEquals("${j.name} worldScale.x", expectedHeadWorldScale.x, ws.x, 1e-4f)
+            assertEquals("${j.name} worldScale.y", expectedHeadWorldScale.y, ws.y, 1e-4f)
+            assertEquals("${j.name} worldScale.z", expectedHeadWorldScale.z, ws.z, 1e-4f)
+            val norms = matrixColumnNorms(scaledPose.jointMatrix(j.name)!!)
+            assertEquals("${j.name} matrix scale X", expectedHeadWorldScale.x, norms.x, 1e-4f)
+            assertEquals("${j.name} matrix scale Y", expectedHeadWorldScale.y, norms.y, 1e-4f)
+            assertEquals("${j.name} matrix scale Z", expectedHeadWorldScale.z, norms.z, 1e-4f)
+        }
+        // Spot-check key Bento face & eye joints' parent-relative offsets scale with parent worldScale.
+        val baseEyeLocal = basePose.jointRotation("mHead").inverse()
+            .rotate(basePose.jointPosition("mEyeLeft") - basePose.jointPosition("mHead"))
+        val scaledEyeLocal = scaledPose.jointRotation("mHead").inverse()
+            .rotate(scaledPose.jointPosition("mEyeLeft") - scaledPose.jointPosition("mHead"))
+        assertEquals(baseEyeLocal.x * expectedHeadWorldScale.x, scaledEyeLocal.x, 1e-4f)
+        assertEquals(baseEyeLocal.y * expectedHeadWorldScale.y, scaledEyeLocal.y, 1e-4f)
+        assertEquals(baseEyeLocal.z * expectedHeadWorldScale.z, scaledEyeLocal.z, 1e-4f)
+
+        val baseJawLocal = basePose.jointRotation("mFaceRoot").inverse()
+            .rotate(basePose.jointPosition("mFaceJaw") - basePose.jointPosition("mFaceRoot"))
+        val scaledJawLocal = scaledPose.jointRotation("mFaceRoot").inverse()
+            .rotate(scaledPose.jointPosition("mFaceJaw") - scaledPose.jointPosition("mFaceRoot"))
+        assertEquals(baseJawLocal.x * expectedHeadWorldScale.x, scaledJawLocal.x, 1e-4f)
+        assertEquals(baseJawLocal.y * expectedHeadWorldScale.y, scaledJawLocal.y, 1e-4f)
+        assertEquals(baseJawLocal.z * expectedHeadWorldScale.z, scaledJawLocal.z, 1e-4f)
+
+        // All 15 left + 15 right Bento finger joints inherit mWristLeft / mWristRight scale.
+        val leftFingers = standardDescendantsOf("mWristLeft")
+        val rightFingers = standardDescendantsOf("mWristRight")
+        assertEquals("Expected 15 left Bento finger joints", 15, leftFingers.size)
+        assertEquals("Expected 15 right Bento finger joints", 15, rightFingers.size)
+        for (j in leftFingers) {
+            val norms = matrixColumnNorms(scaledPose.jointMatrix(j.name)!!)
+            assertEquals("${j.name} matrix scale X", leftHandScale.x, norms.x, 1e-4f)
+            assertEquals("${j.name} matrix scale Y", leftHandScale.y, norms.y, 1e-4f)
+            assertEquals("${j.name} matrix scale Z", leftHandScale.z, norms.z, 1e-4f)
+        }
+        for (j in rightFingers) {
+            val norms = matrixColumnNorms(scaledPose.jointMatrix(j.name)!!)
+            assertEquals("${j.name} matrix scale X", rightHandScale.x, norms.x, 1e-4f)
+            assertEquals("${j.name} matrix scale Y", rightHandScale.y, norms.y, 1e-4f)
+            assertEquals("${j.name} matrix scale Z", rightHandScale.z, norms.z, 1e-4f)
+        }
+        val baseIndexLocal = basePose.jointRotation("mWristLeft").inverse()
+            .rotate(basePose.jointPosition("mHandIndex1Left") - basePose.jointPosition("mWristLeft"))
+        val scaledIndexLocal = scaledPose.jointRotation("mWristLeft").inverse()
+            .rotate(scaledPose.jointPosition("mHandIndex1Left") - scaledPose.jointPosition("mWristLeft"))
+        assertEquals(baseIndexLocal.x * leftHandScale.x, scaledIndexLocal.x, 1e-4f)
+        assertEquals(baseIndexLocal.y * leftHandScale.y, scaledIndexLocal.y, 1e-4f)
+        assertEquals(baseIndexLocal.z * leftHandScale.z, scaledIndexLocal.z, 1e-4f)
+
+        // Both toe joints inherit mFootLeft / mFootRight scale.
+        val leftToes = standardDescendantsOf("mFootLeft")
+        val rightToes = standardDescendantsOf("mFootRight")
+        assertEquals(listOf("mToeLeft"), leftToes.map { it.name })
+        assertEquals(listOf("mToeRight"), rightToes.map { it.name })
+        assertEquals(leftFootScale.x, matrixColumnNorms(scaledPose.jointMatrix("mToeLeft")!!).x, 1e-4f)
+        assertEquals(rightFootScale.x, matrixColumnNorms(scaledPose.jointMatrix("mToeRight")!!).x, 1e-4f)
+
+        // Fitted-mesh collision volumes keep ONLY their own local shapeMorph scale (no double scaling),
+        // while their parent-relative offsets scale with parent worldScale.
+        val expectedVolScales = mapOf(
+            "NECK" to neckScale,
+            "HEAD" to headScale,
+            "L_HAND" to leftHandScale,
+            "R_HAND" to rightHandScale,
+            "L_FOOT" to leftFootScale,
+            "R_FOOT" to rightFootScale,
+        )
+        for ((volName, expectedScale) in expectedVolScales) {
+            val norms = matrixColumnNorms(scaledPose.jointMatrix(volName)!!)
+            assertEquals("$volName must not double-scale X", expectedScale.x, norms.x, 1e-4f)
+            assertEquals("$volName must not double-scale Y", expectedScale.y, norms.y, 1e-4f)
+            assertEquals("$volName must not double-scale Z", expectedScale.z, norms.z, 1e-4f)
+        }
+        val baseHeadVolLocal = basePose.jointRotation("mHead").inverse()
+            .rotate(basePose.jointPosition("HEAD") - basePose.jointPosition("mHead"))
+        val scaledHeadVolLocal = scaledPose.jointRotation("mHead").inverse()
+            .rotate(scaledPose.jointPosition("HEAD") - scaledPose.jointPosition("mHead"))
+        assertEquals(baseHeadVolLocal.x * expectedHeadWorldScale.x, scaledHeadVolLocal.x, 1e-4f)
+        assertEquals(baseHeadVolLocal.y * expectedHeadWorldScale.y, scaledHeadVolLocal.y, 1e-4f)
+        assertEquals(baseHeadVolLocal.z * expectedHeadWorldScale.z, scaledHeadVolLocal.z, 1e-4f)
+    }
+
+    @Test
+    fun attachmentTransformScalesOffsetsProportionallyWithAccumulatedBoneScale() {
+        val headScale = Vec3(1.30f, 1.20f, 1.40f)
+        val handScale = Vec3(1.35f, 1.35f, 1.35f)
+        val morph = AvatarShapeMorph(
+            jointScales = mapOf(
+                "mHead" to headScale,
+                "mWristLeft" to handScale,
+            ),
+            hasVisualParams = true,
+        )
+
+        val basePose = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.STAND)
+        val scaledPose = AvatarRig.computePose(
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.STAND,
+            shapeMorph = morph,
+        )
+
+        // Check Skull (2 -> mSkull, inherits mHead), Mouth (11 -> mHead), Chin (12 -> mHead),
+        // Left Ear (13 -> mHead), Right Ear (14 -> mHead), and Left Hand (5 -> mWristLeft).
+        val points = listOf(2, 11, 12, 13, 14, 5)
+        for (ptId in points) {
+            val anchor = AvatarRig.ATTACHMENT_ANCHORS.getValue(ptId)
+            val expectedScale = scaledPose.jointScale(anchor.bone)
+            val (baseAttachPos, _) = basePose.attachmentTransform(ptId)
+            val (scaledAttachPos, _) = scaledPose.attachmentTransform(ptId)
+
+            val baseLocalOff = basePose.jointRotation(anchor.bone).inverse()
+                .rotate(baseAttachPos - basePose.jointPosition(anchor.bone))
+            val scaledLocalOff = scaledPose.jointRotation(anchor.bone).inverse()
+                .rotate(scaledAttachPos - scaledPose.jointPosition(anchor.bone))
+
+            assertEquals("point $ptId X offset", baseLocalOff.x * expectedScale.x, scaledLocalOff.x, 1e-4f)
+            assertEquals("point $ptId Y offset", baseLocalOff.y * expectedScale.y, scaledLocalOff.y, 1e-4f)
+            assertEquals("point $ptId Z offset", baseLocalOff.z * expectedScale.z, scaledLocalOff.z, 1e-4f)
+        }
+    }
+
+    @Test
+    fun heightChangesPreserveShoulderHipWidthsAndJointPosOverrides() {
+        val overrides = mapOf(
+            "mFaceJaw" to Vec3(0.045f, 0.012f, -0.038f),
+            "mCollarLeft" to Vec3(-0.025f, 0.095f, 0.170f),
+        )
+
+        // 1. Fallback mode (empty visualParams / Animesh): avatarScaleZ scales Z rest offsets only.
+        val shortFallback = AvatarRig.computePose(
+            avatarScaleZ = 1.40f,
+            motion = AvatarMotionPose.STAND,
+            jointPosOverrides = overrides,
+        )
+        val tallFallback = AvatarRig.computePose(
+            avatarScaleZ = 2.40f,
+            motion = AvatarMotionPose.STAND,
+            jointPosOverrides = overrides,
+        )
+        assertTrue(
+            "Taller fallback avatar must have greater vertical span",
+            (tallFallback.jointPosition("mHead").z - tallFallback.jointPosition("mFootLeft").z) >
+                (shortFallback.jointPosition("mHead").z - shortFallback.jointPosition("mFootLeft").z) + 0.4f,
+        )
+        // Collar and hip world X/Y coordinates remain unchanged; shoulder local X/Y offsets remain unchanged
+        // (and world X/Y are invariant when collar roll is neutral).
+        for (joint in listOf("mCollarLeft", "mCollarRight", "mHipLeft", "mHipRight")) {
+            assertEquals("$joint X invariant under avatarScaleZ", shortFallback.jointPosition(joint).x, tallFallback.jointPosition(joint).x, 1e-4f)
+            assertEquals("$joint Y invariant under avatarScaleZ", shortFallback.jointPosition(joint).y, tallFallback.jointPosition(joint).y, 1e-4f)
+        }
+        for ((shoulder, collar) in listOf("mShoulderLeft" to "mCollarLeft", "mShoulderRight" to "mCollarRight")) {
+            val shortLocal = shortFallback.jointRotation(collar).inverse()
+                .rotate(shortFallback.jointPosition(shoulder) - shortFallback.jointPosition(collar))
+            val tallLocal = tallFallback.jointRotation(collar).inverse()
+                .rotate(tallFallback.jointPosition(shoulder) - tallFallback.jointPosition(collar))
+            assertEquals("$shoulder local X invariant under avatarScaleZ", shortLocal.x, tallLocal.x, 1e-4f)
+            assertEquals("$shoulder local Y invariant under avatarScaleZ", shortLocal.y, tallLocal.y, 1e-4f)
+        }
+        // jointPosOverrides local offsets remain invariant on all 3 axes (X, Y, Z).
+        val shortJawLocal = shortFallback.jointRotation("mFaceRoot").inverse()
+            .rotate(shortFallback.jointPosition("mFaceJaw") - shortFallback.jointPosition("mFaceRoot"))
+        val tallJawLocal = tallFallback.jointRotation("mFaceRoot").inverse()
+            .rotate(tallFallback.jointPosition("mFaceJaw") - tallFallback.jointPosition("mFaceRoot"))
+        assertEquals(overrides.getValue("mFaceJaw").x, shortJawLocal.x, 1e-4f)
+        assertEquals(overrides.getValue("mFaceJaw").y, shortJawLocal.y, 1e-4f)
+        assertEquals(overrides.getValue("mFaceJaw").z, shortJawLocal.z, 1e-4f)
+        assertEquals(shortJawLocal.x, tallJawLocal.x, 1e-4f)
+        assertEquals(shortJawLocal.y, tallJawLocal.y, 1e-4f)
+        assertEquals(shortJawLocal.z, tallJawLocal.z, 1e-4f)
+        // Matrix scale must NOT carry isotropic hScale.
+        val tallChestNorms = matrixColumnNorms(tallFallback.jointMatrix("mChest")!!)
+        assertEquals(1f, tallChestNorms.x, 1e-4f)
+        assertEquals(1f, tallChestNorms.y, 1e-4f)
+        assertEquals(1f, tallChestNorms.z, 1e-4f)
+
+        // 2. VisualParams mode (IDX_HEIGHT drives vertical spine/leg Z offsets; hasVisualParams = true).
+        assertFalse(VisualParams.decode(ByteArray(0)).hasVisualParams)
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baseVp = VisualParams.defaultParams()
+        val shortMorph = VisualParams.decode(VisualParams.writeSlider(baseVp, heightSpec, 0.0f))
+        val tallMorph = VisualParams.decode(VisualParams.writeSlider(baseVp, heightSpec, 1.0f))
+        assertTrue(shortMorph.hasVisualParams)
+        assertTrue(tallMorph.hasVisualParams)
+
+        val shortVpPose = AvatarRig.computePose(
+            avatarScaleZ = 1.55f,
+            motion = AvatarMotionPose.STAND,
+            shapeMorph = shortMorph,
+            jointPosOverrides = overrides,
+        )
+        val tallVpPose = AvatarRig.computePose(
+            avatarScaleZ = 2.25f,
+            motion = AvatarMotionPose.STAND,
+            shapeMorph = tallMorph,
+            jointPosOverrides = overrides,
+        )
+        val shortSpan = shortVpPose.jointPosition("mHead").z - shortVpPose.jointPosition("mFootLeft").z
+        val tallSpan = tallVpPose.jointPosition("mHead").z - tallVpPose.jointPosition("mFootLeft").z
+        assertTrue("VisualParams IDX_HEIGHT=1.0 must produce a taller skeleton than 0.0 ($shortSpan -> $tallSpan)", tallSpan > shortSpan + 0.30f)
+
+        for (joint in listOf("mShoulderLeft", "mShoulderRight", "mHipLeft", "mHipRight")) {
+            assertEquals("$joint X invariant under IDX_HEIGHT", shortVpPose.jointPosition(joint).x, tallVpPose.jointPosition(joint).x, 1e-4f)
+            assertEquals("$joint Y invariant under IDX_HEIGHT", shortVpPose.jointPosition(joint).y, tallVpPose.jointPosition(joint).y, 1e-4f)
+        }
+        val shortVpJaw = shortVpPose.jointRotation("mFaceRoot").inverse()
+            .rotate(shortVpPose.jointPosition("mFaceJaw") - shortVpPose.jointPosition("mFaceRoot"))
+        val tallVpJaw = tallVpPose.jointRotation("mFaceRoot").inverse()
+            .rotate(tallVpPose.jointPosition("mFaceJaw") - tallVpPose.jointPosition("mFaceRoot"))
+        assertEquals(shortVpJaw.x, tallVpJaw.x, 1e-4f)
+        assertEquals(shortVpJaw.y, tallVpJaw.y, 1e-4f)
+        assertEquals(shortVpJaw.z, tallVpJaw.z, 1e-4f)
+
+        // When VisualParams are present, changing avatarScaleZ alone does not stretch bone lengths.
+        val sameVpDifferentScaleZ = AvatarRig.computePose(
+            avatarScaleZ = 2.60f,
+            motion = AvatarMotionPose.STAND,
+            shapeMorph = tallMorph,
+        )
+        val tallVpUnoverridden = AvatarRig.computePose(
+            avatarScaleZ = 1.90f,
+            motion = AvatarMotionPose.STAND,
+            shapeMorph = tallMorph,
+        )
+        assertEquals(
+            tallVpUnoverridden.jointPosition("mHead").z - tallVpUnoverridden.jointPosition("mFootLeft").z,
+            sameVpDifferentScaleZ.jointPosition("mHead").z - sameVpDifferentScaleZ.jointPosition("mFootLeft").z,
+            1e-4f,
+        )
+    }
+
+    @Test
+    fun pelvisBaseZKeepsSolesGroundedForShortAndTallAvatarsAcrossMotions() {
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baseVp = VisualParams.defaultParams()
+        val configs = listOf(
+            // (label, avatarScaleZ, shapeMorph)
+            Triple("short-fallback", 1.40f, null),
+            Triple("default-fallback", AvatarRig.REST_HEIGHT, null),
+            Triple("tall-fallback", 2.40f, null),
+            Triple("short-vp", 1.55f, VisualParams.decode(VisualParams.writeSlider(baseVp, heightSpec, 0.0f))),
+            Triple("tall-vp", 2.25f, VisualParams.decode(VisualParams.writeSlider(baseVp, heightSpec, 1.0f))),
+        )
+        val soleThicknessRest = AvatarRig.SOLE_TO_PELVIS - (0.041f + 0.491f + 0.468f + 0.061f)
+
+        for ((label, scaleZ, morph) in configs) {
+            val groundZ = -0.5f * scaleZ
+            val stand = AvatarRig.computePose(avatarScaleZ = scaleZ, motion = AvatarMotionPose.STAND, shapeMorph = morph)
+            val walk = AvatarRig.computePose(avatarScaleZ = scaleZ, motion = AvatarMotionPose.WALK, phaseSeconds = 0.25f, shapeMorph = morph)
+            val sit = AvatarRig.computePose(avatarScaleZ = scaleZ, motion = AvatarMotionPose.SIT, shapeMorph = morph)
+            val crouch = AvatarRig.computePose(avatarScaleZ = scaleZ, motion = AvatarMotionPose.CROUCH, shapeMorph = morph)
+
+            // STAND: sole sits right on the ground plane (-0.5 * avatarScaleZ).
+            val soleScale = if (morph?.hasVisualParams == true) stand.jointScale("mFootLeft").z else scaleZ / AvatarRig.REST_HEIGHT
+            val standSoleZ = stand.jointPosition("mFootLeft").z - soleThicknessRest * soleScale
+            assertEquals("$label STAND sole must stay grounded at $groundZ", groundZ, standSoleZ, 1e-3f)
+
+            // WALK: lowest foot stays near ground plane (within +/- 0.15m).
+            val walkLowestFootZ = minOf(walk.jointPosition("mFootLeft").z, walk.jointPosition("mFootRight").z) - soleThicknessRest * soleScale
+            assertTrue("$label WALK lowest sole ($walkLowestFootZ) should stay near ground ($groundZ)", abs(walkLowestFootZ - groundZ) < 0.15f)
+
+            // SIT and CROUCH: pelvis lowers below STAND and feet stay finite and within reasonable bounds of ground.
+            assertTrue("$label SIT pelvis must drop below STAND", sit.pelvisZ < stand.pelvisZ - 0.15f)
+            assertTrue("$label CROUCH pelvis must drop below STAND", crouch.pelvisZ < stand.pelvisZ - 0.15f)
+            val crouchSoleZ = crouch.jointPosition("mFootLeft").z - soleThicknessRest * soleScale
+            assertTrue("$label CROUCH sole ($crouchSoleZ) should stay near ground ($groundZ)", abs(crouchSoleZ - groundZ) < 0.15f)
+        }
+    }
+
+    @Test
+    fun animConstraintsSolveConsistentlyWithParentScaledOffsets() {
+        val c = KeyframeAnim.AnimConstraint(
+            chainLength = 2,
+            constraintType = AnimConstraints.CONSTRAINT_TYPE_POINT,
+            sourceVolume = "L_HAND",
+            sourceOffset = Vec3.ZERO,
+            targetVolume = "CHEST",
+            targetOffset = Vec3.ZERO,
+            targetDir = Vec3.ZERO,
+            easeInStart = 0f,
+            easeInStop = 0f,
+            easeOutStart = 10f,
+            easeOutStop = 10f,
+        )
+        val morph = AvatarShapeMorph(
+            jointScales = mapOf(
+                "mShoulderLeft" to Vec3(1.15f, 1.15f, 1.15f),
+                "mWristLeft" to Vec3(1.25f, 1.25f, 1.25f),
+            ),
+            hasVisualParams = true,
+        )
+        val without = AvatarRig.computePose(
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.STAND,
+            shapeMorph = morph,
+        )
+        val withConstraint = AvatarRig.computePose(
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.STAND,
+            shapeMorph = morph,
+            blendedPose = BlendedPose(
+                constraints = listOf(AnimConstraints.ConstraintApplication(c, 5f)),
+            ),
+        )
+        val chest = without.jointPosition("CHEST")
+        val before = (without.jointPosition("L_HAND") - chest).length()
+        val after = (withConstraint.jointPosition("L_HAND") - chest).length()
+        assertTrue("Scaled arm IK constraint must move L_HAND toward CHEST ($before -> $after)", after < before)
+    }
+
+    @Test
+    fun authoritativeMergeClearsRemovedAlphaMasksAndResetSlotsWhileNonAuthoritativePreservesThem() {
+        val avatarId = UUID.randomUUID()
+        val headTex = UUID.randomUUID()
+        val lowerTex = UUID.randomUUID()
+
+        val withAlphaMask = TextureEntry(
+            face(FaceAppearance.NULL_ID),
+            mapOf(
+                AvatarTextureSlots.HEAD_BAKED to face(headTex),
+                AvatarTextureSlots.UPPER_BAKED to face(AvatarTextureSlots.IMG_INVISIBLE),
+                AvatarTextureSlots.LOWER_BAKED to face(lowerTex),
+            ),
+        )
+
+        // Authoritative snapshot omits UPPER_BAKED (alpha mask removed) and resets LOWER_BAKED to NULL_ID.
+        val afterRemoval = TextureEntry(
+            face(FaceAppearance.NULL_ID),
+            mapOf(
+                AvatarTextureSlots.HEAD_BAKED to face(headTex),
+                AvatarTextureSlots.LOWER_BAKED to face(FaceAppearance.NULL_ID),
+            ),
+        )
+        val replaced = AvatarAppearanceResolver.mergeTextureEntries(
+            previous = withAlphaMask,
+            incoming = afterRemoval,
+            authoritative = true,
+        )!!
+        val replacedState = AvatarAppearanceState(avatarId, textures = replaced)
+        assertEquals(headTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, replacedState, null))
+        assertNull("Omitted alpha-masked slot must be cleared on authoritative update",
+            AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, replacedState, null))
+        assertNull("Slot reset to NULL_ID must be cleared on authoritative update",
+            AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.LOWER_BAKED, replacedState, null))
+
+        // Non-authoritative update with unset placeholders must preserve all concrete slots.
+        val nonAuth = AvatarAppearanceResolver.mergeTextureEntries(
+            previous = withAlphaMask,
+            incoming = afterRemoval,
+            authoritative = false,
+        )!!
+        val nonAuthState = AvatarAppearanceState(avatarId, textures = nonAuth)
+        assertEquals(headTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, nonAuthState, null))
+        assertEquals(AvatarTextureSlots.IMG_INVISIBLE, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, nonAuthState, null))
+        assertEquals(lowerTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.LOWER_BAKED, nonAuthState, null))
+    }
+
+    @Test
+    fun bakedTextureForFallsBackToConcreteDefaultTexture() {
+        val avatarId = UUID.randomUUID()
+        val headTex = UUID.randomUUID()
+
+        // Compact TextureEntry where default is IMG_INVISIBLE and only HEAD_BAKED differs.
+        val compactInvisible = TextureEntry(
+            face(AvatarTextureSlots.IMG_INVISIBLE),
+            mapOf(AvatarTextureSlots.HEAD_BAKED to face(headTex)),
+        )
+        val invisibleState = AvatarAppearanceState(avatarId, textures = compactInvisible)
+        assertEquals(headTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, invisibleState, null))
+        assertEquals(
+            AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, invisibleState, null),
+        )
+        val resolvedUpper = AvatarAppearanceResolver.resolveTexture(AvatarTextureSlots.BOM_UPPER, invisibleState, null)
+        assertTrue(resolvedUpper.isBom)
+        assertTrue(resolvedUpper.isInvisible)
+        assertNull(resolvedUpper.textureId)
+
+        // Unset defaults (NULL_ID, IMG_DEFAULT_AVATAR, BLANK_ID) return null when slot is absent.
+        for (unsetDefault in listOf(FaceAppearance.NULL_ID, AvatarTextureSlots.IMG_DEFAULT_AVATAR, FaceAppearance.BLANK_ID)) {
+            val te = TextureEntry(face(unsetDefault), emptyMap())
+            val state = AvatarAppearanceState(avatarId, textures = te)
+            assertNull(
+                "Unset default $unsetDefault must not resolve as concrete baked texture",
+                AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, state, null),
+            )
+        }
+    }
+
+    @Test
+    fun hiddenClassicSlotsInspectsGltfPbrBaseColorAndOverridesWhenReady() {
+        val baseMatId = UUID.randomUUID()
+        val meshHead = SimObject(
+            localId = 401L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(face(FaceAppearance.BLANK_ID), emptyMap()),
+            materialIds = listOf(baseMatId),
+            attachmentPoint = 2,
+        )
+        val meshBodyOverrideOnly = SimObject(
+            localId = 402L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            textures = null,
+            materialIds = emptyList(),
+            attachmentPoint = 1,
+        )
+
+        val headPbr = ResolvedPbr.resolve(
+            base = GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to AvatarTextureSlots.BOM_HEAD)),
+            override = null,
+        )
+        val bodyOverridePbr = ResolvedPbr.resolve(
+            base = null,
+            override = MaterialOverride(textures = listOf(AvatarTextureSlots.BOM_UPPER)),
+        )
+        val resolver: (SimObject, Int) -> ResolvedPbr? = { obj, faceIdx ->
+            when {
+                obj.localId == 401L && faceIdx == 0 -> headPbr
+                obj.localId == 402L && faceIdx == 2 -> bodyOverridePbr
+                else -> null
+            }
+        }
+
+        // Before attachments finish loading, classic slots remain visible.
+        assertTrue(
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                listOf(meshHead, meshBodyOverrideOnly),
+                readyAttachmentIds = emptySet(),
+                pbrResolver = resolver,
+            ).isEmpty(),
+        )
+
+        // Once head is ready, only HEAD_BAKED hides.
+        assertEquals(
+            setOf(AvatarTextureSlots.HEAD_BAKED),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                listOf(meshHead, meshBodyOverrideOnly),
+                readyAttachmentIds = setOf(401L),
+                pbrResolver = resolver,
+            ),
+        )
+
+        // Once both are ready, both PBR base material and material override hide matching classic slots.
+        assertEquals(
+            setOf(AvatarTextureSlots.HEAD_BAKED, AvatarTextureSlots.UPPER_BAKED),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                listOf(meshHead, meshBodyOverrideOnly),
+                readyAttachmentIds = setOf(401L, 402L),
+                pbrResolver = resolver,
+            ),
+        )
+
+        // Without a pbrResolver, legacy 2-arg signature remains source-compatible and returns empty.
+        assertTrue(
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                listOf(meshHead, meshBodyOverrideOnly),
+                readyAttachmentIds = setOf(401L, 402L),
+            ).isEmpty(),
+        )
     }
 
     @Test

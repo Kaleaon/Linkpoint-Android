@@ -1,11 +1,14 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.activeAccentForeground
+import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
+import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.panelHeaderColors
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -417,12 +420,53 @@ class ThemeAndLayoutTest {
                 assertHuePreserved("$tag info hue", Color(palette.c.getValue("info")), extra.info)
 
                 // WCAG 2.2 SC 1.4.11 non-text contrast (>= 3.0:1) for interactive borders & badges
+                assertFalse(
+                    "$tag surfaceVariant must be decoupled from surfaceContainerHigh",
+                    scheme.surfaceVariant == scheme.surfaceContainerHigh,
+                )
                 assertContrast("$tag outline vs background", scheme.outline, scheme.background, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag outline vs surface", scheme.outline, scheme.surface, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag outlineVariant vs background", scheme.outlineVariant, scheme.background, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag outlineVariant vs surface", scheme.outlineVariant, scheme.surface, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag outlineVariant vs surfaceContainerHigh", scheme.outlineVariant, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag primary vs surfaceContainerHigh", scheme.primary, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag badge vs background", extra.badge, scheme.background, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag badge vs surface", extra.badge, scheme.surface, ColorContrast.WCAG_AA_CHROME)
+
+                // Outlined track, reticle, chip, LIQUID_GLASS, and HUD scrim tokens across all 952 pairs
+                assertContrast("$tag trackOutline vs background", extra.trackOutline, scheme.background, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag trackOutline vs surface", extra.trackOutline, scheme.surface, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag trackOutline vs surfaceContainerHigh", extra.trackOutline, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag trackOutline vs trackFill", extra.trackOutline, extra.trackFill, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag primary vs trackFill", scheme.primary, extra.trackFill, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag primary vs reticleHalo", scheme.primary, extra.reticleHalo, ColorContrast.WCAG_AA_CHROME)
+
+                // Inactive & active ThemedHudChip borders (including TOP_PIVOT & LIQUID_GLASS)
+                val inactiveChipBorder = hudChipBorderColor(
+                    active = false,
+                    accent = scheme.primary,
+                    navChrome = layout.navChrome,
+                    colorScheme = scheme,
+                )
+                assertContrast("$tag inactive chip border vs background", inactiveChipBorder, scheme.background, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag inactive chip border vs surface", inactiveChipBorder, scheme.surface, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag inactive chip border vs surfaceContainerHigh", inactiveChipBorder, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_CHROME)
+
+                if (layout.navChrome == NavChrome.LIQUID_GLASS) {
+                    val glassStyle = panelChromeStyle(layout, scheme.primary, scheme, Typography(), extra)
+                    assertTrue("$tag LIQUID_GLASS panel must carry a clamped border", glassStyle.border != null)
+                }
+
+                // HUD pills and overlays on opaque hudScrim (>= 4.5:1 text, >= 3.0:1 borders)
+                assertContrast("$tag topbar_balance_pill text vs hudScrim", scheme.primary, extra.hudScrim, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag topbar_balance_pill border vs hudScrim", scheme.primary, extra.hudScrim, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag hudScrim onSurface text", scheme.onSurface, extra.hudScrim, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag hudScrim onSurfaceVariant text", scheme.onSurfaceVariant, extra.hudScrim, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag hudScrim ok text", extra.ok, extra.hudScrim, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag hudScrim warn text", extra.warn, extra.hudScrim, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag hudScrim info text", extra.info, extra.hudScrim, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag hudScrim error text", scheme.error, extra.hudScrim, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag hudScrim trackOutline border", extra.trackOutline, extra.hudScrim, ColorContrast.WCAG_AA_CHROME)
             }
         }
     }
