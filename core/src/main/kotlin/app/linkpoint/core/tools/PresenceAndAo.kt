@@ -31,6 +31,7 @@ data class PresenceConfig(
     val awayMessage: String = DEFAULT_AWAY_MESSAGE,
     val busyMessage: String = DEFAULT_BUSY_MESSAGE,
     val busyAutoDeclineTp: Boolean = true,
+    val busyAutoDeclineInventory: Boolean = true,
 ) {
     fun activeAutoReplyText(): String? = when (status) {
         PresenceStatus.ONLINE -> null

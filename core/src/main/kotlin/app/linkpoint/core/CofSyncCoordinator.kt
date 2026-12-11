@@ -27,6 +27,8 @@ internal class CofSyncCoordinator(
     private val fetchFolder: suspend (UUID) -> Unit,
     private val repositoryProvider: () -> InventoryRepository,
     private val onSyncFailure: (message: String, cause: Throwable?) -> Unit,
+    private val onUpdatedCategoryVersions: (Map<String, Int>) -> Unit = {},
+    private val onRequestServerSideBakeLocked: suspend () -> Boolean = { false },
 ) {
     /** Ensure [cofId] is loaded in [inventoryFlow] while holding [mutex]. */
     suspend fun ensureCofLoaded(cofId: UUID): Boolean =
@@ -42,11 +44,16 @@ internal class CofSyncCoordinator(
     suspend fun removeLinksByIds(
         cofId: UUID,
         linkItemIds: List<UUID>,
+        requestBake: Boolean = true,
     ): Boolean =
         mutex.withLock {
             if (linkItemIds.isEmpty()) return@withLock true
             ensureCofLoadedLocked(cofId)
-            removeLinksByIdsLocked(cofId, linkItemIds)
+            val result = removeLinksByIdsLocked(cofId, linkItemIds)
+            if (requestBake) {
+                onRequestServerSideBakeLocked()
+            }
+            result
         }
 
     /**
@@ -56,6 +63,7 @@ internal class CofSyncCoordinator(
     suspend fun removeLinksMatching(
         cofId: UUID,
         targetOrLinkIds: Set<UUID>,
+        requestBake: Boolean = true,
     ): Boolean =
         mutex.withLock {
             if (targetOrLinkIds.isEmpty()) return@withLock true
@@ -67,7 +75,11 @@ internal class CofSyncCoordinator(
                         entry.id in targetOrLinkIds ||
                             (entry.assetType == ViewerSession.AT_LINK && entry.assetId in targetOrLinkIds)
                     }.map { it.id }
-            removeLinksByIdsLocked(cofId, matchingIds)
+            val result = removeLinksByIdsLocked(cofId, matchingIds)
+            if (requestBake) {
+                onRequestServerSideBakeLocked()
+            }
+            result
         }
 
     /**
@@ -82,6 +94,7 @@ internal class CofSyncCoordinator(
         itemsToLink: List<InventoryItem>,
         replacedItemIds: Set<UUID> = emptySet(),
         baseOutfitFolder: InventoryFolder? = null,
+        requestBake: Boolean = true,
     ): Boolean =
         mutex.withLock {
             val cofId = currentCofId() ?: return@withLock false
@@ -208,6 +221,10 @@ internal class CofSyncCoordinator(
                 allSucceeded = false
             }
 
+            if (requestBake) {
+                onRequestServerSideBakeLocked()
+            }
+
             allSucceeded
         }
 
@@ -233,8 +250,8 @@ internal class CofSyncCoordinator(
         name: String,
         description: String,
     ): UUID {
-        val returned =
-            repo.createLink(
+        val result =
+            repo.createLinkWithVersions(
                 folderId = folderId.toString(),
                 targetId = targetId.toString(),
                 assetType = assetType,
@@ -242,7 +259,8 @@ internal class CofSyncCoordinator(
                 name = name,
                 description = description,
             )
-        val trimmed = returned.trim()
+        onUpdatedCategoryVersions(result.updatedCategoryVersions)
+        val trimmed = result.value.trim()
         return try {
             UUID.fromString(trimmed)
         } catch (e: IllegalArgumentException) {
@@ -264,7 +282,9 @@ internal class CofSyncCoordinator(
         for (linkId in uniqueIds) {
             val deleted =
                 try {
-                    repo.deleteItem(linkId.toString())
+                    val result = repo.deleteItemWithVersions(linkId.toString())
+                    onUpdatedCategoryVersions(result.updatedCategoryVersions)
+                    result.value
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
