@@ -126,6 +126,10 @@ android {
         warningsAsErrors = true
         checkReleaseBuilds = true
         informational += "LintBaseline"
+        // androidx.lifecycle:lifecycle-runtime:2.9.1 bundles a lint.jar that references
+        // a Kotlin PSI method removed under AGP 9.5.3 / Kotlin 2.5.0. Keep it informational
+        // so warningsAsErrors does not fail on third-party library lint jars.
+        informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
         baseline = file("lint-baseline.xml")
     }
