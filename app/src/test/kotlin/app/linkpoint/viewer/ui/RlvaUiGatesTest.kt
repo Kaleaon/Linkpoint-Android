@@ -72,7 +72,10 @@ class RlvaUiGatesTest {
 
         val glesRenderer = readAppSource("app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertTrue("GlesWorldRenderer must apply RLVa min/max distance limits", glesRenderer.contains("applyDistanceLimits("))
+    }
 
+    @Test
+    fun `more screens exposes rlva owner verification mode and trusted owners controls`() {
         val moreScreens = readAppSource("app/linkpoint/viewer/ui/MoreScreens.kt")
         assertTrue("MoreScreens must expose OWNER_ONLY selector chip", moreScreens.contains("settings_rlva_mode_owner_only"))
         assertTrue("MoreScreens must expose TRUSTED_OWNERS selector chip", moreScreens.contains("settings_rlva_mode_trusted_owners"))
