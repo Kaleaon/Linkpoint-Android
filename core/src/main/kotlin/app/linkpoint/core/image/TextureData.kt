@@ -2,6 +2,7 @@ package app.linkpoint.core.image
 
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpStatusException
 import app.linkpoint.core.net.capabilityAssetUrl
 import app.linkpoint.core.net.completedFailureOrNull
 import app.linkpoint.core.net.completedValueOrNull
@@ -13,13 +14,16 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.floor
 import kotlin.math.log2
 import kotlin.math.max
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 /** A texture ready for the GPU: RGBA8 mip levels, level 0 first, each level's first row being the *bottom* of the image (v = 0). */
 class TextureData(
@@ -148,10 +152,13 @@ class TextureFetcher(
     maxAvatarConcurrent: Int = 3,
     private val generateCpuMipChain: Boolean = true,
 ) {
-    private val fullGate = Semaphore(maxConcurrent.coerceAtLeast(1))
-    private val avatarGate = Semaphore(maxAvatarConcurrent.coerceAtLeast(1))
-    private val preloadGate = Semaphore(maxPreloadConcurrent.coerceAtLeast(1))
-    private val httpGate = Semaphore((maxConcurrent + maxPreloadConcurrent + maxAvatarConcurrent).coerceAtLeast(4))
+    private val diskGate = Semaphore(DISK_CONCURRENCY)
+    private val httpGate = Semaphore((maxConcurrent + maxPreloadConcurrent + maxAvatarConcurrent).coerceAtLeast(DEFAULT_HTTP_CONCURRENCY))
+    private val preloadHttpGate = Semaphore(maxPreloadConcurrent.coerceAtLeast(1))
+    private val worldDecodeGate = Semaphore(maxConcurrent.coerceAtLeast(1))
+    private val avatarDecodeGate = Semaphore(maxAvatarConcurrent.coerceAtLeast(1))
+    private val preloadDecodeGate = Semaphore(PRELOAD_DECODE_CONCURRENCY)
+    private val stagedRawBytes = AtomicLong(0L)
 
     private val fullCache = ConcurrentHashMap<UUID, Deferred<Result<TextureData>>>()
     private val mipCache = ConcurrentHashMap<UUID, Deferred<Result<TextureData>>>()
@@ -269,7 +276,7 @@ class TextureFetcher(
      * Start a full-resolution texture download/decode if not already started.
      * Reuses cached/in-flight raw J2K bytes if a predictive mip preload already downloaded them.
      * When [highPriority] is true (self/nearby avatars, BoM layers, worn attachments), decodes on
-     * the dedicated [avatarGate] so avatars never stall behind distant scenery textures.
+     * the dedicated [avatarDecodeGate] so avatars never stall behind distant scenery textures.
      * Returns false while no capability is known yet and nothing is cached.
      */
     fun request(id: UUID, highPriority: Boolean = false): Boolean =
@@ -312,35 +319,59 @@ class TextureFetcher(
         if (cap == null && !hasLocalRaw(id, cacheKey)) return false
 
         val hadPreview = mipCache.containsKey(id)
-        val activeGate = if (highPriority) avatarGate else fullGate
+        val decodeGate = if (highPriority) avatarDecodeGate else worldDecodeGate
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
-            activeGate.withPermit {
-                runCatching {
-                    val rawBytes = fetchRawBytes(id, cacheKey, cap)
-                    val discard = J2kHeader.discardLevelsFor(rawBytes, clampedTarget)
-                    val fullDiscard = J2kHeader.discardLevelsFor(rawBytes, maxDimension)
-                    val isPartialTarget = clampedTarget < maxDimension && discard > fullDiscard
-                    val img = J2kDecoder.decode(rawBytes, discardLevels = discard)
-                    val data = TextureOps.fromImage(
-                        img = img,
-                        isPreviewMip = false,
-                        generateCpuMipChain = generateCpuMipChain,
-                        targetMaxDimension = clampedTarget,
-                    )
-                    if (isPartialTarget && diskCache == null) {
-                        synchronized(rawMemLock) { rawMemLru[id] = rawBytes }
+            runCatching {
+                var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, isPreload = false)
+                var stagedBytes = 0L
+                if (diskCache != null && diskCache.enabled) {
+                    val rawSize = rawBytes!!.size.toLong()
+                    if (tryReserveStagedBytes(rawSize)) {
+                        stagedBytes = rawSize
+                    } else {
+                        rawBytes = null
                     }
-                    val removedMip = mipCache.remove(id)
-                    if (removedMip != null) untrackMipDecoded(id)
-                    if (hadPreview || removedMip != null) {
-                        _upgradedToFullCount.incrementAndGet()
-                    }
-                    if (!isPartialTarget) {
-                        synchronized(rawMemLock) { rawMemLru.remove(id) }
-                    }
-                    trackFullDecoded(id, TextureEviction.gpuBytes(data))
-                    data
                 }
+                var isPartialTarget = false
+                var retainedForMemPromotion: ByteArray? = null
+                val data = try {
+                    decodeGate.withPermit {
+                        val bytesToDecode = rawBytes
+                            ?: readDiskCachedRaw(cacheKey)
+                            ?: fetchRawBytes(id, cacheKey, cap, isPreload = false)
+                        rawBytes = null
+                        val discard = J2kHeader.discardLevelsFor(bytesToDecode, clampedTarget)
+                        val fullDiscard = J2kHeader.discardLevelsFor(bytesToDecode, maxDimension)
+                        isPartialTarget = clampedTarget < maxDimension && discard > fullDiscard
+                        val img = J2kDecoder.decode(bytesToDecode, discardLevels = discard)
+                        if (isPartialTarget && diskCache == null) {
+                            retainedForMemPromotion = bytesToDecode
+                        }
+                        TextureOps.fromImage(
+                            img = img,
+                            isPreviewMip = false,
+                            generateCpuMipChain = generateCpuMipChain,
+                            targetMaxDimension = clampedTarget,
+                        )
+                    }
+                } finally {
+                    if (stagedBytes > 0L) {
+                        stagedRawBytes.addAndGet(-stagedBytes)
+                    }
+                }
+                retainedForMemPromotion?.let { bytes ->
+                    synchronized(rawMemLock) { rawMemLru[id] = bytes }
+                }
+                val removedMip = mipCache.remove(id)
+                if (removedMip != null) untrackMipDecoded(id)
+                if (hadPreview || removedMip != null) {
+                    _upgradedToFullCount.incrementAndGet()
+                }
+                if (!isPartialTarget) {
+                    synchronized(rawMemLock) { rawMemLru.remove(id) }
+                }
+                trackFullDecoded(id, TextureEviction.gpuBytes(data))
+                data
             }
         }
         if (existing != null) {
@@ -463,38 +494,62 @@ class TextureFetcher(
         val minTarget = minOf(MIN_PRELOAD_MIP_DIM, safeMax)
         val clampedTarget = targetMaxDimension.coerceIn(minTarget, safeMax)
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
-            preloadGate.withPermit {
-                runCatching {
-                    val rawBytes = fetchRawBytes(id, cacheKey, cap)
-                    val mipDiscard = J2kHeader.discardLevelsFor(rawBytes, clampedTarget)
-                    val fullDiscard = J2kHeader.discardLevelsFor(rawBytes, maxDimension)
-                    val isPreview = mipDiscard > fullDiscard
-                    val img = J2kDecoder.decode(rawBytes, discardLevels = mipDiscard)
-                    val data = TextureOps.fromImage(
-                        img = img,
-                        isPreviewMip = isPreview,
-                        generateCpuMipChain = generateCpuMipChain,
-                        targetMaxDimension = clampedTarget,
-                    )
-                    val byteCount = TextureEviction.gpuBytes(data)
-                    if (isPreview) {
-                        _preloadedMipCount.incrementAndGet()
-                        if (diskCache == null) {
-                            synchronized(rawMemLock) { rawMemLru[id] = rawBytes }
-                        }
-                        trackMipDecoded(id, byteCount)
+            runCatching {
+                var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, isPreload = true)
+                var stagedBytes = 0L
+                if (diskCache != null && diskCache.enabled) {
+                    val rawSize = rawBytes!!.size.toLong()
+                    if (tryReserveStagedBytes(rawSize)) {
+                        stagedBytes = rawSize
                     } else {
-                        // Source texture is already <= targetMaxDimension: promote directly to fullCache
-                        // so entering the viewport never triggers a redundant second decode.
-                        if (fullCache.putIfAbsent(id, kotlinx.coroutines.CompletableDeferred(Result.success(data))) == null) {
-                            requestedTargets[id] = clampedTarget
-                            trackFullDecoded(id, byteCount)
-                        }
-                        trackMipDecoded(id, byteCount)
-                        _preloadedMipCount.incrementAndGet()
+                        rawBytes = null
                     }
-                    data
                 }
+                var isPreview = false
+                var retainedForMemPromotion: ByteArray? = null
+                val data = try {
+                    preloadDecodeGate.withPermit {
+                        val bytesToDecode = rawBytes
+                            ?: readDiskCachedRaw(cacheKey)
+                            ?: fetchRawBytes(id, cacheKey, cap, isPreload = true)
+                        rawBytes = null
+                        val mipDiscard = J2kHeader.discardLevelsFor(bytesToDecode, clampedTarget)
+                        val fullDiscard = J2kHeader.discardLevelsFor(bytesToDecode, maxDimension)
+                        isPreview = mipDiscard > fullDiscard
+                        val img = J2kDecoder.decode(bytesToDecode, discardLevels = mipDiscard)
+                        if (isPreview && diskCache == null) {
+                            retainedForMemPromotion = bytesToDecode
+                        }
+                        TextureOps.fromImage(
+                            img = img,
+                            isPreviewMip = isPreview,
+                            generateCpuMipChain = generateCpuMipChain,
+                            targetMaxDimension = clampedTarget,
+                        )
+                    }
+                } finally {
+                    if (stagedBytes > 0L) {
+                        stagedRawBytes.addAndGet(-stagedBytes)
+                    }
+                }
+                val byteCount = TextureEviction.gpuBytes(data)
+                if (isPreview) {
+                    _preloadedMipCount.incrementAndGet()
+                    retainedForMemPromotion?.let { bytes ->
+                        synchronized(rawMemLock) { rawMemLru[id] = bytes }
+                    }
+                    trackMipDecoded(id, byteCount)
+                } else {
+                    // Source texture is already <= targetMaxDimension: promote directly to fullCache
+                    // so entering the viewport never triggers a redundant second decode.
+                    if (fullCache.putIfAbsent(id, kotlinx.coroutines.CompletableDeferred(Result.success(data))) == null) {
+                        requestedTargets[id] = clampedTarget
+                        trackFullDecoded(id, byteCount)
+                    }
+                    trackMipDecoded(id, byteCount)
+                    _preloadedMipCount.incrementAndGet()
+                }
+                data
             }
         }
         val prior = mipCache.putIfAbsent(id, job)
@@ -586,9 +641,79 @@ class TextureFetcher(
         return synchronized(rawMemLock) { rawMemLru.containsKey(id) }
     }
 
-    private suspend fun fetchRawBytes(id: UUID, cacheKey: String, capturedCap: String?): ByteArray {
+    private fun tryReserveStagedBytes(bytes: Long): Boolean {
+        if (bytes <= 0L) return true
+        while (true) {
+            val current = stagedRawBytes.get()
+            if (current + bytes > MAX_STAGED_RAW_BYTES) return false
+            if (stagedRawBytes.compareAndSet(current, current + bytes)) return true
+        }
+    }
+
+    private suspend fun readDiskCachedRaw(cacheKey: String): ByteArray? {
+        val cache = diskCache ?: return null
+        if (!cache.enabled) return null
+        return withContext(Dispatchers.IO) {
+            diskGate.withPermit {
+                cache.get(cacheKey)
+            }
+        }
+    }
+
+    private suspend fun writeDiskCachedRaw(cacheKey: String, data: ByteArray) {
+        val cache = diskCache ?: return
+        if (!cache.enabled || data.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            diskGate.withPermit {
+                cache.put(cacheKey, data)
+            }
+        }
+    }
+
+    private suspend fun fetchFromHttpWithRetry(id: UUID, url: String, isPreload: Boolean): ByteArray {
+        var lastError: Throwable? = null
+        for (attempt in 0 until MAX_HTTP_ATTEMPTS) {
+            try {
+                val r = withContext(Dispatchers.IO) {
+                    if (isPreload) {
+                        preloadHttpGate.withPermit {
+                            httpGate.withPermit {
+                                http.get(url, HEADERS, TIMEOUT_MS)
+                            }
+                        }
+                    } else {
+                        httpGate.withPermit {
+                            http.get(url, HEADERS, TIMEOUT_MS)
+                        }
+                    }
+                }
+                if (r.ok) return r.body
+                val err = HttpStatusException(r.status, "Texture $id: HTTP ${r.status}")
+                if (err.isPermanentClientError) throw err
+                lastError = err
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: HttpStatusException) {
+                if (e.isPermanentClientError) throw e
+                lastError = e
+            } catch (e: IOException) {
+                lastError = e
+            }
+            if (attempt + 1 < MAX_HTTP_ATTEMPTS) {
+                delay(HTTP_RETRY_DELAY_MS)
+            }
+        }
+        throw lastError ?: IOException("Texture $id: HTTP download failed")
+    }
+
+    private suspend fun fetchRawBytes(
+        id: UUID,
+        cacheKey: String,
+        capturedCap: String?,
+        isPreload: Boolean = false,
+    ): ByteArray {
         synchronized(rawMemLock) { rawMemLru[id] }?.let { return it }
-        diskCache?.get(cacheKey)?.let { return it }
+        readDiskCachedRaw(cacheKey)?.let { return it }
 
         val existing = inFlightRaw[id]
         if (existing != null) {
@@ -596,31 +721,24 @@ class TextureFetcher(
             return existing.await().getOrThrow()
         }
 
-        val downloadJob = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
-            httpGate.withPermit {
-                runCatching {
-                    diskCache?.get(cacheKey) ?: run {
-                        val activeCap = capturedCap ?: capability()
-                            ?: throw IOException("No capability for Texture $id")
-                        val url = capabilityAssetUrl(activeCap, "texture_id", id)
-                        val r = http.get(url, HEADERS, TIMEOUT_MS)
-                        if (!r.ok) throw IOException("Texture $id: HTTP ${r.status}")
-                        diskCache?.put(cacheKey, r.body)
-                        r.body
-                    }
-                }
+        val downloadJob = scope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            runCatching {
+                val activeCap = capturedCap ?: capability()
+                    ?: throw IOException("No capability for Texture $id")
+                val url = capabilityAssetUrl(activeCap, "texture_id", id)
+                val body = fetchFromHttpWithRetry(id, url, isPreload)
+                writeDiskCachedRaw(cacheKey, body)
+                body
             }
         }
         val winner = inFlightRaw.putIfAbsent(id, downloadJob) ?: downloadJob
-        if (winner !== downloadJob) {
+        if (winner === downloadJob) {
+            downloadJob.invokeOnCompletion { inFlightRaw.remove(id, downloadJob) }
+        } else {
             downloadJob.cancel()
         }
         winner.start()
-        return try {
-            winner.await().getOrThrow()
-        } finally {
-            inFlightRaw.remove(id, winner)
-        }
+        return winner.await().getOrThrow()
     }
 
     companion object {
@@ -629,8 +747,14 @@ class TextureFetcher(
         const val AVATAR_PRELOAD_MIP_DIM: Int = 128
         const val DEFAULT_MAX_DECODED_CACHE_BYTES: Long = 24L * 1024 * 1024
         const val DEFAULT_MAX_MIP_CACHE_BYTES: Long = 6L * 1024 * 1024
+        private const val DISK_CONCURRENCY: Int = 4
+        private const val DEFAULT_HTTP_CONCURRENCY: Int = 8
+        private const val PRELOAD_DECODE_CONCURRENCY: Int = 1
+        private const val MAX_STAGED_RAW_BYTES: Long = 8L * 1024 * 1024
         private const val MAX_IN_MEMORY_RAW_PROMOTION: Int = 32
-        private const val TIMEOUT_MS: Int = 60_000
+        private const val TIMEOUT_MS: Int = 15_000
+        private const val MAX_HTTP_ATTEMPTS: Int = 2
+        private const val HTTP_RETRY_DELAY_MS: Long = 100L
         private val HEADERS = mapOf("Accept" to "image/x-j2c")
     }
 }
