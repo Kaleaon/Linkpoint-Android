@@ -23,6 +23,7 @@ import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
 
@@ -330,18 +331,42 @@ object Messages {
 
     val DEFAULT_THROTTLE = listOf(150_000f, 170_000f, 34_000f, 34_000f, 446_000f, 446_000f, 220_000f)
 
-    /** An AgentUpdate carrying camera position, facing orientation, and movement control flags. */
-    fun agentUpdate(agentId: UUID, sessionId: UUID, cameraX: Float = 0f, cameraY: Float = 0f, cameraZ: Float = 0f, farMeters: Float = 128f, controlFlags: Long = 0, bodyYaw: Float = 0f): Outgoing {
+    /** An AgentUpdate carrying camera position, facing orientation, camera basis axes, and movement control flags. */
+    fun agentUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        cameraX: Float = 0f,
+        cameraY: Float = 0f,
+        cameraZ: Float = 0f,
+        farMeters: Float = 128f,
+        controlFlags: Long = 0,
+        bodyYaw: Float = 0f,
+        headRotation: Quat? = null,
+        atAxis: Vec3? = null,
+        leftAxis: Vec3? = null,
+        upAxis: Vec3? = null,
+    ): Outgoing {
         val yaw = wrapAngle(bodyYaw)
         val qz = kotlin.math.sin(yaw / 2f)
         val cosY = kotlin.math.cos(yaw)
         val sinY = kotlin.math.sin(yaw)
+        val packedHead = if (headRotation != null) {
+            val q = headRotation.normalized()
+            if (q.w < 0f) Quat(-q.x, -q.y, -q.z, -q.w) else q
+        } else {
+            Quat(0f, 0f, qz, kotlin.math.cos(yaw / 2f))
+        }
+        val camAt = atAxis ?: Vec3(cosY, sinY, 0f)
+        val camLeft = leftAxis ?: Vec3(-sinY, cosY, 0f)
+        val camUp = upAxis ?: Vec3(0f, 0f, 1f)
         val w = agentData(agentId, sessionId)
-            .quat(0f, 0f, qz)                     // body rotation about Z; w is implied and positive in [-pi, pi]
-            .quat(0f, 0f, qz)                     // head rotation aligned with facing yaw
-            .u8(0)                                // state
-            .vec3(cameraX, cameraY, cameraZ)      // camera centre: the simulator sends objects near here
-            .vec3(cosY, sinY, 0f).vec3(-sinY, cosY, 0f).vec3(0f, 0f, 1f)
+            .quat(0f, 0f, qz)                                     // body rotation about Z; w is implied and positive in [-pi, pi]
+            .quat(packedHead.x, packedHead.y, packedHead.z)       // head rotation (pitch-aware when provided, yaw-aligned by default)
+            .u8(0)                                                // state
+            .vec3(cameraX, cameraY, cameraZ)                      // camera centre: the simulator sends objects near here
+            .vec3(camAt.x, camAt.y, camAt.z)
+            .vec3(camLeft.x, camLeft.y, camLeft.z)
+            .vec3(camUp.x, camUp.y, camUp.z)
             .f32(farMeters).u32(controlFlags).u8(0)
         return Outgoing(Msg.AgentUpdate, w.toByteArray(), false)
     }
