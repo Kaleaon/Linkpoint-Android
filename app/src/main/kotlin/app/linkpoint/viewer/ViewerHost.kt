@@ -249,11 +249,9 @@ class ViewerHost(
                 StatFs(path).availableBytes
             }.getOrElse { dir.usableSpace }
         },
-    ).also { manager ->
-        for (bucket in CacheBucket.entries) {
-            manager.setBucketEnabled(bucket, prefs.isCacheBucketEnabled(bucket))
-        }
-    }
+        initialBucketEnabled = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) },
+        eagerScan = false,
+    )
 
     val streamingCache: StreamingCacheController = StreamingCacheController(
         context = app,

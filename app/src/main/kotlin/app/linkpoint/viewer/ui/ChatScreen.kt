@@ -54,6 +54,9 @@ import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -341,11 +344,12 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
                     },
                     trailingContent = if (other != null && other != host.session.selfId) {
                         {
-                            TextButton(
+                            ThemedButton(
                                 onClick = {
                                     if (blocked) host.session.unmuteEntity(other, name)
                                     else host.session.muteEntity(other, name, isObject = false)
                                 },
+                                variant = ThemedButtonVariant.TEXT,
                             ) { Text(if (blocked) "Unblock" else "Block") }
                         }
                     } else null,
@@ -388,11 +392,12 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
                 Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.chat_open_profile_cd))
             }
             if (id != me) {
-                TextButton(
+                ThemedButton(
                     onClick = {
                         if (blocked) host.session.unmuteEntity(id, openName)
                         else host.session.muteEntity(id, openName, isObject = false)
                     },
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(
                         text = if (blocked) stringResource(R.string.chat_action_unblock) else stringResource(R.string.chat_action_block),
@@ -635,18 +640,19 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                     modifier = Modifier.linkpointPoliteStatus(),
                 )
             }
-            TextButton(
+            ThemedButton(
                 onClick = { showNotices = !showNotices },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_session_notices_toggle"),
+                variant = ThemedButtonVariant.TEXT,
             ) {
                 Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(pluralStringResource(R.plurals.chat_group_notices_button, sessionNotices.size, sessionNotices.size))
             }
             if (gid in activeSessions) {
-                TextButton(
+                ThemedButton(
                     onClick = {
                         host.session.leaveGroupSession(gid)
                         openGroupId = null
@@ -654,6 +660,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("group_session_leave_button"),
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.social_chat_leave))
                 }
@@ -854,7 +861,7 @@ private fun Transcript(
                 }
                 if (canBlock) {
                     val actionLabel = if (isMuted) "Unblock" else "Block"
-                    TextButton(
+                    ThemedButton(
                         onClick = {
                             onToggleBlock(senderId, e.fromName, e.kind == ChatKind.OBJECT_IM, isMuted)
                         },
@@ -863,6 +870,7 @@ private fun Transcript(
                             .semantics {
                                 contentDescription = "$actionLabel ${e.fromName}"
                             },
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Text(
                             text = actionLabel,
@@ -908,7 +916,7 @@ private fun Composer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 leadingControl?.invoke()
-                OutlinedTextField(
+                ThemedTextField(
                     value = text,
                     onValueChange = onText,
                     placeholder = {
