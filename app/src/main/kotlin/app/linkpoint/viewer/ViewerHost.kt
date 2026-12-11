@@ -644,6 +644,7 @@ class ViewerHost(
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
+        session.setActiveGrid(initialGrid)
         session.voice.engine = voiceEngine
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
         session.setRlvaEnabled(prefs.rlvaEnabled)
@@ -1118,8 +1119,7 @@ class ViewerHost(
                 savedPasswordCount.value = prefs.savedPasswordCount()
                 switchActiveGridCache(grid)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
-                session.voice.gridKey = grid.key
-                session.connect(result)
+                session.connect(result, grid)
                 loginUi.value = LoginUi.Idle
                 syncForegroundService()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1269,6 +1269,7 @@ class ViewerHost(
         val targetKey = GridCacheKey.fromGrid(grid)
         prefs.activeGridCacheKey = targetKey
         activeGridDisplayLabel.value = grid.label
+        session.setActiveGrid(grid)
         if (targetKey == caches.activeGridKey()) {
             activeGridCacheKey.value = targetKey
             return

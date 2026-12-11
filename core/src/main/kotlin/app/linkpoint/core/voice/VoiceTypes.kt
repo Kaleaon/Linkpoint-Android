@@ -26,14 +26,14 @@ data class IceServerConfig(
 ) {
     companion object {
         /**
-         * Grid-default STUN servers when provisioning returns no
-         * `ice_servers`: Agni has three hosts, every other Second Life
-         * grid two. [gridKey] is the grid's x-grid-info name ("agni",
-         * "aditi", …); null or blank yields no defaults (the platform
-         * engine's own defaults, if any, then apply).
+         * Grid-default STUN servers when provisioning returns no `ice_servers`:
+         * Second Life's Agni has three hosts and Aditi has two. Non-Second Life
+         * grids (OpenSim, LocalGrid, custom grids) and blank/null keys yield no
+         * SL-specific STUN defaults so SL infrastructure never bleeds into other grids.
          */
         fun defaultStunServers(gridKey: String?): List<IceServerConfig> {
             val grid = gridKey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+            if (!app.linkpoint.core.net.GridPlatform.isSecondLifeKey(grid)) return emptyList()
             val hosts = if (grid == "agni") 3 else 2
             return (1..hosts).map { IceServerConfig(listOf("stun:stun$it.$grid.secondlife.io:3478")) }
         }
