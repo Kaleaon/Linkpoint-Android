@@ -47,7 +47,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
@@ -68,6 +67,7 @@ import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlinx.coroutines.launch
 
@@ -270,7 +270,7 @@ fun LslScriptEditorDialog(
                                     .weight(1f)
                                     .horizontalScroll(hScroll)
                                     .padding(horizontal = 10.dp)
-                                    .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                                    .worldTextInputFocus(host.worldInput)
                                     .testTag("lsl_source_input"),
                             )
                         }

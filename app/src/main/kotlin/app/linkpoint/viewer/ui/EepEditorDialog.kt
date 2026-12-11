@@ -46,7 +46,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -60,6 +59,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -360,7 +360,7 @@ fun EepEditorDialog(
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                                    .worldTextInputFocus(host.worldInput)
                                     .testTag("eep_asset_name_input"),
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

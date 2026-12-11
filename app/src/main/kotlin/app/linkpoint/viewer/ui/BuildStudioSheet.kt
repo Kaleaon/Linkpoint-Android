@@ -50,7 +50,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -65,6 +64,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -243,14 +243,14 @@ fun BuildStudioSheet(
                         onValueChange = { name = it.take(63) },
                         label = { Text(stringResource(R.string.world_build_studio_name)) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                        modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
                     )
                     OutlinedTextField(
                         value = desc,
                         onValueChange = { desc = it.take(127) },
                         label = { Text(stringResource(R.string.world_build_studio_description)) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                        modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
                     )
                     OutlinedButton(
                         onClick = {
@@ -262,14 +262,14 @@ fun BuildStudioSheet(
 
                     ThemedSectionTitle("Position & Dimensions (m)")
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(px, { px = it }, label = { Text("X") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                        OutlinedTextField(py, { py = it }, label = { Text("Y") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                        OutlinedTextField(pz, { pz = it }, label = { Text("Z") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
+                        OutlinedTextField(px, { px = it }, label = { Text("X") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                        OutlinedTextField(py, { py = it }, label = { Text("Y") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                        OutlinedTextField(pz, { pz = it }, label = { Text("Z") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(sx, { sx = it }, label = { Text(stringResource(R.string.world_build_studio_size_x)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                        OutlinedTextField(sy, { sy = it }, label = { Text(stringResource(R.string.world_build_studio_size_y)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                        OutlinedTextField(sz, { sz = it }, label = { Text(stringResource(R.string.world_build_studio_size_z)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
+                        OutlinedTextField(sx, { sx = it }, label = { Text(stringResource(R.string.world_build_studio_size_x)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                        OutlinedTextField(sy, { sy = it }, label = { Text(stringResource(R.string.world_build_studio_size_y)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                        OutlinedTextField(sz, { sz = it }, label = { Text(stringResource(R.string.world_build_studio_size_z)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
                     }
                     Button(
                         onClick = {
@@ -313,7 +313,7 @@ fun BuildStudioSheet(
                             enabled = saleType > 0,
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                            modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
                         )
                         OutlinedButton(
                             onClick = {
@@ -399,11 +399,11 @@ fun BuildStudioSheet(
                         onValueChange = { texUuidStr = it.trim() },
                         label = { Text(stringResource(R.string.world_build_studio_texture_uuid)) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                        modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(repU, { repU = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_u)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                        OutlinedTextField(repV, { repV = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_v)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
+                        OutlinedTextField(repU, { repU = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_u)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                        OutlinedTextField(repV, { repV = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_v)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
                         OutlinedButton(onClick = { texUuidStr = FaceAppearance.BLANK_ID.toString() }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.world_build_studio_blank)) }
                     }
                     ShapeSlider("Offset U", offU, -1f..1f) { offU = it }
