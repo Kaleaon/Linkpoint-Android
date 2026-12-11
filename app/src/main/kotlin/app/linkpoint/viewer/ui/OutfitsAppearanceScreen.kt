@@ -168,13 +168,16 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
     val wornWearableItemIds = remember(wornWearablesList) {
         wornWearablesList.map { it.itemId }.toSet()
     }
-    val wornAttachments = remember(wornItems, wornWearableItemIds) {
+    val wornAttachments = remember(inv, wornItems, wornWearableItemIds) {
         wornItems.filter { item ->
-            item.assetType != 25 &&
+            val effType = inv.effectiveAssetType(item)
+            val targetId = inv.linkTargetId(item)
+            effType != InventoryActionLogic.ASSET_LINK_FOLDER &&
                 item.id !in wornWearableItemIds &&
+                targetId !in wornWearableItemIds &&
                 (item.assetId == null || item.assetId !in wornWearableItemIds) &&
-                item.assetType != 5 &&
-                item.assetType != 13
+                effType != InventoryActionLogic.ASSET_CLOTHING &&
+                effType != InventoryActionLogic.ASSET_BODY_PART
         }
     }
     val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size
@@ -543,10 +546,13 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                 )
             }
             items(items, key = { it.id }) { item ->
-                val isWearable = item.assetType == 5 || item.assetType == 13
-                val isAttachable = item.assetType == 6 || isWearable
-                val activeWornSlot = remember(wornWearables, item.id) {
-                    wornWearables.values.firstOrNull { it.itemId == item.id }
+                val effType = inv.effectiveAssetType(item)
+                val targetId = inv.linkTargetId(item)
+                val isWearable = effType == InventoryActionLogic.ASSET_CLOTHING || effType == InventoryActionLogic.ASSET_BODY_PART
+                val isObjectOrMesh = effType == InventoryActionLogic.ASSET_OBJECT || effType == InventoryActionLogic.ASSET_MESH
+                val isAttachable = InventoryActionLogic.isWearableOrAttachable(inv, item)
+                val activeWornSlot = remember(wornWearables, item.id, targetId) {
+                    wornWearables.values.firstOrNull { it.itemId == item.id || it.itemId == targetId }
                 }
                 Surface(
                     shape = MaterialTheme.shapes.small,
@@ -561,11 +567,11 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                         if (isAttachable) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 ThemedHudChip(
-                                    label = if (item.assetType == 6) "Attach" else "Wear",
+                                    label = if (isObjectOrMesh) "Attach" else "Wear",
                                     icon = Icons.Filled.Checkroom,
                                     active = true,
                                     onClick = {
-                                        if (item.assetType == 6) {
+                                        if (isObjectOrMesh) {
                                             attachPickerItem = item
                                         } else {
                                             val ok = host.session.wearItem(item)
@@ -592,7 +598,7 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                                         label = "Detach",
                                         icon = Icons.Filled.RemoveCircleOutline,
                                         onClick = {
-                                            val ok = host.session.detachInventoryItem(item.id)
+                                            val ok = host.session.detachInventoryItem(targetId)
                                             status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
                                         },
                                         modifier = Modifier.testTag("inv_detach_${item.id}"),

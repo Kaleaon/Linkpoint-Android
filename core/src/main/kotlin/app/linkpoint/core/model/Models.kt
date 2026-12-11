@@ -288,6 +288,13 @@ data class InventoryState(
         return cur.id
     }
 
+    /** Return the target folder UUID for an `AT_LINK_FOLDER` (`assetType == 25`) item when present in [folders]. */
+    fun resolveLinkedFolderId(item: InventoryItem): UUID? {
+        if (item.assetType != 25) return null
+        val targetId = item.assetId ?: return null
+        return targetId.takeIf { it in folders }
+    }
+
     /**
      * Determine the effective asset type of [item], resolving `AT_LINK` targets when loaded
      * and falling back to [InventoryItem.invType] when the target folder has not been fetched.
@@ -305,7 +312,7 @@ data class InventoryState(
             10 -> 10
             18 -> {
                 val wt = WearableType.fromCode(resolved.flags and 0xFF)
-                if (wt?.isBodyPart == true && (resolved.flags and 0xFF) != 0) 13 else 5
+                if (wt?.isBodyPart == true) 13 else 5
             }
             19 -> 20
             20 -> 21
@@ -321,8 +328,7 @@ data class InventoryState(
         val resolved = resolveItem(item)
         resolved.wearableType?.let { return it }
         if (resolved.assetType == 24 && resolved.invType == 18) {
-            val code = resolved.flags and 0xFF
-            if (code in 1..16) return WearableType.fromCode(code)
+            return WearableType.fromCode(resolved.flags and 0xFF)
         }
         return null
     }

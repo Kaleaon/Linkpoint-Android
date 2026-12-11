@@ -4441,15 +4441,12 @@ class ViewerSession(
     /** Resolve an `AT_LINK` (`assetType == 24`) inventory entry to its underlying target item (or synthesize an unwrapped target when not yet loaded). */
     private fun resolveLinkedItem(item: InventoryItem, inv: InventoryState = _inventory.value): InventoryItem {
         if (item.assetType != AT_LINK) return item
-        val targetId = item.assetId ?: return item
-        inv.findItem(targetId)?.let { return it }
-        val inferredAssetType = when (item.invType) {
-            18 -> if (WearableType.fromCode(item.flags and 0xFF)?.isBodyPart == true) 13 else 5
-            6 -> 6
-            else -> item.assetType
-        }
+        val resolved = inv.resolveItem(item)
+        if (resolved.assetType != AT_LINK) return resolved
+        val targetId = resolved.assetId ?: return resolved
+        val inferredAssetType = inv.effectiveAssetType(resolved)
         val knownAssetId = _wornWearables.value.values.firstOrNull { it.itemId == targetId }?.assetId
-        return item.copy(
+        return resolved.copy(
             id = targetId,
             assetType = inferredAssetType,
             assetId = knownAssetId,
@@ -5111,6 +5108,7 @@ class ViewerSession(
     /** Rez an inventory object 2 meters in front of our avatar with authentic metadata and CRC32. */
     fun rezInventoryItem(item: InventoryItem) {
         requireConnected()
+        val resolved = resolveLinkedItem(item)
         val p = _agentPosition.value
         val ox = p?.x ?: 128f
         val oy = p?.y ?: 128f
@@ -5121,33 +5119,33 @@ class ViewerSession(
             Messages.rezObject(
                 agentId = agentId,
                 sessionId = sessionId,
-                itemId = item.id,
-                folderId = item.parentId,
-                assetId = item.assetId ?: UUID(0, 0),
-                invType = item.invType,
-                assetType = item.assetType,
+                itemId = resolved.id,
+                folderId = resolved.parentId,
+                assetId = resolved.assetId ?: UUID(0, 0),
+                invType = resolved.invType,
+                assetType = resolved.assetType,
                 rayStart = Vec3(ox, oy, oz + 0.5f),
                 rayEnd = Vec3(ox + dx, oy + dy, oz),
-                name = item.name,
-                description = item.description,
-                groupId = item.groupId,
-                creatorId = item.creatorId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-                ownerId = item.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-                lastOwnerId = item.lastOwnerId,
-                baseMask = item.baseMask,
-                ownerMask = item.ownerMask,
-                groupMask = item.groupMask,
-                everyoneMask = item.everyoneMask,
-                nextOwnerMask = item.nextOwnerMask,
-                groupOwned = item.groupOwned,
-                flags = item.flags,
-                saleType = item.saleType,
-                salePrice = item.salePrice,
-                creationDate = item.creationDate,
-                crc32 = item.effectiveCrc32,
+                name = resolved.name,
+                description = resolved.description,
+                groupId = resolved.groupId,
+                creatorId = resolved.creatorId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                lastOwnerId = resolved.lastOwnerId,
+                baseMask = resolved.baseMask,
+                ownerMask = resolved.ownerMask,
+                groupMask = resolved.groupMask,
+                everyoneMask = resolved.everyoneMask,
+                nextOwnerMask = resolved.nextOwnerMask,
+                groupOwned = resolved.groupOwned,
+                flags = resolved.flags,
+                saleType = resolved.saleType,
+                salePrice = resolved.salePrice,
+                creationDate = resolved.creationDate,
+                crc32 = resolved.effectiveCrc32,
             ),
         )
-        system("Rezzing ${item.name}…")
+        system("Rezzing ${resolved.name}…")
     }
 
     /**
@@ -7132,18 +7130,19 @@ class ViewerSession(
         else -> -1
     }
 
-    private fun inventoryAssetId(item: Map<String, Any?>): UUID? {
-        val assetId = when {
-            "linked_id" in item -> item["linked_id"] as? UUID
-            "asset_id" in item -> item["asset_id"] as? UUID
-            else -> (item["shadow_id"] as? UUID)
-                ?.takeUnless { it == UUID(0L, 0L) }
-                ?.let {
-                    val key = UUID.fromString("3c115e51-04f4-523c-9fa6-98aff1034730")
-                    UUID(it.mostSignificantBits xor key.mostSignificantBits, it.leastSignificantBits xor key.leastSignificantBits)
-                }
-        }
-        return assetId?.takeUnless { it == UUID(0L, 0L) }
+    internal fun inventoryAssetId(item: Map<String, Any?>): UUID? {
+        val zero = UUID(0L, 0L)
+        val linkedId = (item["linked_id"] as? UUID)?.takeUnless { it == zero }
+        if (linkedId != null) return linkedId
+        val directAssetId = (item["asset_id"] as? UUID)?.takeUnless { it == zero }
+        if (directAssetId != null) return directAssetId
+        return (item["shadow_id"] as? UUID)
+            ?.takeUnless { it == zero }
+            ?.let {
+                val key = UUID.fromString("3c115e51-04f4-523c-9fa6-98aff1034730")
+                UUID(it.mostSignificantBits xor key.mostSignificantBits, it.leastSignificantBits xor key.leastSignificantBits)
+            }
+            ?.takeUnless { it == zero }
     }
 
     /** Fetch the contents of one inventory folder through the region's inventory capability. */
@@ -7636,7 +7635,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y
