@@ -115,6 +115,12 @@ private const val MAX_MEDIA_FRAMES_QUEUED = 256
 /** Recent session L$ payment notices retained in memory for the balance & payments dialog. */
 private const val MAX_PAYMENT_NOTICES = 100
 
+/** Recent simulator MeanCollisionAlert events retained in memory. */
+private const val MAX_MEAN_COLLISIONS = 100
+
+/** Default cooldown window for deduplicating repeated collision alerts from the same perpetrator and type. */
+private const val DEFAULT_MEAN_COLLISION_COOLDOWN_MS = 5_000L
+
 /**
  * The simulator's time, from SimulatorViewerTimeMessage (design §6). The space-time counter
  * is the message's only effective payload: the official viewer stores it
@@ -166,6 +172,7 @@ class ViewerSession(
     private val teleportTimeoutMs: Long = 45_000L,
     private val reconnectProbeMs: Long = 3_000L,
     private val eventQueueBaseBackoffMs: Long = 1_000L,
+    private val meanCollisionCooldownMs: Long = DEFAULT_MEAN_COLLISION_COOLDOWN_MS,
 ) {
     private val ids = AtomicLong(1)
     private val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
@@ -257,6 +264,10 @@ class ViewerSession(
     private val _scriptPermissions = MutableStateFlow<List<ScriptPermissionPrompt>>(emptyList())
     /** Pending LSL llRequestPermissions prompts (ScriptQuestion Low 188). */
     val scriptPermissions: StateFlow<List<ScriptPermissionPrompt>> = _scriptPermissions
+    private val _meanCollisions = MutableStateFlow<List<MeanCollisionEvent>>(emptyList())
+    /** Recent simulator `MeanCollisionAlert` (Low 136) bump/push/object collision events, bounded by [MAX_MEAN_COLLISIONS]. */
+    val meanCollisions: StateFlow<List<MeanCollisionEvent>> = _meanCollisions
+    private val meanCollisionCooldowns = java.util.concurrent.ConcurrentHashMap<Pair<UUID, Int>, Long>()
     @Volatile
     private var notificationsAgentId: UUID? = null
     private val _notifications = MutableStateFlow<List<NotificationRecord>>(emptyList())
@@ -906,6 +917,7 @@ class ViewerSession(
         groupNames.clear(); requestedGroupNames.clear(); startedGroupSessions.clear()
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
         _parcel.value = null; _offers.value = emptyList(); _dialogs.value = emptyList(); _scriptPermissions.value = emptyList()
+        _meanCollisions.value = emptyList(); meanCollisionCooldowns.clear()
         _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
         _activeGestures.value = emptyList(); _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList(); _parcelBannedList.value = emptyList()
@@ -2014,6 +2026,7 @@ class ViewerSession(
             is Incoming.AgentAlertMessage -> {
                 if (m.message.isNotBlank()) onAlertMessage(message = m.message, modal = m.modal)
             }
+            is Incoming.MeanCollisionAlert -> onMeanCollisionAlert(m.collisions)
             is Incoming.LoadURL -> {
                 onLoadUrl(m.objectName, m.objectId, m.ownerId, m.ownerIsGroup, m.message, m.url)
             }
@@ -2050,6 +2063,11 @@ class ViewerSession(
                 _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
+                _meanCollisions.update { list ->
+                    list.map { ev ->
+                        if (ev.perpetratorName == null) names[ev.perpetratorId]?.let { ev.copy(perpetratorName = it) } ?: ev else ev
+                    }
+                }
                 coarse?.let { applyCoarse(it) }
             }
             is Incoming.ObjectProperties -> if (m.items.isNotEmpty()) {
@@ -5384,6 +5402,51 @@ class ViewerSession(
         )
     }
 
+    private fun onMeanCollisionAlert(collisions: List<MeanCollisionEntry>) {
+        if (collisions.isEmpty()) return
+        val missingNames = collisions
+            .map { it.perpetratorId }
+            .filter { it != Messages.NULL_UUID && !names.containsKey(it) }
+            .distinct()
+        if (missingNames.isNotEmpty()) {
+            requestNames(missingNames)
+        }
+        val now = clock()
+        val recorded = ArrayList<MeanCollisionEvent>(collisions.size)
+        for (entry in collisions) {
+            val resolvedName = entry.perpetratorId
+                .takeIf { it != Messages.NULL_UUID }
+                ?.let { names[it] }
+                ?.takeIf { it.isNotBlank() }
+            recorded += MeanCollisionEvent(
+                id = nextId(),
+                perpetratorId = entry.perpetratorId,
+                perpetratorName = resolvedName,
+                timeSeconds = entry.timeSeconds,
+                magnitude = entry.magnitude,
+                type = entry.type,
+                rawType = entry.rawType,
+                receivedAtMs = now,
+            )
+            val key = entry.perpetratorId to entry.rawType
+            val lastAlertAt = meanCollisionCooldowns[key]
+            if (lastAlertAt == null || now - lastAlertAt >= meanCollisionCooldownMs) {
+                meanCollisionCooldowns[key] = now
+                val actor = resolvedName ?: "Someone"
+                val formattedMag = String.format(java.util.Locale.US, "%.1f", entry.magnitude)
+                onAlertMessage(
+                    message = "$actor ${entry.type.description} (magnitude $formattedMag).",
+                    modal = false,
+                    senderName = resolvedName.orEmpty(),
+                    senderId = entry.perpetratorId.takeIf { it != Messages.NULL_UUID },
+                )
+            }
+        }
+        _meanCollisions.update { existing ->
+            (existing + recorded).takeLast(MAX_MEAN_COLLISIONS)
+        }
+    }
+
     private fun onLoadUrl(
         objectName: String,
         objectId: UUID,
@@ -7636,7 +7699,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y
