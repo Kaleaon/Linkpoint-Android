@@ -458,7 +458,7 @@ fun FriendsScreen(host: ViewerHost) {
                 ) {
                     SafeListItem(
                         leadingContent = { Icon(Icons.Filled.AttachMoney, contentDescription = null) },
-                        headlineContent = { Text(stringResource(R.string.social_people_pay_l)) },
+                        headlineContent = { Text(stringResource(R.string.social_people_pay_linden)) },
                     )
                 }
                 Surface(
@@ -518,10 +518,7 @@ fun FriendsScreen(host: ViewerHost) {
                             )
                         },
                         headlineContent = {
-                            Text(
-                                stringResource(R.string.social_people_remove_friend),
-                                color = MaterialTheme.colorScheme.error,
-                            )
+                            Text(stringResource(R.string.social_people_remove_friend), color = MaterialTheme.colorScheme.error)
                         },
                     )
                 }
