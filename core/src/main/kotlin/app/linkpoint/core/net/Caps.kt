@@ -101,6 +101,8 @@ class EventQueue(
         scope: CoroutineScope,
         onEvent: suspend (SimEvent) -> Unit,
         onError: (String) -> Unit = {},
+        onPollSuccess: () -> Unit = {},
+        onTransientFailure: (failures: Int, message: String?) -> Unit = { _, _ -> },
     ): EventQueueExit {
         var ack: Int? = null
         var failures = 0
@@ -127,11 +129,13 @@ class EventQueue(
                     r.status == 499 || r.status == 502 || r.status == 503 || r.status == 504 -> {
                         // Held-poll timed out or gateway reset with no events; keep ack and continue.
                         failures = 0
+                        onPollSuccess()
                         continue
                     }
                     !r.ok -> throw java.io.IOException("Event queue answered HTTP ${r.status}")
                 }
                 failures = 0
+                onPollSuccess()
                 val root = Llsd.parseXml(r.body).asLlsdMap() ?: continue
                 (root["id"] as? Int)?.let { ack = it }
                 for (e in root["events"].asLlsdList().orEmpty()) {
@@ -147,6 +151,7 @@ class EventQueue(
                     continue
                 }
                 failures++
+                onTransientFailure(failures, e.message)
                 if (failures >= maxTransientFailures) {
                     onError("The event queue keeps failing: ${e.message}")
                     return EventQueueExit.MAX_FAILURES

@@ -261,7 +261,7 @@ class SessionRobustnessTest {
             assertTrue(d.reason, d.reason.contains("capabilities expired"))
             eventually { s.state.value.takeIf { it == ConnectionState.DISCONNECTED } }
             // Initial fetch + bounded re-probes, not an endless retry of a dead URL.
-            assertEquals(7, seedFetches.get())
+            assertEquals(5, seedFetches.get())
             assertTrue(s.capabilities.value.isEmpty())
             assertNull("seed-gone must not raise the active-error/bug-report path", recovery.activeError.value)
             sc.cancel()

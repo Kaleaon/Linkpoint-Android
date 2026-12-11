@@ -30,6 +30,7 @@ import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
+import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
@@ -436,7 +437,9 @@ class WorldRenderer(
 
     /** Configure GPU texture VRAM cap in megabytes. */
     override fun setVramBudgetMb(mb: Int) {
-        gpuTextures.budgetBytes = mb.coerceIn(64, 1024).toLong() * 1024L * 1024L
+        // Heap-clamped like the CPU pools: an unclamped 256MB GPU budget on a
+        // 256MB-heap device is the LMK shape of issue #37.
+        gpuTextures.budgetBytes = effectiveVramBudgetMb(mb, Runtime.getRuntime().maxMemory()).toLong() * 1024L * 1024L
         sharedPool.updateVramBudgetMb(mb)
     }
 

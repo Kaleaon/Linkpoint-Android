@@ -171,6 +171,10 @@ class ViewerSession(
     private val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
     @Volatile private var currentSeedCapability: String = ""
     @Volatile private var seedCapabilityConsumed: Boolean = false
+    /** Last successful EventQueueGet poll (clock ms); TeleportFinish arrives only via the event queue. */
+    @Volatile private var lastEventQueueOkAt: Long = 0L
+    /** Consecutive MAX_FAILURES event-queue exits with no successful poll between them. */
+    @Volatile private var eventQueueRecoveryAttempts: Int = 0
     @Volatile private var currentCircuitCode: Int = 0
     @Volatile private var lastRebindStartedAt: Long = 0L
     private val handoverInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1014,6 +1018,17 @@ class ViewerSession(
                     teleportAskedAt = 0
                     lastTeleportRequest = null
                     awaitingRetryStart = false
+                    // Destination/phase/EQ-age telemetry (never cap URLs): TeleportFinish
+                    // arrives via EventQueueGet, so a dead queue looks exactly like a
+                    // destination that never answered (Clove, 2026-12-11, issue #89).
+                    errorRecoveryManager?.logTelemetry(
+                        "teleport",
+                        "TELEPORT_TIMEOUT",
+                        "dest=${cur.destination} phase=${cur.phase} origin=${_region.value?.name ?: "?"} " +
+                            "eqCap=${_capabilities.value.containsKey("EventQueueGet")} " +
+                            "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else clock() - lastEventQueueOkAt} " +
+                            "eqRecoveryAttempts=$eventQueueRecoveryAttempts",
+                    )
                     failTeleportSession("The teleport timed out before the simulator responded", attemptId = attempt)
                     _notices.tryEmit(ViewerNotice.Error("Teleport timed out"))
                 }
@@ -1481,11 +1496,31 @@ class ViewerSession(
                         url = eq,
                         isOnline = networkMonitor?.isOnline,
                         baseBackoffMs = eventQueueBaseBackoffMs,
-                    ).run(this, ::onEvent) { err ->
-                        if (!err.contains("HTTP 404")) {
-                            _notices.tryEmit(ViewerNotice.Error(err))
-                        }
-                    }
+                    ).run(
+                        this,
+                        ::onEvent,
+                        onError = { err ->
+                            // MAX_FAILURES is recovered below (restart, then caps-expired
+                            // escalation); surfacing it here filed a bug report per cycle
+                            // even when recovery then worked (issue #32 repeat, 2026-12-11).
+                            if (!err.contains("HTTP 404") && !err.contains("keeps failing")) {
+                                _notices.tryEmit(ViewerNotice.Error(err))
+                            }
+                        },
+                        onPollSuccess = {
+                            lastEventQueueOkAt = clock()
+                            eventQueueRecoveryAttempts = 0
+                        },
+                        onTransientFailure = { failures, message ->
+                            if (failures == 1 || failures % 5 == 0) {
+                                errorRecoveryManager?.logTelemetry(
+                                    "caps", "EVENT_QUEUE_FAILURE",
+                                    "failures=$failures error=$message seedConsumed=$seedCapabilityConsumed " +
+                                        "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else clock() - lastEventQueueOkAt}",
+                                )
+                            }
+                        },
+                    )
                     when (exit) {
                         EventQueueExit.GONE_404 -> {
                             goneRefreshes++
@@ -1497,6 +1532,30 @@ class ViewerSession(
                             continue
                         }
                         EventQueueExit.MAX_FAILURES -> {
+                            eventQueueRecoveryAttempts++
+                            errorRecoveryManager?.logTelemetry(
+                                "caps", "EVENT_QUEUE_RECOVERY",
+                                "attempt=$eventQueueRecoveryAttempts seedConsumed=$seedCapabilityConsumed " +
+                                    "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else clock() - lastEventQueueOkAt}",
+                            )
+                            if (eventQueueRecoveryAttempts >= 2 && seedCapabilityConsumed &&
+                                _capabilities.value.containsKey("EventQueueGet")
+                            ) {
+                                // Restarting the same consumed-seed queue URL already failed
+                                // a full 15-failure cycle; a second cycle means the cap set
+                                // is dead server-side (persistent HTTP 500, issue #32).
+                                // Escalate like caps-gone: disconnect so auto-relogin
+                                // acquires a fresh seed instead of looping forever.
+                                _capabilities.value = emptyMap()
+                                environmentBaseUrl = null
+                                _notices.tryEmit(
+                                    ViewerNotice.Disconnected(
+                                        "The region's capabilities expired and could not be restored",
+                                    ),
+                                )
+                                teardown()
+                                return@launch
+                            }
                             errorRecoveryManager?.enqueueRetryAsync(
                                 category = "caps",
                                 code = "EVENT_QUEUE_RECOVERY",
@@ -1579,7 +1638,7 @@ class ViewerSession(
                         )
                     }
                     if (eventQueueBaseBackoffMs > 0L) {
-                        delay(eventQueueBaseBackoffMs * (1L shl seedGoneProbes))
+                        delay(eventQueueBaseBackoffMs * (1L shl (seedGoneProbes - 1)))
                     }
                     continue
                 } catch (e: Exception) {
@@ -8333,8 +8392,8 @@ class ViewerSession(
         private const val SIT_TRANSITION_GRACE_MS = 3_000L
         private const val STAND_UP_LATCH_MS = 600L
         private const val MAX_CAP_REFRESHES = 4
-        /** Seed-gone re-probes (backoff doubles each time) before disconnecting for re-login. */
-        private const val MAX_SEED_GONE_PROBES = 6
+        /** Seed-gone re-probes (1+2+4+8s backoff, ~15s total) before disconnecting for re-login. */
+        private const val MAX_SEED_GONE_PROBES = 4
     }
 
     private suspend fun agentUpdateLoop() {

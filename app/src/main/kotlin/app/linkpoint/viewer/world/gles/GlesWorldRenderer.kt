@@ -23,6 +23,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.world.*
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
+import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
@@ -259,7 +260,7 @@ class GlesWorldRenderer(
     private val pickGeneration = AtomicLong(0L)
 
     override fun setVramBudgetMb(mb: Int) {
-        val bytes = mb.coerceIn(64, 1024).toLong() * 1024L * 1024L
+        val bytes = effectiveVramBudgetMb(mb, Runtime.getRuntime().maxMemory()).toLong() * 1024L * 1024L
         pendingVramBudgetBytes = bytes
         textures?.budgetBytes = bytes
         sharedPool.updateVramBudgetMb(mb)
