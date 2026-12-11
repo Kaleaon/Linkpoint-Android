@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddBox
@@ -38,7 +37,6 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -130,27 +128,13 @@ fun OutfitsAppearanceScreen(
             Tab(
                 selected = tab == 1,
                 onClick = { tab = 1 },
-                text = { Text(stringResource(R.string.settings_outfits_appearance_wear_rez)) },
-                modifier = Modifier.testTag("outfits_tab_wear"),
-            )
-            Tab(
-                selected = tab == 2,
-                onClick = { tab = 2 },
                 text = { Text(stringResource(R.string.settings_outfits_appearance_body_shape)) },
                 modifier = Modifier.testTag("outfits_tab_shape"),
-            )
-            Tab(
-                selected = tab == 3,
-                onClick = { tab = 3 },
-                text = { Text(stringResource(R.string.settings_outfits_appearance_upload)) },
-                modifier = Modifier.testTag("outfits_tab_upload"),
             )
         }
         when (tab) {
             0 -> OutfitsAndWornTab(host)
-            1 -> InventoryWearAndRezTab(host)
-            2 -> BodyShapeSlidersTab(host)
-            else -> TextureUploadTab(host)
+            else -> BodyShapeSlidersTab(host)
         }
     }
 }
@@ -484,210 +468,6 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
 }
 
 @Composable
-private fun InventoryWearAndRezTab(host: ViewerHost) {
-    val inv by host.session.inventory.collectAsState()
-    val wornWearables by host.session.wornWearables.collectAsState()
-    var path by remember { mutableStateOf<List<UUID>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
-    var attachPickerItem by remember { mutableStateOf<InventoryItem?>(null) }
-    val cs = MaterialTheme.colorScheme
-
-    val root = inv.rootId
-    BackHandler(enabled = path.isNotEmpty()) { path = path.dropLast(1) }
-    if (root == null) {
-        Empty("The grid has not sent your inventory yet.")
-        return
-    }
-    val current = path.lastOrNull() ?: root
-    LaunchedEffect(current) {
-        if (current in inv.loaded) return@LaunchedEffect
-        loading = true
-        runCatching { host.session.fetchInventoryFolder(current) }
-        loading = false
-    }
-
-    val folders = inv.children(current)
-    val items = inv.items[current].orEmpty()
-
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (path.isNotEmpty()) {
-                IconButton(onClick = { path = path.dropLast(1) }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Parent folder")
-                }
-            }
-            Text(
-                text = inv.folders[current]?.name ?: "Inventory",
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 6.dp),
-            )
-            if (loading) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.linkpointPoliteStatus("Loading…", mergeDescendants = true),
-                ) {
-                    CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                    Text(
-                        text = stringResource(R.string.settings_outfits_appearance_loading),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
-                    )
-                }
-            }
-        }
-        status?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.primary,
-                modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .linkpointPoliteStatus(),
-            )
-        }
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(folders, key = { it.id }) { folder ->
-                SafeListItem(
-                    headlineContent = { Text(folder.name) },
-                    leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary) },
-                    modifier = Modifier.clickable(role = Role.Button) { path = path + folder.id },
-                )
-            }
-            items(items, key = { it.id }) { item ->
-                val isWearable = item.assetType == 5 || item.assetType == 13
-                val isAttachable = item.assetType == 6 || isWearable
-                val activeWornSlot = remember(wornWearables, item.id) {
-                    wornWearables.values.firstOrNull { it.itemId == item.id }
-                }
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLow,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (isAttachable) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                ThemedHudChip(
-                                    label = if (item.assetType == 6) "Attach" else "Wear",
-                                    icon = Icons.Filled.Checkroom,
-                                    active = true,
-                                    onClick = {
-                                        if (item.assetType == 6) {
-                                            attachPickerItem = item
-                                        } else {
-                                            val ok = host.session.wearItem(item)
-                                            status = if (ok) "Wearing ${item.name}" else "Blocked by RLVa"
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("inv_wear_${item.id}"),
-                                )
-                                if (isWearable) {
-                                    if (activeWornSlot != null) {
-                                        ThemedHudChip(
-                                            label = "Take Off",
-                                            icon = Icons.Filled.RemoveCircleOutline,
-                                            enabled = !activeWornSlot.isMandatoryBodyPart,
-                                            onClick = {
-                                                val ok = host.session.takeOffWearable(activeWornSlot.wearableType)
-                                                status = if (ok) "Took off ${item.name}" else "Cannot remove ${activeWornSlot.wearableType.label}"
-                                            },
-                                            modifier = Modifier.testTag("inv_takeoff_${item.id}"),
-                                        )
-                                    }
-                                } else {
-                                    ThemedHudChip(
-                                        label = "Detach",
-                                        icon = Icons.Filled.RemoveCircleOutline,
-                                        onClick = {
-                                            val ok = host.session.detachInventoryItem(item.id)
-                                            status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
-                                        },
-                                        modifier = Modifier.testTag("inv_detach_${item.id}"),
-                                    )
-                                    ThemedHudChip(
-                                        label = "Rez",
-                                        icon = Icons.Filled.AddBox,
-                                        accent = cs.secondary,
-                                        onClick = {
-                                            host.session.rezInventoryItem(item)
-                                            status = "Rezzed ${item.name} in front of avatar"
-                                        },
-                                        modifier = Modifier.testTag("inv_rez_${item.id}"),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    val pendingAttach = attachPickerItem
-    if (pendingAttach != null) {
-        var stackAttachment by remember(pendingAttach.id) { mutableStateOf(true) }
-        AlertDialog(
-            onDismissRequest = { attachPickerItem = null },
-            title = { Text(stringResource(R.string.settings_outfits_appearance_attach, pendingAttach.name)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FilterChip(
-                            selected = stackAttachment,
-                            onClick = { stackAttachment = true },
-                            label = { Text("Add (Stack)") },
-                            modifier = Modifier.testTag("attach_picker_mode_add"),
-                        )
-                        FilterChip(
-                            selected = !stackAttachment,
-                            onClick = { stackAttachment = false },
-                            label = { Text("Wear (Replace)") },
-                            modifier = Modifier.testTag("attach_picker_mode_wear"),
-                        )
-                    }
-                    LazyColumn(modifier = Modifier.height(260.dp)) {
-                        items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
-                            SafeListItem(
-                                headlineContent = { Text(ptName) },
-                                modifier = Modifier.clickable(role = Role.Button) {
-                                    val ok = host.session.attachInventoryItem(pendingAttach, ptId, add = stackAttachment)
-                                    val verb = if (stackAttachment) "Added" else "Wore"
-                                    status = if (ok) "$verb ${pendingAttach.name} on $ptName" else "Blocked by RLVa"
-                                    attachPickerItem = null
-                                },
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { attachPickerItem = null }) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
-            },
-        )
-    }
-}
-
-@Composable
 private fun BodyShapeSlidersTab(host: ViewerHost) {
     val selfId = host.session.selfId
     var params by remember(selfId) {
@@ -770,92 +550,6 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                     valueRange = 0f..1f,
                     unit = SliderValueUnit.PERCENT,
                     sliderModifier = Modifier.testTag("shape_slider_${spec.id}"),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TextureUploadTab(host: ViewerHost) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var assetName by remember { mutableStateOf("Mobile Texture") }
-    var uploading by remember { mutableStateOf(false) }
-    var statusMsg by remember { mutableStateOf<String?>(null) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-    val cs = MaterialTheme.colorScheme
-
-    // Zero-permission Android Photo Picker (strictly Google Play compliant).
-    val photoPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        uploading = true
-        errorMsg = null
-        statusMsg = "Reading image and uploading to simulator…"
-        scope.launch {
-            try {
-                val bytes = withContext(Dispatchers.IO) {
-                    ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                } ?: throw IllegalStateException("Could not read selected image")
-                val id = host.session.uploadTexture(assetName.ifBlank { "Mobile Texture" }, bytes)
-                statusMsg = "Uploaded texture asset: $id"
-            } catch (e: Exception) {
-                errorMsg = e.message ?: "Upload failed (grid may require upload fee or capability)"
-                statusMsg = null
-            } finally {
-                uploading = false
-            }
-        }
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        ThemedToolPanel(
-            title = "Upload Texture Asset",
-            subtitle = "Uses Android Photo Picker (no broad storage permissions required)",
-        ) {
-            OutlinedTextField(
-                value = assetName,
-                onValueChange = { assetName = it.take(63) },
-                label = { Text(stringResource(R.string.settings_outfits_appearance_inventory_texture_name)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("upload_texture_name"),
-            )
-            Button(
-                enabled = !uploading,
-                onClick = {
-                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("upload_texture_pick_button"),
-            ) {
-                Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text(if (uploading) "Uploading…" else "Choose Image & Upload")
-            }
-            statusMsg?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.primary,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
-            }
-            errorMsg?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
-                    modifier = Modifier.linkpointPoliteStatus(),
                 )
             }
         }
