@@ -70,6 +70,7 @@ class LocalGridServer(
         val circuitCode: Int,
         val capabilityToken: String,
         val remote: InetSocketAddress,
+        @Volatile var movementCompleted: Boolean = false,
         @Volatile var x: Float = 128f,
         @Volatile var y: Float = 128f,
         @Volatile var z: Float = TERRAIN_HEIGHT + 1f,
@@ -123,8 +124,18 @@ class LocalGridServer(
         for ((key, value) in values) {
             val name = key.toString()
             val display = value.toString()
+            if (name.isBlank()) continue
+            val fields = display.split('|')
+            if (fields.size == 4) {
+                val id = runCatching { UUID.fromString(fields[0]) }.getOrNull()
+                val root = runCatching { UUID.fromString(fields[1]) }.getOrNull()
+                if (id != null && root != null && fields[2].isNotBlank() && fields[3].isNotBlank()) {
+                    accountByName[name] = Account(id = id, first = fields[2], last = fields[3], root = root)
+                    continue
+                }
+            }
             val parts = display.split(' ', limit = 2)
-            if (name.isNotBlank() && parts.size == 2) {
+            if (parts.size == 2) {
                 accountByName[name] = account(parts[0], parts[1])
             }
         }
@@ -133,7 +144,7 @@ class LocalGridServer(
     private fun persistAccounts() {
         storageFile.parentFile?.mkdirs()
         val values = Properties()
-        accountByName.forEach { (key, user) -> values[key] = "${user.first} ${user.last}" }
+        accountByName.forEach { (key, user) -> values[key] = "${user.id}|${user.root}|${user.first}|${user.last}" }
         val tmp = File(storageFile.parentFile, "${storageFile.name}.tmp")
         tmp.outputStream().use { values.store(it, "Linkpoint local region residents") }
         if (!tmp.renameTo(storageFile)) {
@@ -146,10 +157,10 @@ class LocalGridServer(
         val key = "${first.lowercase()} ${last.lowercase()}"
         return accountByName.computeIfAbsent(key) {
             Account(
-                id = UUID.nameUUIDFromBytes("linkpoint-local:$key".toByteArray(Charsets.UTF_8)),
+                id = UUID.randomUUID(),
                 first = first,
                 last = last,
-                root = UUID.nameUUIDFromBytes("linkpoint-inventory:$key".toByteArray(Charsets.UTF_8)),
+                root = UUID.randomUUID(),
             )
         }
     }
@@ -272,6 +283,18 @@ class LocalGridServer(
         val last = normalizeName(params["last"]?.toString(), "Visitor")
         val user = account(first, last)
         persistAccounts()
+        peerByAgent.remove(user.id)?.let { old ->
+            peerByCircuit.remove(old.circuitCode, old)
+            capabilityOwners.remove(old.capabilityToken)
+        }
+        peerByCircuit.entries.removeIf { (_, old) ->
+            if (old.account.id == user.id) {
+                capabilityOwners.remove(old.capabilityToken)
+                true
+            } else {
+                false
+            }
+        }
         val session = UUID.randomUUID()
         val capabilityToken = UUID.randomUUID().toString().replace("-", "")
         capabilityOwners[capabilityToken] = user
@@ -399,7 +422,11 @@ class LocalGridServer(
             try {
                 udp?.receive(datagram) ?: return
                 val packet = try { PacketCodec.decode(datagram.data, datagram.length) } catch (_: IllegalArgumentException) { continue }
-                handlePacket(packet.messageId, packet.body, packet.sequence, packet.reliable, datagram.socketAddress as InetSocketAddress)
+                try {
+                    handlePacket(packet.messageId, packet.body, packet.sequence, packet.reliable, datagram.socketAddress as InetSocketAddress)
+                } catch (_: IllegalArgumentException) {
+                    continue
+                }
             } catch (_: SocketException) {
                 if (running) close()
                 return
@@ -410,6 +437,19 @@ class LocalGridServer(
         }
     }
 
+    private fun verifiedPeer(
+        remote: InetSocketAddress,
+        agent: UUID,
+        session: UUID,
+        circuitCode: Int? = null,
+    ): Peer? = peerByAgent[agent]?.takeIf {
+        it.session == session &&
+            (circuitCode == null || it.circuitCode == circuitCode) &&
+            it.remote.port != 0 &&
+            it.remote.address == remote.address &&
+            it.remote.port == remote.port
+    }
+
     private fun handlePacket(id: Int, body: ByteArray, packetSequence: Int, reliable: Boolean, remote: InetSocketAddress) {
         val peer = when (id) {
             Msg.UseCircuitCode -> {
@@ -417,27 +457,54 @@ class LocalGridServer(
                 val code = r.u32().toInt()
                 val session = r.uuid()
                 val agent = r.uuid()
-                peerByCircuit[code]?.takeIf { it.account.id == agent && it.session == session }?.let { existing ->
-                    val active = existing.copy(remote = remote)
-                    peerByCircuit[code] = active
-                    peerByAgent[agent] = active
-                    active
+                peerByCircuit[code]?.takeIf {
+                    it.account.id == agent &&
+                        it.session == session &&
+                        it.remote.address == remote.address &&
+                        (it.remote.port == 0 || it.remote.port == remote.port)
+                }?.let { existing ->
+                    if (existing.remote.port == 0) {
+                        val active = existing.copy(remote = remote)
+                        peerByCircuit[code] = active
+                        peerByAgent[agent] = active
+                        active
+                    } else {
+                        existing
+                    }
                 }
             }
             Msg.CompleteAgentMovement -> {
                 val r = WireReader(body)
                 val agent = r.uuid()
-                peerByAgent[agent] ?: peerByAgent.values.firstOrNull { it.remote.address == remote.address && it.remote.port == remote.port }
+                val session = r.uuid()
+                val code = r.u32().toInt()
+                verifiedPeer(remote, agent, session, code)
             }
-            else -> peerByAgent.values.firstOrNull { it.remote.address == remote.address && it.remote.port == remote.port }
+            Msg.RegionHandshakeReply,
+            Msg.ChatFromViewer,
+            Msg.AgentUpdate,
+            Msg.MapBlockRequest,
+            Msg.MapNameRequest,
+            Msg.LogoutRequest -> {
+                val r = WireReader(body)
+                val agent = r.uuid()
+                val session = r.uuid()
+                verifiedPeer(remote, agent, session)
+            }
+            else -> peerByAgent.values.firstOrNull {
+                it.remote.port != 0 && it.remote.address == remote.address && it.remote.port == remote.port
+            }
         } ?: return
 
         if (reliable) send(peer, Outgoing(Msg.PacketAck, WireWriter().u8(1).u32(packetSequence.toLong() and 0xFFFFFFFFL).toByteArray(), false))
         when (id) {
             Msg.CompleteAgentMovement -> {
-                peer.x = 128f
-                peer.y = 128f
-                peer.z = TERRAIN_HEIGHT + 1f
+                if (!peer.movementCompleted) {
+                    peer.movementCompleted = true
+                    peer.x = 128f
+                    peer.y = 128f
+                    peer.z = TERRAIN_HEIGHT + 1f
+                }
                 sendInitialRegion(peer)
                 peerByAgent.values.filter { it.account.id != peer.account.id }.forEach { visitor ->
                     send(visitor, avatarUpdate(peer))
