@@ -621,6 +621,9 @@ class ViewerHost(
                     userInitiatedLogout = false
                     lastDisconnectNotice.value = null
                     bugReporter.onLoginCompleted()
+                    if (ViewerService.isRunning) {
+                        ViewerService.updateNotification(context = app, statusText = "Connected")
+                    }
                     val selfId = session.selfId
                     if (selfId != null) {
                         val savedHover = prefs.avatarHoverHeight(selfId)
@@ -635,7 +638,14 @@ class ViewerHost(
                 }
                 if (st == ConnectionState.DISCONNECTED) {
                     errorRecoveryManager.clearActiveError()
-                    runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
+                    val reconnectAlreadyScheduled =
+                        autoReconnectJob?.isActive == true && userWantsConnected && autoReconnect.value
+                    val canStartAutoReconnect =
+                        wasConnected && userWantsConnected && autoReconnect.value && hasAutoReconnectCredentials()
+                    val willAutoReconnect = reconnectAlreadyScheduled || canStartAutoReconnect
+                    if (!willAutoReconnect) {
+                        stopViewerService()
+                    }
                     userInitiatedLogout = false
                     hoverSyncJob?.cancel()
                     localHoverHeight.value = 0f
@@ -652,7 +662,7 @@ class ViewerHost(
                         activeSetName = aoProfile.value.activeSet().name,
                     )
                     sharedRenderPool.clear()
-                    if (wasConnected && userWantsConnected && autoReconnect.value) {
+                    if (canStartAutoReconnect) {
                         scheduleAutoReconnect()
                     }
                     wasConnected = false
@@ -843,20 +853,25 @@ class ViewerHost(
                 }
             }
         }
-        // Keep ViewerService foreground type synchronized with live WebRTC voice & parcel media playback.
+        // Keep ViewerService notification and foreground type synchronized with live WebRTC voice & parcel media playback.
         scope.launch {
             kotlinx.coroutines.flow.combine(session.voice.state, parcelAudio.state) { vs, pa -> vs to pa }
                 .collect { (vs, pa) ->
                     bugReporter.recordBreadcrumb("voice", "Voice=${vs.name} Music=${pa.music.name}")
-                    if (session.state.value == ConnectionState.CONNECTED || session.state.value == ConnectionState.RECONNECTING) {
+                    val state = session.state.value
+                    if (state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING) {
                         val voiceActive = vs == VoiceSessionState.CONNECTED || vs == VoiceSessionState.CONNECTING
                         val mediaActive = pa.isAnyStreamActive
+                        val statusText = if (state == ConnectionState.RECONNECTING) "Reconnecting…" else "Connected"
                         withContext(Dispatchers.Main) {
-                            val intent = Intent(app, ViewerService::class.java)
-                                .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, voiceActive)
-                                .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
-                                .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
-                            runCatching { ContextCompat.startForegroundService(app, intent) }
+                            ViewerService.syncMediaAndVoice(
+                                context = app,
+                                statusText = statusText,
+                                voiceActive = voiceActive,
+                                mediaActive = mediaActive,
+                                nowPlaying = pa.nowPlayingBanner,
+                                foregroundEligible = appInForeground.value,
+                            )
                         }
                     }
                 }
@@ -940,7 +955,9 @@ class ViewerHost(
                 session.voice.gridKey = grid.key
                 session.connect(result)
                 loginUi.value = LoginUi.Idle
-                withContext(Dispatchers.Main) { ContextCompat.startForegroundService(app, Intent(app, ViewerService::class.java)) }
+                withContext(Dispatchers.Main) {
+                    startOrUpdateViewerService(statusText = "Connected")
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 loginUi.value = LoginUi.Idle
                 throw e
@@ -952,6 +969,7 @@ class ViewerHost(
                 if (e.mfaRequired) {
                     // Purge any stale or expired trusted-device hash so retries submit cleanly.
                     prefs.clearMfaHash(grid.key, name)
+                    stopViewerService()
                     loginUi.value = LoginUi.NeedsMfa(
                         message = e.message,
                         rejectedCode = e.code == "mfa_failed" || e.reason == "mfa_failure" || cleanToken.isNotEmpty(),
@@ -975,13 +993,17 @@ class ViewerHost(
     fun cancelLogin() {
         loginJob?.cancel()
         loginJob = null
+        autoReconnectJob?.cancel()
+        autoReconnectJob = null
         loginUi.value = LoginUi.Idle
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
             userInitiatedLogout = true
             scope.launch {
                 session.cancelConnection()
-                runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
+                stopViewerService()
             }
+        } else if (session.state.value == ConnectionState.DISCONNECTED) {
+            stopViewerService()
         }
     }
 
@@ -1170,6 +1192,37 @@ class ViewerHost(
      * logout, MFA demand, or success. The foreground service notification
      * shows the reconnecting state meanwhile.
      */
+    private fun hasAutoReconnectCredentials(): Boolean {
+        val grid = retainedGrid ?: return false
+        val name = retainedName
+        val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, name) }
+        return name.isNotBlank() && secret.isNotEmpty()
+    }
+
+    private fun stopViewerService() {
+        runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
+    }
+
+    private fun startOrUpdateViewerService(statusText: String = "Connected") {
+        if (ViewerService.isRunning) {
+            ViewerService.updateNotification(context = app, statusText = statusText)
+            return
+        }
+        val intent = Intent(app, ViewerService::class.java)
+            .putExtra(ViewerService.EXTRA_ACTIVE_SESSION, true)
+            .putExtra(ViewerService.EXTRA_STATUS, statusText)
+            .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, appInForeground.value)
+        val started = runCatching {
+            ContextCompat.startForegroundService(app, intent)
+        }
+        started.onFailure { err ->
+            bugReporter.recordBreadcrumb(
+                "service",
+                "ViewerService start deferred/blocked (${err::class.simpleName}): ${err.message}",
+            )
+        }
+    }
+
     private fun scheduleAutoReconnect() {
         if (autoReconnectJob?.isActive == true) return
         val grid = retainedGrid ?: return
@@ -1178,26 +1231,38 @@ class ViewerHost(
         if (name.isBlank() || secret.isEmpty()) return
         autoReconnectJob = scope.launch {
             repeat(10) { attempt ->
-                if (!userWantsConnected || !autoReconnect.value) return@launch
+                if (!userWantsConnected || !autoReconnect.value) {
+                    if (session.state.value == ConnectionState.DISCONNECTED) stopViewerService()
+                    return@launch
+                }
                 if (session.state.value == ConnectionState.CONNECTED) return@launch
                 if (!networkMonitor.isOnline.value) {
                     bugReporter.recordBreadcrumb("session", "Auto-reconnect waiting for network connectivity")
+                    withContext(Dispatchers.Main) {
+                        ViewerService.updateNotification(context = app, statusText = "Reconnecting…")
+                    }
                     networkMonitor.isOnline.first { it }
-                    if (!userWantsConnected || !autoReconnect.value) return@launch
+                    if (!userWantsConnected || !autoReconnect.value) {
+                        if (session.state.value == ConnectionState.DISCONNECTED) stopViewerService()
+                        return@launch
+                    }
                     if (session.state.value == ConnectionState.CONNECTED) return@launch
                 }
                 bugReporter.recordBreadcrumb("session", "Auto-reconnect attempt ${attempt + 1}")
                 withContext(Dispatchers.Main) {
-                    runCatching {
-                        ContextCompat.startForegroundService(
-                            app,
-                            Intent(app, ViewerService::class.java)
-                                .putExtra(ViewerService.EXTRA_STATUS, "Reconnecting…"),
-                        )
+                    val updated = ViewerService.updateNotification(
+                        context = app,
+                        statusText = "Reconnecting…",
+                    )
+                    if (!updated && appInForeground.value) {
+                        startOrUpdateViewerService(statusText = "Reconnecting…")
                     }
                 }
                 delay(3_000L)
-                if (!userWantsConnected || session.state.value != ConnectionState.DISCONNECTED) return@launch
+                if (!userWantsConnected || session.state.value != ConnectionState.DISCONNECTED) {
+                    if (!userWantsConnected && session.state.value == ConnectionState.DISCONNECTED) stopViewerService()
+                    return@launch
+                }
                 login(
                     grid = grid,
                     name = name,
@@ -1213,13 +1278,19 @@ class ViewerHost(
                 while (waitedMs < 45_000L && userWantsConnected) {
                     if (session.state.value == ConnectionState.CONNECTED) return@launch
                     val ui = loginUi.value
-                    if (ui is LoginUi.NeedsMfa) return@launch
+                    if (ui is LoginUi.NeedsMfa) {
+                        stopViewerService()
+                        return@launch
+                    }
                     if (ui is LoginUi.Failed && session.state.value == ConnectionState.DISCONNECTED) break
                     delay(500L); waitedMs += 500L
                 }
                 if (session.state.value == ConnectionState.CONNECTED) return@launch
             }
             bugReporter.recordBreadcrumb("session", "Auto-reconnect gave up after 10 attempts")
+            if (session.state.value != ConnectionState.CONNECTED) {
+                stopViewerService()
+            }
         }
     }
 
