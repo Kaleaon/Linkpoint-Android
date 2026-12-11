@@ -470,7 +470,7 @@ private fun SystemDialogSheetContainer(
                             modifier = Modifier.testTag("system_dialog_queue_badge"),
                         ) {
                             Text(
-                                text = "1 OF $queueSize",
+                                text = stringResource(R.string.system_dialog_queue_counter, queueSize),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -485,7 +485,7 @@ private fun SystemDialogSheetContainer(
                         .testTag("system_dialog_close"),
                 ) {
                     Text(
-                        text = "CLOSE",
+                        text = stringResource(R.string.system_dialog_close),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
@@ -545,7 +545,7 @@ private fun RegionRestartSheetContent(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("region_restart_teleport_home"),
             ) {
-                Text("TELEPORT HOME", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.region_restart_teleport_home), fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
                 onClick = onStay,
@@ -555,7 +555,7 @@ private fun RegionRestartSheetContent(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("region_restart_stay"),
             ) {
-                Text("STAY", color = cs.primary, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.region_restart_stay), color = cs.primary, fontWeight = FontWeight.SemiBold)
             }
             OutlinedButton(
                 onClick = onDismiss,
@@ -565,7 +565,7 @@ private fun RegionRestartSheetContent(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("region_restart_dismiss"),
             ) {
-                Text("DISMISS", color = cs.onSurfaceVariant)
+                Text(stringResource(R.string.region_restart_dismiss), color = cs.onSurfaceVariant)
             }
         }
     }
@@ -688,7 +688,11 @@ private fun OfferSheetContent(
                     }
                 }
                 Text(
-                    text = "From: $displaySender" + if (offer.isTaskOffer) " (scripted object)" else "",
+                    text = if (offer.isTaskOffer) {
+                        stringResource(R.string.system_dialog_offer_from_task, displaySender)
+                    } else {
+                        stringResource(R.string.system_dialog_offer_from, displaySender)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -701,7 +705,7 @@ private fun OfferSheetContent(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Invited by $displaySender",
+                    text = stringResource(R.string.system_dialog_group_invited_by, displaySender),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -740,7 +744,7 @@ private fun OfferSheetContent(
                     else -> "sent a friend request"
                 }
                 Text(
-                    text = "$displaySender $what",
+                    text = stringResource(R.string.system_dialog_offer_sender_action, displaySender, what),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -753,7 +757,7 @@ private fun OfferSheetContent(
                 }
                 if (lureBlockedByRlva) {
                     Text(
-                        text = "Blocked by active RLVa @tplure restriction.",
+                        text = stringResource(R.string.system_dialog_lure_rlva_blocked),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -788,7 +792,7 @@ private fun OfferSheetContent(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offer_decline_button"),
             ) {
-                Text("Decline")
+                Text(stringResource(R.string.system_dialog_offer_decline))
             }
             if (blockableSenderId != null) {
                 TextButton(
@@ -804,7 +808,7 @@ private fun OfferSheetContent(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("offer_block_button"),
                 ) {
-                    Text("Block", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.system_dialog_offer_block), color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -836,7 +840,7 @@ private fun ScriptPermissionSheetContent(
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Owner: $ownerLabel",
+            text = stringResource(R.string.system_dialog_script_owner, ownerLabel),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

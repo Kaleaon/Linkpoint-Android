@@ -1020,7 +1020,7 @@ private fun NotificationCard(
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("notif_region_restart_teleport_home"),
                                     ) {
-                                        Text("TELEPORT HOME")
+                                        Text(stringResource(R.string.region_restart_teleport_home))
                                     }
                                     OutlinedButton(
                                         onClick = { host.session.dismissNotification(item.id) },
@@ -1028,7 +1028,7 @@ private fun NotificationCard(
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("notif_region_restart_stay"),
                                     ) {
-                                        Text("STAY")
+                                        Text(stringResource(R.string.region_restart_stay))
                                     }
                                     OutlinedButton(
                                         onClick = { host.session.dismissNotification(item.id) },
@@ -1036,7 +1036,7 @@ private fun NotificationCard(
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("notif_region_restart_dismiss"),
                                     ) {
-                                        Text("DISMISS")
+                                        Text(stringResource(R.string.region_restart_dismiss))
                                     }
                                 }
                             } else {
