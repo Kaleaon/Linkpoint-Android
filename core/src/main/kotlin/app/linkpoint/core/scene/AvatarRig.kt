@@ -157,6 +157,8 @@ object AvatarRig {
         JointDef("mFaceForeheadRight", "mFaceRoot", Vec3(0.056f, -0.034f, 0.084f)),
         JointDef("mFaceEyeAltLeft", "mFaceRoot", Vec3(0.070f, 0.036f, 0.036f)),
         JointDef("mFaceEyeAltRight", "mFaceRoot", Vec3(0.070f, -0.036f, 0.036f)),
+        JointDef("mFaceEyecornerInnerLeft", "mFaceRoot", Vec3(0.075f, 0.017f, 0.032f)),
+        JointDef("mFaceEyecornerInnerRight", "mFaceRoot", Vec3(0.075f, -0.017f, 0.032f)),
 
         // Bento Wings, Tail, Hind Limbs
         JointDef("mWingsRoot", "mChest", Vec3(-0.088f, 0f, 0.140f)),

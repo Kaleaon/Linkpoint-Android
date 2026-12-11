@@ -13,6 +13,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -113,9 +116,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -479,6 +486,10 @@ fun WorldScreen(
         }
     }
 
+    val inputModeManager = LocalInputModeManager.current
+    var hudTouchRestoreNonce by remember { mutableIntStateOf(0) }
+    var wasImeVisible by remember { mutableStateOf(false) }
+
     val anyOverlayOpen = selectedPick != null ||
         activeTool != ActiveWorldTool.NONE ||
         hudMenuOpen ||
@@ -490,6 +501,7 @@ fun WorldScreen(
         activeTeleport != null ||
         activeError != null
 
+    val currentAnyOverlayOpen by rememberUpdatedState(anyOverlayOpen)
     val viewportHoldsFocus = !composeHudFocused && surfaceHasViewFocus
 
     fun requestViewportFocus(clearComposeFocus: Boolean = false) {
@@ -512,10 +524,16 @@ fun WorldScreen(
     LaunchedEffect(isActive, anyOverlayOpen) {
         host.worldInput.overlayOpen = if (isActive) anyOverlayOpen else false
     }
-    LaunchedEffect(isActive, anyOverlayOpen, surfaceViewRef) {
+    LaunchedEffect(isActive, anyOverlayOpen, surfaceViewRef, hudTouchRestoreNonce) {
         if (isActive && !anyOverlayOpen && !host.worldInput.textInputFocused) {
             requestViewportFocus(clearComposeFocus = true)
         }
+    }
+    LaunchedEffect(isActive, imeVisible) {
+        if (wasImeVisible && !imeVisible && isActive && !anyOverlayOpen) {
+            requestViewportFocus(clearComposeFocus = true)
+        }
+        wasImeVisible = imeVisible
     }
     LaunchedEffect(isActive, viewportHoldsFocus) {
         host.worldInput.viewportFocused = isActive && viewportHoldsFocus
@@ -759,6 +777,7 @@ fun WorldScreen(
     var strafeStepJob by remember { mutableStateOf<Job?>(null) }
     var turnStepJob by remember { mutableStateOf<Job?>(null) }
     var upStepJob by remember { mutableStateOf<Job?>(null) }
+    val decoupledYawState = remember(host.session) { DecoupledYawAccumulator(host.session.bodyYawRadians) }
     LaunchedEffect(isFlying) {
         if (!isFlying) {
             upStepJob?.cancel()
@@ -789,16 +808,9 @@ fun WorldScreen(
             if (renderer.cameraRig.mode.couplesAvatarHeading) {
                 renderer.cameraRig.orbit(deltaYaw = dir * orbitStepRad, deltaPitch = 0f)
             } else {
-                val nextYaw = CameraRig.wrapAngle(host.session.bodyYawRadians + dir * orbitStepRad)
-                host.session.setMovement(
-                    forward = 0,
-                    strafe = 0,
-                    up = 0,
-                    yaw = nextYaw,
-                    fly = host.session.isFlying.value,
-                    fast = host.session.alwaysRun.value,
-                    turn = dir,
-                    mouselook = false,
+                decoupledYawState.applyPulse(
+                    deltaYaw = dir * orbitStepRad,
+                    sessionBodyYaw = host.session.bodyYawRadians,
                 )
             }
         }
@@ -876,14 +888,15 @@ fun WorldScreen(
                     }
                 }
                 WorldAction.SIT_OR_STAND -> {
-                    if (host.session.isSeated.value) {
-                        host.session.standUp()
-                    } else {
-                        val hit = renderer.pickCenter()
-                        hit?.fullId?.let { id ->
-                            if (!hit.isAvatar) {
+                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                        if (host.session.isSeated.value) {
+                            host.session.standUp()
+                        } else {
+                            val hit = renderer.pickCenter()
+                            val targetId = resolveSitTargetId(hit)
+                            if (hit != null && targetId != null) {
                                 val sitOffset = WorldPicker.localSitOffset(hit, host.session.scene)
-                                host.session.sitOn(id, sitOffset)
+                                host.session.sitOn(targetId, sitOffset)
                             }
                         }
                     }
@@ -949,6 +962,7 @@ fun WorldScreen(
         var lastMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK
         var lastAvatarYaw = host.session.bodyYawRadians
         var cameraTurnPulseActive = false
+        decoupledYawState.reset(lastAvatarYaw)
         while (true) {
             val stepMs = if (host.batterySaverEnabled.value || renderer.stats.targetFps <= 35) 33L else 16L
             val dt = stepMs / 1000f
@@ -985,20 +999,22 @@ fun WorldScreen(
             val activeCamMode = renderer.cameraRig.mode
             val activeHwTurnAxis = remapHardwareTurnRateForCameraMode(activeCamMode, curAxes.turnYaw)
             val activeTurnRate = when {
-                abs(activeHwTurnAxis) > 0.01f -> activeHwTurnAxis
-                stick.active && abs(stick.turnRate) > 0.01f -> stick.turnRate
+                abs(activeHwTurnAxis) > ANALOG_TURN_THRESHOLD -> activeHwTurnAxis
+                stick.active && abs(stick.turnRate) > ANALOG_TURN_THRESHOLD -> stick.turnRate
                 uiTurn != 0 -> uiTurn.toFloat()
                 else -> 0f
             }
-            var decoupledAvatarYaw = host.session.bodyYawRadians
-            if (abs(activeTurnRate) > 0.01f) {
-                val deltaYaw = activeTurnRate * cfg.turnSpeedRadPerSec * dt
-                if (activeCamMode.couplesAvatarHeading) {
-                    renderer.cameraRig.orbit(deltaYaw = deltaYaw, deltaPitch = 0f)
-                } else {
-                    decoupledAvatarYaw = CameraRig.wrapAngle(decoupledAvatarYaw + deltaYaw)
-                }
+            if (abs(activeTurnRate) > ANALOG_TURN_THRESHOLD && activeCamMode.couplesAvatarHeading) {
+                renderer.cameraRig.orbit(deltaYaw = activeTurnRate * cfg.turnSpeedRadPerSec * dt, deltaPitch = 0f)
             }
+            val decoupledAvatarYaw = decoupledYawState.step(
+                sessionBodyYaw = host.session.bodyYawRadians,
+                coupled = activeCamMode.couplesAvatarHeading,
+                activeTurnRate = activeTurnRate,
+                turnSpeedRadPerSec = cfg.turnSpeedRadPerSec,
+                dt = dt,
+                decoupledTurnActive = abs(activeTurnRate) > ANALOG_TURN_THRESHOLD || stepTurn != 0,
+            )
             val activeZoomRate = if (abs(curAxes.zoomDelta) > 0.01f) curAxes.zoomDelta else uiZoom
             if (abs(activeZoomRate) > 0.01f) {
                 renderer.cameraRig.zoom(-activeZoomRate * 12f * dt)
@@ -1011,11 +1027,7 @@ fun WorldScreen(
                 else -> stepFwd
             }
             val touchStrafe = if (stick.active && stick.strafeDir != 0) stick.strafeDir else stepStrafe
-            val stickTurnDir = when {
-                stick.turnRate > 0.2f -> 1
-                stick.turnRate < -0.2f -> -1
-                else -> 0
-            }
+            val stickTurnDir = analogTurnDirection(stick.turnRate)
             val touchTurn = when {
                 stick.active && stickTurnDir != 0 -> stickTurnDir
                 uiTurn != 0 -> uiTurn
@@ -1039,7 +1051,7 @@ fun WorldScreen(
             val hwFwd = if (curAxes.moveForward > 0.01f) 1 else if (curAxes.moveForward < -0.01f) -1 else 0
             val hwStrafe = if (remappedHw.strafeAxis > 0.01f) 1 else if (remappedHw.strafeAxis < -0.01f) -1 else 0
             val hwUp = if (curAxes.moveUp > 0.01f) 1 else if (curAxes.moveUp < -0.01f) -1 else 0
-            val hwTurn = if (remappedHw.turnAxis > 0.01f) 1 else if (remappedHw.turnAxis < -0.01f) -1 else 0
+            val hwTurn = analogTurnDirection(remappedHw.turnAxis)
 
             val fwd = if (hwFwd != 0) hwFwd else touchFwd
             val strafe = if (hwStrafe != 0) hwStrafe else touchStrafe
@@ -1092,6 +1104,7 @@ fun WorldScreen(
                     turn = step.effectiveTurn,
                     mouselook = isMouselook,
                 )
+                decoupledYawState.onDispatched(step.avatarYaw)
             }
 
             statsAccumMs += stepMs
@@ -1316,6 +1329,20 @@ fun WorldScreen(
                 Modifier
                     .fillMaxSize()
                     .then(hudInsetModifier)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                            waitForUpOrCancellation(pass = PointerEventPass.Final)
+                            if (shouldRestoreViewportFocusAfterHudTouch(
+                                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                                    anyOverlayOpen = currentAnyOverlayOpen,
+                                    textInputFocused = host.worldInput.textInputFocused,
+                                )
+                            ) {
+                                hudTouchRestoreNonce++
+                            }
+                        }
+                    }
                     .onFocusChanged { focusState ->
                         composeHudFocused = focusState.hasFocus
                         if (!focusState.hasFocus) {
@@ -3166,6 +3193,18 @@ fun WorldScreen(
                     focusRequester = worldChatFocusRequester,
                     onOpenFullChat = onFocusChat,
                     onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
+                    onDismissed = {
+                        if (shouldRestoreViewportFocusAfterChatDismissal(
+                                isActive = isActive,
+                                anyOverlayOpen = anyOverlayOpen,
+                                textInputFocused = host.worldInput.textInputFocused,
+                                isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                                composeHudFocused = composeHudFocused,
+                            )
+                        ) {
+                            requestViewportFocus(clearComposeFocus = true)
+                        }
+                    },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 8.dp, vertical = 6.dp)
@@ -3288,7 +3327,7 @@ private fun BoxScope.WorldMinimapAndAutopilotHud(
             rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap(),
             rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation(),
             onTapWalk = { x, y ->
-                host.startWalkToWaypoint(x, y, selfPosVec.z, label = "Mini-Map")
+                host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
             },
             onLongPressTeleport = { x, y ->
                 host.session.teleportLocal(x, y, selfPosVec.z)
@@ -3336,6 +3375,24 @@ internal fun remapHardwareMoveAxesForCameraMode(
     )
 }
 
+internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {
+    if (hit == null || hit.isAvatar) return null
+    return hit.fullId ?: hit.obj.fullId
+}
+
+internal fun shouldRestoreViewportFocusAfterHudTouch(
+    isTouchMode: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+): Boolean = isTouchMode && !anyOverlayOpen && !textInputFocused
+
+internal fun shouldRestoreViewportFocusAfterChatDismissal(
+    isActive: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+    isTouchMode: Boolean,
+    composeHudFocused: Boolean,
+): Boolean = isActive && !anyOverlayOpen && !textInputFocused && (isTouchMode || !composeHudFocused)
 private const val STEP_NUDGE_MS = 350L
 private const val STEP_TURN_RAD = 0.28f
 private const val KEY_TAP_PULSE_MS = 160L
