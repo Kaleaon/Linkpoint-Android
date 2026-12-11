@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -27,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,6 +36,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -150,7 +151,7 @@ fun GridSplashPanel(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "Start destination selected",
+                            stringResource(R.string.shell_grid_splash_start_destination_selected),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                         )
@@ -161,7 +162,7 @@ fun GridSplashPanel(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    TextButton(onClick = onClearDestination) { Text("Clear") }
+                    TextButton(onClick = onClearDestination) { Text(stringResource(R.string.shell_bug_report_clear)) }
                 }
             }
         }
@@ -170,13 +171,13 @@ fun GridSplashPanel(
             GridSplashTab.SPLASH -> {
                 if (splashTargetUrl.isBlank()) {
                     Text(
-                        "This grid does not publish a web splash page. Check the Grid Info tab for live grid endpoints.",
+                        stringResource(R.string.shell_grid_splash_this_grid_does_not_publish),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
                 } else {
                     Text(
-                        "Tap any destination or SLurl link below to set your login region.",
+                        stringResource(R.string.shell_grid_splash_tap_any_destination_or_slurl),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -194,13 +195,13 @@ fun GridSplashPanel(
             GridSplashTab.DESTINATIONS -> {
                 if (destinationsTargetUrl.isBlank()) {
                     Text(
-                        "No Destinations Guide URL is configured for ${grid.label}.",
+                        stringResource(R.string.shell_grid_splash_no_destinations_guide_url_is, grid.label),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
                 } else {
                     Text(
-                        "Tap \"Visit this location\" or any secondlife:// / hop:// link to start there on login.",
+                        stringResource(R.string.shell_grid_splash_tap_visit_this_location_or),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -239,7 +240,7 @@ private fun GridInfoDetails(
         if (loading) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                Text("Querying live grid status…", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.shell_grid_splash_querying_live_grid_status), style = MaterialTheme.typography.labelMedium)
             }
         }
         ThemedSectionTitle("Live Grid Status")
@@ -261,10 +262,11 @@ private fun GridInfoDetails(
                     "minor", "major", "critical" -> cs.error
                     else -> cs.onSurfaceVariant
                 }
-                Text("Status: $statusText", style = MaterialTheme.typography.bodySmall, color = statusColor)
-                if (!info?.error.isNullOrBlank()) {
+                Text(stringResource(R.string.shell_grid_splash_status, statusText), style = MaterialTheme.typography.bodySmall, color = statusColor)
+                val splashError = info?.error
+                if (!splashError.isNullOrBlank()) {
                     Text(
-                        "Note: ${info.error}",
+                        stringResource(R.string.shell_grid_splash_note, splashError),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -303,7 +305,7 @@ private fun GridInfoDetails(
         ) {
             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Refresh Live Grid Info")
+            Text(stringResource(R.string.shell_grid_splash_refresh_live_grid_info))
         }
     }
 }
@@ -373,7 +375,7 @@ private fun SlurlWebView(
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
-                        Text("Reload")
+                        Text(stringResource(R.string.shell_grid_splash_reload))
                     }
                     Button(
                         onClick = {
@@ -385,7 +387,7 @@ private fun SlurlWebView(
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
-                        Text("Open in Browser")
+                        Text(stringResource(R.string.shell_grid_splash_open_in_browser))
                     }
                 }
             }
@@ -399,9 +401,7 @@ private fun SlurlWebView(
             factory = { ctx ->
                 WebView(ctx).apply {
                     webViewRef = this
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
-                    }
+                    setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -428,9 +428,7 @@ private fun SlurlWebView(
                             error: WebResourceError?,
                         ) {
                             if (request?.isForMainFrame == true) {
-                                val desc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                    error?.description?.toString().orEmpty()
-                                } else ""
+                                val desc = error?.description?.toString().orEmpty()
                                 crashOrErrorMessage = desc.ifBlank { "Unable to load web preview" }
                             }
                         }

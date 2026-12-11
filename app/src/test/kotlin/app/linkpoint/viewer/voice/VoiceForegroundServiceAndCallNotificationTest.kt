@@ -38,7 +38,7 @@ class VoiceForegroundServiceAndCallNotificationTest {
 
         assertTrue(state.microphonePromoted)
         assertEquals(
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
             state.foregroundServiceType,
         )
         assertTrue(state.showVoiceCallActions)
@@ -62,7 +62,7 @@ class VoiceForegroundServiceAndCallNotificationTest {
         )
 
         assertFalse(state.microphonePromoted)
-        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, state.foregroundServiceType)
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, state.foregroundServiceType)
         assertEquals(0, state.foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         assertTrue(state.showVoiceCallActions)
         assertEquals("Unmute", state.muteActionLabel)
@@ -104,12 +104,12 @@ class VoiceForegroundServiceAndCallNotificationTest {
         assertFalse(endedState.microphonePromoted)
         assertFalse(endedState.showVoiceCallActions)
         assertNull(endedState.muteActionLabel)
-        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, demoted)
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, demoted)
         assertEquals(0, demoted and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         assertEquals(
             listOf(
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
             ),
             appliedTypes,
         )
@@ -118,7 +118,7 @@ class VoiceForegroundServiceAndCallNotificationTest {
     @Test
     fun `SecurityException on Android 14 microphone FGS falls back cleanly to non-microphone type`() {
         val startedTypes = mutableListOf<Int>()
-        val requested = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or
+        val requested = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
 
@@ -132,7 +132,7 @@ class VoiceForegroundServiceAndCallNotificationTest {
             startedTypes += fgsType
         }
 
-        val expectedFallback = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or
+        val expectedFallback = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
         assertEquals(expectedFallback, applied)
         assertEquals(listOf(expectedFallback), startedTypes)
