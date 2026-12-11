@@ -5,6 +5,10 @@
     <string name="tab_map">Map</string>
     <string name="tab_world">World</string>
     <string name="tab_more">More</string>
+    <plurals name="shell_tab_unread_count">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
     <string name="more_section_avatar_creation">Avatar &amp; Creation</string>
     <string name="more_section_world_social">World &amp; Social</string>
     <string name="more_section_viewer_system">Viewer &amp; System</string>
