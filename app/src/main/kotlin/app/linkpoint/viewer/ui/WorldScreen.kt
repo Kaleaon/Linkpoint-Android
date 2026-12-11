@@ -356,6 +356,8 @@ fun WorldScreen(
     }
 
     val isSeated by host.session.isSeated.collectAsState()
+    val isFlying by host.session.isFlying.collectAsState()
+    val parcelAllowsFly by host.session.parcelAllowsFly.collectAsState()
     val quickTouch by host.quickTouchEnabled.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -644,7 +646,7 @@ fun WorldScreen(
                 renderer.start()
             } else {
                 host.worldInput.clearHeld()
-                host.session.setMovement(0, 0)
+                host.session.haltMovement()
                 diagnosticPickMode = false
                 renderer.diagnosticPickMode = false
                 if (shouldWarmInBackground) {
@@ -666,7 +668,7 @@ fun WorldScreen(
             owner.lifecycle.removeObserver(obs)
             host.worldInput.worldActive = false
             host.worldInput.clearHeld()
-            host.session.setMovement(0, 0)
+            host.session.haltMovement()
             renderer.stop()
         }
     }
@@ -678,7 +680,7 @@ fun WorldScreen(
             host.worldInput.overlayOpen = false
             host.worldInput.viewportFocused = true
             host.worldInput.clearHeld()
-            host.session.setMovement(0, 0)
+            host.session.haltMovement()
             renderer.diagnosticPickMode = false
             renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
@@ -686,7 +688,6 @@ fun WorldScreen(
         }
     }
 
-    var fly by remember { mutableStateOf(false) }
     var stats by remember { mutableStateOf(renderer.stats) }
     var wornHuds by remember { mutableStateOf(renderer.wornHuds) }
     var displayedHud by remember { mutableStateOf(renderer.displayedHudId) }
@@ -728,6 +729,12 @@ fun WorldScreen(
     var strafeStepJob by remember { mutableStateOf<Job?>(null) }
     var turnStepJob by remember { mutableStateOf<Job?>(null) }
     var upStepJob by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(isFlying) {
+        if (!isFlying) {
+            upStepJob?.cancel()
+            stepUp = 0
+        }
+    }
 
     fun pulseForwardStep(dir: Int, durationMs: Long = STEP_NUDGE_MS) {
         fwdStepJob?.cancel()
@@ -758,7 +765,7 @@ fun WorldScreen(
                     strafe = 0,
                     up = 0,
                     yaw = nextYaw,
-                    fly = fly,
+                    fly = host.session.isFlying.value,
                     fast = host.session.alwaysRun.value,
                     turn = dir,
                     mouselook = false,
@@ -806,8 +813,9 @@ fun WorldScreen(
         host.worldInput.actions.collect { action ->
             when (action) {
                 WorldAction.TOGGLE_FLY -> {
-                    fly = !fly
-                    if (!fly) {
+                    val nextFly = !host.session.isFlying.value
+                    host.session.setFlying(nextFly)
+                    if (!nextFly) {
                         upStepJob?.cancel()
                         stepUp = 0
                     }
@@ -873,7 +881,7 @@ fun WorldScreen(
             stepTurn = 0
             stepUp = 0
             host.worldInput.clearHeld()
-            host.session.setMovement(0, 0)
+            host.session.haltMovement()
             return@LaunchedEffect
         }
         var statsAccumMs = 0L
@@ -882,7 +890,7 @@ fun WorldScreen(
         var lastStrafe = 0
         var lastUp = 0
         var lastTurn = 0
-        var lastFly = fly
+        var lastFly = host.session.isFlying.value
         var lastFast = false
         var lastMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK
         var lastAvatarYaw = host.session.bodyYawRadians
@@ -950,16 +958,17 @@ fun WorldScreen(
                 uiTurn != 0 -> uiTurn
                 else -> stepTurn
             }
+            val currentFly = host.session.isFlying.value
             val touchUp = when {
-                fly && upPressed && !downPressed -> 1
-                fly && downPressed && !upPressed -> -1
+                currentFly && upPressed && !downPressed -> 1
+                currentFly && downPressed && !upPressed -> -1
                 else -> stepUp
             }
 
-            val hwFwd = if (curAxes.moveForward > 0.2f) 1 else if (curAxes.moveForward < -0.2f) -1 else 0
-            val hwStrafe = if (curAxes.moveStrafe > 0.2f) 1 else if (curAxes.moveStrafe < -0.2f) -1 else 0
-            val hwUp = if (curAxes.moveUp > 0.2f) 1 else if (curAxes.moveUp < -0.2f) -1 else 0
-            val hwTurn = if (curAxes.turnYaw > 0.2f) 1 else if (curAxes.turnYaw < -0.2f) -1 else 0
+            val hwFwd = if (curAxes.moveForward > 0.01f) 1 else if (curAxes.moveForward < -0.01f) -1 else 0
+            val hwStrafe = if (curAxes.moveStrafe > 0.01f) 1 else if (curAxes.moveStrafe < -0.01f) -1 else 0
+            val hwUp = if (curAxes.moveUp > 0.01f) 1 else if (curAxes.moveUp < -0.01f) -1 else 0
+            val hwTurn = if (curAxes.turnYaw > 0.01f) 1 else if (curAxes.turnYaw < -0.01f) -1 else 0
 
             val fwd = if (hwFwd != 0) hwFwd else touchFwd
             val strafe = if (hwStrafe != 0) hwStrafe else touchStrafe
@@ -973,7 +982,7 @@ fun WorldScreen(
                 strafe != lastStrafe ||
                 vertical != lastUp ||
                 explicitTurn != lastTurn ||
-                fly != lastFly ||
+                currentFly != lastFly ||
                 fastMove != lastFast ||
                 isMouselook != lastMouselook
 
@@ -998,7 +1007,7 @@ fun WorldScreen(
                 lastStrafe = strafe
                 lastUp = vertical
                 lastTurn = explicitTurn
-                lastFly = fly
+                lastFly = currentFly
                 lastFast = fastMove
                 lastMouselook = isMouselook
                 lastAvatarYaw = step.avatarYaw
@@ -1008,7 +1017,7 @@ fun WorldScreen(
                     strafe = strafe,
                     up = vertical,
                     yaw = step.avatarYaw,
-                    fly = fly,
+                    fly = currentFly,
                     fast = fastMove,
                     turn = step.effectiveTurn,
                     mouselook = isMouselook,
@@ -2203,7 +2212,7 @@ fun WorldScreen(
                         }
                     }
 
-                    if (fly) {
+                    if (isFlying) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -2253,12 +2262,12 @@ fun WorldScreen(
                                 .testTag("world_cam_controls_toggle"),
                         )
                         FilterChip(
-                            selected = fly,
+                            selected = isFlying,
                             onClick = {
-                                val nextFly = !fly
+                                val nextFly = !host.session.isFlying.value
                                 LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
-                                fly = nextFly
-                                if (!fly) {
+                                host.session.setFlying(nextFly)
+                                if (!nextFly) {
                                     upStepJob?.cancel()
                                     stepUp = 0
                                 }
@@ -2267,6 +2276,13 @@ fun WorldScreen(
                             label = { Text(stringResource(R.string.world_world_fly)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
+                                .semantics {
+                                    contentDescription = if (!parcelAllowsFly) {
+                                        "Fly (parcel restricts flying)"
+                                    } else {
+                                        "Fly"
+                                    }
+                                }
                                 .testTag("world_fly_chip"),
                         )
                         if (wornHuds.isNotEmpty()) {
@@ -2417,14 +2433,6 @@ fun WorldScreen(
                     ActiveWorldTool.QUICK_PREFS -> QuickPrefsDrawer(
                         host = host,
                         cameraRig = renderer.cameraRig,
-                        isFlying = fly,
-                        onToggleFly = { nextFly ->
-                            fly = nextFly
-                            if (!fly) {
-                                upStepJob?.cancel()
-                                stepUp = 0
-                            }
-                        },
                         onCameraChanged = { camModeLabel = renderer.cameraRig.mode.label },
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
