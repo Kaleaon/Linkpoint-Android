@@ -678,12 +678,12 @@ class TextureFetcher(
                     if (isPreload) {
                         preloadHttpGate.withPermit {
                             httpGate.withPermit {
-                                http.get(url, HEADERS, TIMEOUT_MS)
+                                http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = MAX_TEXTURE_RESPONSE_BYTES)
                             }
                         }
                     } else {
                         httpGate.withPermit {
-                            http.get(url, HEADERS, TIMEOUT_MS)
+                            http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = MAX_TEXTURE_RESPONSE_BYTES)
                         }
                     }
                 }
@@ -746,6 +746,7 @@ class TextureFetcher(
         const val DEFAULT_PRELOAD_MIP_DIM: Int = 64
         const val AVATAR_PRELOAD_MIP_DIM: Int = 128
         const val DEFAULT_MAX_DECODED_CACHE_BYTES: Long = 24L * 1024 * 1024
+        const val MAX_TEXTURE_RESPONSE_BYTES: Int = 32 * 1024 * 1024
         const val DEFAULT_MAX_MIP_CACHE_BYTES: Long = 6L * 1024 * 1024
         private const val DISK_CONCURRENCY: Int = 4
         private const val DEFAULT_HTTP_CONCURRENCY: Int = 8

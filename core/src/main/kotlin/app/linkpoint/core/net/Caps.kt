@@ -59,8 +59,17 @@ object Caps {
         val simulatorFeatures: Map<String, Any?>? = null,
     )
 
+    const val MAX_CAPABILITY_RESPONSE_BYTES: Int = 1 * 1024 * 1024
+
     suspend fun fetchWithFeatures(http: Http, seedUrl: String, names: List<String> = WANTED): SeedResult {
-        val r = http.post(seedUrl, Llsd.toXml(names).toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+        val r = http.post(
+            seedUrl,
+            Llsd.toXml(names).toByteArray(),
+            "application/llsd+xml",
+            mapOf("Accept" to "application/llsd+xml"),
+            30_000,
+            maxResponseBytes = MAX_CAPABILITY_RESPONSE_BYTES,
+        )
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "Seed capability")
         if (!r.ok) throw HttpStatusException(r.status, "Seed capability answered HTTP ${r.status}")
         val map = Llsd.parseXml(r.body).asLlsdMap() ?: return SeedResult(emptyMap(), null)
@@ -102,7 +111,14 @@ class EventQueue(
             }
             try {
                 val req = Llsd.toXml(mapOf("ack" to ack, "done" to false))
-                val r = http.post(url, req.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 100_000)
+                val r = http.post(
+                    url,
+                    req.toByteArray(),
+                    "application/llsd+xml",
+                    mapOf("Accept" to "application/llsd+xml"),
+                    100_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
                 when {
                     r.status == 404 -> {
                         onError("The event queue is gone (HTTP 404)")

@@ -2,6 +2,8 @@ package app.linkpoint.viewer.net
 
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.effectiveResponseCap
+import app.linkpoint.core.net.readBoundedBytes
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -30,8 +32,12 @@ class OkHttpViewerHttp(
         .build(),
 ) : Http {
 
-    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
-        request("GET", url, null, null, headers, timeoutMs)
+    override suspend fun get(
+        url: String,
+        headers: Map<String, String>,
+        timeoutMs: Int,
+        maxResponseBytes: Int,
+    ): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
 
     override suspend fun post(
         url: String,
@@ -39,7 +45,8 @@ class OkHttpViewerHttp(
         contentType: String,
         headers: Map<String, String>,
         timeoutMs: Int,
-    ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs)
+        maxResponseBytes: Int,
+    ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
     override suspend fun put(
         url: String,
@@ -47,13 +54,15 @@ class OkHttpViewerHttp(
         contentType: String,
         headers: Map<String, String>,
         timeoutMs: Int,
-    ): HttpResponse = request("PUT", url, body, contentType, headers, timeoutMs)
+        maxResponseBytes: Int,
+    ): HttpResponse = request("PUT", url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
     override suspend fun delete(
         url: String,
         headers: Map<String, String>,
         timeoutMs: Int,
-    ): HttpResponse = request("DELETE", url, null, null, headers, timeoutMs)
+        maxResponseBytes: Int,
+    ): HttpResponse = request("DELETE", url, null, null, headers, timeoutMs, maxResponseBytes)
 
     override suspend fun request(
         method: String,
@@ -62,7 +71,9 @@ class OkHttpViewerHttp(
         contentType: String?,
         headers: Map<String, String>,
         timeoutMs: Int,
+        maxResponseBytes: Int,
     ): HttpResponse = withContext(Dispatchers.IO) {
+        require(maxResponseBytes >= 0) { "maxResponseBytes must be non-negative: $maxResponseBytes" }
         val upperMethod = method.uppercase()
         val client = baseClient.newBuilder()
             .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
@@ -101,7 +112,16 @@ class OkHttpViewerHttp(
                 override fun onResponse(call: Call, response: Response) {
                     try {
                         val httpResponse = response.use { resp ->
-                            HttpResponse(resp.code, resp.body?.bytes() ?: ByteArray(0))
+                            val effectiveCap = effectiveResponseCap(resp.code, maxResponseBytes)
+                            val respBody = resp.body
+                            val bytes = if (respBody == null) {
+                                ByteArray(0)
+                            } else {
+                                respBody.byteStream().use { stream ->
+                                    readBoundedBytes(stream, respBody.contentLength(), effectiveCap)
+                                }
+                            }
+                            HttpResponse(resp.code, bytes)
                         }
                         if (cont.isActive) cont.resume(httpResponse)
                     } catch (t: Throwable) {

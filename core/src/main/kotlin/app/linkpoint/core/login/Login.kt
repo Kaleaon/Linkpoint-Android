@@ -317,6 +317,9 @@ object LoginClient {
         )
     }
 
+    private const val MAX_XMLRPC_RESPONSE_BYTES: Int = 1 * 1024 * 1024
+    private const val MAX_GRID_INFO_RESPONSE_BYTES: Int = 1 * 1024 * 1024
+
     /** Log in. Throws [LoginFailure] when the grid refuses, or another exception for transport problems. */
     suspend fun login(
         http: Http,
@@ -329,7 +332,14 @@ object LoginClient {
             var params = buildParams(req)
             repeat(4) {
                 val body = XmlRpc.methodCall("login_to_simulator", params).toByteArray(Charsets.UTF_8)
-                val response = http.post(url, body, "text/xml", mapOf("Accept" to "text/xml, application/xml"), stepTimeoutMs)
+                val response = http.post(
+                    url,
+                    body,
+                    "text/xml",
+                    mapOf("Accept" to "text/xml, application/xml"),
+                    stepTimeoutMs,
+                    maxResponseBytes = MAX_XMLRPC_RESPONSE_BYTES,
+                )
                 if (!response.ok) throw java.io.IOException("The login server answered HTTP ${response.status}")
                 val value = try {
                     XmlRpc.parseResponse(response.text)
@@ -525,7 +535,12 @@ object LoginClient {
         val fallbackLoginUrl = normalizeLoginUri(rawUri)
         val probeUrl = gridInfoUrlFor(fallbackLoginUrl)
         val probed = runCatching {
-            val response = http.get(probeUrl, mapOf("Accept" to "application/xml, text/xml"), 10_000)
+            val response = http.get(
+                probeUrl,
+                mapOf("Accept" to "application/xml, text/xml"),
+                10_000,
+                maxResponseBytes = MAX_GRID_INFO_RESPONSE_BYTES,
+            )
             if (response.ok) parseGridInfoXml(response.text) else null
         }.getOrNull()
         val resolvedLoginUrl = probed?.loginUrl?.takeIf { it.isNotEmpty() } ?: fallbackLoginUrl
