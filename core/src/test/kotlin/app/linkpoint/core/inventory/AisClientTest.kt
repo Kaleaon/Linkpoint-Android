@@ -471,6 +471,42 @@ class AisClientTest {
     }
 
     @Test
+    fun testGetItemSendsHttpGetWithLlsdAcceptHeaderAndReturnsBody() = runBlocking {
+        val calls = mutableListOf<Triple<String, String, Map<String, String>>>()
+        val llsdBody = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd><map><key>item_id</key><uuid>11111111-2222-3333-4444-555555555555</uuid></map></llsd>
+        """.trimIndent()
+        val transport = OkHttpAisTransport { method, url, _, headers ->
+            calls += Triple(method, url, headers)
+            AisHttpResponse(200, llsdBody)
+        }
+        val aisClient = AisClient(transport, "http://grid.example/ais/")
+
+        val body = aisClient.getItem("11111111-2222-3333-4444-555555555555")
+        assertEquals(llsdBody, body)
+        assertEquals(1, calls.size)
+        assertEquals("GET", calls[0].first)
+        assertEquals("http://grid.example/ais/item/11111111-2222-3333-4444-555555555555", calls[0].second)
+        assertEquals("application/llsd+xml", calls[0].third["Accept"])
+    }
+
+    @Test
+    fun testGetItemThrowsHttpExceptionOn404() = runBlocking {
+        val transport = OkHttpAisTransport { _, _, _, _ ->
+            AisHttpResponse(404, "Not Found")
+        }
+        val aisClient = AisClient(transport, "http://grid.example/ais")
+
+        try {
+            aisClient.getItem("missing-item-id")
+            fail("Expected AisHttpException for GET HTTP 404")
+        } catch (e: AisHttpException) {
+            assertEquals(404, e.statusCode)
+        }
+    }
+
+    @Test
     fun createLinkExtractsNewLinkIdAndRejectsBlankOrTargetIdResponses() = runBlocking {
         val targetId = "11111111-2222-3333-4444-555555555555"
         val serverLinkId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"

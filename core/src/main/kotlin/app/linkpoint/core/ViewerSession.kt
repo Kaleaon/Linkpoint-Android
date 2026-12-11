@@ -23,8 +23,17 @@ import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import app.linkpoint.core.llsd.Llsd
@@ -5399,18 +5408,28 @@ class ViewerSession(
     /** Resolve an `AT_LINK` (`assetType == 24`) inventory entry to its underlying target item (or synthesize an unwrapped target when not yet loaded). */
     private fun resolveLinkedItem(item: InventoryItem, inv: InventoryState = _inventory.value): InventoryItem {
         if (item.assetType != AT_LINK) return item
-        val targetId = item.assetId ?: return item
-        inv.findItem(targetId)?.let { return it }
-        val inferredAssetType = when (item.invType) {
-            18 -> if (WearableType.fromCode(item.flags and 0xFF)?.isBodyPart == true) 13 else 5
-            6 -> 6
-            else -> item.assetType
+        val resolved = inv.resolveItem(item)
+        if (resolved.assetType != AT_LINK) return resolved
+        val targetId = inv.linkTargetId(item)
+        if (targetId == resolved.id && resolved.assetId == null) return resolved
+        val worn = _wornWearables.value.values.firstOrNull { it.itemId == targetId }
+        val inferredAssetType = when {
+            worn != null -> if (worn.wearableType.isBodyPart) 13 else 5
+            resolved.invType == 18 -> {
+                val code = resolved.flags and 0xFF
+                if (code in 1..16) {
+                    if (WearableType.fromCode(code)?.isBodyPart == true) 13 else 5
+                } else {
+                    AT_LINK
+                }
+            }
+            else -> inv.effectiveAssetType(resolved)
         }
-        val knownAssetId = _wornWearables.value.values.firstOrNull { it.itemId == targetId }?.assetId
-        return item.copy(
+        return resolved.copy(
             id = targetId,
             assetType = inferredAssetType,
-            assetId = knownAssetId,
+            assetId = worn?.assetId,
+            flags = worn?.wearableType?.code ?: resolved.flags,
         )
     }
 
@@ -5443,7 +5462,14 @@ class ViewerSession(
         return when (resolved.assetType) {
             13 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { it.isBodyPart } ?: WearableType.SHAPE
             5 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { !it.isBodyPart } ?: WearableType.SHIRT
-            AT_LINK -> if (resolved.invType == 18) WearableType.fromCode(resolved.flags and 0xFF) else null
+            AT_LINK -> {
+                if (resolved.invType == 18) {
+                    val code = resolved.flags and 0xFF
+                    if (code in 1..16) WearableType.fromCode(code) else null
+                } else {
+                    null
+                }
+            }
             else -> null
         }
     }
@@ -5974,6 +6000,12 @@ class ViewerSession(
         }
         val layerName = slot.name.lowercase()
         val existingInSlot = _wornWearables.value[slot]
+        val resolvedAssetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
+        val effectiveAssetId = resolvedAssetId
+            ?: existingInSlot?.takeIf { it.itemId == resolved.id }?.assetId?.takeUnless { it == Messages.NULL_UUID }
+        if (effectiveAssetId == null && (item.assetType == AT_LINK || slot.isBodyPart || (existingInSlot != null && existingInSlot.assetId != Messages.NULL_UUID))) {
+            return false
+        }
         if (!rlva.canAddOutfit(layerName) || (existingInSlot != null && !rlva.canRemoveOutfit(layerName))) {
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
             return false
@@ -5982,7 +6014,7 @@ class ViewerSession(
         updated[slot] = WornWearable(
             wearableType = slot,
             itemId = resolved.id,
-            assetId = resolved.assetId ?: Messages.NULL_UUID,
+            assetId = effectiveAssetId ?: Messages.NULL_UUID,
             name = resolved.name.ifBlank { slot.label },
         )
         _wornWearables.value = updated
@@ -6127,6 +6159,22 @@ class ViewerSession(
             }
         }
 
+        val initialInv = _inventory.value
+        val unloadedLinkTargets = initialInv.items[folderId].orEmpty()
+            .asSequence()
+            .filter { it.assetType == AT_LINK }
+            .mapNotNull { it.assetId }
+            .filter { it != Messages.NULL_UUID && initialInv.findItem(it) == null }
+            .distinct()
+            .toList()
+        if (unloadedLinkTargets.isNotEmpty()) {
+            try {
+                fetchInventoryItems(unloadedLinkTargets)
+            } catch (_: Exception) {
+                // Best-effort prefetch; unresolved links are guarded below.
+            }
+        }
+
         val inv = _inventory.value
         val folderItems = inv.items[folderId].orEmpty()
         val wearableItems = mutableListOf<Pair<WearableType, InventoryItem>>()
@@ -6186,6 +6234,16 @@ class ViewerSession(
             }
             val targetId = inv.linkTargetId(item)
             val resolved = inv.resolveItem(item)
+            val resolvedAssetId = if (resolved.assetType == AT_LINK) {
+                null
+            } else {
+                resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
+            }
+            val effectiveAssetId = resolvedAssetId
+                ?: prev?.takeIf { it.itemId == targetId }?.assetId?.takeUnless { it == Messages.NULL_UUID }
+            if (effectiveAssetId == null && (slot.isBodyPart || (prev != null && prev.assetId != Messages.NULL_UUID))) {
+                continue
+            }
             if (prev != null && prev.itemId != targetId) {
                 removedWearableIds += prev.itemId
             } else if (prev?.itemId == targetId) {
@@ -6194,7 +6252,7 @@ class ViewerSession(
             updatedWearables[slot] = WornWearable(
                 wearableType = slot,
                 itemId = targetId,
-                assetId = if (resolved.assetType == AT_LINK) Messages.NULL_UUID else (resolved.assetId ?: Messages.NULL_UUID),
+                assetId = effectiveAssetId ?: Messages.NULL_UUID,
                 name = resolved.name.ifBlank { slot.label },
             )
             appliedWearableItems += item
@@ -6496,12 +6554,14 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
             return 0
         }
-        val items = _inventory.value.items[folderId].orEmpty().map { resolveLinkedItem(it) }
+        val inv = _inventory.value
+        val rawItems = inv.items[folderId].orEmpty()
         val updatedWearables = LinkedHashMap(_wornWearables.value)
         val appliedWearables = mutableListOf<InventoryItem>()
         val replacedIds = HashSet<UUID>()
         val attachments = mutableListOf<InventoryItem>()
-        for (item in items) {
+        for (rawItem in rawItems) {
+            val item = resolveLinkedItem(rawItem, inv)
             val slot = resolveWearableType(item)
             when {
                 slot != null -> {
@@ -6510,11 +6570,17 @@ class ViewerSession(
                     if (!rlva.canAddOutfit(layerName) || (prev != null && !rlva.canRemoveOutfit(layerName))) {
                         continue
                     }
+                    val resolvedAssetId = item.assetId?.takeUnless { it == Messages.NULL_UUID }
+                    val effectiveAssetId = resolvedAssetId
+                        ?: prev?.takeIf { it.itemId == item.id }?.assetId?.takeUnless { it == Messages.NULL_UUID }
+                    if (effectiveAssetId == null && (rawItem.assetType == AT_LINK || slot.isBodyPart || (prev != null && prev.assetId != Messages.NULL_UUID))) {
+                        continue
+                    }
                     if (prev != null && prev.itemId != item.id) replacedIds += prev.itemId
                     updatedWearables[slot] = WornWearable(
                         wearableType = slot,
                         itemId = item.id,
-                        assetId = item.assetId ?: Messages.NULL_UUID,
+                        assetId = effectiveAssetId ?: Messages.NULL_UUID,
                         name = item.name.ifBlank { slot.label },
                     )
                     appliedWearables += item
@@ -8862,6 +8928,19 @@ class ViewerSession(
         else -> -1
     }
 
+    private fun jsonElementToAny(element: JsonElement): Any? = when (element) {
+        is JsonNull -> null
+        is JsonPrimitive -> when {
+            element.isString -> element.content
+            element.booleanOrNull != null -> element.booleanOrNull
+            element.longOrNull != null -> element.longOrNull
+            element.doubleOrNull != null -> element.doubleOrNull
+            else -> element.content
+        }
+        is JsonObject -> element.mapValues { (_, v) -> jsonElementToAny(v) }
+        is JsonArray -> element.map { jsonElementToAny(it) }
+    }
+
     private fun parseLlsdUuid(value: Any?): UUID? = when (value) {
         is UUID -> value
         is String -> value.trim().takeIf { it.isNotEmpty() }?.let { raw ->
@@ -8886,6 +8965,202 @@ class ViewerSession(
                 UUID(it.mostSignificantBits xor key.mostSignificantBits, it.leastSignificantBits xor key.leastSignificantBits)
             }
             ?.takeUnless { it == Llsd.NIL_UUID }
+    }
+
+    private fun parseLlsdInventoryItem(
+        im: Map<String, Any?>,
+        requiredParentId: UUID? = null,
+        fallbackItemId: UUID? = null,
+    ): InventoryItem? {
+        val itemId = firstNonNilLlsdUuid(im, "item_id", "id")
+            ?: fallbackItemId?.takeUnless { it == Llsd.NIL_UUID }
+            ?: return null
+        val itemParentId = parseLlsdUuid(im["parent_id"])
+            ?: requiredParentId
+            ?: parseLlsdUuid(im["category_id"])
+            ?: _inventory.value.rootId
+            ?: Messages.NULL_UUID
+        if (requiredParentId != null && itemParentId != requiredParentId) {
+            return null
+        }
+        val assetType = parseInventoryType(im["type"], ::inventoryAssetType)
+        val inventoryType = parseInventoryType(im["inv_type"], ::inventoryType)
+            .takeIf { it >= 0 } ?: defaultInventoryType(assetType)
+        val perms = im["permissions"].asLlsdMap()
+        val sale = im["sale_info"].asLlsdMap()
+        val creatorId = parseLlsdUuid(perms?.get("creator_id")) ?: Messages.NULL_UUID
+        val ownerId = parseLlsdUuid(perms?.get("owner_id")) ?: agentId
+        val lastOwnerId = parseLlsdUuid(perms?.get("last_owner_id")) ?: Messages.NULL_UUID
+        val groupId = parseLlsdUuid(perms?.get("group_id")) ?: Messages.NULL_UUID
+        val groupOwned = (perms?.get("is_owner_group") as? Boolean) ?: false
+        val baseMask = ((perms?.get("base_mask") as? Number)?.toLong() ?: 0x7FFFFFFFL) and 0xFFFFFFFFL
+        val ownerMask = ((perms?.get("owner_mask") as? Number)?.toLong() ?: 0x7FFFFFFFL) and 0xFFFFFFFFL
+        val groupMask = ((perms?.get("group_mask") as? Number)?.toLong() ?: 0L) and 0xFFFFFFFFL
+        val everyoneMask = ((perms?.get("everyone_mask") as? Number)?.toLong() ?: 0L) and 0xFFFFFFFFL
+        val nextOwnerMask = ((perms?.get("next_owner_mask") as? Number)?.toLong() ?: 0x7FFFFFFFL) and 0xFFFFFFFFL
+        val saleType = parseSaleType(sale?.get("sale_type"))
+        val salePrice = (sale?.get("sale_price") as? Number)?.toInt() ?: 0
+        val creationDate = parseCreationDate(im["created_at"])
+        val flags = (im["flags"] as? Number)?.toInt() ?: 0
+        val assetId = inventoryAssetId(im)
+        val parsedCrc = ((im["crc"] as? Number)?.toLong() ?: 0L) and 0xFFFFFFFFL
+        val computedCrc = if (parsedCrc != 0L) {
+            parsedCrc
+        } else {
+            InventoryItem.computeCrc32(
+                itemId = itemId,
+                parentId = itemParentId,
+                creatorId = creatorId,
+                ownerId = ownerId,
+                lastOwnerId = lastOwnerId,
+                groupId = groupId,
+                baseMask = baseMask,
+                ownerMask = ownerMask,
+                everyoneMask = everyoneMask,
+                groupMask = groupMask,
+                nextOwnerMask = nextOwnerMask,
+                assetId = assetId ?: Messages.NULL_UUID,
+                assetType = assetType,
+                invType = inventoryType,
+                flags = flags,
+                salePrice = salePrice,
+                saleType = saleType,
+                creationDate = creationDate,
+            )
+        }
+        return InventoryItem(
+            id = itemId,
+            parentId = itemParentId,
+            name = im["name"]?.toString() ?: "",
+            assetType = assetType,
+            invType = inventoryType,
+            description = im["desc"]?.toString() ?: "",
+            assetId = assetId,
+            flags = flags,
+            creatorId = creatorId,
+            ownerId = ownerId,
+            lastOwnerId = lastOwnerId,
+            groupId = groupId,
+            groupOwned = groupOwned,
+            baseMask = baseMask,
+            ownerMask = ownerMask,
+            groupMask = groupMask,
+            everyoneMask = everyoneMask,
+            nextOwnerMask = nextOwnerMask,
+            saleType = saleType,
+            salePrice = salePrice,
+            creationDate = creationDate,
+            crc32 = computedCrc,
+        )
+    }
+
+    private fun parseAisItemResponse(body: String, requestedItemId: UUID): InventoryItem? {
+        val trimmed = body.trimStart()
+        if (trimmed.isEmpty()) return null
+        val root: Map<String, Any?> = when {
+            trimmed.startsWith("<") -> runCatching {
+                Llsd.parseXml(trimmed.toByteArray(Charsets.UTF_8)).asLlsdMap()
+            }.getOrNull() ?: return null
+            trimmed.startsWith("{") -> runCatching {
+                val parsed = Json.parseToJsonElement(trimmed)
+                (parsed as? JsonObject)?.let { jsonElementToAny(it).asLlsdMap() }
+            }.getOrNull() ?: return null
+            else -> return null
+        }
+        val candidateMaps = ArrayList<Map<String, Any?>>()
+        if ("item_id" in root || "asset_id" in root || "type" in root) {
+            candidateMaps += root
+        }
+        root["items"].asLlsdList()?.forEach { it.asLlsdMap()?.let(candidateMaps::add) }
+        val embedded = root["_embedded"].asLlsdMap()
+        when (val embeddedItems = embedded?.get("items")) {
+            is List<*> -> embeddedItems.forEach { it.asLlsdMap()?.let(candidateMaps::add) }
+            is Map<*, *> -> {
+                embeddedItems[requestedItemId.toString()].asLlsdMap()?.let(candidateMaps::add)
+                embeddedItems.values.forEach { it.asLlsdMap()?.let(candidateMaps::add) }
+            }
+        }
+        val parsedItems = candidateMaps.mapNotNull {
+            parseLlsdInventoryItem(it, requiredParentId = null, fallbackItemId = requestedItemId)
+        }
+        return parsedItems.firstOrNull { it.id == requestedItemId } ?: parsedItems.firstOrNull()
+    }
+
+    /**
+     * Fetch individual unloaded inventory items by ID through `FetchInventory2` (batched), falling
+     * back to AISv3 `GET /item/{id}` when `FetchInventory2` is unavailable or leaves items unresolved.
+     * Merges fetched items into [_inventory] without marking their parent folders as loaded.
+     */
+    suspend fun fetchInventoryItems(itemIds: Collection<UUID>): List<InventoryItem> {
+        requireConnected()
+        val inv = _inventory.value
+        val missingIds = itemIds
+            .asSequence()
+            .filter { it != Messages.NULL_UUID && inv.findItem(it) == null }
+            .distinct()
+            .toList()
+        if (missingIds.isEmpty()) return emptyList()
+
+        val remaining = LinkedHashSet<UUID>(missingIds)
+        val fetched = ArrayList<InventoryItem>()
+
+        val fetchCap = _capabilities.value["FetchInventory2"]?.takeIf { it.isNotBlank() }
+        if (fetchCap != null) {
+            for (batch in missingIds.chunked(50)) {
+                val request = Llsd.toXml(
+                    mapOf(
+                        "items" to batch.map { id ->
+                            mapOf("item_id" to id, "owner_id" to agentId)
+                        },
+                    ),
+                )
+                val parsedBatch = runCatching {
+                    val r = http.post(
+                        fetchCap,
+                        request.toByteArray(),
+                        "application/llsd+xml",
+                        mapOf("Accept" to "application/llsd+xml"),
+                        60_000,
+                    )
+                    if (!r.ok) return@runCatching emptyList<InventoryItem>()
+                    val response = Llsd.parseXml(r.body).asLlsdMap() ?: return@runCatching emptyList<InventoryItem>()
+                    response["items"].asLlsdList().orEmpty().mapNotNull { entry ->
+                        entry.asLlsdMap()?.let { parseLlsdInventoryItem(it, requiredParentId = null) }
+                    }
+                }.getOrDefault(emptyList())
+                for (item in parsedBatch) {
+                    fetched += item
+                    remaining.remove(item.id)
+                }
+            }
+        }
+
+        if (remaining.isNotEmpty()) {
+            val aisUrl = _capabilities.value["InventoryAPIv3"]?.takeIf { it.isNotBlank() }
+            if (aisUrl != null) {
+                val aisClient = AisClient(HttpAisTransport(http), aisUrl)
+                for (id in remaining.toList()) {
+                    val body = runCatching { aisClient.getItem(id.toString()) }.getOrNull() ?: continue
+                    val parsed = parseAisItemResponse(body, id) ?: continue
+                    fetched += parsed
+                    remaining.remove(id)
+                }
+            }
+        }
+
+        if (fetched.isNotEmpty()) {
+            _inventory.update { st ->
+                val nextItems = LinkedHashMap<UUID, List<InventoryItem>>(st.items)
+                for (item in fetched) {
+                    val existing = nextItems[item.parentId].orEmpty()
+                    val merged = (existing.filterNot { it.id == item.id } + item)
+                        .sortedBy { it.name.lowercase() }
+                    nextItems[item.parentId] = merged
+                }
+                st.copy(items = nextItems)
+            }
+        }
+        return fetched
     }
 
     /** Fetch the contents of one inventory folder through the region's inventory capability. */
@@ -8953,85 +9228,12 @@ class ViewerSession(
             }
             newItems[fid] = items.mapNotNull { item ->
                 val im = item.asLlsdMap()
-                val itemId = im?.let { firstNonNilLlsdUuid(it, "item_id", "id") }
-                if (im == null || itemId == null) {
+                val parsed = im?.let { parseLlsdInventoryItem(it, requiredParentId = fid) }
+                if (parsed == null) {
                     skippedRecords++
                     return@mapNotNull null
                 }
-                val itemParentId = parseLlsdUuid(im["parent_id"]) ?: fid
-                if (itemParentId != fid) {
-                    skippedRecords++
-                    return@mapNotNull null
-                }
-                val assetType = parseInventoryType(im["type"], ::inventoryAssetType)
-                val inventoryType = parseInventoryType(im["inv_type"], ::inventoryType)
-                    .takeIf { it >= 0 } ?: defaultInventoryType(assetType)
-                val perms = im["permissions"].asLlsdMap()
-                val sale = im["sale_info"].asLlsdMap()
-                val creatorId = (perms?.get("creator_id") as? UUID) ?: Messages.NULL_UUID
-                val ownerId = (perms?.get("owner_id") as? UUID) ?: agentId
-                val lastOwnerId = (perms?.get("last_owner_id") as? UUID) ?: Messages.NULL_UUID
-                val groupId = (perms?.get("group_id") as? UUID) ?: Messages.NULL_UUID
-                val groupOwned = (perms?.get("is_owner_group") as? Boolean) ?: false
-                val baseMask = ((perms?.get("base_mask") as? Number)?.toLong() ?: 0x7FFFFFFFL) and 0xFFFFFFFFL
-                val ownerMask = ((perms?.get("owner_mask") as? Number)?.toLong() ?: 0x7FFFFFFFL) and 0xFFFFFFFFL
-                val groupMask = ((perms?.get("group_mask") as? Number)?.toLong() ?: 0L) and 0xFFFFFFFFL
-                val everyoneMask = ((perms?.get("everyone_mask") as? Number)?.toLong() ?: 0L) and 0xFFFFFFFFL
-                val nextOwnerMask = ((perms?.get("next_owner_mask") as? Number)?.toLong() ?: 0x7FFFFFFFL) and 0xFFFFFFFFL
-                val saleType = parseSaleType(sale?.get("sale_type"))
-                val salePrice = (sale?.get("sale_price") as? Number)?.toInt() ?: 0
-                val creationDate = parseCreationDate(im["created_at"])
-                val flags = (im["flags"] as? Number)?.toInt() ?: 0
-                val assetId = inventoryAssetId(im)
-                val parsedCrc = ((im["crc"] as? Number)?.toLong() ?: 0L) and 0xFFFFFFFFL
-                val computedCrc = if (parsedCrc != 0L) {
-                    parsedCrc
-                } else {
-                    InventoryItem.computeCrc32(
-                        itemId = itemId,
-                        parentId = itemParentId,
-                        creatorId = creatorId,
-                        ownerId = ownerId,
-                        lastOwnerId = lastOwnerId,
-                        groupId = groupId,
-                        baseMask = baseMask,
-                        ownerMask = ownerMask,
-                        everyoneMask = everyoneMask,
-                        groupMask = groupMask,
-                        nextOwnerMask = nextOwnerMask,
-                        assetId = assetId ?: Messages.NULL_UUID,
-                        assetType = assetType,
-                        invType = inventoryType,
-                        flags = flags,
-                        salePrice = salePrice,
-                        saleType = saleType,
-                        creationDate = creationDate,
-                    )
-                }
-                InventoryItem(
-                    id = itemId,
-                    parentId = itemParentId,
-                    name = im["name"]?.toString() ?: "",
-                    assetType = assetType,
-                    invType = inventoryType,
-                    description = im["desc"]?.toString() ?: "",
-                    assetId = assetId,
-                    flags = flags,
-                    creatorId = creatorId,
-                    ownerId = ownerId,
-                    lastOwnerId = lastOwnerId,
-                    groupId = groupId,
-                    groupOwned = groupOwned,
-                    baseMask = baseMask,
-                    ownerMask = ownerMask,
-                    groupMask = groupMask,
-                    everyoneMask = everyoneMask,
-                    nextOwnerMask = nextOwnerMask,
-                    saleType = saleType,
-                    salePrice = salePrice,
-                    creationDate = creationDate,
-                    crc32 = computedCrc,
-                )
+                parsed
             }.sortedBy { it.name.lowercase() }
         }
         if (skippedRecords > 0) {
