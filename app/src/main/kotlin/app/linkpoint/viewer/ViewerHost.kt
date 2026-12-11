@@ -503,6 +503,7 @@ class ViewerHost(
     val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
     /** Opt-in Lovense local bridge configuration (strictly disabled by default). */
     val lovenseConfig = MutableStateFlow(prefs.loadLovenseConfig())
+    val lovenseStatus get() = session.lovenseStatus
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
     val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))
@@ -1642,6 +1643,16 @@ class ViewerHost(
 
     fun resumeLovense() {
         session.lovense.resume()
+    }
+
+    fun lovenseResume() = resumeLovense()
+
+    fun discoverLovenseToys() {
+        scope.launch { runCatching { session.lovense.discoverToys() } }
+    }
+
+    fun sendLovenseTestPulse() {
+        scope.launch { runCatching { session.lovense.sendTestPulse() } }
     }
 
     // ---- Black Dragon–Inspired Avatar Poser Studio ----
