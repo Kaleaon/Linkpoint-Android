@@ -115,11 +115,16 @@ class RespectfulUiNamesAndLabelsTest {
     @Test
     fun parcelAdminScreenUsesResidentPickerAndResolvesAvatarNames() {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt")
+        val pickerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ResidentPicker.kt")
         assertFalse("ParcelAdminScreen must not show raw Owner UUID label", src.contains("Owner UUID:"))
         assertFalse("ParcelAdminScreen must not demand raw Resident UUID to add", src.contains("Resident UUID to add"))
         assertTrue("ParcelAdminScreen must call session.searchPeople", src.contains("host.session.searchPeople("))
         assertTrue("ParcelAdminScreen must call session.requestAvatarNames", src.contains("host.session.requestAvatarNames("))
-        assertTrue("ParcelAdminScreen must show Loading resident... fallback", src.contains("Loading resident..."))
+        assertTrue("ParcelAdminScreen must delegate display names to resolveResidentDisplayName", src.contains("resolveResidentDisplayName("))
+        assertTrue("ParcelAdminScreen must delegate suggestions to buildResidentSuggestions", src.contains("buildResidentSuggestions("))
+        assertFalse("ParcelAdminScreen must not redeclare ResidentSuggestion", src.contains("class ResidentSuggestion"))
+        assertFalse("ParcelAdminScreen must not redeclare buildResidentSuggestions", src.contains("fun buildResidentSuggestions("))
+        assertTrue("ResidentPicker must define Loading resident... fallback", pickerSrc.contains("Loading resident..."))
         assertTrue("ParcelAdminScreen must keep advanced UUID fallback", src.contains("parcel_resident_uuid_fallback"))
     }
 
