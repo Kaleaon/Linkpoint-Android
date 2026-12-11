@@ -43,6 +43,8 @@ object Msg {
     val ConfirmXferPacket = high(19)
     /** AvatarAnimation: High 20, Trusted, Zerocoded (message_template.msg). Active animation UUIDs for an avatar. */
     val AvatarAnimation = high(20)
+    /** AvatarSitResponse: High 21, Trusted, Zerocoded (message_template.msg). Simulator approval/rejection and camera offsets for AgentRequestSit. */
+    val AvatarSitResponse = high(21)
     val ParcelProperties = high(23)
     val SoundTrigger = high(29)
     val ObjectAdd = medium(1)

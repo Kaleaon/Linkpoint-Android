@@ -86,7 +86,7 @@ class InventoryRepository(
         invType: Int = 18,
         name: String,
         description: String = "",
-    ): String =
+    ): String? =
         withFallback(
             aisCall = { it.createLink(folderId, targetId, assetType, invType, name, description) },
             udpCall = {
@@ -102,9 +102,12 @@ class InventoryRepository(
         invType: Int = 18,
         name: String,
         description: String = "",
-    ): AisMutationResult<String> =
+    ): AisMutationResult<String?> =
         withFallback(
-            aisCall = { it.createLinkWithVersions(folderId, targetId, assetType, invType, name, description) },
+            aisCall = {
+                val res = it.createLinkWithVersions(folderId, targetId, assetType, invType, name, description)
+                AisMutationResult(res.value, res.updatedCategoryVersions)
+            },
             udpCall = {
                 val created = udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description)
                 onUdpFolderMutated?.invoke(folderId)
