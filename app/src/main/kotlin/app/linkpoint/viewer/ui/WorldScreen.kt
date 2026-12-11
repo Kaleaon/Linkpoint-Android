@@ -216,6 +216,7 @@ fun WorldScreen(
             textureFetcher = host.textures,
             sculpts = host.sculpts,
             materialFetcher = host.materials,
+            legacyMaterialFetcher = host.legacyMaterials,
             animFetcher = host.animations,
             predictivePreloader = host.predictivePreloader,
             sharedResourcePool = host.sharedRenderPool,
