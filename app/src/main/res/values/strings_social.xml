@@ -31,7 +31,6 @@
     <string name="social_info_search_loaded_folders_items">Search loaded folders &amp; items…</string>
     <string name="social_info_outfit_items_in_folder">Outfit items in folder</string>
     <string name="social_info_dismiss">Dismiss</string>
-    <string name="social_info_retry">Retry</string>
     <string name="social_info_new_folder">New Folder</string>
     <string name="social_info_inside">Inside: %1$s</string>
     <string name="social_info_folder_name">Folder name</string>
@@ -65,7 +64,6 @@
     <string name="social_info_wear_attach">Wear / Attach</string>
     <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp; Copy Contents)</string>
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes box, copies contents into a folder, then cleans up</string>
-    <string name="social_info_wear">Wear</string>
     <string name="social_info_take_off">Take Off</string>
     <string name="social_info_required_body_part_cannot_be">Required body part cannot be removed without a replacement</string>
     <string name="social_info_remove_from">Remove from %1$s</string>
@@ -97,7 +95,6 @@
     <string name="social_info_1_of">1 of %1$s</string>
     <string name="social_info_from_2">From: %1$s</string>
     <string name="social_info_invited_by">Invited by %1$s</string>
-    <string name="social_info_block">Block</string>
     <string name="social_people_stop">Stop</string>
     <string name="social_people_remove_friend">Remove Friend</string>
     <string name="social_people_remove_from_your_friends_list">Remove %1$s from your Friends list?</string>
@@ -159,4 +156,9 @@
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa is active. No objects are currently imposing restrictions on your viewer.</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">Active RLVa 3.4+ guards: %1$s</string>
     <string name="social_voice_noise_suppression">Noise Suppression</string>
+    <string name="social_info_detach">Detach</string>
+    <string name="social_info_add_layer">Add Layer</string>
+    <string name="social_info_copy_to_folder">Copy to Folder…</string>
+    <string name="social_info_delete_box">Delete Box</string>
+    <string name="social_info_open_theme_layout_studio">Open Theme &amp; Layout Studio</string>
 </resources>

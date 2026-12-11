@@ -373,9 +373,9 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                     Tab.MORE -> MoreScreen(
                                         host = host,
                                         returnTab = returnTab,
-                                        onReturnToTab = { targetTab ->
+                                        onReturnTab = {
+                                            tab = returnTab ?: Tab.WORLD
                                             returnTab = null
-                                            tab = targetTab
                                         },
                                     )
                                 }

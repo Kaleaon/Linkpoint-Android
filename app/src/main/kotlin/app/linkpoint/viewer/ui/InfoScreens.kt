@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TravelExplore
@@ -103,12 +104,15 @@ import kotlinx.coroutines.launch
 fun InventoryScreen(host: ViewerHost) {
     val inv by host.session.inventory.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val uiScope = rememberCoroutineScope()
     var path by remember { mutableStateOf<List<UUID>>(emptyList()) }
     var filterQuery by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var inventoryLoadAttempt by remember { mutableIntStateOf(0) }
+    var forceRefreshNonce by remember { mutableIntStateOf(0) }
     var canRetryInventoryLoad by remember { mutableStateOf(false) }
     var mutationBusy by remember { mutableStateOf(false) }
 
@@ -138,6 +142,19 @@ fun InventoryScreen(host: ViewerHost) {
     var showAssetUpload by remember { mutableStateOf(false) }
     val root = inv.rootId
     BackHandler(enabled = !showAssetUpload && path.isNotEmpty()) { path = path.dropLast(1) }
+    // RLVa @showinv=n locks the whole inventory screen; emergency release stays reachable.
+    val inventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canOpenInventory()
+    }
+    if (inventoryLocked) {
+        RlvaLockedScreenPlaceholder(
+            title = stringResource(R.string.more_inventory_label),
+            message = "Inventory is locked by an active RLVa restriction (@showinv).",
+            onEmergencyClear = { host.session.clearRlvaRestrictions() },
+            onDisableRlva = { host.setRlvaEnabled(false) },
+        )
+        return
+    }
     if (root == null) { Empty("The grid sent no inventory."); return }
     if (showAssetUpload) {
         val currentFolderId = path.lastOrNull() ?: root
@@ -288,6 +305,32 @@ fun InventoryScreen(host: ViewerHost) {
                         },
                     )
                 }
+            }
+            IconButton(
+                onClick = {
+                    // Force refresh bypasses the already-loaded guard below.
+                    forceRefreshNonce++
+                    uiScope.launch {
+                        loading = true
+                        error = null
+                        canRetryInventoryLoad = false
+                        try {
+                            host.session.fetchInventoryFolder(current)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            error = e.message ?: defaultLoadError
+                            canRetryInventoryLoad = true
+                        } finally {
+                            loading = false
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("inventory_refresh"),
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
             }
             if (isTrash && !visible.isGlobalSearch) {
                 IconButton(
@@ -1369,7 +1412,7 @@ private fun InventoryActionBottomSheet(
                             }
                         }
                         SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.shell_inventory_detach)) },
+                            headlineContent = { Text(stringResource(R.string.social_info_detach)) },
                             leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
                             modifier = Modifier
                                 .clickable(role = Role.Button) {
@@ -1379,7 +1422,12 @@ private fun InventoryActionBottomSheet(
                                 .testTag("inventory_sheet_detach_item"),
                         )
                         SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.shell_inventory_rez_in_world)) },
+                            headlineContent = {
+                                Text(
+                                    text = stringResource(R.string.shell_inventory_rez_in_world),
+                                    modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
+                                )
+                            },
                             leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
                             modifier = Modifier
                                 .clickable(role = Role.Button) {
@@ -1424,7 +1472,7 @@ private fun InventoryActionBottomSheet(
                         )
                         if (wt != null && !wt.isBodyPart) {
                             SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.shell_inventory_add_layer)) },
+                                headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
                                 supportingContent = { Text(stringResource(R.string.shell_inventory_wear_on_top_of_layers, wt.label)) },
                                 leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                                 modifier = Modifier
@@ -1495,7 +1543,7 @@ private fun InventoryActionBottomSheet(
 
             if (caps.canCopy && target is InventoryTarget.Item) {
                 SafeListItem(
-                    headlineContent = { Text(stringResource(R.string.shell_inventory_copy_to_folder)) },
+                    headlineContent = { Text(stringResource(R.string.social_info_copy_to_folder)) },
                     leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
                     modifier = Modifier
                         .clickable(role = Role.Button) { onCopy(target.item) }
@@ -2123,7 +2171,19 @@ fun ProfileDialog(host: ViewerHost, id: UUID, name: String, onDismiss: () -> Uni
 @Composable
 fun OffersBanner(host: ViewerHost) {
     val offers by host.session.offers.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val first = offers.firstOrNull() ?: return
+    // RLVa @shownames=n masks sender names; @tplure=n blocks accepting teleport lures.
+    val showNames = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowNames()
+    }
+    val lureBlocked = remember(rlvaEnabled, rlvaRestrictions, first) {
+        rlvaEnabled && first is PendingOffer.Lure &&
+            !host.session.rlva.canAcceptTeleportLure(first.fromAgentId)
+    }
+    fun senderDisplayName(name: String): String =
+        if (showNames) name.ifBlank { "—" } else "—"
     val blockableSenderId = if (first is PendingOffer.GroupInvitation) {
         null
     } else {
@@ -2193,7 +2253,7 @@ fun OffersBanner(host: ViewerHost) {
 
             when (first) {
                 is PendingOffer.InventoryOffer -> {
-                    val senderLabel = first.fromName.ifBlank { "—" } + if (first.isTaskOffer) " (scripted object)" else ""
+                    val senderLabel = senderDisplayName(first.fromName) + if (first.isTaskOffer) " (scripted object)" else ""
                     Text(
                         text = stringResource(R.string.social_info_from_2, senderLabel),
                         style = MaterialTheme.typography.bodySmall,
@@ -2220,7 +2280,7 @@ fun OffersBanner(host: ViewerHost) {
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = stringResource(R.string.social_info_invited_by, first.fromName.ifBlank { "—" }),
+                        text = stringResource(R.string.social_info_invited_by, senderDisplayName(first.fromName)),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     val paid = first.membershipFee > 0
@@ -2258,7 +2318,7 @@ fun OffersBanner(host: ViewerHost) {
                         else -> "friend request"
                     }
                     Text(
-                        text = "${first.fromName.ifBlank { "—" }}: $what" +
+                        text = "${senderDisplayName(first.fromName)}: $what" +
                             if (first.text.isNotBlank()) " — ${first.text}" else "",
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -2272,12 +2332,25 @@ fun OffersBanner(host: ViewerHost) {
                 else -> "Accept"
             }
 
+            if (lureBlocked) {
+                val lureBlockedNote = "Teleport lures are blocked by an active RLVa restriction (@tplure)."
+                Text(
+                    text = lureBlockedNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.testTag("offer_lure_rlva_blocked").linkpointPoliteStatus(),
+                )
+            }
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Button(
-                    onClick = { host.session.acceptOffer(first) },
+                    onClick = {
+                        if (lureBlocked) return@Button
+                        host.session.acceptOffer(first)
+                    },
+                    enabled = !lureBlocked,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("offer_accept_button"),
@@ -2298,7 +2371,7 @@ fun OffersBanner(host: ViewerHost) {
                             host.session.declineOffer(first)
                             host.session.muteEntity(
                                 blockableSenderId,
-                                first.fromName,
+                                if (showNames) first.fromName else "",
                                 isObject = (first as? PendingOffer.InventoryOffer)?.isTaskOffer == true,
                             )
                         },
@@ -2306,7 +2379,7 @@ fun OffersBanner(host: ViewerHost) {
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("offer_block_button"),
                     ) {
-                        Text(stringResource(R.string.social_info_block), color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.chat_action_block), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }

@@ -41,64 +41,6 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlinx.coroutines.delay
 
-internal data class ResidentSuggestion(
-    val agentId: UUID,
-    val name: String,
-    val source: String,
-)
-
-internal fun resolveResidentDisplayName(primary: String, fallback: String?): String =
-    primary.trim().ifBlank { fallback?.trim().orEmpty() }.ifBlank { "Loading resident..." }
-
-internal fun parseFallbackUuid(raw: String): UUID? {
-    val trimmed = raw.trim()
-    if (trimmed.isEmpty()) return null
-    val parsed = runCatching { UUID.fromString(trimmed) }.getOrNull() ?: return null
-    return parsed.takeUnless { it == Messages.NULL_UUID }
-}
-
-internal fun buildResidentSuggestions(
-    query: String,
-    directoryPeople: List<DirPeopleResult>,
-    nearbyAvatars: List<NearbyAvatar>,
-    friends: List<Friend>,
-    knownNames: Map<UUID, String>,
-    selfId: UUID?,
-): List<ResidentSuggestion> {
-    val q = query.trim().lowercase()
-    val seen = LinkedHashSet<UUID>()
-    val out = ArrayList<ResidentSuggestion>()
-
-    fun addCandidate(id: UUID, name: String, source: String) {
-        if (id == Messages.NULL_UUID || id == selfId) return
-        if (!seen.add(id)) return
-        val resolved = name.trim().ifBlank { knownNames[id]?.trim().orEmpty() }.ifBlank { "Loading resident..." }
-        if (q.isEmpty() || resolved.lowercase().contains(q)) {
-            out += ResidentSuggestion(agentId = id, name = resolved, source = source)
-        }
-    }
-
-    if (q.isNotEmpty()) {
-        for (person in directoryPeople) {
-            val fullName = listOf(person.firstName, person.lastName)
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .joinToString(" ")
-            val source = if (person.online) "Directory · Online" else "Directory"
-            addCandidate(person.agentId, fullName, source)
-        }
-    }
-    for (avatar in nearbyAvatars) {
-        val resolved = avatar.name?.trim().orEmpty().ifBlank { knownNames[avatar.id].orEmpty() }
-        addCandidate(avatar.id, resolved, "Nearby")
-    }
-    for (friend in friends) {
-        val resolved = friend.name?.trim().orEmpty().ifBlank { knownNames[friend.id].orEmpty() }
-        addCandidate(friend.id, resolved, "Friend")
-    }
-    return out
-}
-
 private enum class ParcelAdminTab(val label: String) {
     GENERAL("General"),
     PERMISSIONS("Options"),
@@ -243,7 +185,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     ParcelAdminTab.GENERAL -> {
                         ThemedSectionTitle("Parcel Details & Media Streams")
                         val ownerLabel = p.ownerId?.takeIf { it != Messages.NULL_UUID }?.let { oid ->
-                            resolveResidentDisplayName(knownNames[oid].orEmpty(), null)
+                            resolveResidentDisplayName(knownNames[oid].orEmpty(), "Loading resident...")
                         } ?: "—"
                         Text(
                             stringResource(R.string.settings_parcel_admin_owner_uuid, ownerLabel),
