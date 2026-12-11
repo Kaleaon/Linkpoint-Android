@@ -32,6 +32,7 @@ internal class CofSyncCoordinator(
     private val onUpdatedCategoryVersions: (Map<String, Int>) -> Unit = {},
     private val onRequestServerSideBakeLocked: suspend () -> Boolean = { false },
     private val canFetchCof: () -> Boolean = { false },
+    private val onLocalInventoryIdsCreated: (Collection<UUID>) -> Unit = {},
 ) {
     /** Ensure [cofId] is loaded in [inventoryFlow] while holding [mutex]. */
     suspend fun ensureCofLoaded(cofId: UUID): Boolean =
@@ -221,6 +222,7 @@ internal class CofSyncCoordinator(
             }
 
             if (addedEntries.isNotEmpty()) {
+                onLocalInventoryIdsCreated(addedEntries.map { it.id })
                 inventoryFlow.update { st ->
                     val cur = st.items[cofId].orEmpty()
                     val existingIds = cur.map { it.id }.toSet()
