@@ -130,6 +130,7 @@
     <string name="world_map_bookmark">Bookmark</string>
     <string name="world_phototools_force_sky_aurora_preview">Force Sky Aurora Preview</string>
     <string name="world_phototools_tone">Tone: %1$s</string>
+    <string name="world_phototools_gles_notice">OpenGL ES active: Filament PBR bokeh, bloom, and advanced color grading are reduced or unavailable.</string>
     <string name="world_poser_save_pose_name">Save Pose Name</string>
     <string name="world_poser_save">Save</string>
     <string name="world_quick_prefs_hover_height">Hover Height · %1$s</string>
@@ -149,8 +150,6 @@
     <string name="world_sound_clear_sounds">Clear Sounds</string>
     <string name="world_sound_clear_streams">Clear Streams</string>
     <string name="world_sound_close_player">Close Player</string>
-    <string name="world_world_action_buy">Buy \"%1$s\"</string>
-    <string name="world_world_action_confirm_l">Confirm L$%1$s</string>
     <string name="world_world_action_owner_profile">Owner Profile</string>
     <string name="world_world_action_creator_profile">Creator Profile</string>
     <string name="world_world_action_object_name">Object Name</string>
@@ -206,7 +205,7 @@
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Sync: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Queue: %1$sm/%2$st (%3$s fail) · Ptcl: %4$s · Preload: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
-    <string name="world_world_avatars_ptcl">%1$s avatars%2$s%3$s%4$s · %5$s ptcl%6$s</string>
+    <string name="world_world_avatars_particles">%1$s avatars%2$s%3$s%4$s · %5$s%6$s</string>
     <string name="world_world_loading_meshes_textures">loading: %1$s meshes, %2$s textures</string>
     <string name="world_world_adjusting">Adjusting %1$s</string>
     <string name="world_world_tap_any_3d_object_or">Tap any 3D object or attachment to inspect</string>
