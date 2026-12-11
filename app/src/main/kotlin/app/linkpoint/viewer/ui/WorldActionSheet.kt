@@ -805,7 +805,7 @@ fun ObjectDetailsDialog(
                             onClick = { showBuySheet = true },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_buy"),
                             variant = ThemedButtonVariant.OUTLINED,
-                        ) { Text("Buy L$${props.salePrice}") }
+                        ) { Text(stringResource(R.string.world_action_buy_linden, props.salePrice)) }
                     }
 
                     if (targetId != null) {
