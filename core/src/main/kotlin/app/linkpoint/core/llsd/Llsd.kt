@@ -1,9 +1,14 @@
 package app.linkpoint.core.llsd
 
-import app.linkpoint.core.util.XmlSupport
+import java.io.ByteArrayInputStream
+import java.io.StringReader
 import java.util.Base64
 import java.util.UUID
-import org.w3c.dom.Element
+import javax.xml.parsers.SAXParserFactory
+import org.xml.sax.Attributes
+import org.xml.sax.InputSource
+import org.xml.sax.SAXException
+import org.xml.sax.ext.DefaultHandler2
 
 /**
  * LLSD (Linden Lab Structured Data) in its XML form, as used by capabilities and the event queue.
@@ -15,41 +20,174 @@ import org.w3c.dom.Element
 data class LlsdDate(val iso: String)
 
 object Llsd {
-    fun parseXml(xml: String): Any? = parseXml(xml.toByteArray(Charsets.UTF_8))
+    private const val LEXICAL_HANDLER_PROPERTY = "http://xml.org/sax/properties/lexical-handler"
 
-    fun parseXml(bytes: ByteArray): Any? {
-        val doc = XmlSupport.parseDocument(bytes)
-        val root = doc.documentElement
-        require(root.tagName == "llsd") { "Not an LLSD document" }
-        val first = XmlSupport.childElements(root).firstOrNull() ?: return null
-        return parseElement(first)
+    private val saxFactory: ThreadLocal<SAXParserFactory> = ThreadLocal.withInitial {
+        SAXParserFactory.newInstance().apply {
+            isNamespaceAware = false
+            try { isXIncludeAware = false } catch (_: Exception) { /* not supported by this parser */ }
+            // Responses come from a remote host; never resolve DTDs or external entities.
+            for ((feature, value) in listOf(
+                "http://apache.org/xml/features/disallow-doctype-decl" to true,
+                "http://xml.org/sax/features/external-general-entities" to false,
+                "http://xml.org/sax/features/external-parameter-entities" to false,
+                "http://apache.org/xml/features/nonvalidating/load-external-dtd" to false,
+            )) {
+                try { setFeature(feature, value) } catch (_: Exception) { /* not supported by this parser */ }
+            }
+        }
     }
 
-    private fun parseElement(e: Element): Any? {
-        val text = e.textContent ?: ""
-        return when (e.tagName) {
-            "undef" -> null
-            "boolean" -> text.trim().let { it == "1" || it.equals("true", true) }
-            "integer" -> text.trim().ifEmpty { "0" }.toLong().toInt()
-            "real" -> text.trim().ifEmpty { "0" }.toDouble()
-            "string" -> text
-            "uri" -> text
-            "uuid" -> text.trim().let { if (it.isEmpty()) NIL_UUID else UUID.fromString(it) }
-            "date" -> LlsdDate(text.trim())
-            "binary" -> Base64.getMimeDecoder().decode(text.trim())
-            "map" -> {
-                val kids = XmlSupport.childElements(e)
-                val map = LinkedHashMap<String, Any?>()
-                var i = 0
-                while (i + 1 < kids.size) {
-                    require(kids[i].tagName == "key") { "Expected <key> in LLSD map" }
-                    map[kids[i].textContent ?: ""] = parseElement(kids[i + 1])
-                    i += 2
-                }
-                map
+    fun parseXml(xml: String): Any? = parseXml(InputSource(StringReader(xml)))
+
+    fun parseXml(bytes: ByteArray): Any? = parseXml(InputSource(ByteArrayInputStream(bytes)))
+
+    private fun parseXml(input: InputSource): Any? {
+        val handler = LlsdHandler()
+        val reader = saxFactory.get().newSAXParser().xmlReader
+        reader.contentHandler = handler
+        reader.errorHandler = handler
+        reader.entityResolver = handler
+        try {
+            reader.setProperty(LEXICAL_HANDLER_PROPERTY, handler)
+        } catch (_: Exception) {
+            /* parser does not support lexical-handler property */
+        }
+        reader.parse(input)
+        return handler.rootValue
+    }
+
+    private sealed class Frame {
+        class MapFrame : Frame() {
+            val map = LinkedHashMap<String, Any?>()
+            var expectKey = true
+            var currentKey: String? = null
+        }
+
+        class ArrayFrame : Frame() {
+            val list = ArrayList<Any?>()
+        }
+    }
+
+    private class LlsdHandler : DefaultHandler2() {
+        private val stack = ArrayList<Frame>()
+        private val textBuf = StringBuilder()
+        private var seenRoot = false
+        private var hasRootValue = false
+        private var skipDepth = 0
+        private var leafTag: String? = null
+        var rootValue: Any? = null
+            private set
+
+        override fun startDTD(name: String?, publicId: String?, systemId: String?) {
+            throw SAXException("DOCTYPE declarations are not allowed")
+        }
+
+        override fun resolveEntity(publicId: String?, systemId: String?): InputSource {
+            throw SAXException("External entities are not allowed")
+        }
+
+        override fun resolveEntity(name: String?, publicId: String?, baseURI: String?, systemId: String?): InputSource {
+            throw SAXException("External entities are not allowed")
+        }
+
+        override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes?) {
+            val tag = qName.orEmpty().ifEmpty { localName.orEmpty() }
+            if (!seenRoot) {
+                require(tag == "llsd") { "Not an LLSD document" }
+                seenRoot = true
+                return
             }
-            "array" -> XmlSupport.childElements(e).map { parseElement(it) }
-            else -> throw IllegalArgumentException("Unknown LLSD element <${e.tagName}>")
+            if (skipDepth > 0) {
+                skipDepth++
+                return
+            }
+            if (stack.isEmpty() && hasRootValue) {
+                skipDepth = 1
+                return
+            }
+            if (leafTag != null) {
+                skipDepth = 1
+                return
+            }
+            val top = stack.lastOrNull()
+            if (top is Frame.MapFrame && top.expectKey) {
+                require(tag == "key") { "Expected <key> in LLSD map" }
+                leafTag = "key"
+                textBuf.setLength(0)
+                return
+            }
+            when (tag) {
+                "map" -> stack.add(Frame.MapFrame())
+                "array" -> stack.add(Frame.ArrayFrame())
+                "undef", "boolean", "integer", "real", "string", "uri", "uuid", "date", "binary" -> {
+                    leafTag = tag
+                    textBuf.setLength(0)
+                }
+                else -> throw IllegalArgumentException("Unknown LLSD element <$tag>")
+            }
+        }
+
+        override fun characters(ch: CharArray, start: Int, length: Int) {
+            if (leafTag != null && skipDepth == 0) {
+                textBuf.append(ch, start, length)
+            }
+        }
+
+        override fun endElement(uri: String?, localName: String?, qName: String?) {
+            if (skipDepth > 0) {
+                skipDepth--
+                return
+            }
+            val leaf = leafTag
+            if (leaf != null) {
+                leafTag = null
+                if (leaf == "key") {
+                    val mapFrame = stack.last() as Frame.MapFrame
+                    mapFrame.currentKey = textBuf.toString()
+                    mapFrame.expectKey = false
+                    return
+                }
+                val text = textBuf.toString()
+                val value: Any? = when (leaf) {
+                    "undef" -> null
+                    "boolean" -> text.trim().let { it == "1" || it.equals("true", true) }
+                    "integer" -> text.trim().ifEmpty { "0" }.toLong().toInt()
+                    "real" -> text.trim().ifEmpty { "0" }.toDouble()
+                    "string" -> text
+                    "uri" -> text
+                    "uuid" -> text.trim().let { if (it.isEmpty()) NIL_UUID else UUID.fromString(it) }
+                    "date" -> LlsdDate(text.trim())
+                    "binary" -> Base64.getMimeDecoder().decode(text.trim())
+                    else -> throw IllegalArgumentException("Unknown LLSD element <$leaf>")
+                }
+                deliver(value)
+                return
+            }
+            if (stack.isNotEmpty()) {
+                val frame = stack.removeAt(stack.lastIndex)
+                val container: Any = when (frame) {
+                    is Frame.MapFrame -> frame.map
+                    is Frame.ArrayFrame -> frame.list
+                }
+                deliver(container)
+            }
+        }
+
+        private fun deliver(value: Any?) {
+            if (stack.isEmpty()) {
+                rootValue = value
+                hasRootValue = true
+                return
+            }
+            when (val parent = stack.last()) {
+                is Frame.MapFrame -> {
+                    parent.map[parent.currentKey!!] = value
+                    parent.currentKey = null
+                    parent.expectKey = true
+                }
+                is Frame.ArrayFrame -> parent.list.add(value)
+            }
         }
     }
 
@@ -67,14 +205,14 @@ object Llsd {
             is Long -> sb.append("<integer>").append(v.toInt()).append("</integer>")
             is Double -> sb.append("<real>").append(v).append("</real>")
             is Float -> sb.append("<real>").append(v.toDouble()).append("</real>")
-            is String -> sb.append("<string>").append(XmlSupport.escapeXml(v)).append("</string>")
+            is String -> sb.append("<string>").append(escape(v)).append("</string>")
             is UUID -> sb.append("<uuid>").append(v).append("</uuid>")
-            is LlsdDate -> sb.append("<date>").append(XmlSupport.escapeXml(v.iso)).append("</date>")
+            is LlsdDate -> sb.append("<date>").append(escape(v.iso)).append("</date>")
             is ByteArray -> sb.append("<binary encoding=\"base64\">").append(Base64.getEncoder().encodeToString(v)).append("</binary>")
             is Map<*, *> -> {
                 sb.append("<map>")
                 for ((k, x) in v) {
-                    sb.append("<key>").append(XmlSupport.escapeXml(k.toString())).append("</key>")
+                    sb.append("<key>").append(escape(k.toString())).append("</key>")
                     write(sb, x)
                 }
                 sb.append("</map>")
@@ -85,6 +223,13 @@ object Llsd {
                 sb.append("</array>")
             }
             else -> throw IllegalArgumentException("Cannot encode ${v::class.simpleName} as LLSD")
+        }
+    }
+
+    private fun escape(s: String) = buildString(s.length) {
+        for (c in s) when (c) {
+            '&' -> append("&amp;"); '<' -> append("&lt;"); '>' -> append("&gt;")
+            else -> append(c)
         }
     }
 

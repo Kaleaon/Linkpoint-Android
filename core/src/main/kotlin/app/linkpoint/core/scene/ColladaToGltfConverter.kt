@@ -3,14 +3,12 @@ package app.linkpoint.core.scene
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetSourceKind
-import app.linkpoint.core.util.XmlSupport
-import app.linkpoint.core.util.XmlSupport.childElementsByTag
-import app.linkpoint.core.util.XmlSupport.firstChildByTag
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.max
-import kotlin.math.sqrt
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -109,8 +107,17 @@ object ColladaToGltfConverter {
         val startedNs = System.nanoTime()
         require(daeBytes.isNotEmpty()) { "Collada (.dae) payload is empty" }
 
+        val factory = DocumentBuilderFactory.newInstance()
+        for ((feature, value) in listOf(
+            "http://apache.org/xml/features/disallow-doctype-decl" to true,
+            "http://xml.org/sax/features/external-general-entities" to false,
+            "http://xml.org/sax/features/external-parameter-entities" to false,
+        )) {
+            runCatching { factory.setFeature(feature, value) }
+        }
+        factory.isExpandEntityReferences = false
         val doc = try {
-            XmlSupport.parseDocument(daeBytes)
+            factory.newDocumentBuilder().parse(ByteArrayInputStream(daeBytes))
         } catch (e: Exception) {
             throw IllegalArgumentException("Invalid Collada (.dae) XML: ${e.message ?: "parse error"}", e)
         }
@@ -311,9 +318,9 @@ object ColladaToGltfConverter {
 
                 val posArr = outPos.toFloatArray()
                 val normArr = if (outNorm.size == posArr.size) {
-                    normalizeVec3Array(outNorm.toFloatArray())
+                    normalizeVec3Array(outNorm.toFloatArray(), fallback = Vec3(0f, 1f, 0f))
                 } else {
-                    computeNormals(posArr, outIdx)
+                    computeSmoothNormals(posArr, outIdx, fallback = Vec3(0f, 1f, 0f))
                 }
                 val uvArr = if (outUv.size == (posArr.size / 3) * 2) {
                     outUv.toFloatArray()
@@ -693,34 +700,24 @@ object ColladaToGltfConverter {
         }
     }
 
-    private fun normalizeVec3Array(n: FloatArray): FloatArray {
-        var i = 0
-        while (i + 2 < n.size) {
-            val l = sqrt(n[i] * n[i] + n[i + 1] * n[i + 1] + n[i + 2] * n[i + 2])
-            if (l > 1e-12f) {
-                n[i] /= l; n[i + 1] /= l; n[i + 2] /= l
-            } else {
-                n[i] = 0f; n[i + 1] = 1f; n[i + 2] = 0f
-            }
-            i += 3
+    private fun firstChildByTag(parent: Element?, tag: String): Element? {
+        parent ?: return null
+        var node = parent.firstChild
+        while (node != null) {
+            if (node is Element && node.tagName == tag) return node
+            node = node.nextSibling
         }
-        return n
+        return null
     }
 
-    private fun computeNormals(p: FloatArray, idx: IntArray): FloatArray {
-        val n = FloatArray(p.size)
-        var i = 0
-        while (i + 2 < idx.size) {
-            val a = idx[i] * 3; val b = idx[i + 1] * 3; val c = idx[i + 2] * 3
-            if (a + 2 < p.size && b + 2 < p.size && c + 2 < p.size) {
-                val ux = p[b] - p[a]; val uy = p[b + 1] - p[a + 1]; val uz = p[b + 2] - p[a + 2]
-                val vx = p[c] - p[a]; val vy = p[c + 1] - p[a + 1]; val vz = p[c + 2] - p[a + 2]
-                val nx = uy * vz - uz * vy; val ny = uz * vx - ux * vz; val nz = ux * vy - uy * vx
-                for (q in intArrayOf(a, b, c)) { n[q] += nx; n[q + 1] += ny; n[q + 2] += nz }
-            }
-            i += 3
+    private fun childElementsByTag(parent: Element, tag: String): List<Element> {
+        val out = ArrayList<Element>()
+        var node = parent.firstChild
+        while (node != null) {
+            if (node is Element && node.tagName == tag) out += node
+            node = node.nextSibling
         }
-        return normalizeVec3Array(n)
+        return out
     }
 
     private fun parseFloatList(raw: String): FloatArray {

@@ -1,18 +1,16 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.llsd.LlsdBinary
-import app.linkpoint.core.util.XmlSupport
-import app.linkpoint.core.util.XmlSupport.childElementsByTag
-import app.linkpoint.core.util.XmlSupport.firstChildByTag
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Base64
 import java.util.zip.Deflater
+import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
@@ -148,7 +146,16 @@ object MeshUploadEncoder {
     }
 
     fun parseCollada(xmlBytes: ByteArray, fileName: String = "mesh.dae"): ParsedModel {
-        val doc = XmlSupport.parseDocument(xmlBytes)
+        val factory = DocumentBuilderFactory.newInstance()
+        for ((feature, value) in listOf(
+            "http://apache.org/xml/features/disallow-doctype-decl" to true,
+            "http://xml.org/sax/features/external-general-entities" to false,
+            "http://xml.org/sax/features/external-parameter-entities" to false,
+        )) {
+            runCatching { factory.setFeature(feature, value) }
+        }
+        factory.isExpandEntityReferences = false
+        val doc = factory.newDocumentBuilder().parse(ByteArrayInputStream(xmlBytes))
         val geometries = doc.getElementsByTagName("geometry")
         val submeshes = ArrayList<SubmeshInput>()
 
@@ -272,7 +279,7 @@ object MeshUploadEncoder {
                 }
 
                 val posArr = outPos.toFloatArray()
-                val normArr = if (outNorm.size == posArr.size) outNorm.toFloatArray() else computeNormals(posArr, outIdx)
+                val normArr = if (outNorm.size == posArr.size) outNorm.toFloatArray() else computeSmoothNormals(posArr, outIdx)
                 val uvArr = if (outUv.size == (posArr.size / 3) * 2) outUv.toFloatArray() else FloatArray((posArr.size / 3) * 2)
                 submeshes += SubmeshInput("$geomName #$pIdx", posArr, normArr, uvArr, outIdx)
             }
@@ -396,7 +403,7 @@ object MeshUploadEncoder {
                 val indices = pObj["indices"]?.jsonPrimitive?.intOrNull?.let(::readIndices)
                     ?: IntArray(vertCount) { it }
                 val normals = attrs["NORMAL"]?.jsonPrimitive?.intOrNull?.let { readFloats(it, 3) }
-                    ?: computeNormals(positions, indices)
+                    ?: computeSmoothNormals(positions, indices)
                 val uvs = attrs["TEXCOORD_0"]?.jsonPrimitive?.intOrNull?.let { readFloats(it, 2) }
                     ?: FloatArray(vertCount * 2)
                 submeshes += SubmeshInput("$mName #$pIdx", positions, normals, uvs, indices)
@@ -433,6 +440,26 @@ object MeshUploadEncoder {
         }
     }
 
+    private fun firstChildByTag(parent: Element?, tag: String): Element? {
+        parent ?: return null
+        var node = parent.firstChild
+        while (node != null) {
+            if (node is Element && node.tagName == tag) return node
+            node = node.nextSibling
+        }
+        return null
+    }
+
+    private fun childElementsByTag(parent: Element, tag: String): List<Element> {
+        val out = ArrayList<Element>()
+        var node = parent.firstChild
+        while (node != null) {
+            if (node is Element && node.tagName == tag) out += node
+            node = node.nextSibling
+        }
+        return out
+    }
+
     private fun parseFloatList(raw: String): FloatArray {
         if (raw.isBlank()) return FloatArray(0)
         val list = ArrayList<Float>()
@@ -449,27 +476,5 @@ object MeshUploadEncoder {
             tok.toIntOrNull()?.let { list += it }
         }
         return list.toIntArray()
-    }
-
-    private fun computeNormals(p: FloatArray, idx: IntArray): FloatArray {
-        val n = FloatArray(p.size)
-        var i = 0
-        while (i + 2 < idx.size) {
-            val a = idx[i] * 3; val b = idx[i + 1] * 3; val c = idx[i + 2] * 3
-            if (a + 2 < p.size && b + 2 < p.size && c + 2 < p.size) {
-                val ux = p[b] - p[a]; val uy = p[b + 1] - p[a + 1]; val uz = p[b + 2] - p[a + 2]
-                val vx = p[c] - p[a]; val vy = p[c + 1] - p[a + 1]; val vz = p[c + 2] - p[a + 2]
-                val nx = uy * vz - uz * vy; val ny = uz * vx - ux * vz; val nz = ux * vy - uy * vx
-                for (q in intArrayOf(a, b, c)) { n[q] += nx; n[q + 1] += ny; n[q + 2] += nz }
-            }
-            i += 3
-        }
-        var k = 0
-        while (k + 2 < n.size) {
-            val l = sqrt(n[k] * n[k] + n[k + 1] * n[k + 1] + n[k + 2] * n[k + 2])
-            if (l > 1e-12f) { n[k] /= l; n[k + 1] /= l; n[k + 2] /= l } else n[k + 2] = 1f
-            k += 3
-        }
-        return n
     }
 }

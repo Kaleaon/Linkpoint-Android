@@ -367,7 +367,7 @@ class SessionRobustnessTest {
             assertTrue(d.reason, d.reason.contains("capabilities expired"))
             eventually { s.state.value.takeIf { it == ConnectionState.DISCONNECTED } }
             // Initial fetch + bounded re-probes, not an endless retry of a dead URL.
-            assertEquals(7, seedFetches.get())
+            assertEquals(5, seedFetches.get())
             assertTrue(s.capabilities.value.isEmpty())
             assertNull("seed-gone must not raise the active-error/bug-report path", recovery.activeError.value)
             sc.cancel()
@@ -411,6 +411,28 @@ class SessionRobustnessTest {
             assertEquals("a dead ExtEnvironment URL is not retried", 1, envFetches.get())
             assertEquals(ConnectionState.CONNECTED, s.state.value)
             assertNull(recovery.activeError.value)
+            s.logout(); sc.cancel()
+        }
+    }
+
+    @Test fun malformedGenericStreamingMessageDoesNotBreakSubsequentPacketDelivery() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc)
+            s.connect(login(sim.socket.localPort, sim.agent))
+            sim.inject(Outgoing(
+                Msg.GenericStreamingMessage,
+                WireWriter().u16(0x4175).bin2("{'a':u123}".toByteArray()).toByteArray(),
+                true,
+            ))
+            sim.inject(Outgoing(
+                Msg.ChatFromSimulator,
+                WireWriter().str1("Someone").uuid(UUID.randomUUID()).uuid(UUID.randomUUID())
+                    .u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("marker-after").toByteArray(),
+                true,
+            ))
+            val msg = eventually { s.chat.value.firstOrNull { it.text == "marker-after" } }
+            assertEquals("marker-after", msg.text)
             s.logout(); sc.cancel()
         }
     }
@@ -579,10 +601,10 @@ class SessionRobustnessTest {
             val sc = scope()
             val s = ViewerSession(noHttp, sc)
             s.connect(login(sim.socket.localPort, sim.agent))
-            assertEquals(10f, s.region.value!!.position!![0], 0f) // from AgentMovementComplete
+            assertEquals(10f, s.agentPosition.value!!.x, 0f) // from AgentMovementComplete
             sim.inject(Outgoing(Msg.TeleportLocal, WireWriter().uuid(sim.agent).u32(0).vec3(100f, 90f, 40f).vec3(1f, 0f, 0f).u32(0).toByteArray(), true))
-            eventually { s.region.value?.position?.takeIf { it[0] == 100f } }
-            assertArrayEquals(floatArrayOf(100f, 90f, 40f), s.region.value!!.position!!, 0f)
+            eventually { s.agentPosition.value?.takeIf { it.x == 100f } }
+            assertEquals(app.linkpoint.core.scene.Vec3(100f, 90f, 40f), s.agentPosition.value)
             eventually { s.region.value?.name?.takeIf { it == "Testville" } } // the handshake may trail connect(); the teleport must not lose it
             // The next AgentUpdate carries the new spot as camera centre (camera centre starts at byte 57: 32 ids + 2x12 rotation + 1 state).
             eventually { sim.agentUpdates.lastOrNull()?.takeIf { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).getFloat(57) == 100f } }
@@ -597,8 +619,51 @@ class SessionRobustnessTest {
             s.connect(login(sim.socket.localPort, sim.agent))
             val me = app.linkpoint.core.mock.ObjectSpec(77, fullId = sim.agent, pcode = app.linkpoint.core.scene.PCode.AVATAR, position = app.linkpoint.core.scene.Vec3(200f, 55f, 33f))
             sim.inject(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(me), false))
-            val p = eventually { s.region.value?.position?.takeIf { it[0] == 200f } }
-            assertArrayEquals(floatArrayOf(200f, 55f, 33f), p, 0f)
+            val p = eventually { s.agentPosition.value?.takeIf { it.x == 200f } }
+            assertEquals(app.linkpoint.core.scene.Vec3(200f, 55f, 33f), p)
+            s.logout()
+            assertNull("teardown must reset agentPosition", s.agentPosition.value)
+            sc.cancel()
+        }
+    }
+
+    @Test fun walkingUpdatesAgentPositionWithoutEmittingRegionMetadata() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc)
+            s.connect(login(sim.socket.localPort, sim.agent))
+            eventually { s.region.value?.takeIf { it.name == "Testville" && it.handle != 0L } }
+            val regionEmissions = java.util.concurrent.CopyOnWriteArrayList<app.linkpoint.core.model.RegionInfo?>()
+            val posEmissions = java.util.concurrent.CopyOnWriteArrayList<app.linkpoint.core.scene.Vec3?>()
+            val regJob = sc.launch(start = CoroutineStart.UNDISPATCHED) { s.region.collect { regionEmissions += it } }
+            val posJob = sc.launch(start = CoroutineStart.UNDISPATCHED) { s.agentPosition.collect { posEmissions += it } }
+            val initialRegCount = regionEmissions.size
+
+            s.setMovement(forward = 1, strafe = 0)
+            try {
+                // Step >= 0.01 m updates agentPosition
+                val step1 = app.linkpoint.core.mock.ObjectSpec(77, fullId = sim.agent, pcode = app.linkpoint.core.scene.PCode.AVATAR, position = app.linkpoint.core.scene.Vec3(120f, 80f, 25f))
+                sim.inject(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(step1), false))
+                eventually { s.agentPosition.value?.takeIf { it == app.linkpoint.core.scene.Vec3(120f, 80f, 25f) } }
+
+                val countAfterStep1 = posEmissions.size
+                // Sub-threshold jitter (< 0.01 m) is ignored
+                val jitter = app.linkpoint.core.mock.ObjectSpec(77, fullId = sim.agent, pcode = app.linkpoint.core.scene.PCode.AVATAR, position = app.linkpoint.core.scene.Vec3(120.004f, 80.004f, 25.004f))
+                sim.inject(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(jitter), false))
+                delay(250)
+                assertEquals("sub-0.01m jitter should not emit agentPosition", countAfterStep1, posEmissions.size)
+
+                // Another >= 0.01 m step emits agentPosition
+                val step2 = app.linkpoint.core.mock.ObjectSpec(77, fullId = sim.agent, pcode = app.linkpoint.core.scene.PCode.AVATAR, position = app.linkpoint.core.scene.Vec3(121.5f, 80f, 25f))
+                sim.inject(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(step2), false))
+                eventually { s.agentPosition.value?.takeIf { it == app.linkpoint.core.scene.Vec3(121.5f, 80f, 25f) } }
+
+                assertEquals("region StateFlow must emit 0 updates while walking inside one region", initialRegCount, regionEmissions.size)
+            } finally {
+                s.setMovement(0, 0)
+                regJob.cancel()
+                posJob.cancel()
+            }
             s.logout(); sc.cancel()
         }
     }

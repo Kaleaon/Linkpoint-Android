@@ -285,9 +285,12 @@ class SafeListItemLayoutTest {
         assertTrue("MoreScreens.kt must preserve blocked_unblock_ tag", moreSrc.contains("blocked_unblock_"))
 
         val infoSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
-        assertTrue("InfoScreens.kt Objects list must use SafeListItem", infoSrc.contains("SafeListItem("))
-        for (tag in listOf("objects_row_", "objects_touch_", "objects_stand_", "objects_sit_")) {
-            assertTrue("InfoScreens.kt must preserve testTag $tag", infoSrc.contains(tag))
+        assertFalse("InfoScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(infoSrc))
+        assertTrue("InfoScreens.kt must use SafeListItem", infoSrc.contains("SafeListItem("))
+
+        val areaSearchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt").readText()
+        for (tag in listOf("area_search_row_", "area_search_touch_", "area_search_stand_", "area_search_sit_", "area_search_inspect_")) {
+            assertTrue("AreaSearchPanel.kt must preserve testTag $tag", areaSearchSrc.contains(tag))
         }
     }
 

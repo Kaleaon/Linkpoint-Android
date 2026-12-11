@@ -23,7 +23,7 @@ material {
     culling : none,
     depthWrite : false,
     depthCulling : true,
-    vertexDomain : device,
+    vertexDomain : world,
     variables : [
         direction
     ],
@@ -56,10 +56,12 @@ material {
 
 vertex {
     void materialVertex(inout MaterialVertexInputs material) {
-        material.direction = vec4(getPosition().xyz, 0.0);
-        // follow the camera on a 1050m sky dome (< CAMERA_FAR = 1100m) via Filament's projection matrix so depth testing is exact on both GLES and Vulkan
-        vec4 clip = getClipFromWorldMatrix() * vec4(getWorldCameraPosition() + getPosition().xyz * 1050.0, 1.0);
-        material.worldPosition = clip;
+        vec3 p = getPosition().xyz;
+        material.direction = vec4(p, 0.0);
+        // Camera-centered world-space dome at 1040m (< CAMERA_FAR = 1100m, inside sky/stars/aurora)
+        // so Filament's native projection and reversed-Z depth buffer occlude clouds cleanly behind
+        // all terrain, buildings, prims, and avatars on both OpenGL ES and Vulkan.
+        material.worldPosition = vec4(getWorldCameraPosition() + p * 1040.0, 1.0);
     }
 }
 
@@ -79,32 +81,31 @@ fragment {
             discard;
         }
         vec3 dir = normalize(variable_direction.xyz);
+        // Never draw clouds below or on the horizon (Linkpoint world space is Z-up).
+        if (dir.z <= 0.02) {
+            discard;
+        }
+        float horizonFade = smoothstep(0.02, 0.18, dir.z);
 
-        // Dome UVs, as the viewer builds them: planar ((-z+1)/2, (-x+1)/2), flipped
-        // horizontally (SL-13084) and scaled about 0.5 by cloud_scale (cloudsV.glsl).
-        vec2 uv = vec2((-dir.z + 1.0) * 0.5, (-dir.x + 1.0) * 0.5);
+        // True Z-up overhead cloud dome projection using horizontal (dir.x, dir.y) coordinates.
+        vec2 domePlane = dir.xy / (dir.z + 0.35);
+        vec2 uv = domePlane * 0.5 + 0.5;
         vec2 uv1 = vec2(-uv.x, uv.y);
-        uv1 = (uv1 - 0.5) / materialParams.uCloudScale + 0.5;
+        uv1 = (uv1 - 0.5) / max(materialParams.uCloudScale, 0.05) + 0.5;
         // No scroll term here: the accumulated scroll delta is folded into the
         // bound uCloudPosDensity1.xy (x negated) by EnvironmentRenderer — the
         // viewer has no scroll uniform (design §6, CLOUD_SCROLL resolved), and
         // the `uv1 += d1.xy` below is the only consumer. A separate uniform
         // would leak the scroll into uv3/uv4, where the viewer applies only d2.xy.
-        vec2 uv2 = uv1 + vec2(materialParams.uLightNorm.x, materialParams.uLightNorm.z) * 0.0125;
+        vec2 uv2 = uv1 + vec2(materialParams.uLightNorm.x, materialParams.uLightNorm.y) * 0.0125;
         vec2 uv3 = uv1 * 16.0;
         vec2 uv4 = uv2 * 16.0;
 
         // Relative position on the dome (cloudsF.glsl:169-191), z-up as in atmosphere.glsl.
         // Dome radius 15000, dome clamp 14400 (DOME_OFFSET 0.96 * DOME_RADIUS 15000).
         vec3 relPos = dir * 15000.0 + vec3(0.0, 0.0, 50.0);
-        float altitudeBlend = clamp((relPos.z + 512.0) / 14400.0, 0.0, 1.0);
-        if (relPos.z > 0.0) {
-            relPos *= 14400.0 / relPos.z;
-        }
-        if (relPos.z < 0.0) {
-            altitudeBlend = 0.0; // SL-11589: clouds drooping below the horizon
-            relPos *= -32000.0 / relPos.z;
-        }
+        float altitudeBlend = clamp(relPos.z / 14400.0, 0.0, 1.0);
+        relPos *= 14400.0 / max(relPos.z, 1.0);
         vec3 relNorm = normalize(relPos);
         float relLen = length(relPos);
 
@@ -171,8 +172,11 @@ fragment {
         alpha1 = min(max(alpha1 + cloudDensity, 0.0) * 10.0 * materialParams.uCloudPosDensity1.z, 1.0);
         alpha1 = 1.0 - alpha1 * alpha1;
         alpha1 = 1.0 - alpha1 * alpha1;
-        alpha1 *= altitudeBlend;
+        alpha1 *= altitudeBlend * horizonFade;
         alpha1 = clamp(alpha1, 0.0, 1.0);
+        if (alpha1 <= 0.001) {
+            discard;
+        }
 
         float alpha2 = cloudNoise(uv2).x - 0.5;
         alpha2 = min(max(alpha2 + cloudDensity, 0.0) * 2.5 * materialParams.uCloudPosDensity1.z, 1.0);
@@ -182,10 +186,8 @@ fragment {
         vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
         color = clamp(color, vec3(0.0), vec3(1.0));
         color *= 2.0;
-        if (alpha1 <= 0.001) {
-            discard;
-        }
         vec3 mapped = toneMapSky(color);
+        // Premultiply RGB by alpha for Filament's transparent (ONE, ONE_MINUS_SRC_ALPHA) blend mode.
         material.baseColor = vec4(mapped * alpha1, alpha1);
     }
 }

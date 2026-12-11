@@ -41,12 +41,12 @@ jobs:
       apk_sha256: ${{ steps.apk.outputs.sha256 }}
     steps:
       - name: Check out main
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
       # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '21'
@@ -69,7 +69,7 @@ jobs:
       # platform and build-tools packages and use sdkmanager directly.
       - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
         id: cache-android-sdk
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.0
@@ -111,13 +111,44 @@ jobs:
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
 
-      - name: Make gradlew executable
-        # AI Studio imports have stripped this bit before; never let a
-        # missing +x be the reason a publish fails.
-        run: chmod +x gradlew
+      - name: Verify executable permissions on gradlew and material compiler
+        # AI Studio imports have stripped +x before; keep gradlew executable and require compile_materials.sh to be executable.
+        run: |
+          chmod +x gradlew
+          test -x tools/compile_materials.sh
+
+      - name: Cache Filament 1.81.0 matc toolchain
+        id: cache-filament-matc
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/filament-1.81.0
+          key: filament-matc-linux-1.81.0-ce4ee046
+
+      - name: Download and verify Filament 1.81.0 matc
+        if: steps.cache-filament-matc.outputs.cache-hit != 'true'
+        run: |
+          FILAMENT_DIR="${RUNNER_TEMP}/filament-1.81.0"
+          FILAMENT_TGZ="${FILAMENT_DIR}/filament-v1.81.0-linux.tgz"
+          EXPECTED_SHA256="ce4ee046c9ed7254448bca2a08fd25afce5481ec48d8c457391d19bfddda3a1f"
+          mkdir -p "$FILAMENT_DIR"
+          curl -fsSL -o "$FILAMENT_TGZ" "https://github.com/google/filament/releases/download/v1.81.0/filament-v1.81.0-linux.tgz"
+          echo "${EXPECTED_SHA256}  ${FILAMENT_TGZ}" | sha256sum -c -
+          tar -xzf "$FILAMENT_TGZ" -C "$FILAMENT_DIR"
+          rm -f "$FILAMENT_TGZ"
+          test -x "${FILAMENT_DIR}/filament/bin/matc"
+
+      - name: Compile Filament materials and verify .filamat freshness
+        run: |
+          MATC="${RUNNER_TEMP}/filament-1.81.0/filament/bin/matc" ./tools/compile_materials.sh
+          git diff --exit-code -- app/src/main/assets/materials
+          if [ -n "$(git status --porcelain -- app/src/main/assets/materials)" ]; then
+            echo "ERROR: Untracked or modified files detected in app/src/main/assets/materials after matc compilation." >&2
+            git status --short -- app/src/main/assets/materials >&2
+            exit 1
+          fi
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
       - name: Run tests, lint, and build release APK
         env:
@@ -137,9 +168,17 @@ jobs:
           "-PlinkpointVersionCode=${VERSION_CODE}"
           "-PlinkpointVersionName=${VERSION_NAME}"
 
+      - name: Verify MockGrid OAR archive generation
+        run: |
+          OAR_OUT="${RUNNER_TEMP:-/tmp}/linkpoint-test.oar"
+          rm -f "$OAR_OUT"
+          ./gradlew :mockgrid:runOar "--args=${OAR_OUT}" --build-cache --no-daemon --stacktrace
+          test -s "$OAR_OUT"
+          ls -lh "$OAR_OUT"
+
       - name: Upload failure test and lint reports
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: publish-failure-reports-${{ github.run_number }}
           path: |
@@ -173,7 +212,7 @@ jobs:
           ls -lh "dist/$APK_FILENAME" "dist/$SHA256_FILENAME"
 
       - name: Upload release APK artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: linkpoint-release-apk-${{ github.run_number }}
           path: |
@@ -193,7 +232,7 @@ jobs:
       id-token: write
     steps:
       - name: Download release APK artifact
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: linkpoint-release-apk-${{ github.run_number }}
           path: release-assets
@@ -206,100 +245,46 @@ jobs:
           sha256sum -c "$SHA256_FILENAME"
 
       - name: Attest APK build provenance
-        uses: actions/attest-build-provenance@v3
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
         with:
           subject-path: release-assets/${{ needs.build.outputs.apk_filename }}
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          # Tags stay v2.0.0.<run> while the display version rolls to
-          # 2.0.<run-102> (Joe, Dec 5): the in-app updater parses the run
-          # from the tag, and a v2.0.1-style tag would parse to run 1 and
-          # never be offered to any installed device.
-          tag_name: v2.0.0.${{ github.run_number }}
-          name: Linkpoint ${{ needs.build.outputs.version_name }}
-          target_commitish: ${{ github.sha }}
-          generate_release_notes: true
-          body: |
-            Automatic build of `main` at ${{ github.sha }}.
-
-            **Install:** download `${{ needs.build.outputs.apk_filename }}` below and open it on your Android device. It installs over any previous Linkpoint build published from this repo — same signing key, higher versionCode (${{ needs.build.outputs.version_code }}).
-
-            **APK SHA-256:** `${{ needs.build.outputs.apk_sha256 }}`
-
-            **Verify checksum & SLSA provenance:**
-            ```sh
-            sha256sum -c ${{ needs.build.outputs.sha256_filename }}
-            gh attestation verify ${{ needs.build.outputs.apk_filename }} --repo ${{ github.repository }}
-            ```
-          files: |
-            release-assets/${{ needs.build.outputs.apk_filename }}
-            release-assets/${{ needs.build.outputs.sha256_filename }}
-          make_latest: true
-          fail_on_unmatched_files: true
-
-  update-readme:
-    name: Update README latest-release line
-    needs: [build, release]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - name: Check out main
-        uses: actions/checkout@v5
-        with:
-          ref: main
-          fetch-depth: 0
-
-      - name: Write README release-line updater
-        run: |
-          cat > update_readme_release.py <<'PYEOF'
-          import os, re, pathlib
-          version = os.environ["VERSION_NAME"]
-          # Display version (2.0.1) and tag (v2.0.0.103) parted at the roll
-          # (Joe, Dec 5): the link must point at the real tag, the text at
-          # the user-visible version.
-          tag = "v2.0.0." + os.environ["RUN_NUMBER"]
-          display = "v" + version
-          line = ("**Current release: [" + display + "](https://github.com/Kaleaon/Linkpoint-Android/releases/tag/" + tag + ")**"
-                  " \u00b7 [Download the latest release](https://github.com/Kaleaon/Linkpoint-Android/releases/latest)"
-                  " \u00b7 [All releases](https://github.com/Kaleaon/Linkpoint-Android/releases)")
-          p = pathlib.Path("README.md")
-          text = p.read_text()
-          block = "<!-- LATEST-RELEASE:START -->\n" + line + "\n<!-- LATEST-RELEASE:END -->"
-          if "<!-- LATEST-RELEASE:START -->" in text:
-              text = re.sub(r"<!-- LATEST-RELEASE:START -->.*?<!-- LATEST-RELEASE:END -->", block, text, flags=re.S)
-          else:
-              text = re.sub(r"\*\*Current release:.*", line, text, count=1)
-          p.write_text(text)
-          print("README current-release line set to " + display + " (tag " + tag + ")")
-          PYEOF
-
-      - name: Commit and push README update
         env:
-          VERSION_NAME: ${{ needs.build.outputs.version_name }}
-          RUN_NUMBER: ${{ github.run_number }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: v2.0.0.${{ github.run_number }}
+          RELEASE_TITLE: Linkpoint ${{ needs.build.outputs.version_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          VERSION_CODE: ${{ needs.build.outputs.version_code }}
+          APK_FILENAME: ${{ needs.build.outputs.apk_filename }}
+          SHA256_FILENAME: ${{ needs.build.outputs.sha256_filename }}
+          APK_SHA256: ${{ needs.build.outputs.apk_sha256 }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for attempt in 1 2 3; do
-            git fetch origin main
-            git checkout -B main origin/main
-            python3 update_readme_release.py
-            if git diff --quiet -- README.md; then
-              echo "README already shows v${VERSION_NAME}; nothing to commit."
-              exit 0
-            fi
-            git add README.md
-            git commit -m "docs: show latest release v${VERSION_NAME} in README [skip ci]"
-            if git push origin main; then
-              echo "README updated to v${VERSION_NAME}."
-              exit 0
-            fi
-            echo "Push rejected (attempt ${attempt}); retrying on fresh main..."
-            sleep $((attempt * 5))
-          done
-          echo "Could not push README update after 3 attempts." >&2
-          exit 1
+          set -euo pipefail
+          APK_PATH="release-assets/${APK_FILENAME}"
+          SHA256_PATH="release-assets/${SHA256_FILENAME}"
+          test -f "$APK_PATH"
+          test -f "$SHA256_PATH"
+          NOTES_FILE="$(mktemp)"
+          trap 'rm -f "$NOTES_FILE"' EXIT
+          cat > "$NOTES_FILE" <<EOF
+          Automatic build of \`main\` at ${COMMIT_SHA}.
+
+          **Install:** download \`${APK_FILENAME}\` below and open it on your Android device. It installs over any previous Linkpoint build published from this repo — same signing key, higher versionCode (${VERSION_CODE}).
+
+          **APK SHA-256:** \`${APK_SHA256}\`
+
+          **Verify checksum & SLSA provenance:**
+          \`\`\`sh
+          sha256sum -c ${SHA256_FILENAME}
+          gh attestation verify ${APK_FILENAME} --repo ${GH_REPO}
+          \`\`\`
+          EOF
+          gh release create "$RELEASE_TAG" \
+            "$APK_PATH" "$SHA256_PATH" \
+            --target "$COMMIT_SHA" \
+            --title "$RELEASE_TITLE" \
+            --notes-file "$NOTES_FILE" \
+            --generate-notes \
+            --latest

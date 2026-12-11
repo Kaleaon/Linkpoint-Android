@@ -7,9 +7,7 @@ material {
     vertexDomain : object,
     requires : [
         uv0,
-        tangents,
-        boneIndices,
-        boneWeights
+        tangents
     ],
     parameters : [
         { type : sampler2d, name : baseColorMap },

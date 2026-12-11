@@ -121,10 +121,10 @@ class OutfitWearablesAndAttachmentTest {
     )
 
     private fun testHttp(): Http = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int) =
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
             request("GET", url, null, null, headers, timeoutMs)
 
-        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int) =
+        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
             request("POST", url, body, contentType, headers, timeoutMs)
 
         override suspend fun request(
@@ -134,6 +134,7 @@ class OutfitWearablesAndAttachmentTest {
             contentType: String?,
             headers: Map<String, String>,
             timeoutMs: Int,
+            maxResponseBytes: Int,
         ): HttpResponse = when (url) {
             "http://sim.test/seed" -> HttpResponse(
                 200,

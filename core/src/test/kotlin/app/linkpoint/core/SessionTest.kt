@@ -150,7 +150,7 @@ class SessionTest {
             assertEquals(1000, region.gridX); assertEquals(1001, region.gridY); assertEquals(13, region.access)
             eventually { sim.received.firstOrNull { it == Msg.RegionHandshakeReply } } // the reply travels to the fake sim asynchronously
             assertEquals(20f, region.waterHeight!!, 0f)
-            assertEquals(UUID(9, 2), region.terrain!!.detailTextureIds[2]); assertEquals(13f, region.terrain!!.startHeights[3], 0f)
+            assertEquals(UUID(9, 2), region.terrain!!.detailTextureIds[2]); assertEquals(13f, region.terrain.startHeights[3], 0f)
 
             // Local chat from the simulator, friend presence, then a name lookup fills in the friend's name.
             eventually { s.chat.value.firstOrNull { it.text == "welcome" } }

@@ -142,6 +142,7 @@ class InventoryActionLogicTest {
         )
         assertTrue(activeFolderCaps.canRename)
         assertTrue(activeFolderCaps.canMove)
+        assertFalse("Folders do not support item copy", activeFolderCaps.canCopy)
         assertTrue(activeFolderCaps.canMoveToTrash)
         assertFalse("Active folder must move to Trash first", activeFolderCaps.canDeletePermanentlyWithConfirm)
 
@@ -150,17 +151,32 @@ class InventoryActionLogicTest {
             InventoryTarget.Folder(state.folders[trashedSubfolderId]!!),
         )
         assertFalse("Folder already in Trash should not offer Move to Trash", trashedFolderCaps.canMoveToTrash)
+        assertFalse("Trashed folder cannot be copied", trashedFolderCaps.canCopy)
         assertTrue("Folder in Trash should allow confirmed permanent delete", trashedFolderCaps.canDeletePermanentlyWithConfirm)
 
         val activeItemCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(notecardItem))
         assertTrue(activeItemCaps.canRename)
         assertTrue(activeItemCaps.canMove)
+        assertTrue("Active non-link item must support Copy to Folder", activeItemCaps.canCopy)
         assertTrue(activeItemCaps.canMoveToTrash)
         assertFalse("Active item must move to Trash first", activeItemCaps.canDeletePermanentlyWithConfirm)
 
         val trashedItemCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(trashedItem))
+        assertFalse("Trashed item should not offer Copy to Folder", trashedItemCaps.canCopy)
         assertFalse(trashedItemCaps.canMoveToTrash)
         assertTrue(trashedItemCaps.canDeletePermanentlyWithConfirm)
+
+        val linkItem = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000099"),
+            parentId = customFolderId,
+            name = "Notecard Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            description = "",
+            assetId = notecardItem.id,
+        )
+        val linkItemCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(linkItem))
+        assertFalse("Inventory links should not offer Copy to Folder", linkItemCaps.canCopy)
     }
 
     @Test

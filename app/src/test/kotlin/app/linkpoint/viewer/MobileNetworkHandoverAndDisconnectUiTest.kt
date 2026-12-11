@@ -132,9 +132,10 @@ class MobileNetworkHandoverAndDisconnectUiTest {
         assertTrue(rootSrc.contains("connecting_cancel_button"))
         assertTrue(rootSrc.contains("host.cancelLogin()"))
 
-        // All 4 DesignPackShells render ErrorRecoveryBanner(host).
-        val bannerOccurrences = Regex("""ErrorRecoveryBanner\(host\)""").findAll(designPackSrc).count()
-        assertTrue("Expected ErrorRecoveryBanner(host) in all 4 DesignPackShells, found $bannerOccurrences", bannerOccurrences >= 4)
+        // ShellScaffoldFrame renders ErrorRecoveryBanner(state.host) and all 4 DesignPackShells enable it.
+        assertTrue(rootSrc.contains("ErrorRecoveryBanner(state.host)"))
+        val bannerOccurrences = Regex("""showErrorBannerInBody\s*=\s*true""").findAll(designPackSrc).count()
+        assertTrue("Expected showErrorBannerInBody = true in all 4 DesignPackShells, found $bannerOccurrences", bannerOccurrences >= 4)
 
         // ErrorRecoveryComponents wires Safe Home to teleportHome() and removes raw jargon.
         assertTrue(recoverySrc.contains("host.session.teleportHome()"))

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.world.shared.PackedFilamentMeshFace
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
@@ -476,14 +477,6 @@ object Geometry {
     }
 
     /** Column-major 4x4 for translate * rotate(quaternion) * scale. */
-    fun transform(px: Float, py: Float, pz: Float, qx: Float, qy: Float, qz: Float, qw: Float, sx: Float, sy: Float, sz: Float, out: FloatArray = FloatArray(16)): FloatArray {
-        val xx = qx * qx; val yy = qy * qy; val zz = qz * qz
-        val xy = qx * qy; val xz = qx * qz; val yz = qy * qz
-        val wx = qw * qx; val wy = qw * qy; val wz = qw * qz
-        out[0] = (1 - 2 * (yy + zz)) * sx; out[1] = 2 * (xy + wz) * sx; out[2] = 2 * (xz - wy) * sx; out[3] = 0f
-        out[4] = 2 * (xy - wz) * sy; out[5] = (1 - 2 * (xx + zz)) * sy; out[6] = 2 * (yz + wx) * sy; out[7] = 0f
-        out[8] = 2 * (xz + wy) * sz; out[9] = 2 * (yz - wx) * sz; out[10] = (1 - 2 * (xx + yy)) * sz; out[11] = 0f
-        out[12] = px; out[13] = py; out[14] = pz; out[15] = 1f
-        return out
-    }
+    fun transform(px: Float, py: Float, pz: Float, qx: Float, qy: Float, qz: Float, qw: Float, sx: Float, sy: Float, sz: Float, out: FloatArray = FloatArray(16)): FloatArray =
+        composeTrsMatrix(px, py, pz, qx, qy, qz, qw, sx, sy, sz, out)
 }

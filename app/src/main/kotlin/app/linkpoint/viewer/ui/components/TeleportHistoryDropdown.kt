@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -152,7 +155,7 @@ fun SearchableTeleportHistoryDropdown(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Recent Teleports",
+                            text = stringResource(R.string.shell_teleport_history_dropd_recent_teleports),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -216,7 +219,7 @@ fun SearchableTeleportHistoryDropdown(
                                 .testTag(searchTag),
                             placeholder = {
                                 Text(
-                                    text = "Search region or coords…",
+                                    text = stringResource(R.string.shell_teleport_history_dropd_search_region_or_coords),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -298,12 +301,12 @@ fun SearchableTeleportHistoryDropdown(
                                     modifier = Modifier.size(22.dp),
                                 )
                                 Text(
-                                    text = "No recent teleport locations yet",
+                                    text = stringResource(R.string.shell_teleport_history_dropd_no_recent_teleport_locations_yet),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = cs.onSurface,
                                 )
                                 Text(
-                                    text = "Regions you teleport from or arrive in appear here.",
+                                    text = stringResource(R.string.shell_teleport_history_dropd_regions_you_teleport_from_or),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                 )
@@ -324,7 +327,7 @@ fun SearchableTeleportHistoryDropdown(
                                     modifier = Modifier.size(20.dp),
                                 )
                                 Text(
-                                    text = "No locations match \"$searchQuery\"",
+                                    text = stringResource(R.string.shell_teleport_history_dropd_no_locations_match, searchQuery),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
@@ -334,7 +337,7 @@ fun SearchableTeleportHistoryDropdown(
                                     onClick = { searchQuery = "" },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 ) {
-                                    Text("Show all (${entries.size})")
+                                    Text(stringResource(R.string.shell_teleport_history_dropd_show_all, entries.size))
                                 }
                             }
                         }

@@ -42,6 +42,7 @@ class MeshFetcher(
         maxConcurrent = maxConcurrent,
         headers = mapOf("Accept" to "application/vnd.ll.mesh"),
         timeoutMs = 60_000,
+        maxResponseBytes = MAX_MESH_RESPONSE_BYTES,
         diskCache = diskCache,
         cacheKeyPrefix = "mesh",
         maxCachedBytes = maxRawCacheBytes,
@@ -202,6 +203,7 @@ class MeshFetcher(
     companion object {
         const val DEFAULT_MAX_RAW_MESH_CACHE_BYTES: Long = 12L * 1024 * 1024
         const val DEFAULT_MAX_DECODED_MESH_ENTRIES: Int = 192
+        const val MAX_MESH_RESPONSE_BYTES: Int = 32 * 1024 * 1024
     }
 }
 
@@ -267,6 +269,7 @@ class SculptFetcher(
         maxConcurrent = 2,
         headers = mapOf("Accept" to "image/x-j2c"),
         timeoutMs = 60_000,
+        maxResponseBytes = 32 * 1024 * 1024,
         dispatcher = Dispatchers.Default,
         diskCache = diskCache,
         cacheKeyPrefix = "sculpt",

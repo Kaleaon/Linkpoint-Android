@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.gles
 
 import android.graphics.Rect
 import android.opengl.GLES20
+import android.opengl.GLES30
 import android.opengl.Matrix
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.AuroraAtmosphereFrame
@@ -70,6 +71,21 @@ internal class GlesEnvironmentPasses(
     private val particleStride = 12 + 16 + 8 // pos3f + color4f + uv2f
     private val maxParticles = 1536
     private val particleData = ByteBuffer.allocateDirect(maxParticles * 4 * particleStride).order(ByteOrder.nativeOrder())
+
+    // ---- Directional Sun/Moon Shadow Map (ES 3.0) ----
+    private var shadowFbo = 0
+    private var shadowDepthTex = 0
+    private var shadowSize = 0
+    private val shadowLightView = FloatArray(16)
+    private val shadowLightProj = FloatArray(16)
+    private val shadowLightViewProj = FloatArray(16)
+    private val shadowDepthClear = floatArrayOf(1.0f)
+    private val terrainIdentity = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
+    var shadowActiveThisFrame: Boolean = false
+        private set
+    val shadowMapTexId: Int get() = shadowDepthTex
+    val shadowMapSize: Int get() = shadowSize
+    val lightViewProjMatrix: FloatArray get() = shadowLightViewProj
 
     val isTerrainReady: Boolean get() = terrainMesh != null
     val isCloudsActive: Boolean get() = cloudTint[3] > 0.02f
@@ -267,8 +283,243 @@ internal class GlesEnvironmentPasses(
             if (detailApplied[2]) 1f else 0f,
             if (detailApplied[3]) 1f else 0f,
         )
+        if (isEs3) {
+            val lvpLoc = program.uniform("uLightViewProj")
+            if (lvpLoc >= 0) {
+                GLES20.glUniformMatrix4fv(lvpLoc, 1, false, shadowLightViewProj, 0)
+            }
+            val shadowMapLoc = program.uniform("uShadowMap")
+            if (shadowMapLoc >= 0) {
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE5)
+                GLES20.glBindTexture(
+                    GLES20.GL_TEXTURE_2D,
+                    if (shadowActiveThisFrame && shadowDepthTex != 0) shadowDepthTex else textures.whiteTextureId,
+                )
+                GLES20.glUniform1i(shadowMapLoc, 5)
+            }
+            val shadowParamsLoc = program.uniform("uShadowParams")
+            if (shadowParamsLoc >= 0) {
+                val texel = if (shadowSize > 0) 1f / shadowSize.toFloat() else 0.001f
+                GLES20.glUniform4f(
+                    shadowParamsLoc,
+                    if (shadowActiveThisFrame) 1f else 0f,
+                    texel,
+                    0.0025f,
+                    0.68f,
+                )
+            }
+        }
         GlesGeometryBuilder.drawMesh(program, mesh)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+    }
+
+    /**
+     * Renders a single-map directional Sun/Moon depth shadow map on OpenGL ES 3.0 when
+     * [sunShadowsEnabled] is active and battery saver is off.
+     */
+    fun renderSunShadowMap(
+        depthProgram: GlesProgram?,
+        riggedDepthProgram: GlesProgram?,
+        uniformBuffers: GlesUniformBuffers,
+        uboReady: Boolean,
+        opaqueItems: List<GlesDrawItem<GlesMeshBuffer>>,
+        lighting: Lighting,
+        focusPos: Vec3,
+        viewportWidth: Int,
+        viewportHeight: Int,
+        shadowDetail: Int,
+        shadowResolutionScale: Float,
+        batterySaverEnabled: Boolean,
+        renderTerrain: Boolean,
+    ) {
+        shadowActiveThisFrame = false
+        if (!isEs3 || !sunShadowsEnabled(shadowDetail) || batterySaverEnabled) return
+        if (depthProgram == null) return
+
+        val lx = lighting.lightDir[0]
+        val ly = lighting.lightDir[1]
+        val lz = lighting.lightDir[2]
+        val len = sqrt(lx * lx + ly * ly + lz * lz)
+        if (len < 1e-4f || lz / len <= 0.03f) return
+        val dirX = lx / len
+        val dirY = ly / len
+        val dirZ = lz / len
+
+        if (!ensureShadowTarget(viewportWidth, viewportHeight, shadowResolutionScale)) return
+
+        val halfExtent = 48f
+        val lightDist = 96f
+        val upX = if (kotlin.math.abs(dirZ) > 0.96f) 0f else 0f
+        val upY = if (kotlin.math.abs(dirZ) > 0.96f) 1f else 0f
+        val upZ = if (kotlin.math.abs(dirZ) > 0.96f) 0f else 1f
+        Matrix.setLookAtM(
+            shadowLightView, 0,
+            focusPos.x + dirX * lightDist,
+            focusPos.y + dirY * lightDist,
+            focusPos.z + dirZ * lightDist,
+            focusPos.x, focusPos.y, focusPos.z,
+            upX, upY, upZ,
+        )
+        // Snap orthographic projection to shadow-map texel increments to suppress shimmering.
+        val texelWorld = (halfExtent * 2f) / shadowSize.coerceAtLeast(1)
+        val snapX = kotlin.math.floor((shadowLightView[12] / texelWorld).toDouble()).toFloat() * texelWorld
+        val snapY = kotlin.math.floor((shadowLightView[13] / texelWorld).toDouble()).toFloat() * texelWorld
+        shadowLightView[12] = snapX
+        shadowLightView[13] = snapY
+        Matrix.orthoM(shadowLightProj, 0, -halfExtent, halfExtent, -halfExtent, halfExtent, 2f, lightDist * 2.5f)
+        Matrix.multiplyMM(shadowLightViewProj, 0, shadowLightProj, 0, shadowLightView, 0)
+
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, shadowFbo)
+        GLES20.glViewport(0, 0, shadowSize, shadowSize)
+        GLES20.glColorMask(false, false, false, false)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        GLES20.glDepthMask(true)
+        GLES20.glDepthFunc(GLES20.GL_LESS)
+        GLES30.glClearBufferfv(GLES30.GL_DEPTH, 0, shadowDepthClear, 0)
+        GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+        GLES20.glPolygonOffset(2.0f, 4.0f)
+
+        var activeProg: GlesProgram? = null
+        var lastBoneMatrices: FloatArray? = null
+        var cullEnabled = true
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glCullFace(GLES20.GL_BACK)
+
+        if (renderTerrain) {
+            val tMesh = terrainMesh
+            if (tMesh != null) {
+                depthProgram.use()
+                activeProg = depthProgram
+                GLES20.glDisable(GLES20.GL_CULL_FACE)
+                cullEnabled = false
+                GLES20.glUniformMatrix4fv(depthProgram.uniform("uLightViewProj"), 1, false, shadowLightViewProj, 0)
+                GLES20.glUniformMatrix4fv(depthProgram.uniform("uModel"), 1, false, terrainIdentity, 0)
+                GlesGeometryBuilder.drawMesh(depthProgram, tMesh)
+            }
+        }
+
+        for (item in opaqueItems) {
+            val bones = item.boneMatrices
+            val isRigged = item.isRigged && bones != null && item.boneCount > 0 && riggedDepthProgram != null
+            val prog = if (isRigged) riggedDepthProgram else depthProgram
+            if (prog !== activeProg) {
+                prog.use()
+                activeProg = prog
+                GLES20.glUniformMatrix4fv(prog.uniform("uLightViewProj"), 1, false, shadowLightViewProj, 0)
+            }
+            val wantCull = !item.doubleSided
+            if (wantCull != cullEnabled) {
+                if (wantCull) GLES20.glEnable(GLES20.GL_CULL_FACE) else GLES20.glDisable(GLES20.GL_CULL_FACE)
+                cullEnabled = wantCull
+            }
+            if (isRigged) {
+                val count = minOf(item.boneCount, prog.maxBones)
+                if (prog.usesBoneUbo && uboReady) {
+                    if (bones !== lastBoneMatrices) {
+                        uniformBuffers.uploadBones(bones, count)
+                        lastBoneMatrices = bones
+                    }
+                } else {
+                    val bonesLoc = prog.uniform("uBones")
+                    if (bonesLoc >= 0) {
+                        GLES20.glUniformMatrix4fv(bonesLoc, count, false, bones, 0)
+                    }
+                }
+            }
+            GLES20.glUniformMatrix4fv(prog.uniform("uModel"), 1, false, item.modelMatrix, 0)
+            GlesGeometryBuilder.drawMesh(prog, item.mesh)
+        }
+
+        GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
+        GLES20.glColorMask(true, true, true, true)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        shadowActiveThisFrame = true
+    }
+
+    private fun ensureShadowTarget(viewportWidth: Int, viewportHeight: Int, resolutionScale: Float): Boolean {
+        if (!isEs3) return false
+        val baseDim = maxOf(viewportWidth, viewportHeight).coerceIn(512, 2048)
+        val targetSize = blurHappySize(baseDim, resolutionScale).coerceIn(256, 2048)
+        if (shadowFbo != 0 && shadowDepthTex != 0 && shadowSize == targetSize) return true
+        destroyShadowResources()
+
+        val texIds = IntArray(1)
+        GLES20.glGenTextures(1, texIds, 0)
+        val texId = texIds[0]
+        if (texId == 0) return false
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+        GLES20.glTexImage2D(
+            GLES20.GL_TEXTURE_2D,
+            0,
+            GLES30.GL_DEPTH_COMPONENT24,
+            targetSize,
+            targetSize,
+            0,
+            GLES20.GL_DEPTH_COMPONENT,
+            GLES20.GL_UNSIGNED_INT,
+            null,
+        )
+        if (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
+            GLES20.glTexImage2D(
+                GLES20.GL_TEXTURE_2D,
+                0,
+                GLES20.GL_DEPTH_COMPONENT16,
+                targetSize,
+                targetSize,
+                0,
+                GLES20.GL_DEPTH_COMPONENT,
+                GLES20.GL_UNSIGNED_SHORT,
+                null,
+            )
+        }
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES30.GL_TEXTURE_COMPARE_MODE, GLES20.GL_NONE)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+
+        val fboIds = IntArray(1)
+        GLES20.glGenFramebuffers(1, fboIds, 0)
+        val fboId = fboIds[0]
+        if (fboId == 0) {
+            GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
+            return false
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fboId)
+        GLES20.glFramebufferTexture2D(
+            GLES20.GL_FRAMEBUFFER,
+            GLES20.GL_DEPTH_ATTACHMENT,
+            GLES20.GL_TEXTURE_2D,
+            texId,
+            0,
+        )
+        GLES30.glDrawBuffers(1, intArrayOf(GLES20.GL_NONE), 0)
+        GLES30.glReadBuffer(GLES20.GL_NONE)
+        val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        if (status != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            GLES20.glDeleteFramebuffers(1, intArrayOf(fboId), 0)
+            GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
+            return false
+        }
+        shadowFbo = fboId
+        shadowDepthTex = texId
+        shadowSize = targetSize
+        return true
+    }
+
+    private fun destroyShadowResources() {
+        if (shadowFbo != 0) {
+            GLES20.glDeleteFramebuffers(1, intArrayOf(shadowFbo), 0)
+            shadowFbo = 0
+        }
+        if (shadowDepthTex != 0) {
+            GLES20.glDeleteTextures(1, intArrayOf(shadowDepthTex), 0)
+            shadowDepthTex = 0
+        }
+        shadowSize = 0
+        shadowActiveThisFrame = false
     }
 
     fun drawWater(
@@ -592,6 +843,7 @@ internal class GlesEnvironmentPasses(
     }
 
     fun destroy() {
+        destroyShadowResources()
         terrainMesh?.destroy(); terrainMesh = null
         if (terrainCompTex != 0) { GLES20.glDeleteTextures(1, intArrayOf(terrainCompTex), 0); terrainCompTex = 0 }
         val bufs = intArrayOf(skyVbo, skyIbo, waterVbo, waterIbo, particleVbo, particleIbo).filter { it != 0 }.toIntArray()

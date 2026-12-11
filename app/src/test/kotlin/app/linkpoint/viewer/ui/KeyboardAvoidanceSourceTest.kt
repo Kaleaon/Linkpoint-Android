@@ -28,49 +28,50 @@ class KeyboardAvoidanceSourceTest {
         assertTrue(root.contains(".consumeWindowInsets(scaffoldPadding)"))
         assertTrue(root.contains(".imePadding()"))
 
-        // 7 Scaffold-backed bodies (Zen Mode + 6 shells: Polished, Terminal, Metro, Rule&Rail, Press, Orbital, Compact -> 8 usages)
-        // plus LCARS using WindowInsets.navigationBars.union(WindowInsets.ime).
-        val helperUsages = Regex("""keyboardSafeScaffoldBody\s*\(\s*pad\s*\)""").findAll(root).count()
+        // ShellScaffoldFrame must apply keyboardSafeScaffoldBody(pad) and hide bottomBar while IME is visible.
+        val scaffoldFrameBlock = root
+            .substringAfter("internal fun ShellScaffoldFrame(")
+            .substringBefore("internal fun ShellHeaderRow(")
         assertTrue(
-            "Expected all 7 Scaffold shells + Zen Mode (8 total) to use keyboardSafeScaffoldBody(pad), found $helperUsages",
-            helperUsages >= 8,
+            "ShellScaffoldFrame must apply keyboardSafeScaffoldBody(pad)",
+            scaffoldFrameBlock.contains("Modifier.keyboardSafeScaffoldBody(pad)"),
+        )
+        assertTrue(
+            "ShellScaffoldFrame must hide bottomBar while IME is visible",
+            scaffoldFrameBlock.contains("!imeVisible"),
+        )
+
+        // Zen Mode applies keyboardSafeScaffoldBody(pad) directly, 7 Root shells delegate to ShellScaffoldFrame,
+        // and LCARS unions navigationBars with ime insets.
+        assertTrue(
+            "Zen Mode must apply keyboardSafeScaffoldBody(pad)",
+            Regex("""keyboardSafeScaffoldBody\s*\(\s*pad\s*\)""").findAll(root).count() >= 2,
+        )
+        val rootShellsSrc = root.substringAfter("private fun PolishedGlassShell(")
+        val rootFrameUsages = Regex("""ShellScaffoldFrame\s*\(""").findAll(rootShellsSrc).count()
+        assertTrue(
+            "Expected all 7 Scaffold-backed Root shells to use ShellScaffoldFrame, found $rootFrameUsages",
+            rootFrameUsages >= 7,
         )
         assertTrue(
             "LCARS shell must union navigationBars and ime insets",
             root.contains("WindowInsets.navigationBars.union(WindowInsets.ime)"),
         )
 
-        // All 5 mobile bottom-bar shells in Root must hide their bottom dock while the IME is visible.
-        val bottomBarGuards = Regex("""if\s*\(\s*!isWide\s*&&\s*!imeVisible\s*\)""").findAll(root).count()
-        assertTrue(
-            "Expected all 5 mobile bottom-bar shells in Root to hide bottomBar when IME is visible, found $bottomBarGuards",
-            bottomBarGuards >= 5,
-        )
-
-        // All 4 new linkpoint-design shells in DesignPackShells must also apply keyboardSafeScaffoldBody(pad) and hide bottom bars when IME is visible.
+        // All 4 linkpoint-design shells in DesignPackShells must delegate to ShellScaffoldFrame.
         val designShells = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt")
-        val designHelperUsages = Regex("""keyboardSafeScaffoldBody\s*\(\s*pad\s*\)""").findAll(designShells).count()
+        val designFrameUsages = Regex("""ShellScaffoldFrame\s*\(""").findAll(designShells).count()
         assertTrue(
-            "Expected all 4 DesignPackShells to use keyboardSafeScaffoldBody(pad), found $designHelperUsages",
-            designHelperUsages >= 4,
-        )
-        val designBottomBarGuards = Regex("""if\s*\(\s*!isWide\s*&&\s*!imeVisible\s*\)""").findAll(designShells).count()
-        assertTrue(
-            "Expected all 4 DesignPackShells to hide bottomBar when IME is visible, found $designBottomBarGuards",
-            designBottomBarGuards >= 4,
+            "Expected all 4 DesignPackShells to use ShellScaffoldFrame, found $designFrameUsages",
+            designFrameUsages >= 4,
         )
 
-        // All 5 classic app shells in ClassicAppShells must also apply keyboardSafeScaffoldBody(pad) and hide bottom bars when IME is visible.
+        // All 5 classic app shells in ClassicAppShells must delegate to ShellScaffoldFrame.
         val classicShells = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt")
-        val classicHelperUsages = Regex("""keyboardSafeScaffoldBody\s*\(\s*pad\s*\)""").findAll(classicShells).count()
+        val classicFrameUsages = Regex("""ShellScaffoldFrame\s*\(""").findAll(classicShells).count()
         assertTrue(
-            "Expected all 5 ClassicAppShells to use keyboardSafeScaffoldBody(pad), found $classicHelperUsages",
-            classicHelperUsages >= 5,
-        )
-        val classicBottomBarGuards = Regex("""if\s*\(\s*!isWide\s*&&\s*!imeVisible\s*\)""").findAll(classicShells).count()
-        assertTrue(
-            "Expected all 5 ClassicAppShells to hide bottomBar when IME is visible, found $classicBottomBarGuards",
-            classicBottomBarGuards >= 5,
+            "Expected all 5 ClassicAppShells to use ShellScaffoldFrame, found $classicFrameUsages",
+            classicFrameUsages >= 5,
         )
     }
 

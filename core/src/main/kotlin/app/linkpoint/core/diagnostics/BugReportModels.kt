@@ -70,6 +70,8 @@ data class BugReport(
     val telemetryLines: List<String> = emptyList(),
     val userNotes: String = "",
     val status: BugReportStatus = BugReportStatus.PENDING,
+    /** Last successful upload time; repeats inside the dedupe window stay SENT. */
+    val lastUploadedAtMs: Long = 0L,
     val lastUploadError: String? = null,
     val uploadRejectedAppVersion: String? = null,
     val reviewed: Boolean = false,

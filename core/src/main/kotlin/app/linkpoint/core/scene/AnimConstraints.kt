@@ -1,7 +1,5 @@
 package app.linkpoint.core.scene
 
-import kotlin.math.sqrt
-
 /**
  * `.anim` joint-constraint application — the consumer `AnimConstraint` (parsed by
  * [AnimDecoder], carried on [KeyframeAnim]) never had: the Phase 1 depth re-audit
@@ -140,12 +138,7 @@ object AnimConstraints {
         }
         val cross = f.cross(t)
         val q = Quat(cross.x, cross.y, cross.z, 1f + dot)
-        return normalizeQuat(q)
-    }
-
-    private fun normalizeQuat(q: Quat): Quat {
-        val len = sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
-        return if (len > 1e-6f) Quat(q.x / len, q.y / len, q.z / len, q.w / len) else Quat.IDENTITY
+        return q.normalized()
     }
 
     /** World position of a volume: its joint's world position plus [offset] rotated by the joint's world rotation. */
@@ -308,7 +301,7 @@ object AnimConstraints {
                     val curLocal = rotations[joints[curIdx].name] ?: Quat.IDENTITY
                     targetLocal = KeyframeAnim.nlerpQuat(curLocal, targetLocal, weight)
                 }
-                rotations[joints[curIdx].name] = normalizeQuat(targetLocal)
+                rotations[joints[curIdx].name] = targetLocal.normalized()
                 val (np, nr) = forwardKinematics(rotations, extraPositions)
                 worldPos = np
                 worldRot = nr
@@ -318,9 +311,9 @@ object AnimConstraints {
             val endLocal = endWorldRotBefore * endParentRot.inverse()
             rotations[joints[endIdx].name] = if (weight < 1f - 1e-6f) {
                 val curLocal = rotations[joints[endIdx].name] ?: Quat.IDENTITY
-                KeyframeAnim.nlerpQuat(curLocal, normalizeQuat(endLocal), weight)
+                KeyframeAnim.nlerpQuat(curLocal, endLocal.normalized(), weight)
             } else {
-                normalizeQuat(endLocal)
+                endLocal.normalized()
             }
             val (np, nr) = forwardKinematics(rotations, extraPositions)
             worldPos = np

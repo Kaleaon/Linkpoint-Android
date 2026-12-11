@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.content.Intent
 import android.net.Uri
 import androidx.annotation.OptIn
@@ -176,7 +179,7 @@ fun SoundScreen(host: ViewerHost) {
                         sliderModifier = Modifier.testTag("sound_music_slider"),
                     )
                     Text(
-                        text = "Stream status: $musicStatusLabel",
+                        text = stringResource(R.string.world_sound_stream_status, musicStatusLabel),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (audio.music == StreamStatus.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.linkpointPoliteStatus(),
@@ -210,14 +213,14 @@ fun SoundScreen(host: ViewerHost) {
                     OutlinedTextField(
                         value = customUrlDraft,
                         onValueChange = { customUrlDraft = it },
-                        label = { Text("Custom stream URL override (optional)") },
-                        placeholder = { Text("https://stream.example.com/listen.pls") },
+                        label = { Text(stringResource(R.string.world_sound_custom_stream_url_override_optional)) },
+                        placeholder = { Text(stringResource(R.string.world_sound_https_stream_example_com_listen)) },
                         singleLine = true,
                         isError = customUrlDraft.isNotBlank() && !StreamUrlResolver.isPlayableHttpUrl(customUrlDraft),
                         supportingText = {
                             if (customUrlDraft.isNotBlank() && !StreamUrlResolver.isPlayableHttpUrl(customUrlDraft)) {
                                 Text(
-                                    text = "Enter an http:// or https:// stream URL.",
+                                    text = stringResource(R.string.world_sound_enter_an_http_or_https),
                                     modifier = Modifier.linkpointPoliteStatus(),
                                 )
                             }
@@ -232,7 +235,7 @@ fun SoundScreen(host: ViewerHost) {
                         ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text("Play Stream")
+                            Text(stringResource(R.string.world_sound_play_stream))
                         }
                         if (audio.customMusicUrl.isNotBlank()) {
                             OutlinedButton(
@@ -242,7 +245,7 @@ fun SoundScreen(host: ViewerHost) {
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_clear"),
                             ) {
-                                Text("Use Parcel Stream")
+                                Text(stringResource(R.string.world_sound_use_parcel_stream))
                             }
                         }
                     }
@@ -279,7 +282,7 @@ fun SoundScreen(host: ViewerHost) {
                     )
                     if (activeSources.isNotEmpty()) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Text("Active Nearby Sound Sources", style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.world_sound_active_nearby_sound_sources), style = MaterialTheme.typography.labelLarge)
                         for (src in activeSources.take(8)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -380,7 +383,7 @@ fun SoundScreen(host: ViewerHost) {
                         sliderModifier = Modifier.testTag("sound_media_slider"),
                     )
                     if (media == null) {
-                        Text("This parcel has no media stream.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.world_sound_this_parcel_has_no_media), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         if (media.description.isNotBlank()) Text(media.description, style = MaterialTheme.typography.titleSmall)
                         Text(media.url.ifBlank { "(texture only, no URL)" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -419,7 +422,7 @@ fun SoundScreen(host: ViewerHost) {
                                     ) {
                                         Icon(Icons.Filled.PlayArrow, contentDescription = null)
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Watch In-App")
+                                        Text(stringResource(R.string.world_sound_watch_in_app))
                                     }
                                 }
                                 OutlinedButton(
@@ -430,7 +433,7 @@ fun SoundScreen(host: ViewerHost) {
                                     },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 ) {
-                                    Text("Open Externally")
+                                    Text(stringResource(R.string.world_sound_open_externally))
                                 }
                             }
                         }
@@ -448,22 +451,22 @@ fun SoundScreen(host: ViewerHost) {
                     subtitle = "Total budget: ${AssetCacheManager.formatBytes(overview.totalLimitBytes)} (up to 100 GB in Settings)",
                 ) {
                     Text(
-                        "Local Sounds: ${AssetCacheManager.formatBytes(soundStats?.bytesUsed ?: 0L)} / ${AssetCacheManager.formatBytes(soundStats?.limitBytes ?: 0L)}",
+                        stringResource(R.string.world_sound_local_sounds, AssetCacheManager.formatBytes(soundStats?.bytesUsed ?: 0L), AssetCacheManager.formatBytes(soundStats?.limitBytes ?: 0L)),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        "Streaming Media: ${AssetCacheManager.formatBytes(streamStats?.bytesUsed ?: 0L)} / ${AssetCacheManager.formatBytes(streamStats?.limitBytes ?: 0L)}",
+                        stringResource(R.string.world_sound_streaming_media, AssetCacheManager.formatBytes(streamStats?.bytesUsed ?: 0L), AssetCacheManager.formatBytes(streamStats?.limitBytes ?: 0L)),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = { host.clearCacheBucket(CacheBucket.SOUNDS) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_clear_sounds_cache"),
-                        ) { Text("Clear Sounds") }
+                        ) { Text(stringResource(R.string.world_sound_clear_sounds)) }
                         OutlinedButton(
                             onClick = { host.clearCacheBucket(CacheBucket.STREAMING) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_clear_streaming_cache"),
-                        ) { Text("Clear Streams") }
+                        ) { Text(stringResource(R.string.world_sound_clear_streams)) }
                     }
                 }
             }
@@ -543,7 +546,7 @@ private fun ParcelVideoPlayerDialog(host: ViewerHost, url: String, volume: Float
             )
             Spacer(Modifier.height(4.dp))
             TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
-                Text("Close Player")
+                Text(stringResource(R.string.world_sound_close_player))
             }
         }
     }
