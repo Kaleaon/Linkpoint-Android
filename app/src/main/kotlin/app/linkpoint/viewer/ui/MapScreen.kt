@@ -324,7 +324,8 @@ fun MapScreen(host: ViewerHost) {
     val layout = LocalLinkpointLayout.current
     val okColor = lp.ok
     val density = LocalDensity.current
-    val tileBitmapCache = remember { MapTileBitmapLruCache<ImageBitmap>(maxEntries = 64) }
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
+    val tileBitmapCache = remember(activeGridCacheKey) { MapTileBitmapLruCache<ImageBitmap>(maxEntries = 64) }
 
     var viewport by remember(r.handle) {
         mutableStateOf(

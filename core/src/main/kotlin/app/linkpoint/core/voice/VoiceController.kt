@@ -224,6 +224,15 @@ class VoiceController(
         _parcelVoice.value = null
     }
 
+    /**
+     * Reset grid-scoped voice state when switching grids so cached ICE servers, region
+     * availability, parcel voice info, and active sessions from the prior grid never leak.
+     */
+    fun resetForGridSwitch(newGridKey: String?) {
+        gridKey = newGridKey
+        onDisconnected()
+    }
+
     // ------------------------------------------------------------------
     // App-facing API
     // ------------------------------------------------------------------

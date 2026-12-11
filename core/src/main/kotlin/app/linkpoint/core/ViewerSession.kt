@@ -39,6 +39,7 @@ import kotlinx.serialization.json.putJsonArray
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
@@ -818,8 +819,27 @@ class ViewerSession(
     private val _mediaPlayback = MutableStateFlow(MediaPlayback())
     /** Play / pause / seek commands the simulator has sent for that media. */
     val mediaPlayback: StateFlow<MediaPlayback> = _mediaPlayback
+    private val capabilitySeparator = GridCapabilitySeparator()
     private val _capabilities = MutableStateFlow<Map<String, String>>(emptyMap())
     val capabilities: StateFlow<Map<String, String>> = _capabilities
+    private val _gridCapabilityProfile = MutableStateFlow(capabilitySeparator.activeProfile())
+    /** Per-grid capability URLs, SimulatorFeatures, server limits, and platform-separated feature flags. */
+    val gridCapabilityProfile: StateFlow<GridCapabilityProfile> = _gridCapabilityProfile
+
+    /**
+     * Switch the session's active grid capability namespace to [grid], clearing any stale
+     * capability URLs, seed URLs, `SimulatorFeatures`, and voice grid state from a prior grid.
+     */
+    fun setActiveGrid(grid: Grid) {
+        capsJob?.cancel()
+        currentSeedCapability = ""
+        seedCapabilityConsumed = false
+        environmentBaseUrl = null
+        val profile = capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
+        _capabilities.value = emptyMap()
+        _gridCapabilityProfile.value = profile
+        voice.resetForGridSwitch(grid.key)
+    }
 
     /**
      * WebRTC voice (U-10): the gate, the active channel and its participants.
@@ -1230,9 +1250,21 @@ class ViewerSession(
     val selfName: String? get() = login?.fullName
     val currentCircuit: Circuit? get() = circuit
 
-    suspend fun connect(result: LoginResult) {
+    suspend fun connect(result: LoginResult, grid: Grid? = null) {
         check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
         _state.value = ConnectionState.CONNECTING
+        capsJob?.cancel()
+        currentSeedCapability = ""
+        seedCapabilityConsumed = false
+        environmentBaseUrl = null
+        val baselineProfile = if (grid != null) {
+            voice.resetForGridSwitch(grid.key)
+            capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
+        } else {
+            capabilitySeparator.clearActiveCapabilities()
+        }
+        _capabilities.value = emptyMap()
+        _gridCapabilityProfile.value = baselineProfile
         _chat.value = emptyList(); _region.value = null; _agentPosition.value = null; _balance.value = null; scene.clear(); heightmap.clear(); _terrainVersion.value = heightmap.version
         resetUnreadCounts()
         _waterPrims.value = emptyMap(); waterPrimTracker.clear()
@@ -1764,6 +1796,8 @@ class ViewerSession(
             wearablesSyncedFromServer = true
             circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
         }
+        _capabilities.value = emptyMap()
+        _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
         startCaps(seedCapability)
     }
 
@@ -1883,6 +1917,9 @@ class ViewerSession(
             requestOfflineMsgsUdpFallback()
             return
         }
+        val capGridKey = capabilitySeparator.activeGridKey()
+        val capGen = capabilitySeparator.activeGeneration()
+        val wantedCaps = Caps.wantedFor(capabilitySeparator.activeProfile().platform)
         capsJob = scope.launch {
             var goneRefreshes = 0
             var seedGoneProbes = 0
@@ -1893,7 +1930,7 @@ class ViewerSession(
                     val seedResult = if (reusedCaps != null) {
                         Caps.SeedResult(reusedCaps, null)
                     } else {
-                        Caps.fetchWithFeatures(http, seed).also {
+                        Caps.fetchWithFeatures(http, seed, wantedCaps).also {
                             seedCapabilityConsumed = true
                             seedGoneProbes = 0
                         }
@@ -1901,7 +1938,16 @@ class ViewerSession(
                     val caps = seedResult.caps
                     reusedCaps = null
                     if (!wasReused) {
-                        _capabilities.value = caps
+                        val updatedProfile = capabilitySeparator.updateActiveCapabilities(
+                            expectedGridKey = capGridKey,
+                            expectedGeneration = capGen,
+                            seedCapabilityUrl = seed,
+                            capabilities = caps,
+                            simulatorFeatures = seedResult.simulatorFeatures,
+                            loginRaw = login?.raw,
+                        ) ?: return@launch
+                        _capabilities.value = updatedProfile.capabilities
+                        _gridCapabilityProfile.value = updatedProfile
                         if (caps.containsKey("ObjectMedia")) {
                             scene.markAllMediaDirty()
                             checkObjectMedia()
@@ -2018,8 +2064,19 @@ class ViewerSession(
                                         startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
                                     } else {
                                         try {
-                                            _capabilities.value = Caps.fetch(http, seed).also { seedCapabilityConsumed = true }
-                                            startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
+                                            val fetched = Caps.fetch(http, seed, wantedCaps).also { seedCapabilityConsumed = true }
+                                            val updated = capabilitySeparator.updateActiveCapabilities(
+                                                expectedGridKey = capGridKey,
+                                                expectedGeneration = capGen,
+                                                seedCapabilityUrl = seed,
+                                                capabilities = fetched,
+                                                loginRaw = login?.raw,
+                                            )
+                                            if (updated != null) {
+                                                _capabilities.value = updated.capabilities
+                                                _gridCapabilityProfile.value = updated
+                                                startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
+                                            }
                                         } catch (_: CapabilityGoneException) {
                                             // Hand back to the caps supervisor below: it
                                             // probes the seed, then disconnects for re-login.
@@ -2128,9 +2185,18 @@ class ViewerSession(
                         ) {
                             if (currentSeedCapability == seed && !seedCapabilityConsumed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
                                 try {
-                                    val refreshedResult = Caps.fetchWithFeatures(http, seed).also { seedCapabilityConsumed = true }
+                                    val refreshedResult = Caps.fetchWithFeatures(http, seed, wantedCaps).also { seedCapabilityConsumed = true }
                                     val refreshed = refreshedResult.caps
-                                    _capabilities.value = refreshed
+                                    val updated = capabilitySeparator.updateActiveCapabilities(
+                                        expectedGridKey = capGridKey,
+                                        expectedGeneration = capGen,
+                                        seedCapabilityUrl = seed,
+                                        capabilities = refreshed,
+                                        simulatorFeatures = refreshedResult.simulatorFeatures,
+                                        loginRaw = login?.raw,
+                                    ) ?: return@enqueueRetryAsync
+                                    _capabilities.value = updated.capabilities
+                                    _gridCapabilityProfile.value = updated
                                     if (refreshed.containsKey("ObjectMedia")) {
                                         scene.markAllMediaDirty()
                                         checkObjectMedia()
@@ -11067,6 +11133,7 @@ class ViewerSession(
         // Capability URLs belong to the dead sim session; never let a later
         // login (or a still-running fetch) reuse them before fresh caps arrive.
         _capabilities.value = emptyMap()
+        _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
         environmentBaseUrl = null
         rlvaSharedEffectsChannel?.close()
         rlvaSharedEffectsChannel = null

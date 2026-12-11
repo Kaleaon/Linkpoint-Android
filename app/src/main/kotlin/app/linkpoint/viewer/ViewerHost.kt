@@ -16,6 +16,7 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
@@ -211,6 +212,11 @@ class ViewerHost(
         return File(base, "linkpoint_cache").apply { mkdirs() }
     }
 
+    private val initialGrid: Grid = Grid.byKey(prefs.gridKey, prefs.loadCustomGrids())
+    private val initialGridCacheKey: String = GridCacheKey.fromGrid(initialGrid).also {
+        prefs.activeGridCacheKey = it
+    }
+
     private var streamingCacheRef: StreamingCacheController? = null
 
     val caches: AssetCacheManager = AssetCacheManager(
@@ -247,9 +253,16 @@ class ViewerHost(
                 StatFs(path).availableBytes
             }.getOrElse { dir.usableSpace }
         },
+        initialGridKey = initialGridCacheKey,
         initialBucketEnabled = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) },
         eagerScan = false,
     )
+
+    /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
+    val activeGridCacheKey = MutableStateFlow(caches.activeGridKey())
+
+    /** Display label of the grid whose cache namespace is currently active. */
+    val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
 
     val streamingCache: StreamingCacheController = StreamingCacheController(
         context = app,
@@ -333,7 +346,14 @@ class ViewerHost(
     val worldInput = WorldInputController(InputConfig.parse(prefs.inputConfigRaw))
     val audioSettings = MutableStateFlow(AudioSettings.load(prefs))
     /** Places object sounds in 3D around the camera or avatar. */
-    val soundController = SoundController(app, session, sounds, scope, audioSettings)
+    val soundController = SoundController(
+        context = app,
+        session = session,
+        sounds = sounds,
+        scope = scope,
+        settings = audioSettings,
+        soundStageDir = File(caches.rootDirectory(), "sound_stage"),
+    )
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(app, session, prefs, scope, audioSettings, streamingCache)
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -635,6 +655,7 @@ class ViewerHost(
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
+        session.setActiveGrid(initialGrid)
         session.voice.engine = voiceEngine
         session.voice.setPttEnabled(prefs.voicePttEnabled)
         session.voice.setPttToggleMode(prefs.voicePttToggleMode)
@@ -1141,9 +1162,9 @@ class ViewerHost(
                     )
                 }
                 savedPasswordCount.value = prefs.savedPasswordCount()
+                switchActiveGridCache(grid)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
-                session.voice.gridKey = grid.key
-                session.connect(result)
+                session.connect(result, grid)
                 loginUi.value = LoginUi.Idle
                 syncForegroundService()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1285,17 +1306,67 @@ class ViewerHost(
         }
     }
 
+    /**
+     * Switch all disk and in-memory caches to [grid]'s isolated namespace before connecting to a
+     * session on that grid, preventing cross-grid asset/UUID collisions and data leakage.
+     */
+    private suspend fun switchActiveGridCache(grid: Grid) {
+        val targetKey = GridCacheKey.fromGrid(grid)
+        prefs.activeGridCacheKey = targetKey
+        activeGridDisplayLabel.value = grid.label
+        session.setActiveGrid(grid)
+        if (targetKey == caches.activeGridKey()) {
+            activeGridCacheKey.value = targetKey
+            return
+        }
+        withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+        withContext(Dispatchers.IO) {
+            backgroundCache.resetPendingWrites()
+            clearInMemoryAssetCaches(clearStagedSoundFiles = false)
+            caches.switchGrid(targetKey)
+            val newGridRoot = caches.rootDirectory()
+            soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
+            streamingCache.reconfigure(
+                newRootDir = newGridRoot,
+                newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
+                newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
+                newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
+                newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+            )
+            activeGridCacheKey.value = targetKey
+            cacheOverview.value = caches.overview()
+        }
+    }
+
+    private fun clearInMemoryAssetCaches(clearStagedSoundFiles: Boolean) {
+        textures.clear()
+        sculpts.clear()
+        meshes.clear()
+        materials.clear()
+        legacyMaterials.clear()
+        animations.clear()
+        sounds.clear()
+        sharedRenderPool.clear()
+        streamingCache.clearMemoryCache()
+        if (clearStagedSoundFiles) {
+            soundController.clearStagedSounds()
+        }
+    }
+
     fun setCacheLocationExternal(external: Boolean) {
         val effectiveExternal = external && hasExternalCacheDir
         prefs.cacheLocationExternal = effectiveExternal
         scope.launch(Dispatchers.IO) {
             withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+            backgroundCache.resetPendingWrites()
             val newRoot = resolveCacheRoot(effectiveExternal)
             streamingCache.clearStreamingCache()
             streamingCache.clearDownloadsExtraCache()
             caches.configureLocation(newRoot, isExternal = effectiveExternal, clearOldLocation = true)
+            val activeGridRoot = caches.rootDirectory()
+            soundController.switchCacheDirectory(File(activeGridRoot, "sound_stage"))
             streamingCache.reconfigure(
-                newRootDir = newRoot,
+                newRootDir = activeGridRoot,
                 newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
                 newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
                 newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
@@ -1333,6 +1404,31 @@ class ViewerHost(
             if (bucket == CacheBucket.STREAMING) {
                 withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
             }
+            backgroundCache.resetPendingWrites()
+            when (bucket) {
+                CacheBucket.SOUNDS -> {
+                    sounds.clear()
+                    soundController.clearStagedSounds()
+                }
+                CacheBucket.TEXTURES -> {
+                    textures.clear()
+                    sharedRenderPool.clear()
+                }
+                CacheBucket.MESHES_ASSETS -> {
+                    meshes.clear()
+                    sculpts.clear()
+                    animations.clear()
+                    sharedRenderPool.clear()
+                }
+                CacheBucket.GLTF_ASSETS -> {
+                    materials.clear()
+                    legacyMaterials.clear()
+                }
+                CacheBucket.DOWNLOADS -> {
+                    streamingCache.clearMemoryCache()
+                }
+                CacheBucket.STREAMING -> Unit
+            }
             caches.clearBucket(bucket)
             cacheOverview.value = caches.overview()
             if (bucket == CacheBucket.STREAMING) {
@@ -1341,10 +1437,25 @@ class ViewerHost(
         }
     }
 
+    /** Clear all cache buckets for the currently active grid only, leaving other grids intact. */
     fun clearAllCaches() {
         scope.launch(Dispatchers.IO) {
             withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+            backgroundCache.resetPendingWrites()
+            clearInMemoryAssetCaches(clearStagedSoundFiles = true)
             caches.clearAll()
+            cacheOverview.value = caches.overview()
+            withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
+        }
+    }
+
+    /** Clear cached data across ALL grids (active + inactive grids + any legacy un-namespaced caches). */
+    fun clearAllGridCaches() {
+        scope.launch(Dispatchers.IO) {
+            withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+            backgroundCache.resetPendingWrites()
+            clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+            caches.clearAllGrids()
             cacheOverview.value = caches.overview()
             withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
         }
@@ -2468,9 +2579,15 @@ class ViewerHost(
     }
 
     fun deleteCustomGrid(key: String) {
+        val removed = customGrids.value.firstOrNull { it.key == key.trim().lowercase() }
         val updated = prefs.removeCustomGrid(key)
         customGrids.value = updated
         savedPasswordCount.value = prefs.savedPasswordCount()
+        val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(key)
+        scope.launch(Dispatchers.IO) {
+            caches.clearGrid(removedCacheKey)
+            cacheOverview.value = caches.overview()
+        }
     }
 
     fun setActiveBeacon(beacon: WorldBeacon?) {
