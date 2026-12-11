@@ -62,8 +62,13 @@ interface VoicePeerConnection {
     /** Create the ordered data channel with [label] ("SLData"). Must precede [createOffer]. */
     fun createDataChannel(label: String): VoiceDataChannel
 
-    /** Attach the engine's microphone capture track. Must precede [createOffer]. */
-    fun addMicrophoneTrack()
+    /**
+     * Attach the engine's microphone capture track. Must precede [createOffer].
+     *
+     * @return `true` if microphone capture was attached, or `false` when operating
+     *   in listen-only mode (e.g. `RECORD_AUDIO` not granted).
+     */
+    fun addMicrophoneTrack(): Boolean
 
     suspend fun createOffer(): String
 

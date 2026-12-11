@@ -49,6 +49,7 @@ class VoiceSessionTest {
         var remoteSdp: String? = null
         var updatedIceServers: List<IceServerConfig>? = null
         var micEnabled: Boolean? = null
+        var micCaptureAttached: Boolean = true
         var closed = false
         var restartIceCount = 0
         /** Hook fired inside createOffer, to gather ICE before the answer exists. */
@@ -58,8 +59,9 @@ class VoiceSessionTest {
             calls += "createDataChannel:$label"
             return channel
         }
-        override fun addMicrophoneTrack() {
+        override fun addMicrophoneTrack(): Boolean {
             calls += "addMicrophoneTrack"
+            return micCaptureAttached
         }
         override suspend fun createOffer(): String {
             calls += "createOffer"
@@ -844,6 +846,133 @@ class VoiceSessionTest {
         controller.leave(); sc.cancel()
     }
 
+    @Test fun multiagentSessionSkipsSpatialFrames() = runBlocking {
+        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val s = session(http, engine, sc)
+        s.join(VoiceChannelSpec.Multiagent("chan-1", "cred-1"), primary = true, availability = VoiceAvailability.WebRtc)
+        val channel = engine.peers.single().channel
+        channel.open()
+        eventually { channel.sent.firstOrNull { it == "{\"j\":{\"p\":true}}" } }
+
+        val pos = SlData.GlobalPos(100, 200, 300)
+        val heading = SlData.Heading(0, 0, 0, 100)
+        s.updateSpatial(pos, heading, pos, heading)
+        delay(100)
+        assertTrue(channel.sent.none { it.startsWith("{\"sp\":") })
+        s.leave(); sc.cancel()
+    }
+
+    @Test fun listenOnlyGuardsUnmuteUntilMidCallRejoinAttachesMicrophone() = runBlocking {
+        val http = modHttp()
+        val engine = FakeEngine()
+        var allowMic = false
+        engine.configure = { peer -> peer.micCaptureAttached = allowMic }
+        val sc = scope()
+        val controller = VoiceController(http, sc) { modCaps }.apply {
+            this.engine = engine
+        }
+
+        controller.joinLocal()
+        val firstPeer = engine.peers.single()
+        assertTrue(controller.listenOnly.value)
+        assertTrue(controller.microphoneMuted.value)
+        assertEquals(false, firstPeer.micEnabled)
+
+        // Attempting to unmute in listen-only mode must remain muted.
+        controller.setMicrophoneMuted(false)
+        assertTrue(controller.microphoneMuted.value)
+        assertEquals(false, firstPeer.micEnabled)
+
+        // Mid-call RECORD_AUDIO grant rejoins and attaches the microphone track.
+        allowMic = true
+        assertTrue(controller.rejoinActiveWithMicrophone())
+        assertEquals(2, engine.peers.size)
+        assertTrue(firstPeer.closed)
+        assertFalse(controller.listenOnly.value)
+        assertFalse(controller.microphoneMuted.value)
+        assertEquals(true, engine.peers[1].micEnabled)
+
+        controller.leave(); sc.cancel()
+    }
+
+    @Test fun selfModeratorMutedFlowTracksStateAndLeavesMicMutedOnUnmute() = runBlocking {
+        val http = modHttp()
+        val engine = FakeEngine()
+        val sc = scope()
+        val self = UUID(81, 82)
+        val controller = VoiceController(http, sc) { modCaps }.apply {
+            this.engine = engine
+            this.localAgentId = self
+        }
+        assertFalse(controller.moderatorMuted.value)
+
+        controller.joinLocal()
+        val peer = engine.peers.single()
+        peer.channel.open()
+        peer.channel.incoming("{\"$self\":{\"j\":{\"p\":true}}}")
+        eventually { controller.participants.value[self] }
+
+        peer.channel.incoming("{\"m\":{\"$self\":true}}")
+        eventually { if (controller.moderatorMuted.value && controller.microphoneMuted.value) Unit else null }
+        assertEquals(false, peer.micEnabled)
+
+        peer.channel.incoming("{\"m\":{\"$self\":false}}")
+        eventually { if (!controller.moderatorMuted.value) Unit else null }
+        // Moderator unmute clears moderatorMuted but leaves local mic muted until user action.
+        assertTrue(controller.microphoneMuted.value)
+        assertEquals(false, peer.micEnabled)
+
+        // User can now explicitly unmute.
+        controller.setMicrophoneMuted(false)
+        assertFalse(controller.microphoneMuted.value)
+        assertEquals(true, peer.micEnabled)
+
+        controller.leave()
+        assertFalse(controller.moderatorMuted.value)
+        sc.cancel()
+    }
+
+    @Test fun fiveLevelVoiceApmConfigMapsAllNoiseSuppressionLevels() {
+        val none = VoiceApmConfig.fromSettings(
+            VoiceProcessingSettings(
+                echoCancellation = true,
+                automaticGainControl = true,
+                noiseSuppressionLevel = VoiceProcessingSettings.NS_NONE,
+            ),
+        )
+        assertFalse(none.noiseSuppressionEnabled)
+        assertNull(none.noiseSuppressionLevel)
+        assertTrue(none.echoCancellerEnabled)
+        assertFalse(none.echoCancellerMobileMode)
+        assertFalse(none.gainController1Enabled)
+        assertTrue(none.gainController2Enabled)
+        assertTrue(none.gainController2AdaptiveDigital)
+        assertTrue(none.highPassFilterEnabled)
+        assertTrue(none.transientSuppressionEnabled)
+
+        val expected = listOf(
+            VoiceProcessingSettings.NS_LOW to VoiceApmConfig.NoiseSuppressionLevel.LOW,
+            VoiceProcessingSettings.NS_MODERATE to VoiceApmConfig.NoiseSuppressionLevel.MODERATE,
+            VoiceProcessingSettings.NS_HIGH to VoiceApmConfig.NoiseSuppressionLevel.HIGH,
+            VoiceProcessingSettings.NS_VERY_HIGH to VoiceApmConfig.NoiseSuppressionLevel.VERY_HIGH,
+        )
+        for ((settingLevel, expectedLevel) in expected) {
+            val cfg = VoiceApmConfig.fromSettings(
+                VoiceProcessingSettings(
+                    echoCancellation = false,
+                    automaticGainControl = false,
+                    noiseSuppressionLevel = settingLevel,
+                ),
+            )
+            assertFalse(cfg.echoCancellerEnabled)
+            assertFalse(cfg.gainController2Enabled)
+            assertTrue(cfg.noiseSuppressionEnabled)
+            assertEquals(expectedLevel, cfg.noiseSuppressionLevel)
+            assertEquals(VoiceApmConfig.SAMPLE_RATE_HZ, cfg.sampleRateHz)
+            assertEquals(VoiceApmConfig.CHANNELS, cfg.channels)
+        }
+    }
+
     // ---- Handover ICE restart, bounded re-provision, and involuntary disconnect rejoin persistence ----
 
     @Test fun iceDisconnectedRestartsIceAndCancelsGraceTimerOnConnected() = runBlocking {
@@ -1049,7 +1178,6 @@ class VoiceSessionTest {
         assertEquals(VoiceSessionState.IDLE, controller.state.value)
         sc.cancel()
     }
-
     companion object {
         private const val ANSWER_SDP = "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n"
         private const val OFFER_SDP = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n" +
