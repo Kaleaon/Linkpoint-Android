@@ -1206,16 +1206,21 @@ class GlesWorldRenderer(
     ) {
         val faceJoints = d.faceActiveJoints
         if (faceJoints != null) {
-            val pal = MeshSkinner.palette(skin, pose)
+            val flatPal = avatarTracker.flattenBonePalette(skin, pose, d.boneScratch)
+            d.boneScratch = flatPal
             val scratch = d.faceBoneScratch?.takeIf { it.size == d.faces.size }
                 ?: arrayOfNulls<FloatArray?>(d.faces.size).also { d.faceBoneScratch = it }
+            var cpuPal: Array<FloatArray>? = null
             for (i in d.faces.indices) {
                 val active = faceJoints.getOrNull(i)
                 if (active != null && d.faces[i].isRigged) {
-                    scratch[i] = MeshSkinner.flattenCompactedPalette(pal, active, scratch[i])
+                    scratch[i] = MeshSkinner.flattenCompactedPalette(flatPal, active, scratch[i])
                 } else {
                     val rawFace = rawFaces.firstOrNull { it.faceIndex == d.faces[i].faceIndex } ?: rawFaces.getOrNull(i)
                     if (rawFace != null) {
+                        val pal = cpuPal ?: Array(skin.jointNames.size) { j ->
+                            flatPal.copyOfRange(j * 16, j * 16 + 16)
+                        }.also { cpuPal = it }
                         GlesGeometryBuilder.updateStaticVertices(
                             d.faces[i],
                             MeshSkinner.skinFace(rawFace, skin, pose, pal),
