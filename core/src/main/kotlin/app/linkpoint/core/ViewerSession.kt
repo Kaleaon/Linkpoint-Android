@@ -75,6 +75,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withLock
 
@@ -3957,6 +3958,7 @@ class ViewerSession(
                     _isGroundSitting.value = false
                     _locomotion.update { it.copy(isSeated = false, isGroundSitting = false) }
                     sendAgentUpdate()
+                    agentUpdateWakeup.trySend(Unit)
                 }
                 is RlvaEffect.ForceYaw -> {
                     bodyYaw = eff.yawRadians
@@ -4122,6 +4124,7 @@ class ViewerSession(
         _isGroundSitting.value = true
         _locomotion.update { it.copy(isSeated = true, isGroundSitting = true) }
         sendAgentUpdate()
+        agentUpdateWakeup.trySend(Unit)
         return true
     }
 
@@ -4143,6 +4146,7 @@ class ViewerSession(
         _isGroundSitting.value = false
         _locomotion.update { it.copy(isSeated = false, isGroundSitting = false) }
         sendAgentUpdate()
+        agentUpdateWakeup.trySend(Unit)
         return true
     }
 
@@ -8479,6 +8483,7 @@ class ViewerSession(
     @Volatile private var pendingSitUntilMs = 0L
     @Volatile private var standUpLatchUntilMs = 0L
     @Volatile private var sitOnGroundLatchUntilMs = 0L
+    private val agentUpdateWakeup = Channel<Unit>(Channel.CONFLATED)
     /** The way the avatar faces, in radians (0 faces east); the audio listener faces the same way. */
     val bodyYawRadians: Float get() = bodyYaw
 
@@ -8617,7 +8622,17 @@ class ViewerSession(
                 _autoPilot.value !is AutoPilotState.Idle ||
                 now < standUpLatchUntilMs ||
                 now < sitOnGroundLatchUntilMs
-            delay(if (fastTick) 100 else 1_000)
+            if (fastTick) {
+                delay(100)
+            } else {
+                val woke = withTimeoutOrNull(1_000) {
+                    agentUpdateWakeup.receive()
+                    true
+                } ?: false
+                if (woke) {
+                    delay(100)
+                }
+            }
         }
     }
 
