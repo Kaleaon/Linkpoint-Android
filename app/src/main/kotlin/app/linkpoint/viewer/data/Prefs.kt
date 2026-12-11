@@ -357,22 +357,22 @@ class Prefs(private val sp: SharedPreferences) {
     var maxAvatarComplexity: Int
         get() = sp.getInt("max_avatar_complexity", app.linkpoint.core.scene.AvatarComplexity.DEFAULT_MAX_COMPLEXITY)
             .coerceIn(20_000, 350_000)
-        set(v) = sp.edit().putInt("max_avatar_complexity", v.coerceIn(20_000, 350_000)).apply()
+        set(v) = sp.edit { putInt("max_avatar_complexity", v.coerceIn(20_000, 350_000)) }
 
     /** OpenXR-ready stereoscopic side-by-side preview toggle (off by default). */
     var stereoPreviewEnabled: Boolean
         get() = sp.getBoolean("stereo_preview_enabled", false)
-        set(v) = sp.edit().putBoolean("stereo_preview_enabled", v).apply()
+        set(v) = sp.edit { putBoolean("stereo_preview_enabled", v) }
 
     /** Hardware GPU bone skinning via Filament `prim_lit_skinned.filamat` (on by default). */
     var gpuSkinningEnabled: Boolean
         get() = sp.getBoolean("gpu_skinning_enabled", true)
-        set(v) = sp.edit().putBoolean("gpu_skinning_enabled", v).apply()
+        set(v) = sp.edit { putBoolean("gpu_skinning_enabled", v) }
 
     /** Directional Sun/Moon shadow map resolution multiplier (0.5x..1.5x, default 1.0x). */
     var shadowResolutionScale: Float
         get() = sp.getFloat("shadow_resolution_scale", 1.0f).coerceIn(0.5f, 1.5f)
-        set(v) = sp.edit().putFloat("shadow_resolution_scale", v.coerceIn(0.5f, 1.5f)).apply()
+        set(v) = sp.edit { putFloat("shadow_resolution_scale", v.coerceIn(0.5f, 1.5f)) }
 
     /** 3D viewport draw distance in meters (64..256 m, default 160 m). */
     var drawDistanceMeters: Float
@@ -486,22 +486,22 @@ class Prefs(private val sp: SharedPreferences) {
     /** OpenXR stereo Interpupillary Distance in millimeters (55..74 mm, default 64 mm). */
     var xrIpdMm: Float
         get() = sp.getFloat("xr_ipd_mm", 64f).coerceIn(55f, 74f)
-        set(v) = sp.edit().putFloat("xr_ipd_mm", v.coerceIn(55f, 74f)).apply()
+        set(v) = sp.edit { putFloat("xr_ipd_mm", v.coerceIn(55f, 74f)) }
 
     /** Use hardware IMU rotation vector sensor for stereo/OpenXR head tracking. */
     var xrHeadTrackingEnabled: Boolean
         get() = sp.getBoolean("xr_head_tracking_enabled", true)
-        set(v) = sp.edit().putBoolean("xr_head_tracking_enabled", v).apply()
+        set(v) = sp.edit { putBoolean("xr_head_tracking_enabled", v) }
 
     /** Serialized editable keyboard & game controller InputConfig. */
     var inputConfigRaw: String?
         get() = sp.getString("input_config_v1", null)
-        set(v) = sp.edit().putString("input_config_v1", v).apply()
+        set(v) = sp.edit { putString("input_config_v1", v) }
 
     /** Automatic local crash, native-exit/ANR, and error capture (enabled by default). */
     var bugAutoCaptureEnabled: Boolean
         get() = sp.getBoolean("bug_auto_capture", true)
-        set(v) = sp.edit().putBoolean("bug_auto_capture", v).apply()
+        set(v) = sp.edit { putBoolean("bug_auto_capture", v) }
 
     /** Automatic background HTTPS upload of sanitized bug reports to [bugUploadEndpoint] (enabled by default). */
     var bugAutoUploadEnabled: Boolean
@@ -528,7 +528,7 @@ class Prefs(private val sp: SharedPreferences) {
     /** Tag of a GitHub release the user chose to skip ("" = none). A newer release has a different tag and still pops up. */
     var updateSkippedTag: String
         get() = sp.getString("update_skipped_tag", "") ?: ""
-        set(v) = sp.edit().putString("update_skipped_tag", v).apply()
+        set(v) = sp.edit { putString("update_skipped_tag", v) }
 
     /** When the last GitHub update check ran; automatic checks throttle to one per 6 h. */
     var updateLastCheckMs: Long

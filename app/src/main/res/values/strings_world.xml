@@ -178,4 +178,8 @@
     <string name="world_hud_pan_down_cd">Move HUD down</string>
     <string name="world_hud_pan_left_cd">Move HUD left</string>
     <string name="world_hud_pan_right_cd">Move HUD right</string>
+    <string name="world_build_studio_copy_to_inventory">Copy to Inventory</string>
+    <string name="world_build_studio_copy_and_wear">Copy &amp; Wear</string>
+    <string name="world_build_studio_remove_from_object">Remove from object?</string>
+    <string name="world_build_studio_remove_from_object_confirm">Permanently remove \"%1$s\" from this object\'s contents?</string>
 </resources>

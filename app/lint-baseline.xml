@@ -510,63 +510,6 @@
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putBoolean(&quot;xr_head_tracking_enabled&quot;, v).apply()"
-        errorLine2="                 ~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="211"
-            column="18"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putString(&quot;input_config_v1&quot;, v).apply()"
-        errorLine2="                 ~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="216"
-            column="18"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putBoolean(&quot;bug_auto_capture&quot;, v).apply()"
-        errorLine2="                 ~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="221"
-            column="18"/>
-    </issue>
-
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putString(&quot;update_skipped_tag&quot;, v).apply()"
-        errorLine2="                 ~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="236"
-            column="18"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putLong(&quot;update_last_check_ms&quot;, v).apply()"
-        errorLine2="                 ~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="241"
-            column="18"/>
-    </issue>
-
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
         errorLine1="        sp.edit()"
         errorLine2="        ~~~~~~~~~">
         <location

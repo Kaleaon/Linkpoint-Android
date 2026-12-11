@@ -125,6 +125,9 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
+        // AGP 9.5.3 / Kotlin 2.5.0 UAST flags androidx.lifecycle:lifecycle-runtime's
+        // bundled lint.jar as ObsoleteLintCustomCheck; disable that upstream library warning.
+        disable += "ObsoleteLintCustomCheck"
         informational += "LintBaseline"
         error += "LintBaselineFixed"
         baseline = file("lint-baseline.xml")
