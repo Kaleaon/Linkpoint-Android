@@ -253,6 +253,7 @@ class AccessibleControlsTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
         )
         val rawWidgetPattern = Regex("""(?<![A-Za-z0-9_])(Switch|Checkbox|RadioButton|Slider)\s*\(""")

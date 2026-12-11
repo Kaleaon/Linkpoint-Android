@@ -3,19 +3,20 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Restore
@@ -26,14 +27,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -48,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -59,7 +56,9 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -202,66 +201,53 @@ fun EepEditorDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
+        ThemedToolPanel(
+            title = stringResource(R.string.world_eep_editor_eep_environment_studio),
+            subtitle = parcel?.name?.let { "Parcel: $it" } ?: "Local / Region Environment",
+            accentColor = MaterialTheme.colorScheme.primary,
+            onClose = onDismiss,
             modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp)
+                .fillMaxWidth(0.94f)
                 .widthIn(max = 720.dp)
+                .heightIn(max = 760.dp)
+                .padding(vertical = 12.dp)
                 .testTag("eep_editor_dialog"),
-            shape = MaterialTheme.shapes.large,
-            tonalElevation = 6.dp,
         ) {
-            Column(Modifier.fillMaxSize().padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.world_eep_editor_eep_environment_studio), style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            parcel?.name?.let { "Parcel: $it" } ?: "Local / Region Environment",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.testTag("eep_close_button"),
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close EEP Editor")
-                    }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                EepTab.entries.forEach { tab ->
+                    ThemedHudChip(
+                        label = tab.label,
+                        icon = when (tab) {
+                            EepTab.SKY -> Icons.Filled.Cloud
+                            EepTab.WATER -> Icons.Filled.Water
+                            EepTab.DAY_CYCLE -> Icons.Filled.Schedule
+                        },
+                        selected = activeTab == tab,
+                        role = Role.Tab,
+                        onClick = { activeTab = tab },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("eep_tab_${tab.name.lowercase()}"),
+                    )
                 }
+            }
 
-                TabRow(selectedTabIndex = activeTab.ordinal, modifier = Modifier.fillMaxWidth()) {
-                    EepTab.entries.forEach { tab ->
-                        Tab(
-                            selected = activeTab == tab,
-                            onClick = { activeTab = tab },
-                            text = { Text(tab.label) },
-                            icon = {
-                                Icon(
-                                    imageVector = when (tab) {
-                                        EepTab.SKY -> Icons.Filled.Cloud
-                                        EepTab.WATER -> Icons.Filled.Water
-                                        EepTab.DAY_CYCLE -> Icons.Filled.Schedule
-                                    },
-                                    contentDescription = tab.label,
-                                )
-                            },
-                            modifier = Modifier.testTag("eep_tab_${tab.name.lowercase()}"),
-                        )
-                    }
-                }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                     when (activeTab) {
                         EepTab.SKY -> {
                             ThemedSectionTitle("Sun & Moon Geometry")
@@ -423,76 +409,84 @@ fun EepEditorDialog(
                     }
                 }
 
-                HorizontalDivider()
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        host.session.clearFixedEnvironment()
+                        statusText = "Reverted to region/parcel sky"
+                        errorText = null
+                    },
+                    enabled = !working,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("eep_revert_local"),
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            host.session.clearFixedEnvironment()
-                            statusText = "Reverted to region/parcel sky"
-                            errorText = null
-                        },
-                        enabled = !working,
-                        modifier = Modifier.weight(1f).testTag("eep_revert_local"),
-                    ) {
-                        Icon(Icons.Filled.Restore, contentDescription = null)
-                        Spacer(Modifier.padding(2.dp))
-                        Text(stringResource(R.string.world_eep_editor_revert))
-                    }
-                    ThemedHudChip(
-                        label = "Parcel",
-                        icon = Icons.Filled.Public,
-                        active = parcel != null,
-                        onClick = {
-                            val pid = parcel?.localId ?: return@ThemedHudChip
-                            working = true; errorText = null; statusText = null
-                            scope.launch {
-                                try {
-                                    val sky = buildSky(); val water = buildWater()
-                                    val cycle = if (useFourPhaseCycle) {
-                                        EnvironmentSerializer.presetFourPointDayCycle(sky, water, assetName)
-                                    } else {
-                                        null
-                                    }
-                                    host.session.applyEnvironmentToGrid(sky, water, pid, (dayLengthHours * 3600f).toDouble(), dayCycleOverride = cycle)
-                                    statusText = "Applied EEP to parcel"
-                                } catch (e: Exception) {
-                                    errorText = e.message ?: "Parcel EEP update denied"
-                                } finally {
-                                    working = false
-                                }
-                            }
-                        },
-                        modifier = Modifier.weight(1f).testTag("eep_apply_parcel"),
-                    )
-                    ThemedHudChip(
-                        label = "Region",
-                        icon = Icons.Filled.Public,
-                        onClick = {
-                            working = true; errorText = null; statusText = null
-                            scope.launch {
-                                try {
-                                    val sky = buildSky(); val water = buildWater()
-                                    val cycle = if (useFourPhaseCycle) {
-                                        EnvironmentSerializer.presetFourPointDayCycle(sky, water, assetName)
-                                    } else {
-                                        null
-                                    }
-                                    host.session.applyEnvironmentToGrid(sky, water, null, (dayLengthHours * 3600f).toDouble(), dayCycleOverride = cycle)
-                                    statusText = "Applied EEP to region"
-                                } catch (e: Exception) {
-                                    errorText = e.message ?: "Region EEP update requires estate manager"
-                                } finally {
-                                    working = false
-                                }
-                            }
-                        },
-                        modifier = Modifier.weight(1f).testTag("eep_apply_region"),
-                    )
+                    Icon(Icons.Filled.Restore, contentDescription = null)
+                    Spacer(Modifier.padding(2.dp))
+                    Text(stringResource(R.string.world_eep_editor_revert))
                 }
+                ThemedHudChip(
+                    label = "Parcel",
+                    icon = Icons.Filled.Public,
+                    active = parcel != null,
+                    onClick = {
+                        val pid = parcel?.localId ?: return@ThemedHudChip
+                        working = true; errorText = null; statusText = null
+                        scope.launch {
+                            try {
+                                val sky = buildSky(); val water = buildWater()
+                                val cycle = if (useFourPhaseCycle) {
+                                    EnvironmentSerializer.presetFourPointDayCycle(sky, water, assetName)
+                                } else {
+                                    null
+                                }
+                                host.session.applyEnvironmentToGrid(sky, water, pid, (dayLengthHours * 3600f).toDouble(), dayCycleOverride = cycle)
+                                statusText = "Applied EEP to parcel"
+                            } catch (e: Exception) {
+                                errorText = e.message ?: "Parcel EEP update denied"
+                            } finally {
+                                working = false
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("eep_apply_parcel"),
+                )
+                ThemedHudChip(
+                    label = "Region",
+                    icon = Icons.Filled.Public,
+                    onClick = {
+                        working = true; errorText = null; statusText = null
+                        scope.launch {
+                            try {
+                                val sky = buildSky(); val water = buildWater()
+                                val cycle = if (useFourPhaseCycle) {
+                                    EnvironmentSerializer.presetFourPointDayCycle(sky, water, assetName)
+                                } else {
+                                    null
+                                }
+                                host.session.applyEnvironmentToGrid(sky, water, null, (dayLengthHours * 3600f).toDouble(), dayCycleOverride = cycle)
+                                statusText = "Applied EEP to region"
+                            } catch (e: Exception) {
+                                errorText = e.message ?: "Region EEP update requires estate manager"
+                            } finally {
+                                working = false
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("eep_apply_region"),
+                )
             }
         }
     }
@@ -507,18 +501,14 @@ private fun EepSliderRow(
     tag: String,
     onValueChange: (Float) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.labelMedium)
-            Text(display, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        }
-        Slider(
-            value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = onValueChange,
-            valueRange = range,
-            modifier = Modifier.fillMaxWidth().testTag(tag),
-        )
-    }
+    ThemedLabeledSlider(
+        label = label,
+        value = value.coerceIn(range.start, range.endInclusive),
+        onValueChange = onValueChange,
+        valueRange = range,
+        valueFormatter = { display },
+        sliderModifier = Modifier.testTag(tag),
+    )
 }
 
 private fun fmt2(v: Float): String = String.format(Locale.US, "%.2f", v)

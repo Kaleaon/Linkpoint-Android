@@ -161,9 +161,13 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.SnapshotCapture
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.OpenXrSessionManager
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -379,6 +383,9 @@ fun WorldScreen(
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }
     var captureStatus by remember { mutableStateOf<String?>(null) }
+    var selectedSnapshotFormat by remember { mutableStateOf(SnapshotFormat.JPEG) }
+    var selectedSnapshotResolution by remember { mutableStateOf(SnapshotResolution.NATIVE) }
+    var showEepEditor by remember { mutableStateOf(false) }
     var hudMenuOpen by remember { mutableStateOf(false) }
     var hudEditLayoutMode by remember { mutableStateOf(false) }
     var hudScalePercent by remember { mutableIntStateOf((renderer.hudScaleFactor * 100f).roundToInt()) }
@@ -400,6 +407,7 @@ fun WorldScreen(
             hudEditLayoutMode = false
             diagnosticPickMode = false
             quickTouchBanner = null
+            showEepEditor = false
         }
     }
 
@@ -1009,21 +1017,59 @@ fun WorldScreen(
 
     fun trigger2dSnapshot() {
         val sv = surfaceViewRef ?: return
+        val format = selectedSnapshotFormat
+        val resolution = selectedSnapshotResolution
         capturingPhoto = true
-        captureStatus = "Capturing 2D snapshot…"
+        captureStatus = "Capturing ${format.label} (${resolution.label})…"
         scope.launch {
-            val captured = SnapshotCapture.captureBugReportSnapshot(sv)
-            if (captured != null) {
-                host.updateCachedViewportSnapshot(captured)
+            try {
+                SnapshotCapture.captureBugReportSnapshot(sv)?.let(host::updateCachedViewportSnapshot)
+                val saved = SnapshotCapture.save2dSnapshot(
+                    context = ctx,
+                    surfaceView = sv,
+                    format = format,
+                    resolution = resolution,
+                )
+                performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                captureStatus = if (saved != null) "Saved $saved to Pictures/Linkpoint" else "Snapshot failed"
+            } catch (e: Exception) {
+                performHaptic(HapticEffect.REJECT)
+                captureStatus = e.message ?: "Snapshot failed"
+            } finally {
+                capturingPhoto = false
             }
-            val saved = if (captured != null) {
-                SnapshotCapture.saveJpegBytesToPictures(ctx, captured.jpegBytes)
-            } else {
-                SnapshotCapture.save2dSnapshot(ctx, sv)
+        }
+    }
+
+    fun triggerUploadSnapshotToSl() {
+        val sv = surfaceViewRef ?: return
+        val format = selectedSnapshotFormat
+        val resolution = selectedSnapshotResolution
+        capturingPhoto = true
+        captureStatus = "Capturing snapshot for SL upload…"
+        scope.launch {
+            try {
+                val bytes = SnapshotCapture.capture2dBytes(sv, format, resolution)
+                if (bytes == null || bytes.isEmpty()) {
+                    performHaptic(HapticEffect.REJECT)
+                    captureStatus = "Snapshot capture failed"
+                    return@launch
+                }
+                captureStatus = "Uploading snapshot to SL Inventory…"
+                val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                val assetId = host.session.uploadTexture(
+                    name = "Linkpoint Snapshot $timestamp",
+                    imageBytes = bytes,
+                    description = "Phototools snapshot (${format.label}, ${resolution.label})",
+                )
+                performHaptic(HapticEffect.CONFIRM)
+                captureStatus = "Uploaded to SL Inventory ($assetId)"
+            } catch (e: Exception) {
+                performHaptic(HapticEffect.REJECT)
+                captureStatus = "Upload failed: ${e.message ?: "Unable to upload texture"}"
+            } finally {
+                capturingPhoto = false
             }
-            performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
-            captureStatus = if (saved != null) "Saved $saved to Pictures/Linkpoint" else "Snapshot failed"
-            capturingPhoto = false
         }
     }
 
@@ -2398,8 +2444,14 @@ fun WorldScreen(
                         cameraRig = renderer.cameraRig,
                         capturing = capturingPhoto,
                         captureStatus = captureStatus,
+                        selectedFormat = selectedSnapshotFormat,
+                        selectedResolution = selectedSnapshotResolution,
+                        onSelectFormat = { selectedSnapshotFormat = it },
+                        onSelectResolution = { selectedSnapshotResolution = it },
                         onCapture2d = { trigger2dSnapshot() },
+                        onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
                         onCapture360 = { trigger360Panorama() },
+                        onOpenEepEditor = { showEepEditor = true },
                         onHideHud = {
                             activeTool = ActiveWorldTool.NONE
                             onToggleZen()
@@ -2830,6 +2882,12 @@ fun WorldScreen(
                     )
                 }
             }
+        }
+        if (showEepEditor) {
+            EepEditorDialog(
+                host = host,
+                onDismiss = { showEepEditor = false },
+            )
         }
         }
     }
