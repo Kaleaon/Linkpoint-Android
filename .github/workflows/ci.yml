@@ -78,6 +78,14 @@ jobs:
       - name: Run core unit tests and compile mockgrid
         run: ./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon --stacktrace
 
+      - name: Verify MockGrid OAR archive generation
+        run: |
+          OAR_OUT="${RUNNER_TEMP:-/tmp}/linkpoint-test.oar"
+          rm -f "$OAR_OUT"
+          ./gradlew :mockgrid:runOar "--args=${OAR_OUT}" --build-cache --no-daemon --stacktrace
+          test -s "$OAR_OUT"
+          ls -lh "$OAR_OUT"
+
       - name: Upload core JUnit XML test reports
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

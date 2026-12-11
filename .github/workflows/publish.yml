@@ -137,6 +137,14 @@ jobs:
           "-PlinkpointVersionCode=${VERSION_CODE}"
           "-PlinkpointVersionName=${VERSION_NAME}"
 
+      - name: Verify MockGrid OAR archive generation
+        run: |
+          OAR_OUT="${RUNNER_TEMP:-/tmp}/linkpoint-test.oar"
+          rm -f "$OAR_OUT"
+          ./gradlew :mockgrid:runOar "--args=${OAR_OUT}" --build-cache --no-daemon --stacktrace
+          test -s "$OAR_OUT"
+          ls -lh "$OAR_OUT"
+
       - name: Upload failure test and lint reports
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

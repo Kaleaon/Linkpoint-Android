@@ -6,73 +6,25 @@ Linkpoint-Android verifies every pull request and publishes releases automatical
 
 Every `pull_request` and `push` to `main` (including documentation-only PRs so required branch-protection checks never hang) runs two isolated read-only jobs with per-PR concurrency cancellation:
 
-1. **Core & MockGrid JVM Tests** — `./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon`
+1. **Core & MockGrid JVM Tests** — `./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon`, followed by `:mockgrid:runOar` writing `${RUNNER_TEMP:-/tmp}/linkpoint-test.oar` and verifying a non-empty `.oar` archive (exercising `/mock/` classpath assets at runtime)
 2. **Android App Unit Tests, Lint & Debug APK** — `./gradlew :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug --continue --build-cache --no-daemon`
 
 Both workflows cache Gradle state via `gradle/actions/setup-gradle@v5` and cache `$ANDROID_HOME/platforms/android-37.0` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5` (re-accepting SDK licenses on every run while skipping `sdkmanager` package downloads on cache hits). On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
-To enable the matching local `pre-commit` and `pre-push` guardrails (which run local checks before committing and reject direct pushes to `refs/heads/main`) in your clone:
+To enable the matching local pre-commit guardrail in your clone:
 
 ```sh
 ./gradlew installGitHooks   # or: git config core.hooksPath .githooks
 ```
 
-## Branch protection (`main` ruleset)
+## OpenSim live protocol verification (`.github/workflows/opensim-live.yml`)
 
-`main` is intended to be protected by a GitHub repository ruleset targeting `refs/heads/main` with:
+`.github/workflows/opensim-live.yml` runs with `permissions: contents: read` and per-PR concurrency cancellation to verify multi-region protocol behavior against a real two-region OpenSim `0.9.3.0` standalone grid (`Test Isle` and `Neighbour Isle`):
 
-- Pull requests required before merging
-- Force pushes and branch deletions blocked
-- Required status checks from `.github/workflows/ci.yml`:
-  - `Core & MockGrid JVM Tests`
-  - `Android App Unit Tests, Lint & Debug APK`
-- Admin/actor bypass disabled (`bypass_actors: []`)
-
-To create or verify the ruleset via GitHub CLI (`gh`):
-
-```sh
-gh api --method POST repos/Kaleaon/Linkpoint-Android/rulesets --input - <<'EOF'
-{
-  "name": "Protect main",
-  "target": "branch",
-  "enforcement": "active",
-  "bypass_actors": [],
-  "conditions": {
-    "ref_name": {
-      "include": ["refs/heads/main"],
-      "exclude": []
-    }
-  },
-  "rules": [
-    { "type": "deletion" },
-    { "type": "non_fast_forward" },
-    {
-      "type": "pull_request",
-      "parameters": {
-        "required_approving_review_count": 0,
-        "dismiss_stale_reviews_on_push": false,
-        "require_code_owner_review": false,
-        "require_last_push_approval": false,
-        "required_review_thread_resolution": false
-      }
-    },
-    {
-      "type": "required_status_checks",
-      "parameters": {
-        "strict_required_status_checks_policy": false,
-        "required_status_checks": [
-          { "context": "Core & MockGrid JVM Tests" },
-          { "context": "Android App Unit Tests, Lint & Debug APK" }
-        ]
-      }
-    }
-  ]
-}
-EOF
-
-# Verify active rulesets
-gh api repos/Kaleaon/Linkpoint-Android/rulesets
-```
+1. **Path-aware triggers without stalled checks** — runs on `pull_request`, `push` to `main`, a nightly `schedule`, and manual `workflow_dispatch` (with a `big_oar` boolean input). Instead of top-level `paths` filters (which stall required branch checks when skipped), a `changes` job inspects changed files and enables simulator boot only when commits touch `core/`, `mockgrid/`, `tools/opensim/`, Gradle build configs, or `.github/workflows/opensim-live.yml`.
+2. **Always-running gate job (`OpenSim Live Gate`)** — `opensim-live-gate` runs with `if: always()` and reports success when `opensim-live` passes or is intentionally skipped (for `app/`-only or `docs/`-only PRs), so branch protection can safely require it.
+3. **Simulator environment & caching** — installs JDK 21, `.NET 8`, and `libgdiplus`, caches `~/.cache/linkpoint-opensim/opensim-0.9.3.0.zip` and (on `--big` runs) `~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz` under separate `actions/cache@v5` keys, and executes `python3 tools/opensim/live.py` (or `--big` on nightly schedules and `big_oar: true` dispatches). On failure, `/tmp/linkpoint-opensim/opensim.log` and JUnit XML/HTML reports are uploaded under a unique artifact name.
+4. **Local parity** — run `python3 tools/opensim/live.py` locally (with `--big`, `--oar PATH`, `--keep`, `--no-tests`, or `--tests PATTERN`). The runner builds the test OAR via `:mockgrid:runOar` and exports `OPENSIM_LOGIN_URL`, `OPENSIM_REGION="Test Isle"`, and two test accounts so all four `*OpenSimLive*` suites execute. `SecondLifeLiveTest` is intentionally excluded from pull request workflows so untrusted forks never access Second Life credentials.
 
 ## Automatic release publishing (`.github/workflows/publish.yml`)
 
@@ -89,8 +41,9 @@ gh api repos/Kaleaon/Linkpoint-Android/rulesets
      `app/build.gradle.kts`). The code strictly increases, so each APK
      installs as an update over the previous one.
    - Runs `:core:test`, `:app:testDebugUnitTest`, `:mockgrid:classes`,
-     `:app:lintDebug`, and `:app:assembleRelease` (which also runs
-     `checkReleaseAarMetadata` and release lint checks), signed with the
+     `:app:lintDebug`, `:app:assembleRelease` (which also runs
+     `checkReleaseAarMetadata` and release lint checks), and `:mockgrid:runOar`
+     (verifying a non-empty `.oar` archive output), signed with the
      shared `debug.keystore` at the repo root.
    - Emits both `Linkpoint-<versionName>.apk` and
      `Linkpoint-<versionName>.apk.sha256` as a versioned workflow artifact
