@@ -66,7 +66,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
@@ -81,6 +80,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -168,13 +168,13 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
     val wornWearableItemIds = remember(wornWearablesList) {
         wornWearablesList.map { it.itemId }.toSet()
     }
-    val wornAttachments = remember(wornItems, wornWearableItemIds) {
+    val wornAttachments = remember(wornItems, inv, wornWearableItemIds) {
         wornItems.filter { item ->
-            item.assetType != 25 &&
+            val targetId = inv.linkTargetId(item)
+            item.assetType != InventoryActionLogic.ASSET_LINK_FOLDER &&
                 item.id !in wornWearableItemIds &&
-                (item.assetId == null || item.assetId !in wornWearableItemIds) &&
-                item.assetType != 5 &&
-                item.assetType != 13
+                targetId !in wornWearableItemIds &&
+                !InventoryActionLogic.isWearable(inv, item)
         }
     }
     val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size
@@ -241,6 +241,10 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         .onSuccess { status = "Requested avatar & BoM texture rebake" }
                         .onFailure { status = it.message ?: "Rebake unavailable" }
                 },
+                onTakeOffWearable = { slot, itemName ->
+                    val res = host.session.takeOffWearableResult(slot)
+                    status = InventoryActionLogic.formatOutfitActionResult(res) { "Took off $itemName" }
+                },
             )
         }
 
@@ -281,31 +285,31 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         active = true,
                         onClick = {
                             scope.launch {
-                                val ok = host.session.wearOutfitFolder(folder.id, replace = true)
-                                status = if (ok) "Wearing ${folder.name}" else "Blocked by RLVa"
+                                val res = host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                status = InventoryActionLogic.formatOutfitActionResult(res) { "Wearing ${folder.name}" }
                             }
                         },
-                        modifier = Modifier.testTag("outfit_wear_${folder.id}"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_wear_${folder.id}"),
                     )
                     ThemedHudChip(
                         label = "Add",
                         onClick = {
                             scope.launch {
-                                val ok = host.session.wearOutfitFolder(folder.id, replace = false)
-                                status = if (ok) "Added ${folder.name}" else "Blocked by RLVa"
+                                val res = host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                status = InventoryActionLogic.formatOutfitActionResult(res) { "Added ${folder.name}" }
                             }
                         },
-                        modifier = Modifier.testTag("outfit_add_${folder.id}"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_add_${folder.id}"),
                     )
                     IconButton(
                         onClick = { renameTarget = folder },
-                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_rename_${folder.id}"),
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfit_rename_${folder.id}"),
                     ) {
                         Icon(Icons.Filled.Edit, contentDescription = "Rename outfit", modifier = Modifier.size(18.dp))
                     }
                     IconButton(
                         onClick = { deleteTarget = folder },
-                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_delete_${folder.id}"),
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfit_delete_${folder.id}"),
                     ) {
                         Icon(Icons.Filled.Delete, contentDescription = "Delete outfit", tint = cs.error, modifier = Modifier.size(18.dp))
                     }
@@ -358,10 +362,10 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         icon = Icons.Filled.RemoveCircleOutline,
                         enabled = !isRequiredBodyPart,
                         onClick = {
-                            val ok = host.session.takeOffWearable(worn.wearableType)
-                            status = if (ok) "Took off $label" else "Cannot remove ${worn.wearableType.label}"
+                            val res = host.session.takeOffWearableResult(worn.wearableType)
+                            status = InventoryActionLogic.formatOutfitActionResult(res) { "Took off $label" }
                         },
-                        modifier = Modifier.testTag("worn_takeoff_${worn.wearableType.name.lowercase()}"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("worn_takeoff_${worn.wearableType.name.lowercase()}"),
                     )
                 }
             }
@@ -396,10 +400,10 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
                         onClick = {
-                            val ok = host.session.detachInventoryItem(item.assetId ?: item.id)
-                            status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
+                            val res = host.session.detachInventoryItemResult(inv.linkTargetId(item))
+                            status = InventoryActionLogic.formatOutfitActionResult(res) { "Detached ${item.name}" }
                         },
-                        modifier = Modifier.testTag("cof_detach_${item.id}"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("cof_detach_${item.id}"),
                     )
                 }
             }
@@ -413,9 +417,14 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             onSave = { outfitName ->
                 showSaveOutfit = false
                 scope.launch {
-                    runCatching { host.session.saveCurrentOutfitAs(outfitName) }
-                        .onSuccess { status = if (it != null) "Saved outfit \"$outfitName\"" else "Could not save outfit" }
-                        .onFailure { status = it.message ?: "Save failed" }
+                    try {
+                        val saved = host.session.saveCurrentOutfitAs(outfitName)
+                        status = if (saved != null) "Saved outfit \"$outfitName\"" else "Could not save outfit"
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        status = e.message ?: "Save failed"
+                    }
                 }
             },
         )
@@ -428,9 +437,11 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             initialName = pendingRename.name,
             onDismiss = { renameTarget = null },
             onRename = { newName ->
-                host.session.renameInventoryFolder(pendingRename.id, newName)
-                status = "Renamed outfit to \"$newName\""
                 renameTarget = null
+                scope.launch {
+                    val res = host.session.renameInventoryFolderResult(pendingRename.id, newName)
+                    status = InventoryActionLogic.formatOutfitActionResult(res) { "Renamed outfit to \"$newName\"" }
+                }
             },
         )
     }
@@ -444,10 +455,11 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             confirmButton = {
                 Button(
                     onClick = {
-                        host.session.purgeInventoryFolder(pendingDelete.id)
-                        host.session.removeInventoryFolder(pendingDelete.id)
-                        status = "Deleted outfit \"${pendingDelete.name}\""
                         deleteTarget = null
+                        scope.launch {
+                            val res = host.session.deleteInventoryFolderResult(pendingDelete.id)
+                            status = InventoryActionLogic.formatOutfitActionResult(res) { "Deleted outfit \"${pendingDelete.name}\"" }
+                        }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("delete_outfit_confirm"),
                 ) { Text(stringResource(R.string.settings_outfits_appearance_delete_2)) }
@@ -543,10 +555,12 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                 )
             }
             items(items, key = { it.id }) { item ->
-                val isWearable = item.assetType == 5 || item.assetType == 13
-                val isAttachable = item.assetType == 6 || isWearable
-                val activeWornSlot = remember(wornWearables, item.id) {
-                    wornWearables.values.firstOrNull { it.itemId == item.id }
+                val isWearable = InventoryActionLogic.isWearable(inv, item)
+                val isAttachableObj = InventoryActionLogic.isAttachableObject(inv, item)
+                val isWearableOrAttachable = InventoryActionLogic.isWearableOrAttachable(inv, item)
+                val typeLabel = remember(inv, item) { InventoryActionLogic.assetTypeLabel(inv, item) }
+                val activeWornSlot = remember(inv, wornWearables, item) {
+                    InventoryActionLogic.findWornWearable(inv, item, wornWearables)
                 }
                 Surface(
                     shape = MaterialTheme.shapes.small,
@@ -558,21 +572,32 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (isAttachable) {
+                        Text(
+                            text = if (activeWornSlot != null) {
+                                "$typeLabel · Worn (${activeWornSlot.wearableType.label})"
+                            } else {
+                                typeLabel
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (activeWornSlot != null) cs.primary else cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (isWearableOrAttachable) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 ThemedHudChip(
-                                    label = if (item.assetType == 6) "Attach" else "Wear",
+                                    label = if (isAttachableObj) "Attach" else "Wear",
                                     icon = Icons.Filled.Checkroom,
                                     active = true,
                                     onClick = {
-                                        if (item.assetType == 6) {
+                                        if (isAttachableObj) {
                                             attachPickerItem = item
                                         } else {
-                                            val ok = host.session.wearItem(item)
-                                            status = if (ok) "Wearing ${item.name}" else "Blocked by RLVa"
+                                            val res = host.session.wearItemResult(item)
+                                            status = InventoryActionLogic.formatOutfitActionResult(res) { "Wearing ${item.name}" }
                                         }
                                     },
-                                    modifier = Modifier.testTag("inv_wear_${item.id}"),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inv_wear_${item.id}"),
                                 )
                                 if (isWearable) {
                                     if (activeWornSlot != null) {
@@ -581,10 +606,10 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                                             icon = Icons.Filled.RemoveCircleOutline,
                                             enabled = !activeWornSlot.isMandatoryBodyPart,
                                             onClick = {
-                                                val ok = host.session.takeOffWearable(activeWornSlot.wearableType)
-                                                status = if (ok) "Took off ${item.name}" else "Cannot remove ${activeWornSlot.wearableType.label}"
+                                                val res = host.session.takeOffWearableResult(activeWornSlot.wearableType)
+                                                status = InventoryActionLogic.formatOutfitActionResult(res) { "Took off ${item.name}" }
                                             },
-                                            modifier = Modifier.testTag("inv_takeoff_${item.id}"),
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inv_takeoff_${item.id}"),
                                         )
                                     }
                                 } else {
@@ -592,20 +617,20 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                                         label = "Detach",
                                         icon = Icons.Filled.RemoveCircleOutline,
                                         onClick = {
-                                            val ok = host.session.detachInventoryItem(item.id)
-                                            status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
+                                            val res = host.session.detachInventoryItemResult(inv.linkTargetId(item))
+                                            status = InventoryActionLogic.formatOutfitActionResult(res) { "Detached ${item.name}" }
                                         },
-                                        modifier = Modifier.testTag("inv_detach_${item.id}"),
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inv_detach_${item.id}"),
                                     )
                                     ThemedHudChip(
                                         label = "Rez",
                                         icon = Icons.Filled.AddBox,
                                         accent = cs.secondary,
                                         onClick = {
-                                            host.session.rezInventoryItem(item)
-                                            status = "Rezzed ${item.name} in front of avatar"
+                                            val res = host.session.rezInventoryItemResult(item)
+                                            status = InventoryActionLogic.formatOutfitActionResult(res) { "Rezzed ${item.name} in front of avatar" }
                                         },
-                                        modifier = Modifier.testTag("inv_rez_${item.id}"),
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inv_rez_${item.id}"),
                                     )
                                 }
                             }
@@ -618,25 +643,14 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
 
     val pendingAttach = attachPickerItem
     if (pendingAttach != null) {
-        AlertDialog(
-            onDismissRequest = { attachPickerItem = null },
-            title = { Text(stringResource(R.string.settings_outfits_appearance_attach, pendingAttach.name)) },
-            text = {
-                LazyColumn(modifier = Modifier.height(300.dp)) {
-                    items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
-                        SafeListItem(
-                            headlineContent = { Text(ptName) },
-                            modifier = Modifier.clickable(role = Role.Button) {
-                                val ok = host.session.attachInventoryItem(pendingAttach, ptId)
-                                status = if (ok) "Attached ${pendingAttach.name} to $ptName" else "Blocked by RLVa"
-                                attachPickerItem = null
-                            },
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { attachPickerItem = null }) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+        AttachmentPointPickerDialog(
+            itemName = pendingAttach.name,
+            onDismiss = { attachPickerItem = null },
+            onSelect = { encodedPt, ptName, add ->
+                val res = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
+                val verb = if (add) "Added" else "Attached"
+                status = InventoryActionLogic.formatOutfitActionResult(res) { "$verb ${pendingAttach.name} to $ptName" }
+                attachPickerItem = null
             },
         )
     }

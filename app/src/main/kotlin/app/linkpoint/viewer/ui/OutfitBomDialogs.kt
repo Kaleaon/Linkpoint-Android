@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,10 +13,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -34,13 +41,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 @Composable
 fun SaveOutfitDialog(
@@ -66,7 +79,7 @@ fun SaveOutfitDialog(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                        .worldTextInputFocus(host.worldInput)
                         .testTag("save_outfit_name_input"),
                 )
             }
@@ -103,7 +116,7 @@ fun RenameOutfitDialog(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                    .worldTextInputFocus(host.worldInput)
                     .testTag("rename_outfit_name_input"),
             )
         },
@@ -120,6 +133,81 @@ fun RenameOutfitDialog(
     )
 }
 
+/**
+ * Shared attachment-point picker dialog with an Add vs Replace mode toggle.
+ * When Add is selected, encodes the attachment point with the `0x80` add flag (`ptId or 0x80`).
+ */
+@Composable
+fun AttachmentPointPickerDialog(
+    itemName: String,
+    onDismiss: () -> Unit,
+    onSelect: (encodedAttachmentPt: Int, pointName: String, add: Boolean) -> Unit,
+) {
+    var addMode by remember { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_outfits_appearance_attach, itemName)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedHudChip(
+                        label = "Add",
+                        selected = addMode,
+                        role = Role.RadioButton,
+                        onClick = { addMode = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("attach_picker_mode_add"),
+                    )
+                    ThemedHudChip(
+                        label = "Replace",
+                        selected = !addMode,
+                        role = Role.RadioButton,
+                        onClick = { addMode = false },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("attach_picker_mode_replace"),
+                    )
+                }
+                Text(
+                    text = if (addMode) {
+                        "Adds alongside existing attachments on the chosen point."
+                    } else {
+                        "Replaces existing attachments on the chosen point."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                LazyColumn(modifier = Modifier.height(300.dp)) {
+                    items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
+                        SafeListItem(
+                            headlineContent = { Text(ptName) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) {
+                                    val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
+                                    onSelect(encoded, ptName, addMode)
+                                }
+                                .testTag("attach_picker_point_$ptId"),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+        },
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BomWearablesStatusCard(
@@ -127,6 +215,7 @@ fun BomWearablesStatusCard(
     wornItems: List<InventoryItem>,
     onRebake: () -> Unit,
     modifier: Modifier = Modifier,
+    onTakeOffWearable: ((WearableType, String) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val inv by host.session.inventory.collectAsState()
@@ -202,11 +291,47 @@ fun BomWearablesStatusCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    for ((_, slotLabel, itemName) in wearableEntries) {
-                        AssistChip(
-                            onClick = {},
-                            label = { Text("$slotLabel: $itemName", maxLines = 1) },
-                        )
+                    for ((slot, slotLabel, itemName) in wearableEntries) {
+                        val isMandatory = slot?.isMandatoryBodyPart == true
+                        if (!isMandatory && slot != null && onTakeOffWearable != null) {
+                            AssistChip(
+                                onClick = { onTakeOffWearable(slot, itemName) },
+                                label = { Text("$slotLabel: $itemName", maxLines = 1) },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "Take off $itemName",
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("bom_chip_remove_${slot.name.lowercase()}"),
+                            )
+                        } else {
+                            Surface(
+                                shape = CircleShape,
+                                color = cs.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                                modifier = Modifier
+                                    .semantics(mergeDescendants = true) {
+                                        contentDescription = if (isMandatory) {
+                                            "$slotLabel: $itemName, required body part"
+                                        } else {
+                                            "$slotLabel: $itemName"
+                                        }
+                                    }
+                                    .testTag("bom_badge_${slot?.name?.lowercase() ?: "wearable"}"),
+                            ) {
+                                Text(
+                                    text = "$slotLabel: $itemName",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
