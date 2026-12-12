@@ -111,7 +111,7 @@ class SessionFlightStateTest {
     fun haltMovementZeroesDirectionalAxesWhilePreservingActiveFlight() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
                 s.setFlying(true)
@@ -157,7 +157,7 @@ class SessionFlightStateTest {
         FakeSim().use { sim ->
             val sc = scope()
             val nowMs = AtomicLong(10_000L)
-            val s = ViewerSession(noHttp, sc, clock = { nowMs.get() })
+            val s = ViewerSession(noHttp, sc, clock = { nowMs.get() }, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
 
@@ -281,7 +281,7 @@ class SessionFlightStateTest {
         FakeSim().use { sim ->
             val sc = scope()
             val nowMs = AtomicLong(20_000L)
-            val s = ViewerSession(noHttp, sc, clock = { nowMs.get() })
+            val s = ViewerSession(noHttp, sc, clock = { nowMs.get() }, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val standUuid = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
             val hoverUuid = UUID.fromString("4ae8016b-31b9-03bb-c401-b1ea941db41d")
             val otherAvatar = UUID.randomUUID()
@@ -346,7 +346,7 @@ class SessionFlightStateTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val s = ViewerSession(http, sc)
+            val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
                 assertTrue(s.parcelAllowsFly.value)
