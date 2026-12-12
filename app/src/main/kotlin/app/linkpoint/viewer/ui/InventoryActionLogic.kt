@@ -4,6 +4,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import java.util.UUID
@@ -146,6 +147,7 @@ object InventoryActionLogic {
     const val ASSET_MESH = 49
     const val ASSET_SETTINGS = 56
     const val ASSET_MATERIAL = 57
+    const val ATTACHMENT_ADD_FLAG = 0x80
 
     val ASSET_TYPE_FILTER_CHIPS: List<AssetTypeFilterChip> = listOf(
         AssetTypeFilterChip("Clothing", ASSET_CLOTHING),
@@ -193,13 +195,56 @@ object InventoryActionLogic {
         }
     }
 
+    /** Returns true when [item] (or its resolved `AT_LINK` target) is a clothing or body-part wearable. */
+    fun isWearable(state: InventoryState, item: InventoryItem): Boolean {
+        val eff = state.effectiveAssetType(item)
+        return eff == ASSET_CLOTHING || eff == ASSET_BODY_PART
+    }
+
+    /** Returns true when [item] (or its resolved `AT_LINK` target) is an attachable object or mesh. */
+    fun isAttachableObject(state: InventoryState, item: InventoryItem): Boolean {
+        val eff = state.effectiveAssetType(item)
+        return eff == ASSET_OBJECT || eff == ASSET_MESH
+    }
+
     /** Returns true when [item] (or its resolved `AT_LINK` target) can be worn or attached. */
-    fun isWearableOrAttachable(
+    fun isWearableOrAttachable(state: InventoryState, item: InventoryItem): Boolean =
+        isWearable(state, item) || isAttachableObject(state, item)
+
+    /** Resolves an active [WornWearable] matching [item] or its `AT_LINK` target UUID. */
+    fun findWornWearable(
         state: InventoryState,
         item: InventoryItem,
-    ): Boolean {
-        val eff = state.effectiveAssetType(item)
-        return eff == ASSET_CLOTHING || eff == ASSET_BODY_PART || eff == ASSET_OBJECT || eff == ASSET_MESH
+        wornWearables: Map<WearableType, List<WornWearable>>,
+    ): WornWearable? {
+        val targetId = state.linkTargetId(item)
+        return wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == targetId || it.itemId == item.id }
+    }
+
+    /** Encodes an SL attachment point ID with the `0x80` Add flag when [add] is true. */
+    fun encodeAttachmentPoint(attachmentPt: Int, add: Boolean): Int {
+        val basePoint = attachmentPt and 0x7F
+        return if (add) basePoint or ATTACHMENT_ADD_FLAG else basePoint
+    }
+
+    /** Formats a typed [OutfitActionResult] into a clear user-facing status message. */
+    fun formatOutfitActionResult(
+        result: OutfitActionResult,
+        successMessage: (OutfitActionResult.Success) -> String,
+    ): String = when (result) {
+        is OutfitActionResult.Success -> successMessage(result)
+        OutfitActionResult.NotConnected -> "Not connected to Second Life. Connect first to make outfit changes."
+        is OutfitActionResult.BlockedByRlva -> result.reason?.takeIf { it.isNotBlank() }
+            ?: "Action is restricted by RLVa."
+        is OutfitActionResult.MandatoryBodyPart -> {
+            val label = result.wearableType?.label ?: "body part"
+            "Cannot remove required $label without a replacement."
+        }
+        is OutfitActionResult.UnsupportedItem -> result.detail?.takeIf { it.isNotBlank() }
+            ?: "This item type cannot be worn, attached, or rezzed."
+        is OutfitActionResult.NotWorn -> result.detail?.takeIf { it.isNotBlank() }
+            ?: "Item is not currently worn."
+        is OutfitActionResult.Failed -> result.reason.ifBlank { "Outfit action failed." }
     }
 
     /**

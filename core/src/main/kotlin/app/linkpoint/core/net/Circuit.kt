@@ -129,7 +129,11 @@ class Circuit @JvmOverloads constructor(
         if (closed) return
         val seq = sequence.incrementAndGet()
         val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
-        val bytes = PacketCodec.encode(seq, flags, msg.id, msg.body)
+        val bytes = if (msg.zeroCoded) {
+            PacketCodec.encodeZeroCoded(seq, flags, msg.id, msg.body)
+        } else {
+            PacketCodec.encode(seq, flags, msg.id, msg.body)
+        }
         if (msg.reliable) pending[seq] = Pending(bytes, clock(), 0, msg.id)
         transmit(bytes)
     }
