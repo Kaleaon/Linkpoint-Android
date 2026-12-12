@@ -6,6 +6,8 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 5
     groups:
+      # Major action bumps open in standalone PRs for isolated review
+      # alongside ./tools/ci/check_pinned_actions.sh.
       github-actions:
         patterns:
           - "*"
@@ -19,51 +21,48 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 10
     groups:
-      # Keep all Kotlin compiler/Gradle plugins aligned in a single dedicated PR,
-      # isolated from AGP, Gradle wrapper, and application libraries.
+      # Risk-tiered grouping with NO wildcard "*" catch-all group so new
+      # high-risk dependencies cannot silently bundle into routine updates.
+      #
+      # Dedicated lockstep groups keep tightly coupled multi-artifact ecosystems
+      # version-aligned in their own isolated PRs, separate from AGP, Gradle
+      # wrapper, Spotless, KSP, OkHttp, and routine application libraries:
       kotlin-plugins:
         patterns:
           - "org.jetbrains.kotlin.*"
           - "org.jetbrains.kotlin:*"
 
-      # Isolate Filament AAR updates so maintainers can review them alongside
-      # the pinned matc binary in .github/workflows/ci.yml and publish.yml.
+      # Isolate Filament AAR updates so maintainers can review them together
+      # alongside the pinned matc binary in .github/workflows/ci.yml and publish.yml.
       filament-runtime:
         patterns:
           - "com.google.android.filament:*"
 
-      # Separate Android SDK-bound UI libraries (Compose, Activity, Lifecycle, Coil)
-      # for minor/patch updates; major upgrades (e.g. Compose BOM year jumps) open
-      # individually so SDK compatibility regressions stay contained.
-      android-ui-minor-patch:
+      # Routine minor/patch library groups; any major version bump opens in an
+      # isolated PR. Core build toolchain & networking packages (com.android.*
+      # AGP, gradle-wrapper, com.diffplug.spotless, com.google.devtools.ksp,
+      # com.squareup.okhttp3:*) are intentionally ungrouped so they always open
+      # in standalone PRs.
+      androidx:
         patterns:
-          - "androidx.compose*"
-          - "androidx.activity*"
-          - "androidx.lifecycle*"
-          - "io.coil-kt.coil3*"
+          - "androidx.*"
         update-types:
           - "minor"
           - "patch"
 
-      # Routine minor/patch updates for general libraries only.
-      # Core build toolchain packages (gradle-wrapper, AGP, Kotlin, Spotless, KSP),
-      # Filament runtime, Android UI packages, and all major library upgrades
-      # open in separate pull requests.
-      gradle-libraries-minor-patch:
+      kotlinx:
         patterns:
-          - "*"
-        exclude-patterns:
-          - "gradle-wrapper"
-          - "com.android.*"
-          - "org.jetbrains.kotlin.*"
-          - "org.jetbrains.kotlin:*"
-          - "com.diffplug.spotless*"
-          - "com.google.devtools.ksp*"
-          - "com.google.android.filament:*"
-          - "androidx.compose*"
-          - "androidx.activity*"
-          - "androidx.lifecycle*"
-          - "io.coil-kt.coil3*"
+          - "org.jetbrains.kotlinx:*"
+        update-types:
+          - "minor"
+          - "patch"
+
+      app-libraries:
+        patterns:
+          - "io.coil-kt.coil3:*"
+          - "io.getstream:*"
+          - "junit:*"
+          - "org.json:*"
         update-types:
           - "minor"
           - "patch"
