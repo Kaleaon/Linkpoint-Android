@@ -18,6 +18,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -221,7 +222,7 @@ class InventoryLinkResolutionTest {
             mfaHash = null,
             raw = emptyMap(),
         )
-        val session = ViewerSession(http = http, scope = scope)
+        val session = ViewerSession(http = http, scope = scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(login)
             val capDeadline = System.currentTimeMillis() + 3000
@@ -288,19 +289,20 @@ class InventoryLinkResolutionTest {
             // rayEndIsIntersection(1), rezSelected(1), removeItem(1), itemFlags(4), groupMask(4), everyoneMask(4), nextOwnerMask(4)
             r.uuid(); r.u8(); r.vec3(); r.vec3(); r.uuid()
             r.u8(); r.u8(); r.u8(); r.u32(); r.u32(); r.u32(); r.u32()
-            // InventoryData: itemId, folderId, creatorId, ownerId, groupId, masks(5*4), groupOwned(1), assetId, type(1), invType(1)
+            // InventoryData: itemId, folderId, creatorId, ownerId, groupId, masks(5*4), groupOwned(1), transactionId, type(1), invType(1)
             val rezzedItemId = r.uuid()
             val rezzedFolderId = r.uuid()
             r.uuid(); r.uuid(); r.uuid()
             r.u32(); r.u32(); r.u32(); r.u32(); r.u32()
             r.u8()
-            val rezzedAssetId = r.uuid()
+            val rezzedTransactionId = r.uuid()
             val rezzedAssetType = r.u8()
             val rezzedInvType = r.u8()
 
             assertEquals(targetMeshItemId, rezzedItemId)
             assertEquals(objectsId, rezzedFolderId)
-            assertEquals(targetMeshAssetId, rezzedAssetId)
+            assertNotEquals(UUID(0L, 0L), rezzedTransactionId)
+            assertNotEquals(targetMeshAssetId, rezzedTransactionId)
             assertEquals(49, rezzedAssetType)
             assertEquals(22, rezzedInvType)
         } finally {

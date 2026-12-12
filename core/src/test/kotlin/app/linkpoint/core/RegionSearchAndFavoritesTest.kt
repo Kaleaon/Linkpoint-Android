@@ -79,7 +79,7 @@ class RegionSearchAndFavoritesTest {
     fun searchRegionsByNameAccumulatesMultiPacketMatchesUntilSentinelAndFiltersOffline() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         FakeSim().use { sim ->
-            val session = ViewerSession(fakeHttp(), scope)
+            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.connect(makeLogin(sim))
 
             val searchDeferred = async { session.searchRegionsByName("Aher", timeoutMs = 4_000L) }
@@ -128,7 +128,7 @@ class RegionSearchAndFavoritesTest {
     fun searchRegionsByNameReturnsAccumulatedResultsOnTimeoutWhenSentinelMissing() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         FakeSim().use { sim ->
-            val session = ViewerSession(fakeHttp(), scope)
+            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.connect(makeLogin(sim))
 
             val searchDeferred = async { session.searchRegionsByName("Caledon", timeoutMs = 250L) }
@@ -161,7 +161,7 @@ class RegionSearchAndFavoritesTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         FakeSim().use { sim ->
             sim.knownRegions += Triple("TargetSim", 1050, 1060)
-            val session = ViewerSession(fakeHttp(), scope)
+            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.connect(makeLogin(sim))
 
             // Start a partial search for "Ahern"
@@ -304,7 +304,7 @@ class RegionSearchAndFavoritesTest {
             InventoryFolder(lmId, rootId, "Landmarks", ViewerSession.FT_LANDMARK, 1),
         )
         FakeSim(regionName = "Morris").use { sim ->
-            val session = ViewerSession(fakeHttp(), scope)
+            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.connect(makeLogin(sim, folders = folders, rootId = rootId))
 
             assertEquals(favId, session.favoritesFolderId())
