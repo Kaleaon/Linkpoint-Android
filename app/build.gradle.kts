@@ -14,7 +14,7 @@ android {
     defaultConfig {
         applicationId = "app.linkpoint.viewer"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 37
         // The auto-publish workflow (.github/workflows/publish.yml) passes a
         // unique, ever-increasing version on every run so each published APK
         // installs over the previous one:
@@ -175,13 +175,9 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
-        // androidx.lifecycle:lifecycle-runtime 2.9.1 ships a lint.jar referencing a Kotlin PSI
-        // API removed in AGP 9.5.3; disable / treat third-party obsolete custom lint checks as informational.
-        disable += "ObsoleteLintCustomCheck"
         informational += "LintBaseline"
         informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
-        baseline = file("lint-baseline.xml")
     }
 }
 
@@ -218,13 +214,6 @@ kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         allWarningsAsErrors.set(true)
-        freeCompilerArgs.add("-Xwarning-level=DEPRECATION:warning")
-        // Kotlin 2.5 turned the unused-return-value checker on by default.
-        // This codebase deliberately fire-and-forgets runCatching { } and
-        // LRU-touch get() calls (~45 sites in core alone); with
-        // allWarningsAsErrors that one new diagnostic reds every workflow
-        // and every PR branch. The checker was never opted into here, so
-        // disable it explicitly and keep warnings-as-errors for the rest.
-        freeCompilerArgs.add("-Xreturn-value-checker=disable")
+        freeCompilerArgs.add("-Xreturn-value-checker=check")
     }
 }

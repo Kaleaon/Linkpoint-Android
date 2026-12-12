@@ -257,12 +257,12 @@ class GroupManagementProtocolTest {
         fun send(msg: Outgoing) {
             val dest = client ?: return
             val encoded = PacketCodec.encode(++seq, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
-            runCatching { socket.send(DatagramPacket(encoded, encoded.size, dest)) }
+            val _ = runCatching { socket.send(DatagramPacket(encoded, encoded.size, dest)) }
         }
 
         override fun close() {
             running = false
-            runCatching { socket.close() }
+            val _ = runCatching { socket.close() }
         }
     }
 
@@ -766,7 +766,7 @@ class GroupManagementProtocolTest {
                 assertNull(session.groupRoles.value[groupId])
                 assertNull(session.groupTitles.value[groupId])
             } finally {
-                runCatching { session.logout() }
+                val _ = runCatching { session.logout() }
                 scope.cancel()
                 sim.close()
             }

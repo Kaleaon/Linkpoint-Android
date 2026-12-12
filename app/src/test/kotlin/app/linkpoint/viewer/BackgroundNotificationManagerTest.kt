@@ -1,0 +1,428 @@
+package app.linkpoint.viewer
+
+import android.app.NotificationManager
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.ScriptDialog
+import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.migrateLegacyNotificationPrefs
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BackgroundNotificationManagerTest {
+
+    private class RecordingPoster : BackgroundNotificationPoster {
+        var channelsRegisteredCount = 0
+        val postedConversations = LinkedHashMap<Int, UnreadConversationSnapshot>()
+        val conversationPostHistory = ArrayList<UnreadConversationSnapshot>()
+        var latestSummary: UnreadSummarySnapshot? = null
+        val cancelledIds = ArrayList<Int>()
+
+        override fun ensureChannelsRegistered() {
+            channelsRegisteredCount++
+        }
+
+        override fun postConversation(snapshot: UnreadConversationSnapshot) {
+            postedConversations[snapshot.notificationId] = snapshot
+            conversationPostHistory += snapshot
+        }
+
+        override fun postSummary(snapshot: UnreadSummarySnapshot) {
+            latestSummary = snapshot
+        }
+
+        override fun cancel(notificationId: Int) {
+            cancelledIds += notificationId
+            if (notificationId == NotificationIdAllocator.SUMMARY_NOTIFICATION_ID) {
+                latestSummary = null
+            } else {
+                postedConversations.remove(notificationId)
+            }
+        }
+    }
+
+    private fun createTestFixture(
+        appInForeground: MutableStateFlow<Boolean> = MutableStateFlow(false),
+        notifyPrivateIm: MutableStateFlow<Boolean> = MutableStateFlow(true),
+        notifyGroupChat: MutableStateFlow<Boolean> = MutableStateFlow(true),
+        notifyLocalChat: MutableStateFlow<Boolean> = MutableStateFlow(false),
+        notifyWorldAlerts: MutableStateFlow<Boolean> = MutableStateFlow(true),
+    ): Triple<BackgroundNotificationManager, RecordingPoster, ViewerSession> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(UrlConnectionHttp(), scope)
+        val poster = RecordingPoster()
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = scope,
+            appInForeground = appInForeground,
+            notifyPrivateIm = notifyPrivateIm,
+            notifyGroupChat = notifyGroupChat,
+            notifyLocalChat = notifyLocalChat,
+            notifyWorldAlerts = notifyWorldAlerts,
+            poster = poster,
+            clock = { 1_700_000_000_000L },
+        )
+        return Triple(manager, poster, session)
+    }
+
+    @Test
+    fun `channel definitions expose four distinct channels separate from connection`() {
+        val channels = BackgroundNotificationChannel.entries
+        assertEquals(4, channels.size)
+        assertEquals(
+            setOf("private_im", "group_chat", "local_chat", "world_alerts"),
+            channels.map { it.channelId }.toSet(),
+        )
+        assertFalse(channels.any { it.channelId == "connection" || it.channelId == "messages" })
+        assertEquals(4, channels.map { it.displayName }.toSet().size)
+        assertEquals(4, channels.map { it.description }.toSet().size)
+        assertTrue(channels.all { it.showBadge })
+
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.PRIVATE_IM.importance)
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, BackgroundNotificationChannel.GROUP_CHAT.importance)
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, BackgroundNotificationChannel.LOCAL_CHAT.importance)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.WORLD_ALERTS.importance)
+    }
+
+    @Test
+    fun `notification ID allocator is deterministic, collision-free, and never allocates foreground service ID 1`() {
+        val allocator = NotificationIdAllocator()
+
+        assertEquals(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID, allocator.idFor(NotificationIdAllocator.KEY_SUMMARY))
+        assertEquals(NotificationIdAllocator.LOCAL_CHAT_NOTIFICATION_ID, allocator.idFor(NotificationIdAllocator.KEY_LOCAL_CHAT))
+        assertEquals(NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID, allocator.idFor(NotificationIdAllocator.KEY_WORLD_ALERTS))
+
+        val assigned = LinkedHashSet<Int>()
+        val keys = (0 until 50).map { "im:${UUID.randomUUID()}" }
+        for (key in keys) {
+            val first = allocator.idFor(key)
+            val second = allocator.idFor(key)
+            assertEquals("Same key must return same ID", first, second)
+            assertNotEquals(NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID, first)
+            assertTrue("Dynamic ID must be >= ${NotificationIdAllocator.DYNAMIC_START_ID}", first >= NotificationIdAllocator.DYNAMIC_START_ID)
+            assertTrue("Distinct keys must never collide", assigned.add(first))
+        }
+    }
+
+    @Test
+    fun `multi-message background IMs aggregate into InboxStyle per conversation plus grouped summary`() {
+        val (manager, poster, _) = createTestFixture()
+        val residentA = UUID.randomUUID()
+        val residentB = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, residentA, "Alice", "Hey there!", sessionId = residentA, timestampMs = 1000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.IM, residentA, "Alice", "Are you around?", sessionId = residentA, timestampMs = 2000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(3L, ChatKind.IM, residentA, "Alice", "Meet at the sandbox", sessionId = residentA, timestampMs = 3000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(4L, ChatKind.IM, residentB, "Bob", "Ping", sessionId = residentB, timestampMs = 4000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(5L, ChatKind.IM, residentB, "Bob", "Check out this build", sessionId = residentB, timestampMs = 5000L),
+        )
+
+        assertEquals(2, poster.postedConversations.size)
+        val aliceCard = poster.postedConversations.values.first { it.title == "Alice" }
+        val bobCard = poster.postedConversations.values.first { it.title == "Bob" }
+        assertNotEquals(aliceCard.notificationId, bobCard.notificationId)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, aliceCard.channel)
+        assertEquals(3, aliceCard.totalUnreadCount)
+        assertEquals(listOf("Hey there!", "Are you around?", "Meet at the sandbox"), aliceCard.inboxLines)
+        assertEquals(NotificationDeepLink(NotificationDestination.PRIVATE_IM, residentA, "Alice"), aliceCard.deepLink)
+
+        assertEquals(2, bobCard.totalUnreadCount)
+        assertEquals(listOf("Ping", "Check out this build"), bobCard.inboxLines)
+        assertEquals(NotificationDeepLink(NotificationDestination.PRIVATE_IM, residentB, "Bob"), bobCard.deepLink)
+
+        val summary = poster.latestSummary
+        assertNotNull(summary)
+        assertEquals(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID, summary!!.notificationId)
+        assertEquals(5, summary.totalUnreadCount)
+        assertEquals(2, summary.conversationCount)
+        assertEquals(2, summary.inboxLines.size)
+    }
+
+    @Test
+    fun `InboxStyle caps displayed lines at six while preserving exact total unread count`() {
+        val (manager, poster, _) = createTestFixture()
+        val groupId = UUID.randomUUID()
+
+        for (i in 1..9) {
+            manager.onIncomingGroupMessage(
+                groupId = groupId,
+                groupName = "Builders Guild",
+                entry = GroupChatEntry(
+                    id = i.toLong(),
+                    groupId = groupId,
+                    fromId = UUID.randomUUID(),
+                    fromName = "Member$i",
+                    text = "Line $i",
+                    outgoing = false,
+                    timestampMs = i * 1000L,
+                ),
+            )
+        }
+
+        val card = poster.postedConversations.values.single()
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, card.channel)
+        assertEquals(9, card.totalUnreadCount)
+        assertEquals(UnreadNotificationStore.MAX_INBOX_LINES, card.inboxLines.size)
+        assertEquals("Member4: Line 4", card.inboxLines.first())
+        assertEquals("Member9: Line 9", card.inboxLines.last())
+        assertEquals(NotificationDeepLink(NotificationDestination.GROUP_CHAT, groupId, "Builders Guild"), card.deepLink)
+    }
+
+    @Test
+    fun `world alerts post when backgrounded, respect DND and toggle, deduplicate, and clear on resolution`() {
+        val notifyAlerts = MutableStateFlow(true)
+        val (manager, poster, session) = createTestFixture(notifyWorldAlerts = notifyAlerts)
+
+        val offerId = UUID.randomUUID()
+        val lure = PendingOffer.Lure(id = offerId, fromName = "Alice", text = "Come see this skybox!")
+        val offerKey = BackgroundNotificationManager.offerAlertKey(lure)
+
+        // Post lure offer
+        manager.onNewWorldAlert(offerKey, BackgroundNotificationManager.formatOfferLine(lure), 10_000L)
+        // Duplicate via NotificationRecord with matching referenceId must be ignored
+        val dupRecord = NotificationRecord(
+            id = "notif_offer:$offerId",
+            category = NotificationCategory.ACTIONABLE,
+            kind = NotificationKind.OFFER,
+            title = "Teleport Offer",
+            body = "Come see this skybox!",
+            timestampMs = 10_000L,
+            status = NotificationStatus.UNREAD,
+            referenceId = offerId.toString(),
+        )
+        manager.onNewWorldAlert(
+            BackgroundNotificationManager.recordAlertKey(dupRecord),
+            BackgroundNotificationManager.formatNotificationRecordLine(dupRecord),
+            10_000L,
+        )
+
+        val card1 = poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]
+        assertNotNull(card1)
+        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, card1!!.channel)
+        assertEquals(1, card1.totalUnreadCount)
+        assertEquals(NotificationDestination.WORLD_ALERTS, card1.deepLink.destination)
+
+        // Add a script dialog while backgrounded
+        val dialog = ScriptDialog(
+            objectId = UUID.randomUUID(),
+            objectName = "Teleporter HUD",
+            ownerName = "Alice",
+            message = "Pick a destination",
+            channel = -42,
+            imageId = UUID(0L, 0L),
+            buttons = listOf("Home", "Sandbox"),
+            receivedAt = 11_000L,
+        )
+        val dlgKey = BackgroundNotificationManager.dialogAlertKey(dialog)
+        manager.onNewWorldAlert(dlgKey, BackgroundNotificationManager.formatDialogLine(dialog), dialog.receivedAt)
+
+        val card2 = poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]
+        assertEquals(2, card2!!.totalUnreadCount)
+
+        // Enable Do Not Disturb -> new alert must be suppressed
+        session.setDoNotDisturb(true)
+        val perm = ScriptPermissionPrompt(
+            taskId = UUID.randomUUID(),
+            itemId = UUID.randomUUID(),
+            objectName = "Vendor",
+            objectOwner = "Bob",
+            questions = ScriptPermissionPrompt.PERM_DEBIT,
+            receivedAt = 12_000L,
+        )
+        manager.onNewWorldAlert(
+            BackgroundNotificationManager.permissionAlertKey(perm),
+            BackgroundNotificationManager.formatPermissionLine(perm),
+            perm.receivedAt,
+        )
+        assertEquals(2, poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]!!.totalUnreadCount)
+
+        // Disable DND and disable world alert toggle -> still suppressed
+        session.setDoNotDisturb(false)
+        notifyAlerts.value = false
+        val friendOffer = PendingOffer.Friend(id = UUID.randomUUID(), fromName = "Carol", text = "Be friends?")
+        manager.onNewWorldAlert(
+            BackgroundNotificationManager.offerAlertKey(friendOffer),
+            BackgroundNotificationManager.formatOfferLine(friendOffer),
+            13_000L,
+        )
+        assertEquals(2, poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]!!.totalUnreadCount)
+
+        // Resolve first alert -> count drops to 1; resolve second -> world alerts notification cancelled
+        manager.onWorldAlertResolved(offerKey)
+        assertEquals(1, poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]!!.totalUnreadCount)
+
+        manager.onWorldAlertResolved(dlgKey)
+        assertNull(poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID])
+        assertTrue(poster.cancelledIds.contains(NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID))
+        assertNull(poster.latestSummary)
+    }
+
+    @Test
+    fun `foregrounding, conversation open, and logout cancel background notifications without touching foreground service ID 1`() {
+        val foreground = MutableStateFlow(false)
+        val (manager, poster, _) = createTestFixture(appInForeground = foreground, notifyLocalChat = MutableStateFlow(true))
+        val residentA = UUID.randomUUID()
+        val groupB = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, residentA, "Alice", "Hi!", sessionId = residentA, timestampMs = 1000L),
+        )
+        manager.onIncomingGroupMessage(
+            groupId = groupB,
+            groupName = "Creators",
+            entry = GroupChatEntry(1L, groupB, UUID.randomUUID(), "Bob", "Hello group", false, 2000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.LOCAL, UUID.randomUUID(), "Carol", "Anyone here?", timestampMs = 3000L),
+        )
+
+        assertEquals(3, poster.postedConversations.size)
+        assertEquals(3, poster.latestSummary!!.totalUnreadCount)
+
+        // Opening Alice's IM clears only Alice's card and updates summary
+        manager.clearPrivateIm(residentA)
+        assertEquals(2, poster.postedConversations.size)
+        assertEquals(2, poster.latestSummary!!.totalUnreadCount)
+
+        // Foregrounding cancels all remaining background notifications and resets store
+        foreground.value = true
+        manager.onAppForegrounded()
+        assertTrue(poster.postedConversations.isEmpty())
+        assertNull(poster.latestSummary)
+        assertTrue(manager.store.activeConversations().isEmpty())
+        assertFalse(
+            "ViewerService foreground notification ID 1 must never be cancelled",
+            poster.cancelledIds.contains(NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID),
+        )
+
+        // Messages arriving while in foreground are ignored
+        manager.onIncomingChatEntry(
+            ChatEntry(3L, ChatKind.IM, residentA, "Alice", "Still there?", sessionId = residentA, timestampMs = 4000L),
+        )
+        assertTrue(poster.postedConversations.isEmpty())
+
+        // Background again, post, then logout cancels everything except ID 1
+        foreground.value = false
+        manager.onIncomingChatEntry(
+            ChatEntry(4L, ChatKind.IM, residentA, "Alice", "Back in bg", sessionId = residentA, timestampMs = 5000L),
+        )
+        assertEquals(1, poster.postedConversations.size)
+        manager.cancelAllBackgroundNotifications()
+        assertTrue(poster.postedConversations.isEmpty())
+        assertNull(poster.latestSummary)
+        assertFalse(poster.cancelledIds.contains(NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID))
+    }
+
+    @Test
+    fun `legacy notify_im_group preference migrates once and preserves user changes`() {
+        // Case 1: Legacy user had notify_im_group = false -> both private IM and group chat become false
+        val storeOff = linkedMapOf(Prefs.KEY_NOTIFY_IM_GROUP_LEGACY to false)
+        val migrated1 = migrateLegacyNotificationPrefs(
+            contains = { it in storeOff },
+            getBoolean = { k, d -> storeOff[k] ?: d },
+            writeAll = { storeOff.putAll(it) },
+        )
+        assertTrue(migrated1)
+        assertEquals(false, storeOff[Prefs.KEY_NOTIFY_PRIVATE_IM])
+        assertEquals(false, storeOff[Prefs.KEY_NOTIFY_GROUP_CHAT])
+        assertEquals(true, storeOff[Prefs.KEY_NOTIFY_IM_GROUP_MIGRATED])
+
+        // User later enables private IM only; re-running migration must be a no-op
+        storeOff[Prefs.KEY_NOTIFY_PRIVATE_IM] = true
+        val migratedAgain = migrateLegacyNotificationPrefs(
+            contains = { it in storeOff },
+            getBoolean = { k, d -> storeOff[k] ?: d },
+            writeAll = { storeOff.putAll(it) },
+        )
+        assertFalse(migratedAgain)
+        assertEquals(true, storeOff[Prefs.KEY_NOTIFY_PRIVATE_IM])
+        assertEquals(false, storeOff[Prefs.KEY_NOTIFY_GROUP_CHAT])
+
+        // Case 2: Legacy user had notify_im_group = true -> both become true
+        val storeOn = linkedMapOf(Prefs.KEY_NOTIFY_IM_GROUP_LEGACY to true)
+        assertTrue(
+            migrateLegacyNotificationPrefs(
+                contains = { it in storeOn },
+                getBoolean = { k, d -> storeOn[k] ?: d },
+                writeAll = { storeOn.putAll(it) },
+            ),
+        )
+        assertEquals(true, storeOn[Prefs.KEY_NOTIFY_PRIVATE_IM])
+        assertEquals(true, storeOn[Prefs.KEY_NOTIFY_GROUP_CHAT])
+
+        // Case 3: Fresh install without legacy key -> marks migrated without writing overrides
+        val freshStore = linkedMapOf<String, Boolean>()
+        assertTrue(
+            migrateLegacyNotificationPrefs(
+                contains = { it in freshStore },
+                getBoolean = { k, d -> freshStore[k] ?: d },
+                writeAll = { freshStore.putAll(it) },
+            ),
+        )
+        assertFalse(Prefs.KEY_NOTIFY_PRIVATE_IM in freshStore)
+        assertFalse(Prefs.KEY_NOTIFY_GROUP_CHAT in freshStore)
+        assertEquals(true, freshStore[Prefs.KEY_NOTIFY_IM_GROUP_MIGRATED])
+    }
+
+    @Test
+    fun `deep-link extras encode and parse cleanly for all four destinations and reject invalid extras`() {
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        val cases = listOf(
+            NotificationDeepLink(NotificationDestination.PRIVATE_IM, peerId, "Alice Resident"),
+            NotificationDeepLink(NotificationDestination.GROUP_CHAT, groupId, "Builders Guild"),
+            NotificationDeepLink(NotificationDestination.LOCAL_CHAT, null, "Local Chat"),
+            NotificationDeepLink(NotificationDestination.WORLD_ALERTS, null, "World Alerts"),
+        )
+
+        for (original in cases) {
+            val extras = original.toExtrasMap()
+            val parsed = NotificationDeepLink.parseFromExtras(
+                destination = extras[NotificationDeepLink.EXTRA_DESTINATION],
+                targetId = extras[NotificationDeepLink.EXTRA_TARGET_ID],
+                displayName = extras[NotificationDeepLink.EXTRA_DISPLAY_NAME],
+            )
+            assertEquals(original, parsed)
+        }
+
+        // Invalid or missing destination returns null
+        assertNull(NotificationDeepLink.parseFromExtras(null, peerId.toString(), "Alice"))
+        assertNull(NotificationDeepLink.parseFromExtras("unknown_dest", peerId.toString(), "Alice"))
+
+        // Malformed UUID degrades gracefully to null targetId instead of crashing
+        val malformed = NotificationDeepLink.parseFromExtras("private_im", "not-a-uuid", "Alice")
+        assertNotNull(malformed)
+        assertEquals(NotificationDestination.PRIVATE_IM, malformed!!.destination)
+        assertNull(malformed.targetId)
+        assertEquals("Alice", malformed.displayName)
+    }
+}

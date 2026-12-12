@@ -45,7 +45,7 @@ internal object StagedMaterialPreloader {
                 currentCoroutineContext().ensureActive()
                 val payload = prepareOptional(name)
                 currentCoroutineContext().ensureActive()
-                attachOptional(engine, name, payload)
+                val _ = attachOptional(engine, name, payload)
             }
         }
         return engine

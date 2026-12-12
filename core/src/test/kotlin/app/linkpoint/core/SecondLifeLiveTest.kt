@@ -75,7 +75,7 @@ class SecondLifeLiveTest {
         } catch (e: AssertionError) {
             throw AssertionError(scrub(e.message))
         } finally {
-            runCatching { s.logout() }
+            val _ = runCatching { s.logout() }
             scope.cancel()
         }
         assertEquals(ConnectionState.DISCONNECTED, s.state.value)

@@ -104,10 +104,10 @@ jobs:
             RATCHET_FROM="origin/main"
           fi
           echo "Running Spotless check ratcheted from ${RATCHET_FROM}"
-          ./gradlew spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}" --build-cache --no-daemon --stacktrace
+          ./gradlew spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}" --dependency-verification=strict --build-cache --no-daemon --stacktrace
 
       - name: Run core unit tests and compile mockgrid
-        run: ./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon --stacktrace
+        run: ./gradlew :core:test :mockgrid:classes --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace
 
       - name: Upload core JUnit XML test reports
         if: failure()
@@ -219,6 +219,7 @@ jobs:
           :app:lintDebug
           :app:assembleDebug
           :app:assembleRelease
+          --dependency-verification=strict
           --continue
           --build-cache
           --no-daemon
