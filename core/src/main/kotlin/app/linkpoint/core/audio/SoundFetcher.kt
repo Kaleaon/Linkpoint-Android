@@ -3,9 +3,12 @@ package app.linkpoint.core.audio
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.net.Http
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -31,7 +34,8 @@ class SoundFetcher(
 ) : SoundAssets {
     private val gate = Semaphore(maxConcurrent)
     private val lock = Any()
-    private class Entry(val result: CompletableDeferred<Result<Sound>>, var at: Long = 0L)
+    private val generation = AtomicLong(0L)
+    private class Entry(val result: CompletableDeferred<Result<Sound>>, var at: Long = 0L, var job: Job? = null)
     private val entries = object : LinkedHashMap<UUID, Entry>(64, 0.75f, true) {}
     private var cachedBytes = 0L
 
@@ -48,6 +52,7 @@ class SoundFetcher(
         val cacheKey = "sound_$soundId"
         val cap = capability()
         if (cap == null && diskCache?.contains(cacheKey) != true) return
+        val reqGen = generation.get()
         val mine = CompletableDeferred<Result<Sound>>()
         val entry: Entry
         synchronized(lock) {
@@ -60,34 +65,50 @@ class SoundFetcher(
             entry = Entry(mine, clock())
             entries[soundId] = entry
         }
-        scope.async {
+        val job = scope.async {
             val result = gate.withPermit {
-                runCatching {
-                    val cached = diskCache?.get(cacheKey)
-                    if (cached != null) {
-                        Sound(soundId, cached, OggInfo.parse(cached))
-                    } else {
-                        val activeCap = cap ?: capability() ?: throw java.io.IOException("No ViewerAsset capability for sound $soundId")
-                        val sep = if (activeCap.contains('?')) '&' else '?'
-                        val r = http.get(
-                            "$activeCap${sep}sound_id=$soundId",
-                            mapOf("Accept" to "application/ogg"),
-                            30_000,
-                            maxResponseBytes = maxBytesPerSound,
-                        )
-                        if (!r.ok) throw java.io.IOException("Sound $soundId: HTTP ${r.status}")
-                        if (r.body.size > maxBytesPerSound) throw java.io.IOException("Sound $soundId is ${r.body.size} bytes, more than the $maxBytesPerSound limit")
-                        val parsed = OggInfo.parse(r.body)
-                        diskCache?.put(cacheKey, r.body)
-                        Sound(soundId, r.body, parsed)
+                if (generation.get() != reqGen) {
+                    Result.failure(CancellationException("SoundFetcher reset for grid switch"))
+                } else {
+                    runCatching {
+                        val cached = diskCache?.get(cacheKey)
+                        if (cached != null) {
+                            Sound(soundId, cached, OggInfo.parse(cached))
+                        } else {
+                            val activeCap = cap ?: capability() ?: throw java.io.IOException("No ViewerAsset capability for sound $soundId")
+                            val sep = if (activeCap.contains('?')) '&' else '?'
+                            val r = http.get(
+                                "$activeCap${sep}sound_id=$soundId",
+                                mapOf("Accept" to "application/ogg"),
+                                30_000,
+                                maxResponseBytes = maxBytesPerSound,
+                            )
+                            if (generation.get() != reqGen) {
+                                throw CancellationException("SoundFetcher reset for grid switch")
+                            }
+                            if (!r.ok) throw java.io.IOException("Sound $soundId: HTTP ${r.status}")
+                            if (r.body.size > maxBytesPerSound) throw java.io.IOException("Sound $soundId is ${r.body.size} bytes, more than the $maxBytesPerSound limit")
+                            val parsed = OggInfo.parse(r.body)
+                            diskCache?.put(cacheKey, r.body)
+                            Sound(soundId, r.body, parsed)
+                        }
                     }
                 }
             }
             synchronized(lock) {
-                entry.at = clock()
-                result.getOrNull()?.let { cachedBytes += it.bytes.size; evict(keep = soundId) }
+                if (generation.get() == reqGen && entries[soundId] === entry) {
+                    entry.at = clock()
+                    result.getOrNull()?.let { cachedBytes += it.bytes.size; evict(keep = soundId) }
+                }
             }
             mine.complete(result)
+        }
+        synchronized(lock) {
+            if (generation.get() == reqGen && entries[soundId] === entry) {
+                entry.job = job
+            } else {
+                job.cancel()
+            }
         }
     }
 
@@ -117,5 +138,17 @@ class SoundFetcher(
         }
     }
 
-    fun clear() = synchronized(lock) { entries.clear(); cachedBytes = 0 }
+    fun clear() {
+        generation.incrementAndGet()
+        val jobsToCancel = ArrayList<Job>()
+        synchronized(lock) {
+            for (e in entries.values) {
+                e.job?.let { jobsToCancel += it }
+                if (!e.result.isCompleted) e.result.cancel()
+            }
+            entries.clear()
+            cachedBytes = 0
+        }
+        for (j in jobsToCancel) j.cancel()
+    }
 }

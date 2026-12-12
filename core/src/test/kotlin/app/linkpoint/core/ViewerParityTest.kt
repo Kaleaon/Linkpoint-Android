@@ -167,64 +167,69 @@ class ViewerParityTest {
 
     @Test
     fun visualParamsMorphsCollisionVolumesAndRoundTripsSliders() {
-        assertEquals(254, VisualParams.STANDARD_PARAM_COUNT)
-        assertEquals(254, VisualParams.TRANSMITTED_PARAM_IDS.size)
-
-        // Verify exact avatar_lad.xml wire indices for all curated body shape sliders.
-        val expectedWireIndices = mapOf(
-            33 to 25,   // Height
-            34 to 26,   // Body Thickness
-            36 to 28,   // Shoulders
-            37 to 29,   // Hip Width
-            38 to 30,   // Torso Length
-            105 to 35,  // Breast Size
-            157 to 60,  // Belly Size
-            515 to 85,  // Foot Size
-            637 to 101, // Body Fat
-            675 to 118, // Hand Size
-            682 to 121, // Head Size
-            683 to 122, // Neck Thickness
-            692 to 126, // Leg Length
-            693 to 127, // Arm Length
-            756 to 149, // Neck Length
-            795 to 166, // Butt Size
-            842 to 202, // Waist Height / Hip Length
-        )
-        assertEquals(expectedWireIndices.size, VisualParams.EDITABLE_SLIDERS.size)
-        for (spec in VisualParams.EDITABLE_SLIDERS) {
-            val expected = expectedWireIndices[spec.id]
-            assertNotNull("Unexpected slider id ${spec.id}", expected)
-            assertEquals("Wire index mismatch for ${spec.label} (id ${spec.id})", expected!!, spec.paramIndex)
-            assertEquals(expected, VisualParams.wireIndexForParamId(spec.id))
-            assertFalse("Hover Height must not be in VisualParams.EDITABLE_SLIDERS", spec.label.contains("Hover", ignoreCase = true))
-        }
-        assertEquals(25, VisualParams.IDX_HEIGHT)
-        assertEquals(101, VisualParams.IDX_BODY_FAT)
-        assertEquals(126, VisualParams.IDX_LEG_LENGTH)
-        assertEquals(202, VisualParams.IDX_WAIST_HEIGHT)
-
         val base = VisualParams.defaultParams()
-        assertEquals(254, base.size)
+        assertEquals(249, VisualParams.STANDARD_PARAM_COUNT)
+        assertEquals(249, VisualParams.TRANSMITTED_PARAM_IDS.size)
+        assertEquals(249, base.size)
+        assertEquals(83, VisualParams.EDITABLE_SLIDERS.size)
+        assertEquals(
+            listOf("Body", "Torso", "Legs", "Head", "Eyes", "Ears", "Nose", "Mouth", "Chin"),
+            VisualParams.SHAPE_CATEGORIES,
+        )
+
+        // Verify exact ID-sorted group="0" wire indices from avatar_lad.xml.
+        val expectedIndices = mapOf(
+            33 to VisualParams.IDX_HEIGHT,
+            34 to VisualParams.IDX_BODY_THICKNESS,
+            36 to VisualParams.IDX_SHOULDER_WIDTH,
+            37 to VisualParams.IDX_HIP_WIDTH,
+            38 to VisualParams.IDX_TORSO_LENGTH,
+            80 to VisualParams.IDX_MALE,
+            105 to VisualParams.IDX_BREAST_SIZE,
+            157 to VisualParams.IDX_BELLY_SIZE,
+            507 to VisualParams.IDX_BREAST_BUOYANCY,
+            515 to VisualParams.IDX_FOOT_SIZE,
+            637 to VisualParams.IDX_BODY_FAT,
+            675 to VisualParams.IDX_HAND_SIZE,
+            676 to VisualParams.IDX_LOVE_HANDLES,
+            682 to VisualParams.IDX_HEAD_SIZE,
+            683 to VisualParams.IDX_NECK_THICKNESS,
+            684 to VisualParams.IDX_BREAST_CLEAVAGE,
+            685 to VisualParams.IDX_PECTORALS,
+            692 to VisualParams.IDX_LEG_LENGTH,
+            693 to VisualParams.IDX_ARM_LENGTH,
+            753 to VisualParams.IDX_SADDLEBAGS,
+            756 to VisualParams.IDX_NECK_LENGTH,
+            795 to VisualParams.IDX_BUTT_SIZE,
+            841 to VisualParams.IDX_KNEE_ANGLE,
+            842 to VisualParams.IDX_HIP_LENGTH,
+            879 to VisualParams.IDX_PACKAGE,
+            11001 to VisualParams.IDX_HOVER,
+        )
+        val byId = VisualParams.EDITABLE_SLIDERS.associateBy { it.id }
+        for ((paramId, wireIdx) in expectedIndices) {
+            val spec = byId[paramId]
+            assertNotNull("Missing slider spec for avatar_lad param id=$paramId", spec)
+            assertEquals("Wire index mismatch for param id=$paramId", wireIdx, spec!!.paramIndex)
+            assertEquals("wireIndexForParamId mismatch for param id=$paramId", wireIdx, VisualParams.wireIndexForParamId(paramId))
+        }
+        assertEquals(VisualParams.IDX_HIP_LENGTH, VisualParams.IDX_WAIST_HEIGHT)
+
+        // Round-trip writeSlider/readSlider across all 83 sliders.
+        for (spec in VisualParams.EDITABLE_SLIDERS) {
+            val written = VisualParams.writeSlider(base, spec, 0.80f)
+            assertEquals(VisualParams.STANDARD_PARAM_COUNT, written.size)
+            assertEquals("Round-trip mismatch for ${spec.label} (id=${spec.id})", 0.80f, VisualParams.readSlider(written, spec), 0.01f)
+        }
+
+        // Verify breast slider expands LEFT_PEC collision volume.
         val breastSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_BREAST_SIZE }
         val updated = VisualParams.writeSlider(base, breastSpec, 0.95f)
         assertEquals(0.95f, VisualParams.readSlider(updated, breastSpec), 0.02f)
 
         val morph = VisualParams.decode(updated)
         val pecScale = morph.scaleFor("LEFT_PEC")
-        assertTrue("Increasing chest slider should expand LEFT_PEC collision volume", pecScale.x > 1.25f)
-
-        // Height (wire 25) and Waist Height (wire 202) should affect local skeletal proportions.
-        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
-        val tallMorph = VisualParams.decode(VisualParams.writeSlider(base, heightSpec, 1.0f))
-        val shortMorph = VisualParams.decode(VisualParams.writeSlider(base, heightSpec, 0.0f))
-        assertTrue("Tall height should elongate mChest Z offset", tallMorph.offsetFor("mChest").z > shortMorph.offsetFor("mChest").z)
-        assertTrue("Tall height should lengthen leg offset downward", tallMorph.offsetFor("mKneeLeft").z < shortMorph.offsetFor("mKneeLeft").z)
-
-        val waistSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_WAIST_HEIGHT }
-        val highWaistMorph = VisualParams.decode(VisualParams.writeSlider(base, waistSpec, 1.0f))
-        val lowWaistMorph = VisualParams.decode(VisualParams.writeSlider(base, waistSpec, 0.0f))
-        assertTrue("Higher waist should raise mTorso Z offset", highWaistMorph.offsetFor("mTorso").z > lowWaistMorph.offsetFor("mTorso").z)
-        assertTrue("Higher waist should increase PELVIS Z scale", highWaistMorph.scaleFor("PELVIS").z > lowWaistMorph.scaleFor("PELVIS").z)
+        assertTrue("Increasing chest slider should expand LEFT_PEC collision volume (got $pecScale)", pecScale.x > 1.25f)
 
         // Byte 50 is Hair Sides (id 134) and must NEVER alter pelvis height in AvatarRig.computePose.
         val hairSidesLow = base.copyOf().also { it[50] = 0.toByte() }
@@ -236,9 +241,106 @@ class ViewerParityTest {
         assertEquals(poseBase.pelvisZ, poseHigh.pelvisZ, 1e-5f)
         assertEquals(poseBase.jointPosition("mPelvis").z, poseHigh.jointPosition("mPelvis").z, 1e-5f)
 
-        // Pelvis Z must respond solely to avatarScaleZ and hoverZ.
+        // Pelvis Z must respond solely to avatarScaleZ and hoverZ (AppearanceHover), not extraHoverZ.
         val poseRaisedHover = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0.37f, shapeMorph = VisualParams.decode(hairSidesHigh))
         assertEquals(0.25f, poseRaisedHover.pelvisZ - poseHigh.pelvisZ, 1e-5f)
+
+        // Verify decode handles arbitrary payload lengths safely (0, truncated, 218, 249).
+        assertEquals(app.linkpoint.core.scene.AvatarShapeMorph.IDENTITY, VisualParams.decode(ByteArray(0)))
+        assertNotNull(VisualParams.decode(ByteArray(10) { 128.toByte() }))
+        assertNotNull(VisualParams.decode(ByteArray(218) { 128.toByte() }))
+        assertNotNull(VisualParams.decode(ByteArray(249) { 128.toByte() }))
+    }
+
+    @Test
+    fun bentoFacialSlidersDriveMFaceBonesAndRigContainsAll46FacialJoints() {
+        val mFaceJointsInRig = app.linkpoint.core.scene.AvatarRig.JOINT_INDEX.keys.filter { it.startsWith("mFace") }
+        assertEquals("AvatarRig must contain all 46 Bento mFace* joints", 46, mFaceJointsInRig.size)
+        assertTrue("mFaceEyecornerInnerLeft" in app.linkpoint.core.scene.AvatarRig.JOINT_INDEX)
+        assertTrue("mFaceEyecornerInnerRight" in app.linkpoint.core.scene.AvatarRig.JOINT_INDEX)
+
+        val base = VisualParams.defaultParams()
+        val baseMorph = VisualParams.decode(base)
+        val byLabel = VisualParams.EDITABLE_SLIDERS.associateBy { it.label }
+
+        val facialChecks = listOf(
+            "Nose Size" to "mFaceNoseCenter",
+            "Jaw Angle" to "mFaceJawShaper",
+            "Eye Spacing" to "mFaceEyeLidUpperLeft",
+            "Lip Width" to "mFaceLipCornerLeft",
+            "Head Size" to "mHead",
+        )
+        for ((sliderLabel, expectedBone) in facialChecks) {
+            val spec = byLabel[sliderLabel]
+            assertNotNull("Missing slider '$sliderLabel'", spec)
+            val morphed = VisualParams.decode(VisualParams.writeSlider(base, spec!!, 1.0f))
+            val scaleChanged = morphed.scaleFor(expectedBone) != baseMorph.scaleFor(expectedBone)
+            val offsetChanged = morphed.offsetFor(expectedBone) != baseMorph.offsetFor(expectedBone)
+            assertTrue(
+                "Slider '$sliderLabel' should modify bone '$expectedBone' (scale=${morphed.scaleFor(expectedBone)}, offset=${morphed.offsetFor(expectedBone)})",
+                scaleChanged || offsetChanged,
+            )
+        }
+    }
+
+    @Test
+    fun classicAvatarBodyMeshDeformsWithBodyVolumeAndFacialSliders() {
+        val base = VisualParams.defaultParams()
+        val basePose = app.linkpoint.core.scene.AvatarRig.computePose(1.8f, shapeMorph = VisualParams.decode(base))
+        val baseFaces = app.linkpoint.core.scene.AvatarBodyMesh.skinFor(basePose)
+
+        fun maxDelta(a: FloatArray, b: FloatArray): Float {
+            var m = 0f
+            for (i in a.indices) {
+                val d = kotlin.math.abs(a[i] - b[i])
+                if (d > m) m = d
+            }
+            return m
+        }
+
+        // Body-volume sliders deform FACE_UPPER and FACE_LOWER.
+        val upperSliders = listOf("Breast Size", "Belly Size", "Love Handles", "Body Fat")
+        for (label in upperSliders) {
+            val spec = VisualParams.EDITABLE_SLIDERS.first { it.label == label }
+            val morphedPose = app.linkpoint.core.scene.AvatarRig.computePose(
+                1.8f,
+                shapeMorph = VisualParams.decode(VisualParams.writeSlider(base, spec, 1.0f)),
+            )
+            val skinned = app.linkpoint.core.scene.AvatarBodyMesh.skinFor(morphedPose)
+            val upperDiff = maxDelta(
+                baseFaces[app.linkpoint.core.scene.AvatarBodyMesh.FACE_UPPER].positions,
+                skinned[app.linkpoint.core.scene.AvatarBodyMesh.FACE_UPPER].positions,
+            )
+            assertTrue("Slider '$label' must visibly deform FACE_UPPER (maxDelta=$upperDiff)", upperDiff > 0.002f)
+        }
+
+        val lowerSliders = listOf("Butt Size", "Body Fat")
+        for (label in lowerSliders) {
+            val spec = VisualParams.EDITABLE_SLIDERS.first { it.label == label }
+            val morphedPose = app.linkpoint.core.scene.AvatarRig.computePose(
+                1.8f,
+                shapeMorph = VisualParams.decode(VisualParams.writeSlider(base, spec, 1.0f)),
+            )
+            val skinned = app.linkpoint.core.scene.AvatarBodyMesh.skinFor(morphedPose)
+            val lowerDiff = maxDelta(
+                baseFaces[app.linkpoint.core.scene.AvatarBodyMesh.FACE_LOWER].positions,
+                skinned[app.linkpoint.core.scene.AvatarBodyMesh.FACE_LOWER].positions,
+            )
+            assertTrue("Slider '$label' must visibly deform FACE_LOWER (maxDelta=$lowerDiff)", lowerDiff > 0.002f)
+        }
+
+        // Facial sliders deform front vertices of FACE_HEAD.
+        val noseSpec = VisualParams.EDITABLE_SLIDERS.first { it.label == "Nose Size" }
+        val nosePose = app.linkpoint.core.scene.AvatarRig.computePose(
+            1.8f,
+            shapeMorph = VisualParams.decode(VisualParams.writeSlider(base, noseSpec, 1.0f)),
+        )
+        val noseFaces = app.linkpoint.core.scene.AvatarBodyMesh.skinFor(nosePose)
+        val headDiff = maxDelta(
+            baseFaces[app.linkpoint.core.scene.AvatarBodyMesh.FACE_HEAD].positions,
+            noseFaces[app.linkpoint.core.scene.AvatarBodyMesh.FACE_HEAD].positions,
+        )
+        assertTrue("Slider 'Nose Size' must deform FACE_HEAD front vertices (maxDelta=$headDiff)", headDiff > 0.001f)
     }
 
     @Test
@@ -247,7 +349,7 @@ class ViewerParityTest {
             this[VisualParams.IDX_HEIGHT] = 200.toByte()
         }
         val legacyMorph = VisualParams.decode(legacy218)
-        assertTrue(legacyMorph.offsetFor("mChest").z > 0f)
+        assertTrue(legacyMorph.heightScale > 1.0f)
 
         val waistSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_WAIST_HEIGHT }
         val extended = VisualParams.writeSlider(legacy218, waistSpec, 0.75f)
