@@ -210,6 +210,7 @@ fun WorldMinimapOverlay(
     onToggleRotate: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     restoreFocusRequester: FocusRequester? = null,
 ) {
     if (!state.visible || !rlvaCanShowMinimap) return
@@ -231,9 +232,12 @@ fun WorldMinimapOverlay(
         MiniMapNavigation.buildAvatarPips(nearbyAvatars, selfId, selfPos.z)
     }
 
+    val widthModifier = if (compact) Modifier.width(168.dp) else Modifier.width(196.dp)
+    val radarCanvasSize = if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
+
     ThemedHudSurface(
         modifier = modifier
-            .width(196.dp)
+            .then(widthModifier)
             .semantics { paneTitle = "Mini-Map" }
             .testTag("world_minimap_overlay"),
         accentColor = cs.primary,
@@ -290,7 +294,7 @@ fun WorldMinimapOverlay(
 
             Box(
                 modifier = Modifier
-                    .size(160.dp)
+                    .size(radarCanvasSize)
                     .align(Alignment.CenterHorizontally)
                     .focusable()
                     .onKeyEvent { event ->
@@ -495,6 +499,8 @@ fun WorldMinimapOverlay(
                 text = stringResource(R.string.world_world_minimap_tap_walk_hold_tp),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
