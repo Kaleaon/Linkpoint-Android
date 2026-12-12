@@ -89,6 +89,12 @@ class CofCoordinatorAndAttachmentTrackerTest {
                             zero = true,
                         )
                     }
+                    Msg.AgentWearablesRequest -> {
+                        val r = WireReader(p.body)
+                        val reqAgent = r.uuid()
+                        val reqSession = r.uuid()
+                        send(simAgentWearablesUpdate(reqAgent, reqSession, serialNum = 1L, wearables = emptyList()))
+                    }
                     Msg.DetachAttachmentIntoInv -> {
                         val r = WireReader(p.body)
                         r.uuid() // AgentID
@@ -390,6 +396,15 @@ class CofCoordinatorAndAttachmentTrackerTest {
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 waitUntil { session.capabilities.value["InventoryAPIv3"] != null }
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID())),
+                    ),
+                )
+                waitUntil { session.wornWearables.value.containsKey(WearableType.SHAPE) }
 
                 // 1) wearItem on unloaded COF -> fetches COF, creates link, THEN syncs appearance.
                 markFolderUnloaded(session, cofId)
@@ -418,7 +433,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
                 // 3) takeOffWearableItem on unloaded COF -> fetches COF, deletes link, THEN syncs appearance.
                 sim.inject(
-                    Messages.agentWearablesUpdate(
+                    simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 10L,
@@ -522,6 +537,15 @@ class CofCoordinatorAndAttachmentTrackerTest {
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 waitUntil { session.capabilities.value["InventoryAPIv3"] != null }
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID())),
+                    ),
+                )
+                waitUntil { session.wornWearables.value.containsKey(WearableType.SHAPE) }
                 seedFolderItems(session, cofId, listOf(existingCofLink), markLoaded = true)
 
                 // 1) Failing createLink must NOT insert a fabricated random UUID into _inventory, must mark COF stale, and emit ViewerNotice.Error.
@@ -535,7 +559,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 notices.clear()
                 seedFolderItems(session, cofId, listOf(existingCofLink), markLoaded = true)
                 sim.inject(
-                    Messages.agentWearablesUpdate(
+                    simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 12L,
@@ -706,7 +730,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
                 // Seed initial worn wearables.
                 sim.inject(
-                    Messages.agentWearablesUpdate(
+                    simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 2L,
@@ -871,6 +895,27 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 session.logout()
                 scope.cancel()
             }
+        }
+    }
+
+    private companion object {
+        fun simAgentWearablesUpdate(
+            agentId: UUID,
+            sessionId: UUID,
+            serialNum: Long,
+            wearables: List<WornWearable>,
+        ): Outgoing {
+            val w = WireWriter()
+                .uuid(agentId)
+                .uuid(sessionId)
+                .u32(serialNum)
+                .u8(wearables.size)
+            for (wearable in wearables) {
+                w.uuid(wearable.itemId)
+                w.uuid(wearable.assetId)
+                w.u8(wearable.wearableType.code)
+            }
+            return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
         }
     }
 }

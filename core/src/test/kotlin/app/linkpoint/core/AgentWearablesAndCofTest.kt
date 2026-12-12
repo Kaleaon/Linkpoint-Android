@@ -254,6 +254,38 @@ class AgentWearablesAndCofTest {
 
     private fun noopHttp(): Http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
+    private fun simAgentWearablesUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Long,
+        wearables: List<WornWearable>,
+    ): Outgoing {
+        val w = WireWriter().uuid(agentId).uuid(sessionId).u32(serialNum).u8(wearables.size)
+        for (entry in wearables) {
+            w.uuid(entry.itemId).uuid(entry.assetId).u8(entry.wearableType.code and 0xFF)
+        }
+        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
+    }
+
+    private suspend fun syncInitialWearables(
+        sim: WearableFakeSim,
+        session: ViewerSession,
+        wearables: List<WornWearable> = emptyList(),
+    ) {
+        val marker = if (wearables.isEmpty()) {
+            listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID()))
+        } else {
+            wearables
+        }
+        sim.inject(simAgentWearablesUpdate(sim.agent, UUID.randomUUID(), 1L, marker))
+        waitUntil { session.wornWearables.value.size >= marker.count { it.itemId != Messages.NULL_UUID } }
+        if (wearables.isEmpty()) {
+            // Reset to empty after sync flag is set if caller wanted an empty starting map
+            sim.inject(simAgentWearablesUpdate(sim.agent, UUID.randomUUID(), 2L, emptyList()))
+            waitUntil { session.wornWearables.value.isEmpty() }
+        }
+    }
+
     @Test
     fun agentWearablesUpdateRoundTripsWireCodec() {
         val agentId = UUID.randomUUID()
@@ -263,7 +295,7 @@ class AgentWearablesAndCofTest {
         val jacketItem = UUID.randomUUID()
         val jacketAsset = UUID.randomUUID()
 
-        val outgoing = Messages.agentWearablesUpdate(
+        val outgoing = simAgentWearablesUpdate(
             agentId = agentId,
             sessionId = sessionId,
             serialNum = 7L,
@@ -317,7 +349,7 @@ class AgentWearablesAndCofTest {
                 )
 
                 sim.inject(
-                    Messages.agentWearablesUpdate(
+                    simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 3L,
@@ -354,6 +386,7 @@ class AgentWearablesAndCofTest {
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 setInventoryItems(session, mapOf(cofId to emptyList()))
 
                 val jacket = InventoryItem(
@@ -422,6 +455,7 @@ class AgentWearablesAndCofTest {
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 setInventoryItems(session, mapOf(cofId to emptyList()))
 
                 val shape = InventoryItem(UUID.randomUUID(), rootId, "Base Shape", 13, 18, "", UUID.randomUUID(), flags = WearableType.SHAPE.code)
@@ -476,6 +510,7 @@ class AgentWearablesAndCofTest {
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 setInventoryItems(session, mapOf(cofId to emptyList()))
 
                 val shirt = InventoryItem(UUID.randomUUID(), rootId, "Locked Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
@@ -515,6 +550,7 @@ class AgentWearablesAndCofTest {
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
 
                 val baseShape = InventoryItem(UUID.randomUUID(), rootId, "Base Shape", 13, 18, "", UUID.randomUUID(), flags = WearableType.SHAPE.code)
                 val oldShirt = InventoryItem(UUID.randomUUID(), rootId, "Old Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
@@ -585,6 +621,7 @@ class AgentWearablesAndCofTest {
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 val socks = InventoryItem(UUID.randomUUID(), outfitId, "Wool Socks", 5, 18, "", UUID.randomUUID(), flags = WearableType.SOCKS.code)
                 val ring = InventoryItem(UUID.randomUUID(), outfitId, "Gold Ring", 6, 6, "", UUID.randomUUID())
                 setInventoryItems(session, mapOf(cofId to emptyList(), outfitId to listOf(socks, ring)))
@@ -638,6 +675,7 @@ class AgentWearablesAndCofTest {
             val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 // Inject InventoryAPIv3 capability directly.
                 val capsField = ViewerSession::class.java.getDeclaredField("_capabilities")
                 capsField.isAccessible = true
@@ -707,6 +745,7 @@ class AgentWearablesAndCofTest {
             session.udpLinkReplyTimeoutMs = 150L
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 val capsField = ViewerSession::class.java.getDeclaredField("_capabilities")
                 capsField.isAccessible = true
                 @Suppress("UNCHECKED_CAST")
@@ -786,6 +825,7 @@ class AgentWearablesAndCofTest {
             val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 val capsField = ViewerSession::class.java.getDeclaredField("_capabilities")
                 capsField.isAccessible = true
                 @Suppress("UNCHECKED_CAST")
@@ -823,6 +863,7 @@ class AgentWearablesAndCofTest {
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
 
                 val oldShirt = InventoryItem(UUID.randomUUID(), rootId, "Old Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
                 val oldHat = InventoryItem(UUID.randomUUID(), rootId, "Old Hat", 6, 6, "", UUID.randomUUID())
@@ -916,7 +957,7 @@ class AgentWearablesAndCofTest {
                 )
 
                 sim.inject(
-                    Messages.agentWearablesUpdate(
+                    simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 4L,
@@ -959,6 +1000,7 @@ class AgentWearablesAndCofTest {
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 val tattoo1 = InventoryItem(UUID.randomUUID(), rootId, "Body Tattoo", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
                 val tattoo2 = InventoryItem(UUID.randomUUID(), rootId, "Face Tattoo", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
                 val tattoo3 = InventoryItem(UUID.randomUUID(), rootId, "Replacement Tattoo", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
@@ -1036,6 +1078,7 @@ class AgentWearablesAndCofTest {
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 val universal1 = InventoryItem(UUID.randomUUID(), outfitId, "Universal 1", 5, 18, "", UUID.randomUUID(), flags = WearableType.UNIVERSAL.code)
                 val universal2 = InventoryItem(UUID.randomUUID(), outfitId, "Universal 2", 5, 18, "", UUID.randomUUID(), flags = WearableType.UNIVERSAL.code)
                 setInventoryItems(session, mapOf(cofId to emptyList(), outfitId to listOf(universal1, universal2)))
