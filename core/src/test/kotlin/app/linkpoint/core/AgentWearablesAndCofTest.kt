@@ -364,8 +364,8 @@ class AgentWearablesAndCofTest {
                 waitUntil { session.wornWearables.value.size == 2 }
                 val worn = session.wornWearables.value
                 assertEquals(2, worn.size)
-                assertEquals("Default Shape", worn[WearableType.SHAPE]?.name)
-                assertEquals("Blue Tee", worn[WearableType.SHIRT]?.name)
+                assertEquals("Default Shape", worn[WearableType.SHAPE]?.single()?.name)
+                assertEquals("Blue Tee", worn[WearableType.SHIRT]?.single()?.name)
                 assertNull("NULL_UUID slot must not appear as worn", worn[WearableType.PANTS])
             } finally {
                 session.logout()
@@ -418,7 +418,7 @@ class AgentWearablesAndCofTest {
                         sim.appearanceUpdates.isNotEmpty()
                 }
 
-                assertEquals(jacket.id, session.wornWearables.value[WearableType.JACKET]?.itemId)
+                assertEquals(jacket.id, session.wornWearables.value[WearableType.JACKET]?.single()?.itemId)
                 assertTrue("Clothing must NOT send RezSingleAttachmentFromInv", sim.rezzedAttachments.isEmpty())
                 assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
                 assertTrue("Clothing must send AgentIsNowWearing", sim.nowWearing.isNotEmpty())
@@ -479,7 +479,7 @@ class AgentWearablesAndCofTest {
                 assertNotNull(session.wornWearables.value[WearableType.HAIR])
                 assertNotNull(session.wornWearables.value[WearableType.EYES])
 
-                // Clothing can be removed, sending updated AgentIsNowWearing (with NULL_UUID for Shirt) & removing COF link.
+                // Clothing can be removed, sending updated AgentIsNowWearing (with NULL_UUID for Shirt) & removing the server COF link (never the original item).
                 val prevWearing = sim.nowWearing.size
                 val shirtLinkId = sim.createdLinkIds[shirt.id]
                 assertNotNull("Expected server-assigned link ID for shirt", shirtLinkId)
@@ -585,10 +585,10 @@ class AgentWearablesAndCofTest {
 
                 // Mandatory base shape preserved; old shirt removed; new jacket & pants worn.
                 val worn = session.wornWearables.value
-                assertEquals(baseShape.id, worn[WearableType.SHAPE]?.itemId)
+                assertEquals(baseShape.id, worn[WearableType.SHAPE]?.single()?.itemId)
                 assertNull(worn[WearableType.SHIRT])
-                assertEquals(newJacket.id, worn[WearableType.JACKET]?.itemId)
-                assertEquals(newPants.id, worn[WearableType.PANTS]?.itemId)
+                assertEquals(newJacket.id, worn[WearableType.JACKET]?.single()?.itemId)
+                assertEquals(newPants.id, worn[WearableType.PANTS]?.single()?.itemId)
 
                 // Only the mesh bowtie attachment used RezSingleAttachmentFromInv; wearables did not.
                 assertEquals(listOf(newBowtie.id), sim.rezzedAttachments.toList())
@@ -630,7 +630,7 @@ class AgentWearablesAndCofTest {
                 assertEquals(2, count)
                 waitUntil { sim.nowWearing.isNotEmpty() && ring.id in sim.rezzedAttachments }
 
-                assertEquals(socks.id, session.wornWearables.value[WearableType.SOCKS]?.itemId)
+                assertEquals(socks.id, session.wornWearables.value[WearableType.SOCKS]?.single()?.itemId)
                 assertEquals(listOf(ring.id), sim.rezzedAttachments.toList())
                 assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
             } finally {
@@ -917,6 +917,190 @@ class AgentWearablesAndCofTest {
                 val remainingCofIds = session.inventory.value.items[cofId].orEmpty().map { it.id }.toSet()
                 assertFalse(selfRefItem.id in remainingCofIds)
                 assertFalse(nonLinkPants.id in remainingCofIds)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun inboundAgentWearablesUpdatePreservesMultiLayerBomOrderAndEnforcesSingleSlotPhysics() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                val tattoo1 = UUID.randomUUID()
+                val tattoo2 = UUID.randomUUID()
+                val alpha1 = UUID.randomUUID()
+                val alpha2 = UUID.randomUUID()
+                val physics1 = UUID.randomUUID()
+                val physics2 = UUID.randomUUID()
+                setInventoryItems(
+                    session,
+                    mapOf(
+                        rootId to listOf(
+                            InventoryItem(tattoo1, rootId, "Body Tattoo", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code),
+                            InventoryItem(tattoo2, rootId, "Face Tattoo", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code),
+                            InventoryItem(alpha1, rootId, "Head Alpha", 5, 18, "", UUID.randomUUID(), flags = WearableType.ALPHA.code),
+                            InventoryItem(alpha2, rootId, "Body Alpha", 5, 18, "", UUID.randomUUID(), flags = WearableType.ALPHA.code),
+                            InventoryItem(physics1, rootId, "Physics A", 5, 18, "", UUID.randomUUID(), flags = WearableType.PHYSICS.code),
+                            InventoryItem(physics2, rootId, "Physics B", 5, 18, "", UUID.randomUUID(), flags = WearableType.PHYSICS.code),
+                        ),
+                    ),
+                )
+
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 4L,
+                        wearables = listOf(
+                            WornWearable(WearableType.TATTOO, tattoo1, UUID.randomUUID()),
+                            WornWearable(WearableType.ALPHA, alpha1, UUID.randomUUID()),
+                            WornWearable(WearableType.TATTOO, tattoo2, UUID.randomUUID()),
+                            WornWearable(WearableType.ALPHA, alpha2, UUID.randomUUID()),
+                            WornWearable(WearableType.PHYSICS, physics1, UUID.randomUUID()),
+                            WornWearable(WearableType.PHYSICS, physics2, UUID.randomUUID()),
+                        ),
+                    ),
+                )
+
+                waitUntil {
+                    session.wornWearables.value[WearableType.TATTOO]?.size == 2 &&
+                        session.wornWearables.value[WearableType.ALPHA]?.size == 2
+                }
+                val worn = session.wornWearables.value
+                assertEquals(listOf(tattoo1, tattoo2), worn[WearableType.TATTOO]?.map { it.itemId })
+                assertEquals(listOf("Body Tattoo", "Face Tattoo"), worn[WearableType.TATTOO]?.map { it.name })
+                assertEquals(listOf(alpha1, alpha2), worn[WearableType.ALPHA]?.map { it.itemId })
+                assertEquals(listOf(physics2), worn[WearableType.PHYSICS]?.map { it.itemId })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearItemStacksOrReplacesAndTakeOffWearableItemRemovesOnlyTargetLayer() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
+                val tattoo1 = InventoryItem(UUID.randomUUID(), rootId, "Body Tattoo", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
+                val tattoo2 = InventoryItem(UUID.randomUUID(), rootId, "Face Tattoo", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
+                val tattoo3 = InventoryItem(UUID.randomUUID(), rootId, "Replacement Tattoo", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
+                val physics1 = InventoryItem(UUID.randomUUID(), rootId, "Physics 1", 5, 18, "", UUID.randomUUID(), flags = WearableType.PHYSICS.code)
+                val physics2 = InventoryItem(UUID.randomUUID(), rootId, "Physics 2", 5, 18, "", UUID.randomUUID(), flags = WearableType.PHYSICS.code)
+                setInventoryItems(session, mapOf(cofId to emptyList(), rootId to listOf(tattoo1, tattoo2, tattoo3, physics1, physics2)))
+
+                // Stack two tattoos with replace = false
+                assertTrue(session.wearItem(tattoo1, replace = false))
+                assertTrue(session.wearItem(tattoo2, replace = false))
+                waitUntil {
+                    sim.linkedItems.any { it.second == tattoo1.id } &&
+                        sim.linkedItems.any { it.second == tattoo2.id } &&
+                        sim.nowWearing.lastOrNull()?.count { it.first != Messages.NULL_UUID } == 2 &&
+                        session.inventory.value.items[cofId].orEmpty().any { it.assetId == tattoo1.id } &&
+                        session.inventory.value.items[cofId].orEmpty().any { it.assetId == tattoo2.id }
+                }
+                assertEquals(listOf(tattoo1.id, tattoo2.id), session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId })
+                assertEquals(
+                    listOf(tattoo1.id to WearableType.TATTOO.code, tattoo2.id to WearableType.TATTOO.code),
+                    sim.nowWearing.last().filter { it.first != Messages.NULL_UUID },
+                )
+                val cofAfterStack = session.inventory.value.items[cofId].orEmpty()
+                assertTrue(cofAfterStack.any { it.assetId == tattoo1.id })
+                assertTrue(cofAfterStack.any { it.assetId == tattoo2.id })
+
+                // Remove only tattoo2 via takeOffWearableItem -> tattoo1 remains worn and linked in COF
+                val prevNowWearing = sim.nowWearing.size
+                assertTrue(session.takeOffWearableItem(tattoo2.id))
+                waitUntil {
+                    sim.nowWearing.size > prevNowWearing &&
+                        session.inventory.value.items[cofId].orEmpty().none { it.assetId == tattoo2.id }
+                }
+                assertEquals(listOf(tattoo1.id), session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId })
+                assertEquals(
+                    listOf(tattoo1.id to WearableType.TATTOO.code),
+                    sim.nowWearing.last().filter { it.first != Messages.NULL_UUID },
+                )
+                assertTrue(session.inventory.value.items[cofId].orEmpty().any { it.assetId == tattoo1.id })
+
+                // Replace slot explicitly with replace = true
+                assertTrue(session.wearItem(tattoo3, replace = true))
+                waitUntil {
+                    session.inventory.value.items[cofId].orEmpty().any { it.assetId == tattoo3.id } &&
+                        session.inventory.value.items[cofId].orEmpty().none { it.assetId == tattoo1.id }
+                }
+                assertEquals(listOf(tattoo3.id), session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId })
+
+                // Physics is always single-item even with replace = false
+                assertTrue(session.wearItem(physics1, replace = false))
+                assertTrue(session.wearItem(physics2, replace = false))
+                assertEquals(listOf(physics2.id), session.wornWearables.value[WearableType.PHYSICS]?.map { it.itemId })
+
+                // takeOffWearable(slot) clears all stacked layers in the slot
+                assertTrue(session.wearItem(tattoo1, replace = false))
+                assertEquals(2, session.wornWearables.value[WearableType.TATTOO]?.size)
+                assertTrue(session.takeOffWearable(WearableType.TATTOO))
+                assertNull(session.wornWearables.value[WearableType.TATTOO])
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearFolderOutfitItemsStacksSameSlotWearablesAndEnforcesSixtyWearableCap() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
+                val universal1 = InventoryItem(UUID.randomUUID(), outfitId, "Universal 1", 5, 18, "", UUID.randomUUID(), flags = WearableType.UNIVERSAL.code)
+                val universal2 = InventoryItem(UUID.randomUUID(), outfitId, "Universal 2", 5, 18, "", UUID.randomUUID(), flags = WearableType.UNIVERSAL.code)
+                setInventoryItems(session, mapOf(cofId to emptyList(), outfitId to listOf(universal1, universal2)))
+
+                val count = session.wearFolderOutfitItems(outfitId)
+                assertEquals(2, count)
+                waitUntil { sim.nowWearing.isNotEmpty() }
+                assertEquals(listOf(universal1.id, universal2.id), session.wornWearables.value[WearableType.UNIVERSAL]?.map { it.itemId })
+                assertEquals(
+                    listOf(universal1.id to WearableType.UNIVERSAL.code, universal2.id to WearableType.UNIVERSAL.code),
+                    sim.nowWearing.last().filter { it.first != Messages.NULL_UUID },
+                )
+
+                // Fill up to 60 total wearables; the 61st stackable item must be rejected.
+                for (i in 3..ViewerSession.MAX_WORN_WEARABLES) {
+                    val item = InventoryItem(UUID.randomUUID(), rootId, "Tattoo $i", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
+                    assertTrue("Wearable #$i should fit within 60-wearable cap", session.wearItem(item, replace = false))
+                }
+                assertEquals(ViewerSession.MAX_WORN_WEARABLES, session.wornWearables.value.values.sumOf { it.size })
+                val overflow = InventoryItem(UUID.randomUUID(), rootId, "Overflow Tattoo", 5, 18, "", UUID.randomUUID(), flags = WearableType.TATTOO.code)
+                assertFalse("61st wearable must be rejected", session.wearItem(overflow, replace = false))
+                assertEquals(ViewerSession.MAX_WORN_WEARABLES, session.wornWearables.value.values.sumOf { it.size })
             } finally {
                 session.logout()
                 scope.cancel()
