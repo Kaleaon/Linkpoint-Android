@@ -375,6 +375,8 @@ class ViewerSession(
     val rawMessages: SharedFlow<Received> = _raw
     private val _inventory = MutableStateFlow(InventoryState())
     val inventory: StateFlow<InventoryState> = _inventory
+    private val inventoryLock = Any()
+    private val itemParentIndex = HashMap<UUID, UUID>()
     private val _favoriteLandmarks = MutableStateFlow<List<InventoryItem>>(emptyList())
     /** Reactive list of landmark items inside the resident's `Favorites` system folder (`typeDefault == 23`). */
     val favoriteLandmarks: StateFlow<List<InventoryItem>> = _favoriteLandmarks
@@ -397,6 +399,13 @@ class ViewerSession(
     private val knownInventoryIds = HashSet<UUID>()
     private val incomingOfferObjectIds = LinkedHashSet<UUID>()
     private val localInventoryTransactions = LinkedHashSet<UUID>()
+    private inline fun updateInventoryState(
+        transform: (InventoryState, HashMap<UUID, UUID>) -> InventoryState,
+    ) {
+        synchronized(inventoryLock) {
+            _inventory.value = transform(_inventory.value, itemParentIndex)
+        }
+    }
     private val _wornWearables = MutableStateFlow<Map<WearableType, List<WornWearable>>>(emptyMap())
     /** Currently active wearable slots (ordered per-slot lists of body parts & clothing/BoM layers) from `AgentWearablesUpdate` and local wear actions. */
     val wornWearables: StateFlow<Map<WearableType, List<WornWearable>>> = _wornWearables
@@ -424,6 +433,17 @@ class ViewerSession(
         onRequestServerSideBakeLocked = ::requestServerSideBakeLocked,
         canFetchCof = { !_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank() },
         onLocalInventoryIdsCreated = { ids -> recordLocalInventoryIds(*ids.toTypedArray()) },
+        updateInventory = { transform -> updateInventoryState { st, _ -> transform(st) } },
+        onItemsAddedToFolder = { folderId, itemIds ->
+            for (id in itemIds) {
+                itemParentIndex[id] = folderId
+            }
+        },
+        onItemsRemovedFromFolder = { folderId, itemIds ->
+            for (id in itemIds) {
+                if (itemParentIndex[id] == folderId) itemParentIndex.remove(id)
+            }
+        },
     )
     private val appearanceBakeJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
     private val cachedTextureSerial = AtomicInteger(1)
@@ -1543,10 +1563,13 @@ class ViewerSession(
             restoreNotificationsForAgent(agentId)
             _typingPeers.value = emptySet()
             val rootFolderId = result.inventoryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-            _inventory.value = InventoryState(
-                rootId = rootFolderId,
-                folders = result.inventorySkeleton.associateBy { it.id },
-            )
+            updateInventoryState { _, index ->
+                index.clear()
+                InventoryState(
+                    rootId = rootFolderId,
+                    folders = result.inventorySkeleton.associateBy { it.id },
+                )
+            }
             recordKnownInventoryIds(
                 buildList {
                     if (rootFolderId != null) add(rootFolderId)
@@ -1624,7 +1647,7 @@ class ViewerSession(
     private fun markInventoryFolderStale(vararg folderIds: UUID?) {
         val toInvalidate = folderIds.filterNotNull().filter { it != Messages.NULL_UUID }.toSet()
         if (toInvalidate.isEmpty()) return
-        _inventory.update { st ->
+        updateInventoryState { st, _ ->
             if (toInvalidate.none { it in st.loaded }) st else st.copy(loaded = st.loaded - toInvalidate)
         }
     }
@@ -4256,11 +4279,13 @@ class ViewerSession(
         } else {
             null
         }
-        _inventory.update { st ->
+        updateInventoryState { st, index ->
             val existing = st.items[folderId].orEmpty()
+            index[syntheticItem.id] = folderId
             var nextItems = st.items + (folderId to (existing + syntheticItem))
             if (favFolderId != null && favItem != null) {
                 val existingFav = nextItems[favFolderId].orEmpty()
+                index[favItem.id] = favFolderId
                 nextItems = nextItems + (favFolderId to (existingFav + favItem))
             }
             st.copy(items = nextItems)
@@ -4992,7 +5017,7 @@ class ViewerSession(
             runCatching { UUID.fromString(idStr) }.getOrNull()?.let { parsed[it] = ver }
         }
         if (parsed.isEmpty()) return
-        _inventory.update { st ->
+        updateInventoryState { st, _ ->
             var changed = false
             val updated = HashMap(st.folders)
             for ((fid, ver) in parsed) {
@@ -5008,8 +5033,8 @@ class ViewerSession(
 
     private fun incrementInventoryFolderVersion(folderIdStr: String) {
         val fid = runCatching { UUID.fromString(folderIdStr) }.getOrNull() ?: return
-        _inventory.update { st ->
-            val existing = st.folders[fid] ?: return@update st
+        updateInventoryState { st, _ ->
+            val existing = st.folders[fid] ?: return@updateInventoryState st
             st.copy(folders = st.folders + (fid to existing.copy(version = existing.version + 1)))
         }
         if (fid == currentOutfitFolderId()) {
@@ -5226,7 +5251,7 @@ class ViewerSession(
         val newId = UUID.fromString(returnedIdStr)
         require(newId != parentId) { "Inventory service returned the parent as the new folder ID." }
         recordLocalInventoryIds(fallbackId, newId)
-        _inventory.update { st ->
+        updateInventoryState { st, _ ->
             st.copy(
                 folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, folderType, 0)),
                 items = st.items + (newId to st.items[newId].orEmpty()),
@@ -5248,7 +5273,7 @@ class ViewerSession(
                 val newId = UUID.fromString(returnedIdStr)
                 require(newId != parentId) { "Inventory service returned the parent as the new folder ID." }
                 recordLocalInventoryIds(pendingId, newId)
-                _inventory.update { st ->
+                updateInventoryState { st, _ ->
                     st.copy(
                         folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, -1, 0)),
                         items = st.items + (newId to st.items[newId].orEmpty()),
@@ -5275,7 +5300,7 @@ class ViewerSession(
             newName = clean,
             folderType = existing.typeDefault,
         )
-        _inventory.update { st ->
+        updateInventoryState { st, _ ->
             val latest = st.folders[folderId] ?: existing
             st.copy(folders = st.folders + (folderId to latest.copy(name = clean)))
         }
@@ -5304,7 +5329,7 @@ class ViewerSession(
             throw IllegalArgumentException(msg)
         }
         inventoryRepository().moveCategory(folderId.toString(), newParentId.toString())
-        _inventory.update { st ->
+        updateInventoryState { st, _ ->
             val latest = st.folders[folderId] ?: existing
             st.copy(folders = st.folders + (folderId to latest.copy(parentId = newParentId)))
         }
@@ -5333,8 +5358,13 @@ class ViewerSession(
         requireConnected()
         requireMutableFolder(folderId)
         inventoryRepository().deleteFolder(folderId.toString())
-        _inventory.update { st ->
+        updateInventoryState { st, index ->
             val removedIds = st.subtreeFolderIds(folderId)
+            for (fid in removedIds) {
+                st.items[fid]?.forEach { item ->
+                    if (index[item.id] == fid) index.remove(item.id)
+                }
+            }
             st.copy(
                 folders = st.folders - removedIds,
                 items = st.items - removedIds,
@@ -5367,8 +5397,8 @@ class ViewerSession(
             currentFolderId = currentItem.parentId.toString(),
             newName = clean,
         )
-        _inventory.update { st ->
-            val updatedItems = st.items.mapValues { (fid, list) ->
+        updateInventoryState { st, _ ->
+            val updatedItems = st.items.mapValues { (_, list) ->
                 if (list.any { it.id == itemId }) {
                     list.map { if (it.id == itemId) it.copy(name = clean) else it }
                         .sortedBy { it.name.lowercase() }
@@ -5450,7 +5480,7 @@ class ViewerSession(
         )
         val updatedItem = candidate.copy(crc32 = candidate.computeCrc32())
         inventoryRepository().updateItemProperties(updatedItem, sanitizedUpdate)
-        _inventory.update { st ->
+        updateInventoryState { st, _ ->
             val updatedItems = st.items.mapValues { (_, list) ->
                 if (list.any { it.id == itemId }) {
                     list.map { if (it.id == itemId) updatedItem else it }
@@ -5525,7 +5555,7 @@ class ViewerSession(
         requireConnected()
         val cleanName = newName.trim().take(63)
         inventoryRepository().moveItem(itemId.toString(), newFolderId.toString(), cleanName)
-        _inventory.update { st ->
+        updateInventoryState { st, index ->
             var moved: InventoryItem? = null
             val stripped = st.items.mapValues { (_, list) ->
                 val hit = list.firstOrNull { it.id == itemId }
@@ -5536,6 +5566,7 @@ class ViewerSession(
             }
             val item = moved
             if (item != null) {
+                index[itemId] = newFolderId
                 val dest = (stripped[newFolderId].orEmpty() + item).sortedBy { it.name.lowercase() }
                 st.copy(items = stripped + (newFolderId to dest))
             } else st
@@ -5571,7 +5602,8 @@ class ViewerSession(
             parentId = targetFolderId,
             name = cleanName.ifBlank { source.name },
         )
-        _inventory.update { st ->
+        updateInventoryState { st, index ->
+            index[copiedId] = targetFolderId
             val dest = (st.items[targetFolderId].orEmpty() + copiedItem).sortedBy { it.name.lowercase() }
             st.copy(items = st.items + (targetFolderId to dest))
         }
@@ -5634,8 +5666,9 @@ class ViewerSession(
             groupId = source.groupId,
             groupOwned = source.groupOwned,
         )
-        _inventory.update { st ->
+        updateInventoryState { st, index ->
             val dest = (st.items[targetFolderId].orEmpty() + linkItem).sortedBy { it.name.lowercase() }
+            index[linkId] = targetFolderId
             st.copy(items = st.items + (targetFolderId to dest))
         }
         return linkId
@@ -5683,7 +5716,8 @@ class ViewerSession(
     suspend fun removeInventoryItemAsync(itemId: UUID) {
         requireConnected()
         inventoryRepository().deleteItem(itemId.toString())
-        _inventory.update { st ->
+        updateInventoryState { st, index ->
+            index.remove(itemId)
             st.copy(items = st.items.mapValues { (_, list) -> list.filterNot { it.id == itemId } })
         }
     }
@@ -5732,7 +5766,8 @@ class ViewerSession(
             ),
         )
         if (!item.canCopy) {
-            _inventory.update { st ->
+            updateInventoryState { st, index ->
+                index.remove(item.id)
                 st.copy(items = st.items.mapValues { (_, list) -> list.filterNot { it.id == item.id } })
             }
         }
@@ -5750,8 +5785,16 @@ class ViewerSession(
             throw IllegalArgumentException(msg)
         }
         inventoryRepository().purgeFolder(folderId.toString())
-        _inventory.update { st ->
+        updateInventoryState { st, index ->
             val descendantFolderIds = st.subtreeFolderIds(folderId) - folderId
+            for (fid in descendantFolderIds) {
+                st.items[fid]?.forEach { item ->
+                    if (index[item.id] == fid) index.remove(item.id)
+                }
+            }
+            st.items[folderId]?.forEach { item ->
+                if (index[item.id] == folderId) index.remove(item.id)
+            }
             st.copy(
                 folders = st.folders - descendantFolderIds,
                 items = (st.items - descendantFolderIds) + (folderId to emptyList()),
@@ -5859,8 +5902,8 @@ class ViewerSession(
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put("notecard_$newAssetId", payload)
             }
-            _inventory.update { st ->
-                val list = st.items[item.parentId] ?: return@update st
+            updateInventoryState { st, _ ->
+                val list = st.items[item.parentId] ?: return@updateInventoryState st
                 st.copy(
                     items = st.items + (
                         item.parentId to list.map { cur ->
@@ -7663,7 +7706,7 @@ class ViewerSession(
 
     private fun applyCategoryVersions(versions: Map<UUID, Int>) {
         if (versions.isEmpty()) return
-        _inventory.update { st ->
+        updateInventoryState { st, _ ->
             var changed = false
             val nextFolders = LinkedHashMap(st.folders)
             for ((fid, ver) in versions) {
@@ -8582,8 +8625,8 @@ class ViewerSession(
                 val newAssetId = updateAgentInventoryAsset(inPlaceItemId, serializedShape)
                 if (newAssetId != null && newAssetId != Messages.NULL_UUID) {
                     if (shapeItem != null) {
-                        _inventory.update { st ->
-                            val list = st.items[shapeItem.parentId] ?: return@update st
+                        updateInventoryState { st, _ ->
+                            val list = st.items[shapeItem.parentId] ?: return@updateInventoryState st
                             st.copy(
                                 items = st.items + (
                                     shapeItem.parentId to list.map { cur ->
@@ -8637,8 +8680,9 @@ class ViewerSession(
                     baseMask = 0x7FFFFFFFL,
                     ownerMask = 0x7FFFFFFFL,
                 )
-                _inventory.update { st ->
+                updateInventoryState { st, index ->
                     val existing = st.items[uploadResult.folderId].orEmpty().filterNot { it.id == newItem.id }
+                    index[newItem.id] = uploadResult.folderId
                     st.copy(items = st.items + (uploadResult.folderId to (existing + newItem)))
                 }
                 val previousShapeId = shapeItem?.id ?: wornShape?.itemId?.takeUnless { it == Messages.NULL_UUID }
@@ -9263,7 +9307,7 @@ class ViewerSession(
             assetDiskCache?.put(wearableAssetCacheKey(wearableType, newAssetId), payload)
         }
 
-        _inventory.update { st ->
+        updateInventoryState { st, _ ->
             st.copy(
                 items = st.items.mapValues { (_, list) ->
                     list.map { cur ->
@@ -9370,13 +9414,14 @@ class ViewerSession(
             ownerMask = InventoryItem.PERM_ALL,
             nextOwnerMask = nextOwnerMask.toLong() and 0xFFFFFFFFL,
         )
-        _inventory.update { st ->
+        updateInventoryState { st, index ->
             val existingList = st.items[uploaded.folderId].orEmpty()
             val nextList = if (existingList.any { it.id == newItem.id }) {
                 existingList.map { if (it.id == newItem.id) newItem else it }
             } else {
                 existingList + newItem
             }
+            index[newItem.id] = uploaded.folderId
             st.copy(items = st.items + (uploaded.folderId to nextList))
         }
 
@@ -11269,8 +11314,9 @@ class ViewerSession(
                 nextOwnerMask = quote.nextOwnerMask.toLong() and 0xFFFFFFFFL,
                 creationDate = (System.currentTimeMillis() / 1000L).toInt(),
             )
-            _inventory.update { st ->
+            updateInventoryState { st, index ->
                 val existing = st.items[quote.folderId].orEmpty().filterNot { it.id == resolvedItemId }
+                index[resolvedItemId] = quote.folderId
                 st.copy(items = st.items + (quote.folderId to (existing + createdItem)))
             }
             try {
@@ -12034,7 +12080,7 @@ class ViewerSession(
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put("lsltext_$newAssetId", source.toByteArray(Charsets.UTF_8))
             }
-            _inventory.update { state ->
+            updateInventoryState { state, _ ->
                 val updatedItems = state.items.mapValues { (_, list) ->
                     list.map { item -> if (item.id == itemId) item.copy(assetId = newAssetId) else item }
                 }
@@ -12120,7 +12166,10 @@ class ViewerSession(
                 sentCount++
             }
         }
-        _inventory.update { st ->
+        updateInventoryState { st, index ->
+            st.items[newFolderId]?.forEach { item ->
+                if (index[item.id] == newFolderId) index.remove(item.id)
+            }
             st.copy(items = st.items - newFolderId, loaded = st.loaded - newFolderId)
         }
         val savedFolder = _inventory.value.folders[newFolderId]
@@ -13347,18 +13396,20 @@ class ViewerSession(
         }
 
         if (fetched.isNotEmpty()) {
-            _inventory.update { st ->
+            updateInventoryState { st, index ->
                 val nextItems = LinkedHashMap<UUID, List<InventoryItem>>(st.items)
                 for (item in fetched) {
                     if (item.id == Messages.NULL_UUID) continue
-                    for ((fid, list) in nextItems.entries.toList()) {
-                        if (fid != item.parentId && list.any { it.id == item.id }) {
-                            nextItems[fid] = list.filterNot { it.id == item.id }
+                    val priorFolder = index[item.id]
+                    if (priorFolder != null && priorFolder != item.parentId) {
+                        nextItems[priorFolder]?.let { priorList ->
+                            nextItems[priorFolder] = priorList.filterNot { it.id == item.id }
                         }
                     }
                     val existing = nextItems[item.parentId].orEmpty()
                     nextItems[item.parentId] = (existing.filterNot { it.id == item.id } + item)
                         .sortedBy { it.name.lowercase() }
+                    index[item.id] = item.parentId
                 }
                 st.copy(items = nextItems)
             }
@@ -13714,7 +13765,7 @@ class ViewerSession(
         skippedRecords: Int = 0,
         refreshedParents: Set<UUID> = newItems.keys,
     ) {
-        _inventory.update { st ->
+        updateInventoryState { st, index ->
             // Preserve system folder `typeDefault`, known `version`, and known `descendents` when
             // `FetchInventoryDescendents2` omits them or reports `-1` for an already-known folder.
             val mergedFolders = LinkedHashMap<UUID, InventoryFolder>()
@@ -13745,6 +13796,21 @@ class ViewerSession(
                             .flatMap { st.subtreeFolderIds(it.id) }
                     }
                     .toSet()
+            }
+            for (fid in removedFolders) {
+                st.items[fid]?.forEach { item ->
+                    if (index[item.id] == fid) index.remove(item.id)
+                }
+            }
+            for (fid in newItems.keys) {
+                st.items[fid]?.forEach { item ->
+                    if (index[item.id] == fid) index.remove(item.id)
+                }
+            }
+            for ((fid, list) in newItems) {
+                for (item in list) {
+                    index[item.id] = fid
+                }
             }
             val nextFolders = LinkedHashMap((st.folders - removedFolders) + mergedFolders)
             // Persist version and descendents metadata reported on the fetched parent folder record(s).
@@ -13994,53 +14060,83 @@ class ViewerSession(
      * Merge live simulator inventory updates (`UpdateCreateInventoryItem` Low 267 and
      * `BulkUpdateInventory` Low 281) into [_inventory] and broadcast an [InventoryDeliveryEvent].
      */
-    private fun mergeLiveInventoryUpdate(
+    internal fun mergeLiveInventoryUpdate(
         folders: List<InventoryFolder>,
         items: List<InventoryItem>,
         replaceItemIds: Set<UUID> = emptySet(),
     ) {
         if (folders.isEmpty() && items.isEmpty()) return
         val touchedFolders = LinkedHashSet<UUID>()
-        _inventory.update { st ->
-            val nextFolders = LinkedHashMap(st.folders)
-            for (folder in folders) {
-                if (folder.id == Messages.NULL_UUID) continue
-                val prior = nextFolders[folder.id]
-                val effectiveType = if (folder.typeDefault != -1) folder.typeDefault else (prior?.typeDefault ?: -1)
-                val effectiveParent = folder.parentId ?: prior?.parentId
-                nextFolders[folder.id] = folder.copy(
-                    parentId = effectiveParent,
-                    name = folder.name.ifBlank { prior?.name ?: "" },
-                    typeDefault = effectiveType,
-                    version = if (folder.version != 0) folder.version else (prior?.version ?: 0),
-                    descendents = if (folder.descendents >= 0) folder.descendents else (prior?.descendents ?: -1),
-                )
-                touchedFolders += folder.id
-                effectiveParent?.let { touchedFolders += it }
+        updateInventoryState { st, index ->
+            val nextFolders = if (folders.isNotEmpty()) {
+                LinkedHashMap(st.folders).also { map ->
+                    for (folder in folders) {
+                        if (folder.id == Messages.NULL_UUID) continue
+                        val prior = map[folder.id]
+                        val effectiveType = if (folder.typeDefault != -1) folder.typeDefault else (prior?.typeDefault ?: -1)
+                        val effectiveParent = folder.parentId ?: prior?.parentId
+                        map[folder.id] = folder.copy(
+                            parentId = effectiveParent,
+                            name = folder.name.ifBlank { prior?.name ?: "" },
+                            typeDefault = effectiveType,
+                            version = if (folder.version != 0) folder.version else (prior?.version ?: 0),
+                            descendents = if (folder.descendents >= 0) folder.descendents else (prior?.descendents ?: -1),
+                        )
+                        touchedFolders += folder.id
+                        effectiveParent?.let { touchedFolders += it }
+                    }
+                }
+            } else {
+                st.folders
             }
-            val nextItems = LinkedHashMap<UUID, List<InventoryItem>>(st.items)
+            val mutableLists = HashMap<UUID, ArrayList<InventoryItem>>()
+            val foldersToSort = LinkedHashSet<UUID>()
             if (replaceItemIds.isNotEmpty()) {
-                for ((fid, list) in nextItems.entries.toList()) {
-                    if (list.any { it.id in replaceItemIds }) {
-                        nextItems[fid] = list.filterNot { it.id in replaceItemIds }
-                        touchedFolders += fid
+                for (replaceId in replaceItemIds) {
+                    val priorFolder = index.remove(replaceId) ?: continue
+                    val prevList = mutableLists[priorFolder]
+                        ?: st.items[priorFolder]?.let { ArrayList(it).also { copy -> mutableLists[priorFolder] = copy } }
+                    if (prevList != null && prevList.removeAll { it.id == replaceId }) {
+                        touchedFolders += priorFolder
                     }
                 }
             }
             for (raw in items) {
                 if (raw.id == Messages.NULL_UUID || raw.parentId == Messages.NULL_UUID) continue
                 val item = if (raw.crc32 != 0L) raw else raw.copy(crc32 = raw.computeCrc32())
-                // Remove from any previous folder if the item was moved.
-                for ((fid, list) in nextItems.entries.toList()) {
-                    if (fid != item.parentId && list.any { it.id == item.id }) {
-                        nextItems[fid] = list.filterNot { it.id == item.id }
-                    }
+                // Remove from any previous folder if the item was moved, resolved in O(1) via itemParentIndex.
+                val priorFolder = index[item.id]
+                if (priorFolder != null && priorFolder != item.parentId) {
+                    val prevList = mutableLists[priorFolder]
+                        ?: st.items[priorFolder]?.let { ArrayList(it).also { copy -> mutableLists[priorFolder] = copy } }
+                    prevList?.removeAll { it.id == item.id }
                 }
-                val existing = nextItems[item.parentId].orEmpty()
-                val updated = (existing.filterNot { it.id == item.id } + item)
-                    .sortedBy { it.name.lowercase() }
-                nextItems[item.parentId] = updated
+                val destList = mutableLists.getOrPut(item.parentId) {
+                    ArrayList(st.items[item.parentId].orEmpty())
+                }
+                if (priorFolder == item.parentId) {
+                    val existingIdx = destList.indexOfFirst { it.id == item.id }
+                    if (existingIdx >= 0) {
+                        destList[existingIdx] = item
+                    } else {
+                        destList.add(item)
+                    }
+                } else {
+                    destList.add(item)
+                }
+                index[item.id] = item.parentId
+                foldersToSort += item.parentId
                 touchedFolders += item.parentId
+            }
+            val nextItems = if (mutableLists.isNotEmpty()) {
+                for (fid in foldersToSort) {
+                    mutableLists[fid]?.sortBy { it.name.lowercase() }
+                }
+                LinkedHashMap<UUID, List<InventoryItem>>(st.items).apply {
+                    putAll(mutableLists)
+                }
+            } else {
+                st.items
             }
             st.copy(
                 folders = nextFolders,
