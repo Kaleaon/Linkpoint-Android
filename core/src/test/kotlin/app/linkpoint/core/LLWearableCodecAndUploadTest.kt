@@ -1,0 +1,662 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.Caps
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.core.scene.WearablePermissions
+import app.linkpoint.core.scene.WearableSaleInfo
+import java.nio.file.Files
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class LLWearableCodecAndUploadTest {
+
+    private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+    private val bodyPartsFolderId = UUID.fromString("00000000-0000-4000-8000-000000000013")
+    private val clothingFolderId = UUID.fromString("00000000-0000-4000-8000-000000000005")
+    private val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+
+    private val shapeItemId = UUID.fromString("11111111-1111-4000-8000-000000000001")
+    private val shapeAssetId = UUID.fromString("22222222-1111-4000-8000-000000000001")
+    private val updatedShapeAssetId = UUID.fromString("33333333-1111-4000-8000-000000000001")
+
+    private val skinItemId = UUID.fromString("11111111-1111-4000-8000-000000000002")
+    private val skinAssetId = UUID.fromString("22222222-1111-4000-8000-000000000002")
+    private val copiedSkinItemId = UUID.fromString("44444444-1111-4000-8000-000000000002")
+    private val copiedSkinAssetId = UUID.fromString("55555555-1111-4000-8000-000000000002")
+
+    private val tattooItemId = UUID.fromString("11111111-1111-4000-8000-000000000014")
+    private val tattooAssetId = UUID.fromString("22222222-1111-4000-8000-000000000014")
+
+    private data class RecordedHttpCall(
+        val method: String,
+        val url: String,
+        val body: ByteArray?,
+    )
+
+    @Test
+    fun capsWantedRequestsUpdateWearableAgentInventory() {
+        assertTrue(
+            "Caps.WANTED must request UpdateWearableAgentInventory",
+            "UpdateWearableAgentInventory" in Caps.WANTED,
+        )
+    }
+
+    @Test
+    fun llWearableRoundTripsAllWearableTypesLosslesslyIncludingUnknownParamsAndTextures() {
+        val creatorId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000001")
+        val ownerId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000002")
+        val lastOwnerId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000003")
+        val groupId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000004")
+        val headTex = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000001")
+        val upperTex = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000002")
+        val unknownTex = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000099")
+
+        val typesToVerify = listOf(
+            WearableType.SHAPE,
+            WearableType.SKIN,
+            WearableType.HAIR,
+            WearableType.EYES,
+            WearableType.SHIRT,
+            WearableType.TATTOO,
+        )
+
+        for (type in typesToVerify) {
+            val rawAsset = buildString {
+                append("LLWearable version 22\n")
+                append("Custom ${type.label}\n")
+                append("Authored on desktop viewer\n")
+                append("\n")
+                append("\tpermissions 0\n")
+                append("\t{\n")
+                append("\t\tbase_mask\t7fffffff\n")
+                append("\t\towner_mask\t0008e000\n")
+                append("\t\tgroup_mask\t00002000\n")
+                append("\t\teveryone_mask\t00000000\n")
+                append("\t\tnext_owner_mask\t00082000\n")
+                append("\t\tcreator_id\t$creatorId\n")
+                append("\t\towner_id\t$ownerId\n")
+                append("\t\tlast_owner_id\t$lastOwnerId\n")
+                append("\t\tgroup_id\t$groupId\n")
+                append("\t}\n")
+                append("\tsale_info\t0\n")
+                append("\t{\n")
+                append("\t\tsale_type\tcopy\n")
+                append("\t\tsale_price\t250\n")
+                append("\t}\n")
+                append("type ${type.code}\n")
+                append("parameters 5\n")
+                append("33 .75\n")
+                append("110 0.42\n")
+                append("777 -.25\n")
+                append("9999 1.125\n")
+                append("5001 0\n")
+                append("textures 3\n")
+                append("${AvatarTextureSlots.HEAD_BODYPAINT} $headTex\n")
+                append("${AvatarTextureSlots.UPPER_BODYPAINT} $upperTex\n")
+                append("99 $unknownTex\n")
+            }
+
+            val parsed = LLWearable.parse(rawAsset.toByteArray(Charsets.UTF_8))
+            assertEquals(22, parsed.version)
+            assertEquals("Custom ${type.label}", parsed.name)
+            assertEquals("Authored on desktop viewer", parsed.description)
+            assertEquals(type.code, parsed.typeCode)
+            assertEquals(type, parsed.wearableType)
+            assertEquals(0x7FFFFFFFL, parsed.permissions.baseMask)
+            assertEquals(0x0008E000L, parsed.permissions.ownerMask)
+            assertEquals(0x00002000L, parsed.permissions.groupMask)
+            assertEquals(0x00082000L, parsed.permissions.nextOwnerMask)
+            assertEquals(creatorId, parsed.permissions.creatorId)
+            assertEquals(ownerId, parsed.permissions.ownerId)
+            assertEquals(lastOwnerId, parsed.permissions.lastOwnerId)
+            assertEquals(groupId, parsed.permissions.groupId)
+            assertEquals("copy", parsed.saleInfo.saleType)
+            assertEquals(250, parsed.saleInfo.salePrice)
+            assertEquals(5, parsed.parameters.size)
+            assertEquals(0.75f, parsed.parameters[33]!!, 1e-5f)
+            assertEquals(0.42f, parsed.parameters[110]!!, 1e-5f)
+            assertEquals(-0.25f, parsed.parameters[777]!!, 1e-5f)
+            assertEquals(1.125f, parsed.parameters[9999]!!, 1e-5f)
+            assertEquals(0f, parsed.parameters[5001]!!, 1e-5f)
+            assertEquals(3, parsed.textures.size)
+            assertEquals(headTex, parsed.textures[AvatarTextureSlots.HEAD_BODYPAINT])
+            assertEquals(upperTex, parsed.textures[AvatarTextureSlots.UPPER_BODYPAINT])
+            assertEquals(unknownTex, parsed.textures[99])
+
+            val serialized = parsed.serializeBytes()
+            val reparsed = LLWearable.parse(serialized)
+            assertEquals(parsed, reparsed)
+            assertEquals(listOf(33, 110, 777, 9999, 5001), reparsed.parameters.keys.toList())
+            assertEquals(
+                listOf(AvatarTextureSlots.HEAD_BODYPAINT, AvatarTextureSlots.UPPER_BODYPAINT, 99),
+                reparsed.textures.keys.toList(),
+            )
+        }
+    }
+
+    @Test
+    fun visualParamsExposesCuratedSlidersAndTextureSlotsForAllWearableFamilies() {
+        assertTrue(VisualParams.slidersFor(WearableType.SHAPE).size >= 17)
+        assertTrue(VisualParams.slidersFor(WearableType.SKIN).any { it.label == "Skin Color" })
+        assertTrue(VisualParams.slidersFor(WearableType.HAIR).isNotEmpty())
+        assertTrue(VisualParams.slidersFor(WearableType.EYES).isNotEmpty())
+        assertTrue(VisualParams.slidersFor(WearableType.SHIRT).isNotEmpty())
+        assertTrue(VisualParams.slidersFor(WearableType.TATTOO).isNotEmpty())
+
+        assertTrue(VisualParams.textureSlotsFor(WearableType.SKIN).any { it.teIndex == AvatarTextureSlots.HEAD_BODYPAINT })
+        assertTrue(VisualParams.textureSlotsFor(WearableType.SKIN).any { it.teIndex == AvatarTextureSlots.UPPER_BODYPAINT })
+        assertTrue(VisualParams.textureSlotsFor(WearableType.EYES).any { it.teIndex == AvatarTextureSlots.EYES_IRIS })
+        assertTrue(VisualParams.textureSlotsFor(WearableType.HAIR).any { it.teIndex == AvatarTextureSlots.HAIR })
+        assertTrue(VisualParams.textureSlotsFor(WearableType.TATTOO).isNotEmpty())
+
+        for (spec in VisualParams.ALL_SLIDERS) {
+            assertTrue(
+                "Slider ${spec.label} paramIndex ${spec.paramIndex} must fit inside 218-byte VisualParams",
+                spec.paramIndex in 0 until VisualParams.STANDARD_PARAM_COUNT,
+            )
+        }
+    }
+
+    @Test
+    fun fetchWearableUsesBodypartAndClothingQueryKeysAndCachesOnDisk() = runBlocking {
+        val sim = FakeSim()
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        val tempDir = Files.createTempDirectory("linkpoint-wearable-cache-test").toFile()
+        val cache = DiskByteCache(tempDir, initialMaxBytes = 4L * 1024L * 1024L)
+        val shapeBytes = LLWearable.createDefault(WearableType.SHAPE, "Starter Shape").serializeBytes()
+        val tattooBytes = LLWearable.createDefault(WearableType.TATTOO, "Sleeve Tattoo").serializeBytes()
+
+        val http = buildMockHttp(
+            calls = calls,
+            includeUpdateCap = true,
+            assets = mapOf(
+                "bodypart_id=$shapeAssetId" to shapeBytes,
+                "clothing_id=$tattooAssetId" to tattooBytes,
+            ),
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, assetDiskCache = cache)
+        try {
+            session.connect(buildLogin(sim))
+            assertTrue(waitUntil { session.capabilities.value["ViewerAsset"] != null })
+            val fetchedShape = session.fetchWearableAsset(shapeAssetId, WearableType.SHAPE)
+            assertEquals("Starter Shape", fetchedShape.name)
+            assertEquals(WearableType.SHAPE, fetchedShape.wearableType)
+
+            val fetchedTattoo = session.fetchWearableAsset(tattooAssetId, WearableType.TATTOO)
+            assertEquals("Sleeve Tattoo", fetchedTattoo.name)
+            assertEquals(WearableType.TATTOO, fetchedTattoo.wearableType)
+
+            assertEquals(1, calls.count { it.url.contains("bodypart_id=$shapeAssetId") })
+            assertEquals(1, calls.count { it.url.contains("clothing_id=$tattooAssetId") })
+
+            // Second fetch must be served from disk cache without hitting HTTP again.
+            val cachedShape = session.fetchWearableAsset(shapeAssetId, WearableType.SHAPE)
+            assertEquals(fetchedShape, cachedShape)
+            assertEquals(1, calls.count { it.url.contains("bodypart_id=$shapeAssetId") })
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun saveWearableInPlaceUpdatesInventoryWornStatePacketsAndSurvivesRebake() = runBlocking {
+        val sim = FakeSim()
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        val originalShape = LLWearable(
+            version = 22,
+            name = "My Shape",
+            description = "Everyday shape",
+            permissions = WearablePermissions(ownerMask = InventoryItem.PERM_ALL),
+            saleInfo = WearableSaleInfo(),
+            typeCode = WearableType.SHAPE.code,
+            parameters = linkedMapOf(33 to 0.50f, 8888 to 0.33f),
+            textures = emptyMap(),
+        )
+        val uploadedBodies = CopyOnWriteArrayList<ByteArray>()
+        val http = buildMockHttp(
+            calls = calls,
+            includeUpdateCap = true,
+            assets = mapOf("bodypart_id=$shapeAssetId" to originalShape.serializeBytes()),
+            onUpdateUpload = { bytes ->
+                uploadedBodies += bytes
+                updatedShapeAssetId
+            },
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope)
+        try {
+            session.connect(buildLogin(sim))
+            assertTrue(waitUntil { session.capabilities.value["UpdateWearableAgentInventory"] != null })
+            session.fetchInventoryFolder(bodyPartsFolderId)
+            sendAgentWearablesUpdate(
+                sim,
+                listOf(
+                    WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId, "My Shape"),
+                    WornWearable(WearableType.SKIN, skinItemId, skinAssetId, "Locked Skin"),
+                ),
+            )
+            assertTrue(waitUntil { session.wornWearables.value[WearableType.SHAPE]?.assetId == shapeAssetId })
+            assertTrue(session.canModifyWearable(WearableType.SHAPE))
+            assertTrue(session.canSaveWearableInPlace(WearableType.SHAPE))
+
+            val loaded = session.fetchWornWearable(WearableType.SHAPE)
+            assertNotNull(loaded)
+            val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 33 }
+            val edited = loaded!!.withSliderNormalized(heightSpec, 0.85f)
+            val editedVisualParams = edited.applyToVisualParams(VisualParams.defaultParams())
+
+            val newAsset = session.saveWearableInPlace(WearableType.SHAPE, edited, editedVisualParams)
+            assertEquals(updatedShapeAssetId, newAsset)
+
+            // Uploaded payload must preserve unknown parameter 8888 and contain updated height 0.85.
+            assertEquals(1, uploadedBodies.size)
+            val uploadedWearable = LLWearable.parse(uploadedBodies.first())
+            assertEquals(0.85f, uploadedWearable.parameters[33]!!, 1e-4f)
+            assertEquals(0.33f, uploadedWearable.parameters[8888]!!, 1e-4f)
+
+            // Inventory item keeps same itemId (preserving My Outfits links) with updated assetId.
+            val invItem = session.inventory.value.findItem(shapeItemId)
+            assertNotNull(invItem)
+            assertEquals(updatedShapeAssetId, invItem!!.assetId)
+
+            // Worn wearables updated to new assetId.
+            assertEquals(updatedShapeAssetId, session.wornWearables.value[WearableType.SHAPE]?.assetId)
+
+            // Outbound UDP packets include AgentIsNowWearing and AgentSetAppearance.
+            assertTrue(waitUntil { sim.received.any { it == Msg.AgentIsNowWearing } })
+            assertTrue(waitUntil { sim.received.any { it == Msg.AgentSetAppearance } })
+
+            // Simulate server-side AvatarAppearance rebake echoing the saved visualParams.
+            sendAvatarAppearance(sim, sim.agent, editedVisualParams, appearanceVersion = 2)
+            assertTrue(
+                waitUntil {
+                    val vp = session.scene.avatarAppearance(sim.agent)?.visualParams
+                    vp != null && vp.size > VisualParams.IDX_HEIGHT &&
+                        (vp[VisualParams.IDX_HEIGHT].toInt() and 0xFF) == (0.85f * 255f).toInt()
+                },
+            )
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun noModifyWearableGuidesSaveAsCopySwapsCofAndRespectsRlvaLock() = runBlocking {
+        val sim = FakeSim()
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        val lockedSkin = LLWearable.createDefault(WearableType.SKIN, "Creator Skin")
+        val http = buildMockHttp(
+            calls = calls,
+            includeUpdateCap = true,
+            assets = mapOf("bodypart_id=$skinAssetId" to lockedSkin.serializeBytes()),
+            onNewFileUpload = { _, _ -> copiedSkinItemId to copiedSkinAssetId },
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope)
+        try {
+            session.connect(buildLogin(sim))
+            assertTrue(waitUntil { session.capabilities.value["NewFileAgentInventory"] != null })
+            session.fetchInventoryFolder(bodyPartsFolderId)
+            sendAgentWearablesUpdate(
+                sim,
+                listOf(WornWearable(WearableType.SKIN, skinItemId, skinAssetId, "Creator Skin")),
+            )
+            assertTrue(waitUntil { session.wornWearables.value[WearableType.SKIN]?.itemId == skinItemId })
+
+            // Skin item in mock inventory lacks PERM_MODIFY.
+            assertFalse(session.canModifyWearable(WearableType.SKIN))
+            assertFalse(session.canSaveWearableInPlace(WearableType.SKIN))
+
+            try {
+                session.saveWearableInPlace(WearableType.SKIN, lockedSkin)
+                fail("Expected saveWearableInPlace to reject no-modify wearable")
+            } catch (_: IllegalStateException) {
+                // Expected.
+            }
+
+            // RLVa lock must prevent Save As Copy from uploading or swapping.
+            session.rlva.enabled = true
+            val lockObj = UUID.randomUUID()
+            session.rlva.processCommand(lockObj, "RLV Lock", "@remoutfit:skin=n")
+            val callsBeforeLock = calls.size
+            try {
+                session.saveWearableAsCopy(WearableType.SKIN, lockedSkin, "My Skin Variant")
+                fail("Expected RLVa lock to block saveWearableAsCopy")
+            } catch (_: IllegalStateException) {
+                // Expected.
+            }
+            assertEquals("RLVa lock must stop before HTTP upload", callsBeforeLock, calls.size)
+
+            // Unlock RLVa and execute Save As Copy.
+            session.rlva.processCommand(lockObj, "RLV Lock", "@clear")
+            val editedSkin = lockedSkin.withParameter(110, 0.72f)
+            val newWorn = session.saveWearableAsCopy(WearableType.SKIN, editedSkin, "My Skin Variant")
+
+            assertEquals(copiedSkinItemId, newWorn.itemId)
+            assertEquals(copiedSkinAssetId, newWorn.assetId)
+            assertEquals("My Skin Variant", newWorn.name)
+            assertEquals(copiedSkinItemId, session.wornWearables.value[WearableType.SKIN]?.itemId)
+
+            // Original no-modify skin remains untouched in inventory.
+            val originalInInv = session.inventory.value.findItem(skinItemId)
+            assertNotNull(originalInInv)
+            assertEquals(skinAssetId, originalInInv!!.assetId)
+
+            // New editable copy was added to Body Parts folder.
+            val copiedInInv = session.inventory.value.findItem(copiedSkinItemId)
+            assertNotNull(copiedInInv)
+            assertEquals(bodyPartsFolderId, copiedInInv!!.parentId)
+            assertEquals(copiedSkinAssetId, copiedInInv.assetId)
+            assertTrue(copiedInInv.canModify)
+
+            // Verify NewFileAgentInventory was called with asset_type=bodypart, inventory_type=wearable.
+            val newFileCall = calls.firstOrNull { it.url == "http://sim.test/new-file" }
+            assertNotNull(newFileCall)
+            val newFileBody = newFileCall!!.body!!.toString(Charsets.UTF_8)
+            assertTrue(newFileBody.contains("bodypart"))
+            assertTrue(newFileBody.contains("wearable"))
+
+            // Verify COF link swap was issued.
+            assertTrue(
+                waitUntil {
+                    session.inventory.value.items[cofId].orEmpty().any { it.assetId == copiedSkinItemId }
+                },
+            )
+            assertTrue(waitUntil { sim.received.any { it == Msg.AgentIsNowWearing } })
+            assertTrue(waitUntil { sim.received.any { it == Msg.AgentSetAppearance } })
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun incomingAvatarAppearanceDoesNotOverwriteUnsavedLocalEditsWhileDirty() = runBlocking {
+        val sim = FakeSim()
+        val http = buildMockHttp(calls = CopyOnWriteArrayList(), includeUpdateCap = true)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope)
+        try {
+            session.connect(buildLogin(sim))
+
+            // Apply local unsaved edit (Height = 90%) and mark editor dirty.
+            val localParams = VisualParams.defaultParams()
+            localParams[VisualParams.IDX_HEIGHT] = 230.toByte()
+            session.scene.applyAvatarAppearance(
+                avatarId = sim.agent,
+                textureEntryBytes = ByteArray(0),
+                visualParams = localParams,
+                appearanceVersion = 1,
+                cofVersion = 1,
+                hoverHeight = Vec3.ZERO,
+            )
+            session.setAppearanceEditingDirty(true)
+
+            // Unrelated server AvatarAppearance packet arrives with Height = 20%.
+            val serverParams = VisualParams.defaultParams()
+            serverParams[VisualParams.IDX_HEIGHT] = 51.toByte()
+            sendAvatarAppearance(sim, sim.agent, serverParams, appearanceVersion = 7)
+
+            // Wait for packet to be processed (appearanceVersion updates to 7),
+            // while local visualParams[IDX_HEIGHT] remains 230!
+            assertTrue(waitUntil { session.scene.avatarAppearance(sim.agent)?.appearanceVersion == 7 })
+            val preservedHeight = session.scene.avatarAppearance(sim.agent)!!.visualParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF
+            assertEquals("Unsaved slider edit must not be overwritten while dirty", 230, preservedHeight)
+
+            // Other avatars' AvatarAppearance packets are unaffected.
+            val otherAvatar = UUID.randomUUID()
+            sendAvatarAppearance(sim, otherAvatar, serverParams, appearanceVersion = 3)
+            assertTrue(waitUntil { session.scene.avatarAppearance(otherAvatar)?.appearanceVersion == 3 })
+            assertEquals(51, session.scene.avatarAppearance(otherAvatar)!!.visualParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
+
+            // Once dirty state is cleared (Discard/Save), incoming AvatarAppearance updates visualParams again.
+            session.setAppearanceEditingDirty(false)
+            sendAvatarAppearance(sim, sim.agent, serverParams, appearanceVersion = 8)
+            assertTrue(waitUntil { session.scene.avatarAppearance(sim.agent)?.appearanceVersion == 8 })
+            val afterDiscardHeight = session.scene.avatarAppearance(sim.agent)!!.visualParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF
+            assertEquals(51, afterDiscardHeight)
+            assertNotEquals(230, afterDiscardHeight)
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    private fun skeleton() = listOf(
+        InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+        InventoryFolder(bodyPartsFolderId, rootId, "Body Parts", 13, 1),
+        InventoryFolder(clothingFolderId, rootId, "Clothing", 5, 1),
+        InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+    )
+
+    private fun buildLogin(sim: FakeSim) = LoginResult(
+        agentId = sim.agent.toString(),
+        sessionId = UUID.randomUUID().toString(),
+        secureSessionId = "",
+        circuitCode = 99,
+        simIp = "127.0.0.1",
+        simPort = sim.socket.localPort,
+        seedCapability = "http://sim.test/seed",
+        firstName = "Wearable",
+        lastName = "Tester",
+        regionX = 256000,
+        regionY = 256256,
+        message = "",
+        buddies = emptyList(),
+        inventoryRootId = rootId.toString(),
+        inventorySkeleton = skeleton(),
+        mfaHash = null,
+        raw = emptyMap(),
+    )
+
+    private fun buildMockHttp(
+        calls: MutableList<RecordedHttpCall>,
+        includeUpdateCap: Boolean,
+        assets: Map<String, ByteArray> = emptyMap(),
+        onUpdateUpload: (ByteArray) -> UUID = { updatedShapeAssetId },
+        onNewFileUpload: (String, ByteArray) -> Pair<UUID, UUID> = { _, _ -> copiedSkinItemId to copiedSkinAssetId },
+    ): Http = object : Http {
+        private var lastNewFileMeta = ""
+
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+            request("GET", url, null, null, headers, timeoutMs)
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs)
+
+        override suspend fun request(
+            method: String,
+            url: String,
+            body: ByteArray?,
+            contentType: String?,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse {
+            calls += RecordedHttpCall(method, url, body)
+            return when {
+                url == "http://sim.test/seed" -> {
+                    val caps = LinkedHashMap<String, String>().apply {
+                        put("FetchInventoryDescendents2", "http://sim.test/inv")
+                        put("ViewerAsset", "http://sim.test/asset")
+                        put("NewFileAgentInventory", "http://sim.test/new-file")
+                        if (includeUpdateCap) {
+                            put("UpdateWearableAgentInventory", "http://sim.test/update-wearable")
+                        }
+                    }
+                    HttpResponse(200, Llsd.toXml(caps).toByteArray())
+                }
+                url.startsWith("http://sim.test/asset?") -> {
+                    val query = url.substringAfter("?")
+                    val bytes = assets[query]
+                    if (bytes != null) HttpResponse(200, bytes) else HttpResponse(404, ByteArray(0))
+                }
+                url == "http://sim.test/update-wearable" -> {
+                    HttpResponse(200, Llsd.toXml(mapOf("uploader" to "http://sim.test/upload-wearable-bin")).toByteArray())
+                }
+                url == "http://sim.test/upload-wearable-bin" -> {
+                    val newAsset = onUpdateUpload(body ?: ByteArray(0))
+                    HttpResponse(200, Llsd.toXml(mapOf("state" to "complete", "new_asset" to newAsset)).toByteArray())
+                }
+                url == "http://sim.test/new-file" -> {
+                    lastNewFileMeta = body?.toString(Charsets.UTF_8).orEmpty()
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("state" to "upload", "uploader" to "http://sim.test/upload-new-file-bin")).toByteArray(),
+                    )
+                }
+                url == "http://sim.test/upload-new-file-bin" -> {
+                    val (newItem, newAsset) = onNewFileUpload(lastNewFileMeta, body ?: ByteArray(0))
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "state" to "complete",
+                                "new_asset" to newAsset,
+                                "new_inventory_item" to newItem,
+                            ),
+                        ).toByteArray(),
+                    )
+                }
+                url == "http://sim.test/inv" -> {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                    val items = when (folderId) {
+                        bodyPartsFolderId -> listOf(
+                            mapOf(
+                                "item_id" to shapeItemId,
+                                "parent_id" to bodyPartsFolderId,
+                                "name" to "My Shape",
+                                "type" to 13,
+                                "inv_type" to 18,
+                                "flags" to WearableType.SHAPE.code,
+                                "desc" to "Everyday shape",
+                                "asset_id" to shapeAssetId,
+                                "permissions" to mapOf(
+                                    "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                    "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                ),
+                            ),
+                            mapOf(
+                                "item_id" to skinItemId,
+                                "parent_id" to bodyPartsFolderId,
+                                "name" to "Creator Skin",
+                                "type" to 13,
+                                "inv_type" to 18,
+                                "flags" to WearableType.SKIN.code,
+                                "desc" to "No-modify creator skin",
+                                "asset_id" to skinAssetId,
+                                "permissions" to mapOf(
+                                    "base_mask" to InventoryItem.PERM_COPY.toInt(),
+                                    "owner_mask" to InventoryItem.PERM_COPY.toInt(),
+                                ),
+                            ),
+                        )
+                        else -> emptyList()
+                    }
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "folders" to listOf(
+                                    mapOf(
+                                        "folder_id" to folderId,
+                                        "categories" to emptyList<Any>(),
+                                        "items" to items,
+                                    ),
+                                ),
+                            ),
+                        ).toByteArray(),
+                    )
+                }
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+    }
+
+    private fun sendAgentWearablesUpdate(sim: FakeSim, wearables: List<WornWearable>) {
+        sim.inject(
+            Messages.agentWearablesUpdate(
+                agentId = sim.agent,
+                sessionId = UUID.randomUUID(),
+                serialNum = 1L,
+                wearables = wearables,
+            ),
+        )
+    }
+
+    private fun sendAvatarAppearance(
+        sim: FakeSim,
+        avatarId: UUID,
+        visualParams: ByteArray,
+        appearanceVersion: Int,
+    ) {
+        val w = WireWriter()
+            .uuid(avatarId)
+            .bool(false) // IsTrial
+            .bin2(ByteArray(0)) // TextureEntry
+            .u8(visualParams.size)
+        for (b in visualParams) {
+            w.u8(b.toInt() and 0xFF)
+        }
+        w.u8(1) // AppearanceData block count
+            .u8(appearanceVersion)
+            .s32(1) // CofVersion
+            .u32(0L) // Flags
+            .u8(1) // AppearanceHover block count
+            .vec3(0f, 0f, 0f)
+        sim.inject(Outgoing(Msg.AvatarAppearance, w.toByteArray(), true))
+    }
+
+    private suspend fun waitUntil(timeoutMs: Long = 3_000L, predicate: () -> Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (predicate()) return true
+            delay(15)
+        }
+        return predicate()
+    }
+}
