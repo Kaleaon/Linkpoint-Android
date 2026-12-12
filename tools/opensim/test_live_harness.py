@@ -129,6 +129,21 @@ class LiveHarnessTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             live.validate_ports(9002, 9100, 9100)
 
+    def test_gradle_passes_no_daemon_and_jvm_only(self):
+        with mock.patch.object(live.subprocess, "call", return_value=0) as mock_call:
+            rc = live.gradle(":core:test", "--rerun", env={"OPENSIM_LOGIN_URL": "http://127.0.0.1:9002/"})
+
+        self.assertEqual(rc, 0)
+        mock_call.assert_called_once()
+        cmd = mock_call.call_args[0][0]
+        kwargs = mock_call.call_args[1]
+        self.assertEqual(cmd[0], os.path.join(live.ROOT, "gradlew"))
+        self.assertIn("--no-daemon", cmd)
+        self.assertIn("-Plinkpoint.jvmOnly=true", cmd)
+        self.assertEqual(cmd[-2:], [":core:test", "--rerun"])
+        self.assertEqual(kwargs["cwd"], live.ROOT)
+        self.assertEqual(kwargs["env"]["OPENSIM_LOGIN_URL"], "http://127.0.0.1:9002/")
+
 
 class ReportJunitTest(unittest.TestCase):
     def test_parses_failures_emits_annotations_and_writes_summary_with_log_tail(self):
