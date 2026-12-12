@@ -1669,14 +1669,7 @@ class ViewerSession(
         _parcelAllowedList.value = emptyList()
         _parcelBannedList.value = emptyList()
         requestedObjectProps.clear()
-        pendingSitState = null
-        pendingSitUntilMs = 0L
-        standUpLatchUntilMs = 0L
-        sitOnGroundLatchUntilMs = 0L
-        pendingSitRequest = null
-        _isSeated.value = false
-        _isGroundSitting.value = false
-        _sitCamera.value = null
+        resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
         _activeGroupId.value = null
         _groupProfiles.value = emptyMap()
         _groupNoticeSummaries.value = emptyMap()
@@ -2235,9 +2228,7 @@ class ViewerSession(
         mediaFrameQueue.clear()
         startedGroupSessions.clear()
         resetInventoryRepository()
-        if (clearFlight) {
-            clearFlightState(clearPending = true)
-        }
+        resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
 
         if (initialPosition != null && initialPosition.size >= 3) {
             _agentPosition.value = Vec3(initialPosition[0], initialPosition[1], initialPosition[2])
@@ -3150,17 +3141,13 @@ class ViewerSession(
                 val port = (rd["SimPort"] as? Number)?.toInt() ?: return
                 val pos = parseLlsdVec3(info?.get("Position")) ?: parseLlsdVec3(rd["Position"])
                 val lookAt = parseLlsdVec3(info?.get("LookAt")) ?: parseLlsdVec3(rd["LookAt"])
-                try {
-                    enterSimulator(
-                        ip = ip,
-                        port = port,
-                        seedCapability = rd["SeedCapability"]?.toString() ?: "",
-                        initialPosition = pos,
-                        initialLookAt = lookAt,
-                    )
-                } catch (ex: Exception) {
-                    _notices.tryEmit(ViewerNotice.Error("Crossing into the next region failed: ${ex.message}"))
-                }
+                handleCrossedRegion(
+                    ip = ip,
+                    port = port,
+                    seedCapability = rd["SeedCapability"]?.toString() ?: "",
+                    initialPosition = pos,
+                    initialLookAt = lookAt,
+                )
             }
 
             "AlertMessage" -> {
@@ -3610,7 +3597,7 @@ class ViewerSession(
                 }
                 AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
                 agentUpdateCoordinator.clearCameraPose()
-                clearFlightState(clearPending = true)
+                resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
                 sendAgentUpdate()
                 if (_teleportSession.value != null) {
                     completeTeleportSession()
@@ -3621,18 +3608,13 @@ class ViewerSession(
 
             is Incoming.CrossedRegion -> {
                 scope.launch {
-                    try {
-                        enterSimulator(
-                            ip = m.ip,
-                            port = m.port,
-                            seedCapability = m.seedCap,
-                            initialPosition = m.position,
-                            initialLookAt = m.lookAt,
-                            clearFlight = false,
-                        )
-                    } catch (ex: Exception) {
-                        _notices.tryEmit(ViewerNotice.Error("Crossing into the next region failed: ${ex.message}"))
-                    }
+                    handleCrossedRegion(
+                        ip = m.ip,
+                        port = m.port,
+                        seedCapability = m.seedCap,
+                        initialPosition = m.position,
+                        initialLookAt = m.lookAt,
+                    )
                 }
             }
 
@@ -15840,9 +15822,9 @@ class ViewerSession(
         if (_autoPilot.value is AutoPilotState.Idle) return
         _autoPilot.value = AutoPilotState.Idle
         if (_state.value == ConnectionState.CONNECTED) {
-            setMovement(0, 0, 0, fly = false, fromAutoPilot = true)
+            setMovement(0, 0, 0, fly = _isFlying.value, fromAutoPilot = true)
         } else {
-            controlFlags = 0L
+            controlFlags = if (_isFlying.value) AgentControl.FLY else 0L
             transientRunActive = false
         }
         if (!reason.isNullOrBlank()) {
@@ -15953,7 +15935,7 @@ class ViewerSession(
             horizDist
         }
         val yaw = if (horizDist > 0.05f) kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat() else bodyYaw
-        val wasFlying = (controlFlags and AgentControl.FLY) != 0L
+        val wasFlying = _isFlying.value || (controlFlags and AgentControl.FLY) != 0L
         val verticalArrived = !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
 
         when (ap) {
@@ -15983,7 +15965,7 @@ class ViewerSession(
             }
         }
 
-        val shouldFly = hasTargetZ && (wasFlying || kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE)
+        val shouldFly = wasFlying || (hasTargetZ && kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE)
         val up = when {
             shouldFly && dz > AUTOPILOT_VERTICAL_THRUST_Z -> 1
             shouldFly && dz < -AUTOPILOT_VERTICAL_THRUST_Z -> -1
@@ -16105,14 +16087,7 @@ class ViewerSession(
         _parcelAllowedList.value = emptyList()
         _parcelBannedList.value = emptyList()
         requestedObjectProps.clear()
-        pendingSitState = null
-        pendingSitUntilMs = 0L
-        standUpLatchUntilMs = 0L
-        sitOnGroundLatchUntilMs = 0L
-        pendingSitRequest = null
-        _sitCamera.value = null
-        pendingFlyState = null
-        pendingFlyUntilMs = 0L
+        resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
         _activeGroupId.value = null
         _groupProfiles.value = emptyMap()
         _groupNoticeSummaries.value = emptyMap()
@@ -16296,6 +16271,65 @@ class ViewerSession(
             isGroundSitting = _isGroundSitting.value,
         )
         if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
+    }
+
+    private suspend fun handleCrossedRegion(
+        ip: String,
+        port: Int,
+        seedCapability: String,
+        initialPosition: FloatArray?,
+        initialLookAt: FloatArray?,
+    ) {
+        try {
+            enterSimulator(
+                ip = ip,
+                port = port,
+                seedCapability = seedCapability,
+                initialPosition = initialPosition,
+                initialLookAt = initialLookAt,
+                clearFlight = false,
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (ex: Exception) {
+            _notices.tryEmit(ViewerNotice.Error("Crossing into the next region failed: ${ex.message}"))
+        }
+    }
+
+    private fun resetNavigationAndSitState(
+        clearFlight: Boolean,
+        clearSeatedState: Boolean,
+    ) {
+        if (_autoPilot.value !is AutoPilotState.Idle) {
+            _autoPilot.value = AutoPilotState.Idle
+            controlFlags = if (!clearFlight && _isFlying.value) AgentControl.FLY else 0L
+            transientRunActive = false
+            _locomotion.update { cur ->
+                cur.copy(
+                    forward = 0,
+                    strafe = 0,
+                    up = 0,
+                    turn = 0,
+                    isRunning = false,
+                )
+            }
+        }
+        pendingSitRequest = null
+        pendingSitState = null
+        pendingSitUntilMs = 0L
+        standUpLatchUntilMs = 0L
+        sitOnGroundLatchUntilMs = 0L
+        if (clearSeatedState) {
+            _sitCamera.value = null
+            _isSeated.value = false
+            _isGroundSitting.value = false
+            if (_locomotion.value.isSeated || _locomotion.value.isGroundSitting) {
+                _locomotion.update { it.copy(isSeated = false, isGroundSitting = false) }
+            }
+        }
+        if (clearFlight) {
+            clearFlightState(clearPending = true)
+        }
     }
 
     private fun clearFlightState(clearPending: Boolean = true) {
