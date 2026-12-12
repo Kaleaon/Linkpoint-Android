@@ -12,12 +12,16 @@ sealed interface InventoryTarget {
     val id: UUID
     val name: String
 
-    data class Folder(val folder: InventoryFolder) : InventoryTarget {
+    data class Folder(
+        val folder: InventoryFolder,
+    ) : InventoryTarget {
         override val id: UUID get() = folder.id
         override val name: String get() = folder.name
     }
 
-    data class Item(val item: InventoryItem) : InventoryTarget {
+    data class Item(
+        val item: InventoryItem,
+    ) : InventoryTarget {
         override val id: UUID get() = item.id
         override val name: String get() = item.name
     }
@@ -32,15 +36,40 @@ enum class InventoryPrimaryTapDecision {
     OPEN_ACTION_SHEET,
 }
 
+enum class InventoryTab {
+    ALL,
+    RECENT,
+    WORN,
+    INBOX,
+}
+
 enum class InventoryAssetFilter(
     val label: String,
     val assetTypes: Set<Int>,
 ) {
+    ALL("All", emptySet()),
     CLOTHING("Clothing", setOf(InventoryActionLogic.ASSET_CLOTHING, InventoryActionLogic.ASSET_BODY_PART)),
     OBJECTS("Objects", setOf(InventoryActionLogic.ASSET_OBJECT, InventoryActionLogic.ASSET_MESH)),
     LANDMARKS("Landmarks", setOf(InventoryActionLogic.ASSET_LANDMARK)),
     NOTECARDS("Notecards", setOf(InventoryActionLogic.ASSET_NOTECARD)),
     TEXTURES("Textures", setOf(InventoryActionLogic.ASSET_TEXTURE)),
+    ANIMATIONS("Animations", setOf(InventoryActionLogic.ASSET_ANIMATION, InventoryActionLogic.ASSET_GESTURE)),
+}
+
+enum class InventoryPermissionFilter {
+    TRANSFERABLE,
+    COPYABLE,
+    MODIFIABLE,
+}
+
+data class InventoryFilterState(
+    val tab: InventoryTab = InventoryTab.ALL,
+    val assetFilter: InventoryAssetFilter = InventoryAssetFilter.ALL,
+    val permissionFilters: Set<InventoryPermissionFilter> = emptySet(),
+    val includeTrash: Boolean = false,
+) {
+    val hasActiveItemFilter: Boolean
+        get() = assetFilter != InventoryAssetFilter.ALL || permissionFilters.isNotEmpty()
 }
 
 data class InventoryActionCapabilities(
@@ -55,6 +84,9 @@ data class InventoryActionCapabilities(
     val canMoveToTrash: Boolean,
     val canDeletePermanentlyWithConfirm: Boolean,
     val canEmptyTrashWithConfirm: Boolean,
+    val canShare: Boolean = false,
+    val requiresNoCopyTransferConfirm: Boolean = false,
+    val canViewProperties: Boolean = false,
 )
 
 data class InventoryVisibleEntries(
@@ -64,11 +96,10 @@ data class InventoryVisibleEntries(
 )
 
 /**
- * Pure, testable UI rules for `InventoryScreen` search, primary item taps, and long-press
- * organization actions.
+ * Pure, testable UI rules for `InventoryScreen` search, tabs, filter chips, primary item taps,
+ * sharing guards, and long-press organization actions.
  */
 object InventoryActionLogic {
-
     const val ASSET_TEXTURE = 0
     const val ASSET_LANDMARK = 3
     const val ASSET_CLOTHING = 5
@@ -106,7 +137,10 @@ object InventoryActionLogic {
     }
 
     /** Human-readable asset type label that unwraps `AT_LINK` items when possible. */
-    fun assetTypeLabel(state: InventoryState, item: InventoryItem): String {
+    fun assetTypeLabel(
+        state: InventoryState,
+        item: InventoryItem,
+    ): String {
         val resolved = state.resolveItem(item)
         return if (item.assetType == ASSET_LINK) {
             val eff = state.effectiveAssetType(item)
@@ -136,10 +170,10 @@ object InventoryActionLogic {
     fun findWornWearable(
         state: InventoryState,
         item: InventoryItem,
-        wornWearables: Map<WearableType, WornWearable>,
+        wornWearables: Map<WearableType, List<WornWearable>>,
     ): WornWearable? {
         val targetId = state.linkTargetId(item)
-        return wornWearables.values.firstOrNull { it.itemId == targetId || it.itemId == item.id }
+        return wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == targetId || it.itemId == item.id }
     }
 
     /** Encodes an SL attachment point ID with the `0x80` Add flag when [add] is true. */
@@ -203,6 +237,48 @@ object InventoryActionLogic {
         return emptyList()
     }
 
+    /** Returns true when [item] matches [query], [filter.assetFilter], and [filter.permissionFilters]. */
+    fun matchesFilters(
+        state: InventoryState,
+        item: InventoryItem,
+        query: String,
+        filter: InventoryFilterState,
+    ): Boolean {
+        val resolved = state.resolveItem(item)
+        val trimmed = query.trim()
+        if (trimmed.isNotEmpty()) {
+            val hitName =
+                item.name.contains(trimmed, ignoreCase = true) ||
+                    resolved.name.contains(trimmed, ignoreCase = true)
+            val hitDesc =
+                item.description.contains(trimmed, ignoreCase = true) ||
+                    resolved.description.contains(trimmed, ignoreCase = true)
+            if (!hitName && !hitDesc) return false
+        }
+        val effType = state.effectiveAssetType(item)
+        val typeMatches =
+            when (filter.assetFilter) {
+                InventoryAssetFilter.ALL -> true
+                InventoryAssetFilter.CLOTHING -> effType == ASSET_CLOTHING || effType == ASSET_BODY_PART
+                InventoryAssetFilter.OBJECTS -> effType == ASSET_OBJECT || effType == ASSET_MESH
+                InventoryAssetFilter.LANDMARKS -> effType == ASSET_LANDMARK
+                InventoryAssetFilter.NOTECARDS -> effType == ASSET_NOTECARD
+                InventoryAssetFilter.TEXTURES -> effType == ASSET_TEXTURE
+                InventoryAssetFilter.ANIMATIONS -> effType == ASSET_ANIMATION || effType == ASSET_GESTURE
+            }
+        if (!typeMatches) return false
+        for (perm in filter.permissionFilters) {
+            val ok =
+                when (perm) {
+                    InventoryPermissionFilter.TRANSFERABLE -> resolved.canOwnerTransfer
+                    InventoryPermissionFilter.COPYABLE -> resolved.canOwnerCopy
+                    InventoryPermissionFilter.MODIFIABLE -> resolved.canOwnerModify
+                }
+            if (!ok) return false
+        }
+        return true
+    }
+
     /**
      * Resolves visible folders and items:
      * - When [query] is blank, shows the direct children and items of [currentFolderId].
@@ -215,34 +291,153 @@ object InventoryActionLogic {
         query: String,
         assetFilter: InventoryAssetFilter? = null,
         includeTrash: Boolean = false,
+    ): InventoryVisibleEntries =
+        resolveVisibleEntries(
+            state = state,
+            currentFolderId = currentFolderId,
+            query = query,
+            filter = InventoryFilterState(
+                tab = InventoryTab.ALL,
+                assetFilter = assetFilter ?: InventoryAssetFilter.ALL,
+                includeTrash = includeTrash,
+            ),
+        )
+
+    /**
+     * Resolves visible folders and items for the active [InventoryTab], search [query], and
+     * asset-type / permission [filter] chips, aligned with Official Viewer `llinventoryfilter.cpp`.
+     */
+    fun resolveVisibleEntries(
+        state: InventoryState,
+        currentFolderId: UUID,
+        query: String,
+        filter: InventoryFilterState,
+        wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
-        return if (trimmed.isEmpty()) {
-            InventoryVisibleEntries(
-                isGlobalSearch = false,
-                folders = state.children(currentFolderId),
-                items = state.items[currentFolderId].orEmpty(),
-            )
-        } else {
-            InventoryVisibleEntries(
-                isGlobalSearch = true,
-                folders = if (assetFilter == null) {
-                    state.searchFolders(trimmed, includeTrash = includeTrash)
+        return when (filter.tab) {
+            InventoryTab.ALL -> {
+                if (trimmed.isEmpty() && !filter.hasActiveItemFilter) {
+                    InventoryVisibleEntries(
+                        isGlobalSearch = false,
+                        folders = state.children(currentFolderId),
+                        items = state.items[currentFolderId].orEmpty(),
+                    )
                 } else {
-                    emptyList()
-                },
-                items = state.searchItems(
-                    query = trimmed,
-                    assetTypes = assetFilter?.assetTypes,
-                    includeTrash = includeTrash,
-                ),
-            )
+                    val matchedFolders =
+                        if (trimmed.isNotEmpty() && !filter.hasActiveItemFilter) {
+                            state.searchFolders(trimmed, includeTrash = filter.includeTrash)
+                        } else {
+                            emptyList()
+                        }
+                    val sourceItems =
+                        if (trimmed.isNotEmpty()) {
+                            state.searchItems(
+                                query = trimmed,
+                                assetTypes = filter.assetFilter.assetTypes.ifEmpty { null },
+                                includeTrash = filter.includeTrash,
+                            )
+                        } else {
+                            state.allLoadedItems(excludeTrash = !filter.includeTrash)
+                        }
+                    val matchedItems =
+                        sourceItems
+                            .filter { matchesFilters(state, it, trimmed, filter) }
+                            .sortedBy { it.name.lowercase() }
+                    InventoryVisibleEntries(
+                        isGlobalSearch = true,
+                        folders = matchedFolders,
+                        items = matchedItems,
+                    )
+                }
+            }
+
+            InventoryTab.RECENT -> {
+                val recentItems =
+                    state
+                        .allLoadedItems(excludeTrash = !filter.includeTrash)
+                        .filter { !it.isLink && matchesFilters(state, it, trimmed, filter) }
+                        .sortedWith(
+                            compareByDescending<InventoryItem> { it.creationDate }
+                                .thenBy { it.name.lowercase() },
+                        )
+                InventoryVisibleEntries(
+                    isGlobalSearch = true,
+                    folders = emptyList(),
+                    items = recentItems,
+                )
+            }
+
+            InventoryTab.WORN -> {
+                val seen = LinkedHashSet<UUID>()
+                val wornList = ArrayList<InventoryItem>()
+                // 1. Active wearables from ViewerSession.wornWearables
+                for (entries in wornWearables.values) {
+                    for (entry in entries) {
+                        val found = state.findItem(entry.itemId)?.let { state.resolveItem(it) }
+                        if (found != null && seen.add(found.id)) {
+                            wornList.add(found)
+                        }
+                    }
+                }
+                // 2. Current Outfit Folder (FT_CURRENT_OUTFIT = 46) items & resolved links
+                val cofId = state.currentOutfitFolderId()
+                if (cofId != null) {
+                    for (raw in state.items[cofId].orEmpty()) {
+                        val resolved = state.resolveItem(raw)
+                        if (seen.add(resolved.id)) {
+                            wornList.add(resolved)
+                        }
+                    }
+                }
+                val filteredWorn =
+                    wornList
+                        .filter { matchesFilters(state, it, trimmed, filter) }
+                        .sortedBy { it.name.lowercase() }
+                InventoryVisibleEntries(
+                    isGlobalSearch = true,
+                    folders = emptyList(),
+                    items = filteredWorn,
+                )
+            }
+
+            InventoryTab.INBOX -> {
+                val inboxId = state.receivedItemsFolderId()
+                if (inboxId == null) {
+                    InventoryVisibleEntries(
+                        isGlobalSearch = false,
+                        folders = emptyList(),
+                        items = emptyList(),
+                    )
+                } else {
+                    val inboxFolders =
+                        if (!filter.hasActiveItemFilter) {
+                            state.children(inboxId).filter { f ->
+                                trimmed.isEmpty() || f.name.contains(trimmed, ignoreCase = true)
+                            }
+                        } else {
+                            emptyList()
+                        }
+                    val inboxItems =
+                        state.items[inboxId]
+                            .orEmpty()
+                            .filter { matchesFilters(state, it, trimmed, filter) }
+                            .sortedWith(
+                                compareByDescending<InventoryItem> { it.creationDate }
+                                    .thenBy { it.name.lowercase() },
+                            )
+                    InventoryVisibleEntries(
+                        isGlobalSearch = false,
+                        folders = inboxFolders,
+                        items = inboxItems,
+                    )
+                }
+            }
         }
     }
 
     /** Primary single-tap behavior on an [InventoryItem]. */
-    fun primaryTapDecision(item: InventoryItem): InventoryPrimaryTapDecision =
-        primaryTapDecisionForType(item.assetType)
+    fun primaryTapDecision(item: InventoryItem): InventoryPrimaryTapDecision = primaryTapDecisionForType(item.assetType)
 
     /** Primary single-tap behavior on an [InventoryItem], following loaded `AT_LINK` and `AT_LINK_FOLDER` targets. */
     fun primaryTapDecision(state: InventoryState, item: InventoryItem): InventoryPrimaryTapDecision {
@@ -261,13 +456,19 @@ object InventoryActionLogic {
     }
 
     /**
-     * Computes which organization actions are permitted for [target]:
-     * - Protected system folders (`typeDefault != -1 && typeDefault != 47`, or `rootId`) can NEVER be renamed, moved, or deleted.
+     * Computes which organization, sharing, and properties actions are permitted for [target]:
+     * - Protected system folders (`typeDefault != -1 && typeDefault != 47`, or `rootId`) can NEVER
+     *   be renamed, moved, deleted, or shared.
+     * - Items require `PERM_TRANSFER` (`0x00002000L`) and must not be links or in Trash to share;
+     *   no-copy transferable items flag [InventoryActionCapabilities.requiresNoCopyTransferConfirm].
      * - Deleting user folders or items moves them to Trash first when Trash exists and they are not
      *   already in Trash; permanent deletion is only offered (with confirmation) once in Trash or
      *   when the grid has no Trash folder.
      */
-    fun capabilitiesFor(state: InventoryState, target: InventoryTarget): InventoryActionCapabilities {
+    fun capabilitiesFor(
+        state: InventoryState,
+        target: InventoryTarget,
+    ): InventoryActionCapabilities {
         val trashId = state.trashFolderId()
         return when (target) {
             is InventoryTarget.Folder -> {
@@ -288,11 +489,16 @@ object InventoryActionLogic {
                     canMoveToTrash = !protected && trashId != null && !inTrash && !isTrashRoot,
                     canDeletePermanentlyWithConfirm = !protected && (inTrash || trashId == null),
                     canEmptyTrashWithConfirm = isTrashRoot,
+                    canShare = !protected && !inTrash && !isTrashRoot,
+                    requiresNoCopyTransferConfirm = false,
+                    canViewProperties = false,
                 )
             }
+
             is InventoryTarget.Item -> {
                 val item = target.item
                 val inTrash = state.isItemInTrash(item)
+                val transferable = !inTrash && !item.isLink && item.canOwnerTransfer
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = false,
                     isTrashRootFolder = false,
@@ -305,6 +511,9 @@ object InventoryActionLogic {
                     canMoveToTrash = trashId != null && !inTrash,
                     canDeletePermanentlyWithConfirm = inTrash || trashId == null,
                     canEmptyTrashWithConfirm = false,
+                    canShare = transferable,
+                    requiresNoCopyTransferConfirm = transferable && !item.canOwnerCopy,
+                    canViewProperties = true,
                 )
             }
         }

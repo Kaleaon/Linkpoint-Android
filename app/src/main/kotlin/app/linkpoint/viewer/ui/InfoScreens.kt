@@ -9,9 +9,11 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Animation
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudUpload
@@ -42,16 +46,19 @@ import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -73,7 +80,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupMember
+import app.linkpoint.core.model.GroupMembersState
 import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.model.GroupPowers
+import app.linkpoint.core.model.GroupRoleData
+import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -81,6 +93,7 @@ import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SculptKind
@@ -108,6 +121,7 @@ import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 
 private val UuidListSaver = listSaver<List<UUID>, String>(
@@ -120,13 +134,13 @@ private val UuidListSaver = listSaver<List<UUID>, String>(
 fun InventoryScreen(host: ViewerHost) {
     val inv by host.session.inventory.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val uiScope = rememberCoroutineScope()
     var path by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
     var filterQuery by rememberSaveable { mutableStateOf("") }
-    var selectedAssetFilter by rememberSaveable { mutableStateOf<InventoryAssetFilter?>(null) }
-    var includeTrashInSearch by rememberSaveable { mutableStateOf(false) }
+    var filterState by remember { mutableStateOf(InventoryFilterState()) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var inventoryLoadAttempt by remember { mutableIntStateOf(0) }
@@ -136,6 +150,8 @@ fun InventoryScreen(host: ViewerHost) {
 
     // Organization & item action dialogs / sheets
     var activeSheetTarget by remember { mutableStateOf<InventoryTarget?>(null) }
+    var sharingTarget by remember { mutableStateOf<InventoryTarget?>(null) }
+    var propertiesItem by remember { mutableStateOf<InventoryItem?>(null) }
     var createFolderParentId by remember { mutableStateOf<UUID?>(null) }
     var newFolderName by remember { mutableStateOf("") }
     var renamingTarget by remember { mutableStateOf<InventoryTarget?>(null) }
@@ -167,11 +183,14 @@ fun InventoryScreen(host: ViewerHost) {
     var outfitNotice by remember { mutableStateOf<String?>(null) }
     var showAssetUpload by remember { mutableStateOf(false) }
     val root = inv.rootId
-    val hasActiveSearch = filterQuery.isNotBlank() || selectedAssetFilter != null || includeTrashInSearch
+    val hasActiveSearch = filterQuery.isNotBlank() || filterState.hasActiveItemFilter || filterState.includeTrash
     fun clearSearchAndFilters() {
         filterQuery = ""
-        selectedAssetFilter = null
-        includeTrashInSearch = false
+        filterState = filterState.copy(
+            assetFilter = InventoryAssetFilter.ALL,
+            permissionFilters = emptySet(),
+            includeTrash = false,
+        )
     }
     BackHandler(enabled = !showAssetUpload && (hasActiveSearch || path.isNotEmpty())) {
         if (hasActiveSearch) {
@@ -294,19 +313,47 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    val visible = remember(inv, current, filterQuery, selectedAssetFilter, includeTrashInSearch) {
-        InventoryActionLogic.resolveVisibleEntries(
-            state = inv,
-            currentFolderId = current,
-            query = filterQuery,
-            assetFilter = selectedAssetFilter,
-            includeTrash = includeTrashInSearch,
-        )
+    val visible = remember(inv, current, filterQuery, filterState, wornWearables) {
+        InventoryActionLogic.resolveVisibleEntries(inv, current, filterQuery, filterState, wornWearables)
     }
     val folders = visible.folders
     val items = visible.items
     val totalCount = folders.size + items.size
-    val isLoaded = (visible.isGlobalSearch || current in inv.loaded) && !loading && error == null
+    val inboxFolderId = inv.receivedItemsFolderId()
+    val inboxItemCount = inboxFolderId?.let { inv.items[it]?.size ?: 0 } ?: 0
+    val indexedCount = remember(inv, crawlProgress) {
+        maxOf(crawlProgress.indexedItems, inv.totalLoadedItemCount())
+    }
+    val isLoaded = (filterState.tab != InventoryTab.ALL || visible.isGlobalSearch || current in inv.loaded) && !loading && error == null
+
+    // Start throttled background folder crawl while InventoryScreen is open; stop on dispose.
+    DisposableEffect(host.session) {
+        host.session.startInventoryCrawl()
+        onDispose {
+            host.session.stopInventoryCrawl()
+        }
+    }
+
+    // Eagerly load Inbox (typeDefault == 50) or Current Outfit (typeDefault == 46) when those tabs are opened.
+    LaunchedEffect(filterState.tab, inv.folders) {
+        val targetFolderId = when (filterState.tab) {
+            InventoryTab.INBOX -> inv.receivedItemsFolderId()
+            InventoryTab.WORN -> inv.currentOutfitFolderId()
+            else -> null
+        } ?: return@LaunchedEffect
+        if (targetFolderId in inv.loaded) return@LaunchedEffect
+        loading = true
+        error = null
+        try {
+            host.session.fetchInventoryFolder(targetFolderId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: defaultLoadError
+        } finally {
+            loading = false
+        }
+    }
 
     fun handlePrimaryItemTap(item: InventoryItem) {
         val resolved = inv.resolveItem(item)
@@ -344,7 +391,7 @@ fun InventoryScreen(host: ViewerHost) {
                 .padding(start = 4.dp, end = 4.dp, top = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (hasActiveSearch || path.isNotEmpty()) {
+            if (hasActiveSearch || (filterState.tab == InventoryTab.ALL && path.isNotEmpty())) {
                 IconButton(
                     onClick = {
                         if (hasActiveSearch) {
@@ -367,7 +414,12 @@ fun InventoryScreen(host: ViewerHost) {
                     .weight(1f),
             ) {
                 Text(
-                    text = if (visible.isGlobalSearch) "Search Results" else (currentFolder?.name ?: "Inventory"),
+                    text = when {
+                        filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch && path.isNotEmpty() ->
+                            currentFolder?.name ?: "Inventory"
+                        visible.isGlobalSearch && filterQuery.isNotBlank() -> "Search Results"
+                        else -> "Inventory"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -378,9 +430,26 @@ fun InventoryScreen(host: ViewerHost) {
                         size = 14.dp,
                         label = stringResource(R.string.loading_folder_contents),
                     )
+                } else if (crawlProgress.isCrawling && crawlProgress.totalFolders > 0) {
+                    Text(
+                        text = stringResource(
+                            R.string.inventory_indexing_progress,
+                            crawlProgress.loadedFolders,
+                            crawlProgress.totalFolders,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 } else if (isLoaded) {
                     val baseCount = pluralStringResource(R.plurals.inventory_folder_item_count, totalCount, totalCount)
-                    val countAnnouncement = if (visible.isGlobalSearch) "$baseCount (loaded folders)" else baseCount
+                    val indexedLabel = pluralStringResource(R.plurals.inventory_indexed_count, indexedCount, indexedCount)
+                    val countAnnouncement = if (filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch) {
+                        baseCount
+                    } else if (visible.isGlobalSearch && filterQuery.isNotBlank()) {
+                        "$baseCount · $indexedLabel"
+                    } else {
+                        indexedLabel
+                    }
                     Text(
                         text = countAnnouncement,
                         style = MaterialTheme.typography.labelSmall,
@@ -457,8 +526,54 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             }
         }
+        PrimaryTabRow(
+            selectedTabIndex = filterState.tab.ordinal,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("inventory_tab_row"),
+        ) {
+            Tab(
+                selected = filterState.tab == InventoryTab.ALL,
+                onClick = { filterState = filterState.copy(tab = InventoryTab.ALL) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("inventory_tab_all"),
+                text = { Text(stringResource(R.string.inventory_tab_all), maxLines = 1) },
+            )
+            Tab(
+                selected = filterState.tab == InventoryTab.RECENT,
+                onClick = { filterState = filterState.copy(tab = InventoryTab.RECENT) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("inventory_tab_recent"),
+                text = { Text(stringResource(R.string.inventory_tab_recent), maxLines = 1) },
+            )
+            Tab(
+                selected = filterState.tab == InventoryTab.WORN,
+                onClick = { filterState = filterState.copy(tab = InventoryTab.WORN) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("inventory_tab_worn"),
+                text = { Text(stringResource(R.string.inventory_tab_worn), maxLines = 1) },
+            )
+            Tab(
+                selected = filterState.tab == InventoryTab.INBOX,
+                onClick = { filterState = filterState.copy(tab = InventoryTab.INBOX) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("inventory_tab_inbox"),
+                text = {
+                    val inboxLabel = if (inboxItemCount > 0) {
+                        stringResource(R.string.inventory_tab_inbox_count, inboxItemCount)
+                    } else {
+                        stringResource(R.string.inventory_tab_inbox)
+                    }
+                    Text(inboxLabel, maxLines = 1)
+                },
+            )
+        }
         val breadcrumbFolders = remember(inv, current) { inv.folderBreadcrumbFolders(current) }
-        if (breadcrumbFolders.isNotEmpty()) {
+        if (filterState.tab == InventoryTab.ALL && breadcrumbFolders.isNotEmpty()) {
             val breadcrumbScroll = rememberScrollState()
             LaunchedEffect(current, breadcrumbFolders.size) {
                 breadcrumbScroll.animateScrollTo(breadcrumbScroll.maxValue)
@@ -512,8 +627,16 @@ fun InventoryScreen(host: ViewerHost) {
             value = filterQuery,
             onValueChange = { filterQuery = it },
             placeholder = {
+                val allFoldersIndexed = !crawlProgress.isCrawling &&
+                    crawlProgress.totalFolders > 0 &&
+                    crawlProgress.loadedFolders >= crawlProgress.totalFolders
+                val placeholderRes = if (allFoldersIndexed) {
+                    R.string.inventory_search_placeholder
+                } else {
+                    R.string.social_info_search_loaded_folders_items
+                }
                 Text(
-                    text = stringResource(R.string.social_info_search_loaded_folders_items),
+                    text = stringResource(placeholderRes),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -527,46 +650,100 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             },
             singleLine = true,
-            shape = MaterialTheme.shapes.medium,
+            shape = CircleShape,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp)
+                .padding(horizontal = 12.dp, vertical = 4.dp)
                 .worldTextInputFocus(host.worldInput)
                 .testTag("inventory_search_input"),
         )
-        if (visible.isGlobalSearch) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .testTag("inventory_search_filter_chips"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("inventory_filter_chips"),
+        ) {
+            val assetChipItems = listOf(
+                InventoryAssetFilter.ALL to R.string.social_info_filter_all,
+                InventoryAssetFilter.CLOTHING to R.string.inventory_filter_clothing,
+                InventoryAssetFilter.OBJECTS to R.string.inventory_filter_objects,
+                InventoryAssetFilter.LANDMARKS to R.string.inventory_filter_landmarks,
+                InventoryAssetFilter.NOTECARDS to R.string.inventory_filter_notecards,
+                InventoryAssetFilter.TEXTURES to R.string.inventory_filter_textures,
+                InventoryAssetFilter.ANIMATIONS to R.string.inventory_filter_animations,
+            )
+            items(assetChipItems, key = { "asset_${it.first.name}" }) { (assetFilter, labelRes) ->
+                val selected = filterState.assetFilter == assetFilter
                 ThemedChip(
-                    selected = selectedAssetFilter == null,
-                    onClick = { selectedAssetFilter = null },
-                    label = { Text(stringResource(R.string.social_info_filter_all)) },
-                    modifier = Modifier.testTag("inventory_filter_all"),
-                )
-                InventoryAssetFilter.entries.forEach { filter ->
-                    ThemedChip(
-                        selected = selectedAssetFilter == filter,
-                        onClick = {
-                            selectedAssetFilter = if (selectedAssetFilter == filter) null else filter
-                        },
-                        label = { Text(filter.label) },
-                        modifier = Modifier.testTag("inventory_filter_${filter.name.lowercase()}"),
-                    )
-                }
-                ThemedChip(
-                    selected = includeTrashInSearch,
-                    onClick = { includeTrashInSearch = !includeTrashInSearch },
-                    label = { Text(stringResource(R.string.social_info_include_trash)) },
-                    modifier = Modifier.testTag("inventory_filter_include_trash"),
+                    selected = selected,
+                    onClick = { filterState = filterState.copy(assetFilter = assetFilter) },
+                    label = { Text(stringResource(labelRes)) },
+                    leadingIcon = if (selected && assetFilter != InventoryAssetFilter.ALL) {
+                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_filter_${assetFilter.name.lowercase()}"),
                 )
             }
+            val permChipItems = listOf(
+                InventoryPermissionFilter.TRANSFERABLE to R.string.inventory_filter_transfer,
+                InventoryPermissionFilter.COPYABLE to R.string.inventory_filter_copy,
+                InventoryPermissionFilter.MODIFIABLE to R.string.inventory_filter_modify,
+            )
+            items(permChipItems, key = { "perm_${it.first.name}" }) { (permFilter, labelRes) ->
+                val selected = permFilter in filterState.permissionFilters
+                ThemedChip(
+                    selected = selected,
+                    onClick = {
+                        val next = if (selected) {
+                            filterState.permissionFilters - permFilter
+                        } else {
+                            filterState.permissionFilters + permFilter
+                        }
+                        filterState = filterState.copy(permissionFilters = next)
+                    },
+                    label = { Text(stringResource(labelRes)) },
+                    leadingIcon = if (selected) {
+                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                )
+            }
+            item(key = "include_trash") {
+                ThemedChip(
+                    selected = filterState.includeTrash,
+                    onClick = { filterState = filterState.copy(includeTrash = !filterState.includeTrash) },
+                    label = { Text(stringResource(R.string.social_info_include_trash)) },
+                    leadingIcon = if (filterState.includeTrash) {
+                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_filter_include_trash"),
+                )
+            }
+        }
+        val sectionLabelRes = when (filterState.tab) {
+            InventoryTab.INBOX -> R.string.inventory_section_received_items
+            InventoryTab.RECENT -> R.string.inventory_section_recent
+            InventoryTab.WORN -> R.string.inventory_section_worn
+            InventoryTab.ALL -> null
+        }
+        if (sectionLabelRes != null) {
+            Text(
+                text = stringResource(sectionLabelRes),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
         InventoryUnpackStatusBanner(host = host)
         val wearableCountInFolder = remember(inv, items, visible.isGlobalSearch) {
@@ -660,12 +837,11 @@ fun InventoryScreen(host: ViewerHost) {
         if (folders.isEmpty() && items.isEmpty() && !loading && error == null) {
             val q = filterQuery.trim()
             val emptyMessage = when {
-                q.isNotEmpty() && selectedAssetFilter != null ->
-                    "No loaded ${selectedAssetFilter!!.label.lowercase()} match \"$q\"."
-                q.isNotEmpty() ->
-                    "No loaded folders or items match \"$q\"."
-                else ->
-                    stringResource(R.string.inventory_folder_empty)
+                q.isNotEmpty() || filterState.hasActiveItemFilter -> stringResource(R.string.inventory_empty_filtered)
+                filterState.tab == InventoryTab.RECENT -> stringResource(R.string.inventory_empty_recent)
+                filterState.tab == InventoryTab.WORN -> stringResource(R.string.inventory_empty_worn)
+                filterState.tab == InventoryTab.INBOX -> stringResource(R.string.inventory_empty_inbox)
+                else -> stringResource(R.string.inventory_folder_empty)
             }
             Empty(emptyMessage)
             return@Column
@@ -677,7 +853,11 @@ fun InventoryScreen(host: ViewerHost) {
                     inv = inv,
                     showLocation = visible.isGlobalSearch,
                     onOpen = {
-                        if (visible.isGlobalSearch) {
+                        if (filterState.tab != InventoryTab.ALL) {
+                            filterState = filterState.copy(tab = InventoryTab.ALL)
+                            path = inv.navigationPathTo(f.id)
+                            filterQuery = ""
+                        } else if (visible.isGlobalSearch) {
                             path = inv.navigationPathTo(f.id)
                             clearSearchAndFilters()
                         } else {
@@ -781,6 +961,14 @@ fun InventoryScreen(host: ViewerHost) {
                 copySearchQuery = ""
                 copyingTarget = item
             },
+            onShare = { t ->
+                activeSheetTarget = null
+                sharingTarget = t
+            },
+            onProperties = { item ->
+                activeSheetTarget = null
+                propertiesItem = item
+            },
             onCreateLink = { item ->
                 activeSheetTarget = null
                 linkSearchQuery = ""
@@ -813,6 +1001,58 @@ fun InventoryScreen(host: ViewerHost) {
             onEmptyTrashRequest = {
                 activeSheetTarget = null
                 confirmEmptyTrash = true
+            },
+        )
+    }
+
+    // Share Item / Folder Resident Picker Dialog
+    sharingTarget?.let { target ->
+        val shareCaps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
+        val shareFailedMsg = stringResource(R.string.inventory_share_failed)
+        val shareSuccessTemplate = stringResource(R.string.inventory_share_success, target.name, "%s")
+        ResidentPickerDialog(
+            target = target,
+            requiresNoCopyConfirm = shareCaps.requiresNoCopyTransferConfirm,
+            host = host,
+            onDismiss = { sharingTarget = null },
+            onConfirmShare = { recipientId, recipientName ->
+                sharingTarget = null
+                try {
+                    when (target) {
+                        is InventoryTarget.Item -> host.session.shareInventoryItem(target.item.id, recipientId, recipientName)
+                        is InventoryTarget.Folder -> host.session.shareInventoryFolder(target.folder.id, recipientId, recipientName)
+                    }
+                    outfitNotice = shareSuccessTemplate.replace("%s", recipientName)
+                } catch (e: Exception) {
+                    error = e.message ?: shareFailedMsg
+                }
+            },
+        )
+    }
+
+    // Item Properties Modal Bottom Sheet
+    propertiesItem?.let { item ->
+        val latestItem = inv.findItem(item.id) ?: item
+        val savedMsg = stringResource(R.string.inventory_properties_saved, latestItem.name)
+        val saveFailedMsg = stringResource(R.string.inventory_properties_save_failed)
+        InventoryPropertiesSheet(
+            item = latestItem,
+            inv = inv,
+            host = host,
+            saving = mutationBusy,
+            onDismiss = { propertiesItem = null },
+            onSave = { update ->
+                runMutation("save item properties") {
+                    try {
+                        host.session.updateInventoryItemPropertiesAsync(latestItem.id, update)
+                        propertiesItem = null
+                        outfitNotice = savedMsg
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = e.message ?: saveFailedMsg
+                    }
+                }
             },
         )
     }
@@ -1563,13 +1803,13 @@ private fun ItemRow(
                     append(" · ")
                     append(wt.label)
                 }
+                if (!item.isLink) {
+                    append(" · ")
+                    append(item.permissionSummary())
+                }
                 if (showLocation) {
                     append(" · ")
                     append(inv.folderBreadcrumb(item.parentId))
-                }
-                if (item.description.isNotBlank()) {
-                    append(" · ")
-                    append(item.description)
                 }
             }
         }
@@ -1644,6 +1884,8 @@ private fun InventoryActionBottomSheet(
     onRename: (InventoryTarget) -> Unit,
     onMove: (InventoryTarget) -> Unit,
     onCopy: (InventoryItem) -> Unit,
+    onShare: (InventoryTarget) -> Unit,
+    onProperties: (InventoryItem) -> Unit,
     onCreateLink: (InventoryItem) -> Unit,
     onRestoreFromTrash: (InventoryTarget) -> Unit,
     onMoveToTrash: (InventoryTarget) -> Unit,
@@ -1834,40 +2076,38 @@ private fun InventoryActionBottomSheet(
                                 .testTag("inventory_sheet_attach_slot"),
                         )
                         SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_add_attachment)) },
-                            supportingContent = { Text(stringResource(R.string.social_info_add_attachment_desc)) },
-                            leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                            headlineContent = { Text(stringResource(R.string.social_info_add_stack)) },
+                            supportingContent = { Text(stringResource(R.string.social_info_add_stack_desc)) },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Filled.Layers,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clickable(role = Role.Button) {
                                     onDismiss()
-                                    val res = host.session.attachInventoryItemResult(
-                                        item,
-                                        InventoryActionLogic.encodeAttachmentPoint(0, add = true),
-                                    )
-                                    onOutfitNotice(
-                                        InventoryActionLogic.formatOutfitActionResult(res) { "Added ${item.name}." },
-                                    )
+                                    if (host.session.attachInventoryItem(item, attachmentPt = 0, add = true)) {
+                                        onOutfitNotice("Added ${item.name}.")
+                                    }
                                 }
                                 .testTag("inventory_sheet_add_attachment"),
                         )
                         SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_wear_replace_attachment)) },
-                            supportingContent = { Text(stringResource(R.string.social_info_wear_replace_attachment_desc)) },
+                            headlineContent = { Text(stringResource(R.string.social_info_wear_replace)) },
+                            supportingContent = { Text(stringResource(R.string.social_info_wear_replace_desc)) },
                             leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clickable(role = Role.Button) {
                                     onDismiss()
-                                    val res = host.session.attachInventoryItemResult(
-                                        item,
-                                        InventoryActionLogic.encodeAttachmentPoint(0, add = false),
-                                    )
-                                    onOutfitNotice(
-                                        InventoryActionLogic.formatOutfitActionResult(res) { "Attached ${item.name}." },
-                                    )
+                                    if (host.session.attachInventoryItem(item, attachmentPt = 0, add = false)) {
+                                        onOutfitNotice("Attached ${item.name}.")
+                                    }
                                 }
-                                .testTag("inventory_sheet_replace_attachment"),
+                                .testTag("inventory_sheet_wear_attachment"),
                         )
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_detach)) },
@@ -1886,11 +2126,35 @@ private fun InventoryActionBottomSheet(
                                 }
                                 .testTag("inventory_sheet_detach_item"),
                         )
+                        var stackSlotAttachment by remember(item.id) { mutableStateOf(true) }
                         Text(
                             text = stringResource(R.string.social_info_attach_to_slot),
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         )
+                        Row(
+                            modifier = Modifier
+                                .selectableGroup()
+                                .padding(horizontal = 16.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ThemedChip(
+                                selected = stackSlotAttachment,
+                                onClick = { stackSlotAttachment = true },
+                                label = { Text(stringResource(R.string.social_info_add_stack)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("attach_picker_mode_add"),
+                            )
+                            ThemedChip(
+                                selected = !stackSlotAttachment,
+                                onClick = { stackSlotAttachment = false },
+                                label = { Text(stringResource(R.string.social_info_wear_replace)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("attach_picker_mode_wear"),
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1903,10 +2167,10 @@ private fun InventoryActionBottomSheet(
                                     selected = false,
                                     onClick = {
                                         onDismiss()
-                                        val res = host.session.attachInventoryItemResult(item, slotId)
-                                        onOutfitNotice(
-                                            InventoryActionLogic.formatOutfitActionResult(res) { "Attached ${item.name} to $slotName." },
-                                        )
+                                        if (host.session.attachInventoryItem(item, slotId, add = stackSlotAttachment)) {
+                                            val verb = if (stackSlotAttachment) "Added" else "Attached"
+                                            onOutfitNotice("$verb ${item.name} to $slotName.")
+                                        }
                                     },
                                     label = { Text(slotName) },
                                     modifier = Modifier
@@ -1940,20 +2204,36 @@ private fun InventoryActionBottomSheet(
                                 Icon(
                                     Icons.Filled.Checkroom,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = if (wt != null && wt.allowsMultipleLayers) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
                                 )
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clickable(role = Role.Button) {
                                     onDismiss()
-                                    val res = host.session.wearItemResult(item)
-                                    onOutfitNotice(
-                                        InventoryActionLogic.formatOutfitActionResult(res) { "Wearing ${item.name}." },
-                                    )
+                                    if (host.session.wearItem(item, replace = true)) {
+                                        onOutfitNotice("Wearing ${item.name}.")
+                                    }
                                 }
                                 .testTag("inventory_sheet_wear_item"),
                         )
+                        if (wt != null && wt.isStackable) {
+                            SafeListItem(
+                                headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
+                                supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
+                                leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) {
+                                        onDismiss()
+                                        host.session.wearItem(item, replace = false)
+                                    }
+                                    .testTag("inventory_sheet_add_layer"),
+                            )
+                        }
                         if (wornEntry != null) {
                             val isMandatory = wornEntry.isMandatoryBodyPart
                             SafeListItem(
@@ -1978,10 +2258,9 @@ private fun InventoryActionBottomSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clickable(enabled = !isMandatory, role = Role.Button) {
                                         onDismiss()
-                                        val res = host.session.takeOffWearableItemResult(wornEntry.itemId)
-                                        onOutfitNotice(
-                                            InventoryActionLogic.formatOutfitActionResult(res) { "Took off ${item.name}." },
-                                        )
+                                        if (host.session.takeOffWearableItem(wornEntry.itemId)) {
+                                            onOutfitNotice("Took off ${item.name}.")
+                                        }
                                     }
                                     .testTag("inventory_sheet_takeoff_item"),
                             )
@@ -2021,6 +2300,64 @@ private fun InventoryActionBottomSheet(
                         )
                     }
                 }
+            }
+
+            // Share action (enabled for transferable items & user folders; disabled with explanation for non-transferable items)
+            if (target is InventoryTarget.Item || caps.canShare) {
+                val shareSubtitle = when {
+                    caps.canShare -> stringResource(R.string.inventory_action_share_subtitle)
+                    target is InventoryTarget.Item && inv.isItemInTrash(target.item) ->
+                        stringResource(R.string.inventory_action_share_disabled_trash)
+                    target is InventoryTarget.Item && target.item.isLink ->
+                        stringResource(R.string.inventory_action_share_disabled_link)
+                    else -> stringResource(R.string.inventory_action_share_disabled_no_transfer)
+                }
+                val shareTint = if (caps.canShare) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                }
+                SafeListItem(
+                    headlineContent = {
+                        Text(
+                            text = stringResource(R.string.inventory_action_share),
+                            color = if (caps.canShare) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                            },
+                        )
+                    },
+                    supportingContent = {
+                        Text(
+                            text = shareSubtitle,
+                            color = shareTint,
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            Icons.Filled.PersonAdd,
+                            contentDescription = null,
+                            tint = shareTint,
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable(enabled = caps.canShare, role = Role.Button) { onShare(target) }
+                        .testTag("inventory_sheet_share"),
+                )
+            }
+
+            if (caps.canViewProperties && target is InventoryTarget.Item) {
+                SafeListItem(
+                    headlineContent = { Text(stringResource(R.string.inventory_action_properties)) },
+                    supportingContent = { Text(stringResource(R.string.inventory_action_properties_subtitle)) },
+                    leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable(role = Role.Button) { onProperties(target.item) }
+                        .testTag("inventory_sheet_properties"),
+                )
             }
 
             if (caps.canCopy && target is InventoryTarget.Item) {
@@ -2139,7 +2476,13 @@ private fun InventoryActionBottomSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private enum class GroupDetailTab {
+    OVERVIEW,
+    NOTICES,
+    MEMBERS,
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsScreen(host: ViewerHost) {
     val groups by host.session.groups.collectAsState()
@@ -2147,11 +2490,20 @@ fun GroupsScreen(host: ViewerHost) {
     val liveNotices by host.session.groupNotices.collectAsState()
     val activeGroupId by host.session.activeGroupId.collectAsState()
     val profiles by host.session.groupProfiles.collectAsState()
+    val titlesMap by host.session.groupTitles.collectAsState()
+    val rolesMap by host.session.groupRoles.collectAsState()
+    val membersMap by host.session.groupMembers.collectAsState()
+    val knownNames by host.session.knownNames.collectAsState()
     val noticesMap by host.session.groupNoticeSummaries.collectAsState()
     val receivedNotices by host.session.receivedGroupNotices.collectAsState()
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
     var selectedGroupFilter by remember { mutableStateOf<UUID?>(null) }
     var confirmLeave by remember { mutableStateOf<GroupInfo?>(null) }
+    var showPostNoticeFor by remember { mutableStateOf<GroupInfo?>(null) }
+    var showInviteFor by remember { mutableStateOf<GroupInfo?>(null) }
+    var confirmEject by remember { mutableStateOf<Pair<GroupInfo, GroupMember>?>(null) }
+    var ejectError by remember { mutableStateOf<String?>(null) }
+    val uiScope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
 
     if (groups.isEmpty() && liveNotices.isEmpty()) {
@@ -2168,160 +2520,547 @@ fun GroupsScreen(host: ViewerHost) {
 
     if (current != null) {
         val profile = profiles[current.id]
+        val groupTitles = titlesMap[current.id].orEmpty()
+        val groupRoles = rolesMap[current.id].orEmpty()
+        val membersState = membersMap[current.id] ?: GroupMembersState(groupId = current.id)
         val archivedNotices = noticesMap[current.id].orEmpty()
         val groupLiveNotices = liveNotices.filter { it.groupId == current.id }
         val liveBodies = receivedNotices.filter { it.groupId == current.id }
         val isActive = current.id == activeGroupId
+        val effectivePowers = current.groupPowers or (profile?.powersMask ?: 0L)
+        val canSendNotices = GroupPowers.hasPower(effectivePowers, GroupPowers.NOTICES_SEND)
+        val canInvite = GroupPowers.hasPower(effectivePowers, GroupPowers.MEMBER_INVITE)
+        val canEject = GroupPowers.hasPower(effectivePowers, GroupPowers.MEMBER_EJECT)
+        val activeRoleTitle = groupTitles.firstOrNull { it.selected }?.title?.ifBlank { null }
+            ?: profile?.memberTitle?.ifBlank { null }
+            ?: stringResource(R.string.group_membership_default_title)
+        val totalRolesCount = maxOf(profile?.roleCount ?: 0, groupRoles.size)
+        val totalMembersCount = maxOf(profile?.memberCount ?: 0, membersState.totalCount)
+
+        var activeTab by remember(current.id) { mutableStateOf(GroupDetailTab.OVERVIEW) }
+        var memberSearch by remember(current.id) { mutableStateOf("") }
+        var selectedRoleFilter by remember(current.id) { mutableStateOf<String?>(null) }
+        var roleFilterExpanded by remember(current.id) { mutableStateOf(false) }
+        var visibleMemberLimit by remember(current.id) { mutableIntStateOf(20) }
 
         LaunchedEffect(current.id) {
             host.session.markGroupNoticesRead(current.id)
             runCatching {
                 host.session.requestGroupProfile(current.id)
+                host.session.requestGroupTitles(current.id)
                 host.session.requestGroupNotices(current.id)
+            }
+        }
+
+        LaunchedEffect(current.id, activeTab) {
+            if (activeTab == GroupDetailTab.MEMBERS) {
+                runCatching {
+                    if (membersState.members.isEmpty() && !membersState.loading) {
+                        host.session.requestGroupMembers(current.id)
+                    }
+                    if (groupRoles.isEmpty()) {
+                        host.session.requestGroupRoles(current.id)
+                    }
+                }
             }
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cs.surfaceContainer)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { selectedGroup = null }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "All groups")
+                IconButton(
+                    onClick = { selectedGroup = null },
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.group_back_cd),
+                    )
                 }
-                Text(
-                    text = current.name.ifBlank { "—" },
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = current.name.ifBlank { "—" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val subtitleText = if (profile != null) {
+                        stringResource(
+                            R.string.group_meta_summary,
+                            pluralStringResource(R.plurals.group_member_count, profile.memberCount, profile.memberCount),
+                            pluralStringResource(R.plurals.group_role_count_badge, profile.roleCount, profile.roleCount),
+                            stringResource(
+                                if (profile.openEnrollment) R.string.group_enrollment_open
+                                else R.string.group_enrollment_invite_only,
+                            ),
+                        )
+                    } else {
+                        stringResource(R.string.group_fetching_profile)
+                    }
+                    Text(
+                        text = subtitleText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            SecondaryTabRow(
+                selectedTabIndex = activeTab.ordinal,
+                containerColor = cs.surfaceContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Tab(
+                    selected = activeTab == GroupDetailTab.OVERVIEW,
+                    onClick = { activeTab = GroupDetailTab.OVERVIEW },
+                    text = { Text(stringResource(R.string.group_tab_overview)) },
+                    modifier = Modifier.testTag("group_tab_overview"),
+                )
+                Tab(
+                    selected = activeTab == GroupDetailTab.NOTICES,
+                    onClick = { activeTab = GroupDetailTab.NOTICES },
+                    text = { Text(stringResource(R.string.group_tab_notices)) },
+                    modifier = Modifier.testTag("group_tab_notices"),
+                )
+                Tab(
+                    selected = activeTab == GroupDetailTab.MEMBERS,
+                    onClick = { activeTab = GroupDetailTab.MEMBERS },
+                    text = { Text(stringResource(R.string.group_tab_members)) },
+                    modifier = Modifier.testTag("group_tab_members"),
                 )
             }
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item(key = "grp_actions") {
-                    ThemedToolPanel(
-                        title = profile?.memberTitle?.ifBlank { null } ?: "Group Membership",
-                        subtitle = if (profile != null) {
-                            "${profile.memberCount} members · ${profile.roleCount} roles · " +
-                                if (profile.openEnrollment) "Open enrollment" else "Invite only"
-                        } else {
-                            "Fetching group charter & roster stats…"
-                        },
-                    ) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            ThemedHudChip(
-                                label = if (isActive) "Clear Tag" else "Activate Tag",
-                                icon = Icons.Filled.Badge,
-                                checked = isActive,
-                                onClick = {
-                                    host.session.activateGroup(if (isActive) null else current.id)
+                when (activeTab) {
+                    GroupDetailTab.OVERVIEW -> {
+                        item(key = "grp_role_card") {
+                            GroupActiveRoleCard(
+                                activeRoleTitle = activeRoleTitle,
+                                roleCount = totalRolesCount,
+                                canSendNotices = canSendNotices,
+                                canInvite = canInvite,
+                                onPostNotice = { showPostNoticeFor = current },
+                                onInviteMember = {
+                                    runCatching {
+                                        if (groupRoles.isEmpty()) host.session.requestGroupRoles(current.id)
+                                    }
+                                    showInviteFor = current
                                 },
-                                modifier = Modifier.testTag("group_activate_tag"),
-                            )
-                            ThemedHudChip(
-                                label = "Group Chat",
-                                icon = Icons.AutoMirrored.Filled.Chat,
-                                checked = current.id in activeSessions,
-                                onClick = { host.groupTarget.value = current.id to current.name },
-                                modifier = Modifier.testTag("group_open_chat_${current.id}"),
-                            )
-                            ThemedHudChip(
-                                label = "Leave Group",
-                                icon = Icons.AutoMirrored.Filled.ExitToApp,
-                                accent = cs.error,
-                                onClick = { confirmLeave = current },
-                                modifier = Modifier.testTag("group_leave_button"),
                             )
                         }
-                        if (profile != null && profile.charter.isNotBlank()) {
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                            ThemedSectionTitle("Charter")
-                            Text(profile.charter, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
 
-                if (groupLiveNotices.isNotEmpty()) {
-                    item(key = "grp_live_notice_cards_hdr") {
-                        ThemedSectionTitle("Received Notices (${groupLiveNotices.size})")
-                    }
-                    items(groupLiveNotices, key = { "detail_notice_${it.id}" }) { notice ->
-                        GroupNoticeCard(notice = notice, host = host, showGroupName = false)
-                    }
-                }
-
-                if (liveBodies.isNotEmpty()) {
-                    item(key = "grp_opened_notices") {
-                        ThemedSectionTitle("Opened & Live Notices")
-                    }
-                    items(liveBodies.take(10), key = { "${it.receivedAt}_${it.subject}" }) { msg ->
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = cs.secondaryContainer.copy(alpha = 0.45f),
-                            border = BorderStroke(1.dp, cs.outlineVariant),
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                        item(key = "grp_titles_picker") {
+                            ThemedToolPanel(
+                                title = stringResource(R.string.group_role_title_section),
+                                subtitle = activeRoleTitle,
                             ) {
-                                Text(msg.subject, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Text(stringResource(R.string.social_info_from_sender, msg.fromName), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                                Text(msg.message, style = MaterialTheme.typography.bodySmall)
+                                if (groupTitles.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.group_role_title_loading),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                } else {
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        groupTitles.forEach { roleTitle ->
+                                            val label = roleTitle.title.ifBlank { "—" }
+                                            ThemedHudChip(
+                                                label = label,
+                                                icon = Icons.Filled.Badge,
+                                                selected = roleTitle.selected,
+                                                onClick = {
+                                                    runCatching {
+                                                        host.session.updateGroupTitle(current.id, roleTitle.roleId)
+                                                    }
+                                                },
+                                                modifier = Modifier.testTag("group_title_${roleTitle.roleId}"),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item(key = "grp_preferences") {
+                            ThemedToolPanel(
+                                title = stringResource(R.string.group_preferences_title),
+                                subtitle = stringResource(R.string.group_preferences_subtitle),
+                            ) {
+                                GroupPreferenceToggleRow(
+                                    label = stringResource(R.string.group_pref_receive_notices),
+                                    description = stringResource(R.string.group_pref_receive_notices_desc),
+                                    checked = current.acceptNotices,
+                                    onCheckedChange = { enabled ->
+                                        runCatching {
+                                            host.session.setGroupAcceptNotices(
+                                                groupId = current.id,
+                                                acceptNotices = enabled,
+                                                listInProfile = current.listInProfile,
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("group_toggle_receive_notices"),
+                                )
+                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                GroupPreferenceToggleRow(
+                                    label = stringResource(R.string.group_pref_show_in_profile),
+                                    description = stringResource(R.string.group_pref_show_in_profile_desc),
+                                    checked = current.listInProfile,
+                                    onCheckedChange = { visible ->
+                                        runCatching {
+                                            host.session.setGroupAcceptNotices(
+                                                groupId = current.id,
+                                                acceptNotices = current.acceptNotices,
+                                                listInProfile = visible,
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("group_toggle_show_in_profile"),
+                                )
+                            }
+                        }
+
+                        if (profile != null && profile.charter.isNotBlank()) {
+                            item(key = "grp_charter") {
+                                ThemedToolPanel(title = stringResource(R.string.group_charter_section)) {
+                                    Text(profile.charter, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+
+                        item(key = "grp_leave_section") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                ThemedHudChip(
+                                    label = stringResource(R.string.group_action_leave),
+                                    icon = Icons.AutoMirrored.Filled.ExitToApp,
+                                    accent = cs.error,
+                                    onClick = { confirmLeave = current },
+                                    modifier = Modifier.testTag("group_leave_button"),
+                                )
                             }
                         }
                     }
-                }
 
-                item(key = "grp_notices_hdr") {
-                    ThemedSectionTitle("Group Notices (${archivedNotices.size})")
-                }
-                if (archivedNotices.isEmpty()) {
-                    item(key = "grp_no_notices") {
-                        Text(
-                            stringResource(R.string.social_info_no_archived_notices_returned_by),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
+                    GroupDetailTab.NOTICES -> {
+                        if (canSendNotices) {
+                            item(key = "grp_post_notice_cta") {
+                                ThemedButton(
+                                    onClick = { showPostNoticeFor = current },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("group_post_notice_button"),
+                                ) {
+                                    Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.group_action_post_notice))
+                                }
+                            }
+                        }
+
+                        if (groupLiveNotices.isNotEmpty()) {
+                            item(key = "grp_live_notice_cards_hdr") {
+                                ThemedSectionTitle("Received Notices (${groupLiveNotices.size})")
+                            }
+                            items(groupLiveNotices, key = { "detail_notice_${it.id}" }) { notice ->
+                                GroupNoticeCard(notice = notice, host = host, showGroupName = false)
+                            }
+                        }
+
+                        if (liveBodies.isNotEmpty()) {
+                            item(key = "grp_opened_notices") {
+                                ThemedSectionTitle("Opened & Live Notices")
+                            }
+                            items(liveBodies.take(10), key = { "${it.receivedAt}_${it.subject}" }) { msg ->
+                                Surface(
+                                    shape = MaterialTheme.shapes.small,
+                                    color = cs.secondaryContainer.copy(alpha = 0.45f),
+                                    border = BorderStroke(1.dp, cs.outlineVariant),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(msg.subject, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        Text(stringResource(R.string.social_info_from_sender, msg.fromName), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                        Text(msg.message, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+
+                        item(key = "grp_notices_hdr") {
+                            ThemedSectionTitle("Group Notices (${archivedNotices.size})")
+                        }
+                        if (archivedNotices.isEmpty()) {
+                            item(key = "grp_no_notices") {
+                                Text(
+                                    stringResource(R.string.social_info_no_archived_notices_returned_by),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            items(archivedNotices, key = { it.noticeId }) { n ->
+                                Surface(
+                                    shape = MaterialTheme.shapes.small,
+                                    color = cs.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { host.session.requestGroupNoticeBody(n.noticeId) },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(Icons.Filled.Campaign, contentDescription = null, tint = cs.primary)
+                                        Column(Modifier.weight(1f)) {
+                                            Text(n.subject.ifBlank { "(No Subject)" }, style = MaterialTheme.typography.bodyMedium)
+                                            Text(
+                                                stringResource(R.string.social_info_by_sender, n.fromName) +
+                                                    if (n.hasAttachment) stringResource(R.string.social_info_has_attachment_suffix) else "",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.onSurfaceVariant,
+                                            )
+                                        }
+                                        Text(stringResource(R.string.social_info_read), style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                                    }
+                                }
+                            }
+                        }
                     }
-                } else {
-                    items(archivedNotices, key = { it.noticeId }) { n ->
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = cs.surfaceContainerLow,
-                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { host.session.requestGroupNoticeBody(n.noticeId) },
-                        ) {
+
+                    GroupDetailTab.MEMBERS -> {
+                        item(key = "grp_members_role_card") {
+                            GroupActiveRoleCard(
+                                activeRoleTitle = activeRoleTitle,
+                                roleCount = totalRolesCount,
+                                canSendNotices = canSendNotices,
+                                canInvite = canInvite,
+                                onPostNotice = { showPostNoticeFor = current },
+                                onInviteMember = { showInviteFor = current },
+                            )
+                        }
+
+                        item(key = "grp_members_search") {
+                            val searchHint = if (totalMembersCount > 0) {
+                                pluralStringResource(R.plurals.group_search_members_hint, totalMembersCount, totalMembersCount)
+                            } else {
+                                stringResource(R.string.group_search_members_generic)
+                            }
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(Icons.Filled.Campaign, contentDescription = null, tint = cs.primary)
-                                Column(Modifier.weight(1f)) {
-                                    Text(n.subject.ifBlank { "(No Subject)" }, style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        stringResource(R.string.social_info_by_sender, n.fromName) +
-                                            if (n.hasAttachment) stringResource(R.string.social_info_has_attachment_suffix) else "",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
+                                ThemedTextField(
+                                    value = memberSearch,
+                                    onValueChange = { memberSearch = it },
+                                    placeholder = { Text(searchHint) },
+                                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                    trailingIcon = {
+                                        Box {
+                                            IconButton(
+                                                onClick = { roleFilterExpanded = true },
+                                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.Tune,
+                                                    contentDescription = stringResource(R.string.group_filter_roles_cd),
+                                                    tint = if (selectedRoleFilter != null) cs.primary else cs.onSurfaceVariant,
+                                                )
+                                            }
+                                            DropdownMenu(
+                                                expanded = roleFilterExpanded,
+                                                onDismissRequest = { roleFilterExpanded = false },
+                                            ) {
+                                                DropdownMenuItem(
+                                                    text = { Text(stringResource(R.string.group_filter_role_all)) },
+                                                    onClick = {
+                                                        selectedRoleFilter = null
+                                                        roleFilterExpanded = false
+                                                    },
+                                                )
+                                                val roleTitles = (
+                                                    groupRoles.map { it.title.ifBlank { it.name } } +
+                                                        membersState.members.map { it.title }
+                                                    ).filter { it.isNotBlank() }.distinct().sorted()
+                                                roleTitles.forEach { roleLabel ->
+                                                    DropdownMenuItem(
+                                                        text = { Text(roleLabel) },
+                                                        onClick = {
+                                                            selectedRoleFilter = roleLabel
+                                                            roleFilterExpanded = false
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    },
+                                    singleLine = true,
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .worldTextInputFocus(host.worldInput)
+                                        .testTag("group_member_search_input"),
+                                )
+                            }
+                        }
+
+                        if (ejectError != null) {
+                            item(key = "grp_eject_error") {
+                                Text(
+                                    text = ejectError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.error,
+                                )
+                            }
+                        }
+
+                        val query = memberSearch.trim().lowercase()
+                        val filteredMembers = membersState.members.filter { member ->
+                            val resolvedName = knownNames[member.agentId].orEmpty()
+                            val roleLabel = member.title.ifBlank {
+                                if (member.isOwner) "Owner" else ""
+                            }
+                            val matchesQuery = query.isEmpty() ||
+                                resolvedName.lowercase().contains(query) ||
+                                roleLabel.lowercase().contains(query) ||
+                                member.agentId.toString().lowercase().contains(query)
+                            val matchesRole = selectedRoleFilter == null ||
+                                roleLabel.equals(selectedRoleFilter, ignoreCase = true)
+                            matchesQuery && matchesRole
+                        }
+                        val displayedMembers = filteredMembers.take(visibleMemberLimit)
+
+                        if (membersState.loading && membersState.members.isEmpty()) {
+                            item(key = "grp_members_loading") {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    LinkpointLoadingState(
+                                        layout = LinkpointLoadingLayout.Inline,
+                                        size = 20.dp,
+                                        label = stringResource(R.string.group_members_loading),
                                     )
                                 }
-                                Text(stringResource(R.string.social_info_read), style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                            }
+                        } else if (filteredMembers.isEmpty()) {
+                            item(key = "grp_members_empty") {
+                                Text(
+                                    text = stringResource(R.string.group_members_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                )
+                            }
+                        } else {
+                            items(displayedMembers, key = { "member_${it.agentId}" }) { member ->
+                                val resolvedName = knownNames[member.agentId]?.ifBlank { null } ?: "—"
+                                val roleDisplay = member.title.ifBlank {
+                                    if (member.isOwner) stringResource(R.string.group_member_owner_badge) else "—"
+                                }
+                                val statusDisplay = member.onlineStatus.ifBlank {
+                                    stringResource(R.string.group_member_status_unknown)
+                                }
+                                val canEjectThisMember = canEject && !member.isOwner && member.agentId != host.session.selfId
+                                GroupMemberCard(
+                                    displayName = resolvedName,
+                                    subtitle = "$roleDisplay · $statusDisplay",
+                                    canEject = canEjectThisMember,
+                                    onEject = { confirmEject = current to member },
+                                )
+                            }
+
+                            val remainingTotal = maxOf(filteredMembers.size, totalMembersCount)
+                            if (displayedMembers.size < filteredMembers.size || membersState.loading) {
+                                item(key = "grp_members_load_more") {
+                                    ThemedButton(
+                                        onClick = { visibleMemberLimit += 20 },
+                                        enabled = displayedMembers.size < filteredMembers.size,
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        Text(
+                                            stringResource(
+                                                R.string.group_members_load_more,
+                                                displayedMembers.size,
+                                                remainingTotal,
+                                            ),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
+                }
+            }
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cs.surfaceContainer)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ThemedButton(
+                    onClick = { host.groupTarget.value = current.id to current.name },
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_open_chat_${current.id}"),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.group_action_group_chat))
+                }
+                ThemedButton(
+                    onClick = { host.session.activateGroup(if (isActive) null else current.id) },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_activate_tag"),
+                ) {
+                    Icon(
+                        if (isActive) Icons.AutoMirrored.Filled.LabelOff else Icons.Filled.Badge,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        stringResource(
+                            if (isActive) R.string.group_action_clear_tag else R.string.group_action_activate_tag,
+                        ),
+                    )
                 }
             }
         }
@@ -2356,7 +3095,8 @@ fun GroupsScreen(host: ViewerHost) {
                         border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedGroup = g }
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { selectedGroup = g }
                             .testTag("group_row_${g.id}"),
                     ) {
                         Row(
@@ -2475,6 +3215,551 @@ fun GroupsScreen(host: ViewerHost) {
             },
         )
     }
+
+    showPostNoticeFor?.let { grp ->
+        PostGroupNoticeDialog(
+            host = host,
+            group = grp,
+            onDismiss = { showPostNoticeFor = null },
+        )
+    }
+
+    showInviteFor?.let { grp ->
+        InviteGroupMemberDialog(
+            host = host,
+            group = grp,
+            roles = rolesMap[grp.id].orEmpty(),
+            onDismiss = { showInviteFor = null },
+        )
+    }
+
+    confirmEject?.let { (grp, member) ->
+        val memberName = knownNames[member.agentId]?.ifBlank { null } ?: member.agentId.toString().take(8)
+        val failedCopy = stringResource(R.string.group_eject_failed)
+        AlertDialog(
+            onDismissRequest = { confirmEject = null },
+            title = { Text(stringResource(R.string.group_eject_confirm_title, memberName)) },
+            text = { Text(stringResource(R.string.group_eject_confirm_body, memberName, grp.name)) },
+            confirmButton = {
+                ThemedButton(
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.error,
+                        contentColor = cs.onError,
+                    ),
+                    onClick = {
+                        confirmEject = null
+                        ejectError = null
+                        uiScope.launch {
+                            val ok = runCatching {
+                                host.session.ejectGroupMember(grp.id, member.agentId)
+                            }.getOrDefault(false)
+                            if (!ok) {
+                                ejectError = failedCopy
+                            }
+                        }
+                    },
+                ) { Text(stringResource(R.string.group_eject_confirm_action)) }
+            },
+            dismissButton = {
+                ThemedButton(onClick = { confirmEject = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun GroupActiveRoleCard(
+    activeRoleTitle: String,
+    roleCount: Int,
+    canSendNotices: Boolean,
+    canInvite: Boolean,
+    onPostNotice: () -> Unit,
+    onInviteMember: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.group_active_role_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = activeRoleTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (roleCount > 0) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, cs.outlineVariant),
+                    ) {
+                        Text(
+                            text = pluralStringResource(R.plurals.group_role_count_badge, roleCount, roleCount),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.primary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+            if (canSendNotices || canInvite) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (canSendNotices) {
+                        ThemedButton(
+                            onClick = onPostNotice,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("group_card_post_notice"),
+                        ) {
+                            Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.group_action_post_notice), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (canInvite) {
+                        ThemedButton(
+                            onClick = onInviteMember,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("group_card_invite_member"),
+                        ) {
+                            Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.group_action_invite_member), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupPreferenceToggleRow(
+    label: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text = label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(text = description, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+        }
+        ThemedSwitch(
+            checked = checked,
+            onCheckedChange = null,
+        )
+    }
+}
+
+@Composable
+private fun GroupMemberCard(
+    displayName: String,
+    subtitle: String,
+    canEject: Boolean,
+    onEject: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val initials = remember(displayName) {
+        val parts = displayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        when {
+            parts.size >= 2 -> "${parts[0].first().uppercaseChar()}${parts[1].first().uppercaseChar()}"
+            parts.size == 1 && parts[0] != "—" -> parts[0].take(2).uppercase()
+            else -> "?"
+        }
+    }
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(cs.secondaryContainer, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = initials,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSecondaryContainer,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (canEject) {
+                ThemedButton(
+                    onClick = onEject,
+                    variant = ThemedButtonVariant.TEXT,
+                    colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.group_action_eject))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PostGroupNoticeDialog(
+    host: ViewerHost,
+    group: GroupInfo,
+    onDismiss: () -> Unit,
+) {
+    val inv by host.session.inventory.collectAsState()
+    val attachableItems = remember(inv.items) {
+        inv.items.values.flatten().sortedBy { it.name.lowercase() }.take(100)
+    }
+    var subject by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var selectedItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var pickerExpanded by remember { mutableStateOf(false) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+    val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
+    val cs = MaterialTheme.colorScheme
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.group_post_notice_title)) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ThemedTextField(
+                    value = subject,
+                    onValueChange = {
+                        subject = it
+                        validationError = null
+                    },
+                    label = { Text(stringResource(R.string.group_post_notice_subject)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
+                )
+                ThemedTextField(
+                    value = body,
+                    onValueChange = { body = it },
+                    label = { Text(stringResource(R.string.group_post_notice_body)) },
+                    minLines = 3,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
+                )
+                Text(
+                    text = stringResource(R.string.group_post_notice_attachment_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = selectedItem?.name ?: stringResource(R.string.group_post_notice_attachment_none),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selectedItem != null) {
+                        ThemedButton(onClick = { selectedItem = null }, variant = ThemedButtonVariant.TEXT) {
+                            Text(stringResource(R.string.group_post_notice_clear_attachment))
+                        }
+                    }
+                    Box {
+                        ThemedButton(
+                            onClick = { pickerExpanded = true },
+                            enabled = attachableItems.isNotEmpty(),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.group_post_notice_pick_attachment))
+                        }
+                        DropdownMenu(
+                            expanded = pickerExpanded,
+                            onDismissRequest = { pickerExpanded = false },
+                        ) {
+                            attachableItems.forEach { item ->
+                                DropdownMenuItem(
+                                    text = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    onClick = {
+                                        selectedItem = item
+                                        pickerExpanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (attachableItems.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.group_post_notice_no_items),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                if (validationError != null) {
+                    Text(
+                        text = validationError.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = {
+                    if (subject.trim().isEmpty()) {
+                        validationError = emptySubjectMsg
+                    } else {
+                        runCatching {
+                            host.session.sendGroupNotice(
+                                groupId = group.id,
+                                subject = subject,
+                                body = body,
+                                attachment = selectedItem,
+                            )
+                        }
+                        onDismiss()
+                    }
+                },
+            ) { Text(stringResource(R.string.group_post_notice_send)) }
+        },
+        dismissButton = {
+            ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun InviteGroupMemberDialog(
+    host: ViewerHost,
+    group: GroupInfo,
+    roles: List<GroupRoleData>,
+    onDismiss: () -> Unit,
+) {
+    val friends by host.session.friends.collectAsState()
+    val nearby by host.session.nearby.collectAsState()
+    val gridSearch by host.session.gridSearch.collectAsState()
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedInvitee by remember { mutableStateOf<Pair<UUID, String>?>(null) }
+    var selectedRoleId by remember { mutableStateOf(Messages.NULL_UUID) }
+    var roleMenuExpanded by remember { mutableStateOf(false) }
+    val cs = MaterialTheme.colorScheme
+
+    val candidates = remember(friends, nearby, gridSearch.people, searchQuery) {
+        val map = LinkedHashMap<UUID, String>()
+        gridSearch.people.forEach { p ->
+            val fullName = listOf(p.firstName, p.lastName).filter { it.isNotBlank() }.joinToString(" ")
+            if (fullName.isNotBlank()) map[p.agentId] = fullName
+        }
+        friends.forEach { f ->
+            val name = f.name?.ifBlank { null } ?: return@forEach
+            map.putIfAbsent(f.id, name)
+        }
+        nearby.forEach { av ->
+            val name = av.name?.ifBlank { null } ?: return@forEach
+            map.putIfAbsent(av.id, name)
+        }
+        val q = searchQuery.trim().lowercase()
+        map.entries
+            .filter { q.isEmpty() || it.value.lowercase().contains(q) }
+            .map { it.key to it.value }
+            .take(30)
+    }
+
+    val selectedRoleLabel = roles.firstOrNull { it.roleId == selectedRoleId }?.name?.ifBlank { null }
+        ?: stringResource(R.string.group_invite_role_everyone)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.group_invite_title)) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text(stringResource(R.string.group_invite_search_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
+                    )
+                    ThemedButton(
+                        onClick = {
+                            if (searchQuery.trim().length >= 2) {
+                                runCatching { host.session.searchPeople(searchQuery.trim()) }
+                            }
+                        },
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.group_invite_search_action))
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.group_invite_role_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Box {
+                        ThemedButton(onClick = { roleMenuExpanded = true }, variant = ThemedButtonVariant.OUTLINED) {
+                            Text(selectedRoleLabel)
+                        }
+                        DropdownMenu(
+                            expanded = roleMenuExpanded,
+                            onDismissRequest = { roleMenuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.group_invite_role_everyone)) },
+                                onClick = {
+                                    selectedRoleId = Messages.NULL_UUID
+                                    roleMenuExpanded = false
+                                },
+                            )
+                            roles.filter { it.roleId != Messages.NULL_UUID }.forEach { role ->
+                                DropdownMenuItem(
+                                    text = { Text(role.name.ifBlank { role.title }) },
+                                    onClick = {
+                                        selectedRoleId = role.roleId
+                                        roleMenuExpanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (candidates.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.group_invite_candidates_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        candidates.forEach { (id, name) ->
+                            val isSelected = selectedInvitee?.first == id
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = if (isSelected) cs.primaryContainer.copy(alpha = 0.5f) else cs.surfaceContainerLow,
+                                border = BorderStroke(1.dp, if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable { selectedInvitee = id to name },
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                enabled = selectedInvitee != null,
+                onClick = {
+                    val target = selectedInvitee ?: return@ThemedButton
+                    runCatching {
+                        host.session.inviteGroupMember(
+                            groupId = group.id,
+                            inviteeId = target.first,
+                            roleId = selectedRoleId,
+                        )
+                    }
+                    onDismiss()
+                },
+            ) { Text(stringResource(R.string.group_invite_send)) }
+        },
+        dismissButton = {
+            ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
 }
 
 /**
