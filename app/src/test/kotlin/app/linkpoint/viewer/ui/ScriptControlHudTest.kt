@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.net.AgentControl
+import app.linkpoint.viewer.input.InputAxesState
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,6 +75,67 @@ class ScriptControlHudTest {
     }
 
     @Test
+    fun activeZoomRateSuppressesRightTriggerOnlyWhenRightTriggerActsAsPrimaryFire() {
+        val none = ScriptControlState.NONE
+        val steeringOnly = ScriptControlState(capturedMask = AgentControl.AT_POS or AgentControl.YAW_POS)
+        val lbuttonCapture = ScriptControlState(capturedMask = AgentControl.LBUTTON_DOWN)
+        val mlButtonCapture = ScriptControlState(capturedMask = AgentControl.ML_LBUTTON_DOWN)
+
+        val r2OnlyAxes = InputAxesState(
+            zoomDelta = 0.85f,
+            zoomDeltaWithoutRightTrigger = 0f,
+            rightTriggerPressed = true,
+        )
+        val r2AndL2Axes = InputAxesState(
+            zoomDelta = 0.1f,
+            zoomDeltaWithoutRightTrigger = -0.75f,
+            rightTriggerPressed = true,
+        )
+        val keyboardZoomAxes = InputAxesState(
+            zoomDelta = 1f,
+            zoomDeltaWithoutRightTrigger = 1f,
+        )
+
+        // Normal third-person exploration and steering-only capture preserve R2 zoom-in.
+        assertEquals(0.85f, resolveActiveZoomRate(r2OnlyAxes, uiZoom = 0f, isMouselook = false, scriptControls = none), 1e-4f)
+        assertEquals(
+            0.85f,
+            resolveActiveZoomRate(r2OnlyAxes, uiZoom = 0f, isMouselook = false, scriptControls = steeringOnly),
+            1e-4f,
+        )
+
+        // Mouselook and script button capture suppress R2 zoom-in and fall back to HUD uiZoom.
+        assertEquals(0f, resolveActiveZoomRate(r2OnlyAxes, uiZoom = 0f, isMouselook = true, scriptControls = none), 1e-4f)
+        assertEquals(
+            0f,
+            resolveActiveZoomRate(r2OnlyAxes, uiZoom = 0f, isMouselook = false, scriptControls = lbuttonCapture),
+            1e-4f,
+        )
+        assertEquals(
+            0f,
+            resolveActiveZoomRate(r2OnlyAxes, uiZoom = 0f, isMouselook = false, scriptControls = mlButtonCapture),
+            1e-4f,
+        )
+        assertEquals(
+            -1f,
+            resolveActiveZoomRate(r2OnlyAxes, uiZoom = -1f, isMouselook = false, scriptControls = lbuttonCapture),
+            1e-4f,
+        )
+
+        // L2 zoom-out and keyboard zoom remain active in Mouselook and script button capture.
+        assertEquals(
+            -0.75f,
+            resolveActiveZoomRate(r2AndL2Axes, uiZoom = 0f, isMouselook = true, scriptControls = none),
+            1e-4f,
+        )
+        assertEquals(
+            1f,
+            resolveActiveZoomRate(keyboardZoomAxes, uiZoom = 0f, isMouselook = false, scriptControls = lbuttonCapture),
+            1e-4f,
+        )
+    }
+
+    @Test
     fun worldScreenWiresReleaseKeysChipAndContextualFireButtonWithAccessibilityAndStringResources() {
         val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
 
@@ -108,6 +171,26 @@ class ScriptControlHudTest {
         assertTrue(
             "Movement loop must pass primaryFire into host.session.setMovement",
             world.contains("primaryFire = primaryFireActive"),
+        )
+        assertTrue(
+            "Movement loop must resolve zoom rate through resolveActiveZoomRate",
+            world.contains("val activeZoomRate = resolveActiveZoomRate("),
+        )
+        val fireButtonBody = world.substringAfter("private fun ContextualFireButton(")
+            .substringBefore("internal fun resolveSitTargetId(")
+        assertTrue(
+            "ContextualFireButton must delegate to ThemedHoldActionButton",
+            fireButtonBody.contains("ThemedHoldActionButton("),
+        )
+        val accessibleControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt")
+        val holdButtonBody = accessibleControls.substringAfter("fun ThemedHoldActionButton(")
+        assertTrue(
+            "ThemedHoldActionButton must consume pointer down and tracked pointer events for down.id",
+            holdButtonBody.contains("val down = awaitFirstDown(requireUnconsumed = false)") &&
+                holdButtonBody.contains("down.consume()") &&
+                holdButtonBody.contains("val event = awaitPointerEvent()") &&
+                holdButtonBody.contains("event.changes.firstOrNull { it.id == down.id }") &&
+                holdButtonBody.contains("change.consume()"),
         )
     }
 }

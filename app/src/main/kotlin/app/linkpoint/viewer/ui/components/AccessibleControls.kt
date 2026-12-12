@@ -11,7 +11,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -2012,12 +2011,20 @@ fun ThemedHoldActionButton(
             )
             .pointerInput(pointerInputKey) {
                 awaitEachGesture {
-                    val _ = awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
                     if (!currentEnabled) return@awaitEachGesture
                     pointerHeld = true
                     currentOnHoldStart()
                     try {
-                        val _ = waitForUpOrCancellation()
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            change.consume()
+                            if (!change.pressed) {
+                                break
+                            }
+                        }
                     } finally {
                         pointerHeld = false
                         currentOnHoldEnd()
