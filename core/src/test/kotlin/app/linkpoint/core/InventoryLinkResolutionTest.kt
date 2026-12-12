@@ -221,7 +221,7 @@ class InventoryLinkResolutionTest {
             mfaHash = null,
             raw = emptyMap(),
         )
-        val session = ViewerSession(http = http, scope = scope)
+        val session = ViewerSession(http = http, scope = scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(login)
             val capDeadline = System.currentTimeMillis() + 3000
