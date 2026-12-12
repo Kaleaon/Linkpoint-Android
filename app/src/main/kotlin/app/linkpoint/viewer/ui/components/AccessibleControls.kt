@@ -8,6 +8,10 @@ import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,9 +60,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -71,6 +80,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
@@ -88,6 +98,7 @@ import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import java.util.Locale
 import java.util.UUID
 import java.util.WeakHashMap
@@ -971,6 +982,80 @@ fun NonModalPanelFocusEffect(
         }
     }
 }
+
+/**
+ * Draws a WCAG 2.2 SC 2.4.7 / SC 1.4.11 / SC 2.4.13 two-color focus indicator (2 dp primary ring
+ * backed by a 1 dp contrasting halo per Techniques G195 & C40) in the content draw phase when
+ * [interactionSource] reports focus. Drawing via [drawWithContent] avoids layout shifts and
+ * prevents clipping inside fixed-height rows.
+ */
+fun Modifier.linkpointFocusRing(
+    interactionSource: InteractionSource,
+    shape: Shape? = null,
+    ringWidth: Dp = 2.dp,
+    haloWidth: Dp = 1.dp,
+): Modifier = composed {
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val look = LocalLinkpointLook.current
+    val resolvedShape = shape ?: look.tileShape
+    drawWithContent {
+        drawContent()
+        if (isFocused) {
+            val ringPx = ringWidth.toPx()
+            val haloPx = haloWidth.toPx()
+            val outline = resolvedShape.createOutline(size, layoutDirection, this)
+            drawOutline(
+                outline = outline,
+                color = look.focusRingHaloColor,
+                style = Stroke(width = ringPx + haloPx * 2f),
+            )
+            drawOutline(
+                outline = outline,
+                color = look.focusRingColor,
+                style = Stroke(width = ringPx),
+            )
+        }
+    }
+}
+
+/**
+ * Makes a non-clickable interactive surface or custom control keyboard/D-pad/Switch-Access
+ * focusable with a contrast-verified two-color focus ring (WCAG 2.2 SC 2.4.7, SC 1.4.11, F78).
+ */
+fun Modifier.linkpointFocusable(
+    shape: Shape? = null,
+    enabled: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
+    ringWidth: Dp = 2.dp,
+    haloWidth: Dp = 1.dp,
+): Modifier = composed {
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    this
+        .linkpointFocusRing(
+            interactionSource = resolvedInteractionSource,
+            shape = shape,
+            ringWidth = ringWidth,
+            haloWidth = haloWidth,
+        )
+        .focusable(
+            enabled = enabled,
+            interactionSource = resolvedInteractionSource,
+        )
+}
+
+/**
+ * Focus-managed panel or overlay heading composing [focusRequester], [linkpointFocusable], and
+ * `semantics { heading() }` so initial focus landings from [NonModalPanelFocusEffect] and Tab
+ * navigation always display a visible focus ring (WCAG 2.2 SC 2.4.3, SC 2.4.7).
+ */
+fun Modifier.linkpointFocusableHeader(
+    focusRequester: FocusRequester,
+    shape: Shape? = null,
+    enabled: Boolean = true,
+): Modifier = this
+    .focusRequester(focusRequester)
+    .linkpointFocusable(shape = shape, enabled = enabled)
+    .semantics { heading() }
 
 /**
  * Attaches Android Autofill [ContentType] semantics to a form input (WCAG 2.2 SC 1.3.5).

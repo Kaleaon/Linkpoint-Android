@@ -91,6 +91,8 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun lookResolverEnforcesWcagContrastAcrossAll56PalettesBy17LayoutPacks() {
+        assertEquals(62, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
                 val tag = "${palette.key} × ${layout.key}"
@@ -121,6 +123,10 @@ class LookTokenAndControlContractTest {
                 assertMinContrast("$tag inputFocusedBorder vs inputContainer", resolved.inputFocusedBorder, resolved.inputContainer, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag inputUnfocusedBorder vs inputContainer", resolved.inputUnfocusedBorder, resolved.inputContainer, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag controlBorder vs cardSurface", resolved.controlBorder, resolved.cardSurface, ColorContrast.WCAG_AA_CHROME)
+                assertMinContrast("$tag focusRingColor vs cardSurface", resolved.focusRingColor, resolved.cardSurface, ColorContrast.WCAG_AA_CHROME)
+                assertMinContrast("$tag focusRingHaloColor vs focusRingColor", resolved.focusRingHaloColor, resolved.focusRingColor, ColorContrast.WCAG_AA_CHROME)
+                assertTwoColorFocusContrast("$tag focusRing pair vs panelSurface", resolved.focusRingColor, resolved.focusRingHaloColor, resolved.panelSurface, ColorContrast.WCAG_AA_CHROME)
+                assertTwoColorFocusContrast("$tag focusRing pair vs headerBackground", resolved.focusRingColor, resolved.focusRingHaloColor, resolved.headerBackground, ColorContrast.WCAG_AA_CHROME)
             }
         }
     }
@@ -217,6 +223,23 @@ class LookTokenAndControlContractTest {
         assertTrue(
             "$label contrast ratio ${"%.2f".format(ratio)}:1 is below ${"%.1f".format(minRatio)}:1",
             ratio >= minRatio - 0.01,
+        )
+    }
+
+    private fun assertTwoColorFocusContrast(
+        label: String,
+        ring: androidx.compose.ui.graphics.Color,
+        halo: androidx.compose.ui.graphics.Color,
+        bg: androidx.compose.ui.graphics.Color,
+        minRatio: Double,
+    ) {
+        val bestRatio = maxOf(
+            ColorContrast.contrastRatio(ring, bg),
+            ColorContrast.contrastRatio(halo, bg),
+        )
+        assertTrue(
+            "$label best two-color contrast ratio ${"%.2f".format(bestRatio)}:1 is below ${"%.1f".format(minRatio)}:1",
+            bestRatio >= minRatio - 0.01,
         )
     }
 }

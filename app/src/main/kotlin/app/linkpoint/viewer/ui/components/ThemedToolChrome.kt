@@ -5,7 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -777,15 +775,13 @@ fun ThemedToolPanel(
                         color = style.titleColor,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .then(
-                                if (headerFocusRequester != null) {
-                                    Modifier.focusRequester(headerFocusRequester).focusable()
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .semantics { heading() },
+                        modifier = Modifier.then(
+                            if (headerFocusRequester != null) {
+                                Modifier.linkpointFocusableHeader(headerFocusRequester)
+                            } else {
+                                Modifier.semantics { heading() }
+                            },
+                        ),
                     )
                     if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER) {
                         Text(

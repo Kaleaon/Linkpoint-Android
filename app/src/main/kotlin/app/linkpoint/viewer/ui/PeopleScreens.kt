@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -99,6 +98,7 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import coil3.compose.AsyncImage
 import java.util.UUID
@@ -1131,7 +1131,7 @@ fun RadarScreen(host: ViewerHost) {
                         Modifier
                             .fillMaxSize()
                             .testTag("radar_canvas")
-                            .focusable()
+                            .linkpointFocusable(shape = radarShape)
                             .onKeyEvent { event ->
                                 RadarAccessibility.handleRadarKeyEvent(
                                     key = event.key,

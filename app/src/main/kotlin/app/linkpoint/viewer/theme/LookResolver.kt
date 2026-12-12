@@ -81,6 +81,9 @@ data class ResolvedLook(
     val controlThumbOn: Color,
     val controlThumbOff: Color,
     val controlBorder: Color,
+    // Focus indicator tokens (WCAG 2.2 SC 2.4.7 / SC 1.4.11 / Techniques G195 & C40)
+    val focusRingColor: Color,
+    val focusRingHaloColor: Color,
     // Spacing & typography flags
     val listSpacing: Dp,
     val controlBorderWidth: Dp,
@@ -129,49 +132,68 @@ object LookResolver {
     /** Resolves card shape for the given [LayoutPack] and [LayoutLook]. */
     fun cardShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
         CardStyle.FLAT -> RectangleShape
+
         CardStyle.CAP -> RoundedCornerShape(
             topStart = 0.dp,
             bottomStart = 0.dp,
             topEnd = layout.cornerMedium,
             bottomEnd = layout.cornerMedium,
         )
+
         CardStyle.CHAMFER -> CutCornerShape(layout.cornerMedium.coerceAtLeast(6.dp))
+
         CardStyle.BOX -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+
         CardStyle.RULE -> RoundedCornerShape(layout.cornerMedium)
+
         CardStyle.QUIET -> RoundedCornerShape(layout.cornerMedium)
+
         CardStyle.SOFT -> RoundedCornerShape(layout.cornerMedium)
+
         CardStyle.TONAL -> RoundedCornerShape(layout.cornerMedium)
     }
 
     /** Resolves panel shape for floating [ThemedToolPanel] containers. */
     fun panelShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
         CardStyle.FLAT -> RectangleShape
+
         CardStyle.CAP -> RoundedCornerShape(
             topStart = 24.dp,
             topEnd = 10.dp,
             bottomStart = 24.dp,
             bottomEnd = 10.dp,
         )
+
         CardStyle.CHAMFER -> CutCornerShape(8.dp)
+
         CardStyle.BOX -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+
         CardStyle.RULE -> RoundedCornerShape(layout.cornerMedium)
+
         CardStyle.QUIET -> RoundedCornerShape(layout.cornerMedium)
+
         CardStyle.SOFT -> RoundedCornerShape(layout.cornerLarge)
+
         CardStyle.TONAL -> RoundedCornerShape(layout.cornerLarge)
     }
 
     /** Resolves input field shape modeled on `look.js` and the Stitch LCARS mockup. */
     fun inputShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
         CardStyle.FLAT -> RectangleShape
+
         CardStyle.CAP -> RoundedCornerShape(
             topStart = 6.dp,
             bottomStart = 6.dp,
             topEnd = 999.dp,
             bottomEnd = 999.dp,
         )
+
         CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+
         CardStyle.BOX -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
+
         CardStyle.RULE, CardStyle.QUIET -> RoundedCornerShape(layout.cornerSmall.coerceAtLeast(2.dp))
+
         CardStyle.SOFT, CardStyle.TONAL -> RoundedCornerShape(layout.cornerSmall.coerceAtLeast(10.dp))
     }
 
@@ -202,27 +224,32 @@ object LookResolver {
                 val fg = ColorContrast.bestOnColor(bg, preferred, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
                 fg to bg
             }
+
             look.card == CardStyle.CHAMFER -> {
                 val bg = ColorContrast.blend(colorScheme.surfaceContainerLow, accentColor, 0.14f)
                 val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
                 fg to bg
             }
+
             look.card == CardStyle.BOX && layout.uppercaseHeaders -> {
                 val baseBg = if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainerHighest else colorScheme.background
                 val bg = ColorContrast.blend(baseBg, accentColor, 0.14f)
                 val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
                 fg to bg
             }
+
             look.head == HeadStyle.PIVOT -> {
                 val bg = if (look.card == CardStyle.FLAT) colorScheme.surface else colorScheme.surfaceContainerLow
                 val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
                 fg to bg
             }
+
             look.card == CardStyle.SOFT || look.card == CardStyle.TONAL -> {
                 val bg = ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.08f)
                 val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
                 fg to bg
             }
+
             else -> {
                 val bg = colorScheme.surfaceContainer
                 val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
@@ -315,6 +342,7 @@ object LookResolver {
         )
         val cardBorder = when (look.card) {
             CardStyle.FLAT, CardStyle.CAP, CardStyle.TONAL -> null
+
             CardStyle.BOX, CardStyle.CHAMFER, CardStyle.RULE, CardStyle.QUIET, CardStyle.SOFT ->
                 if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
         }
@@ -392,6 +420,7 @@ object LookResolver {
         }
         val segActiveFg = when (look.seg) {
             SegStyle.FILL -> chipActiveFg
+
             SegStyle.PIVOT, SegStyle.TEXT -> ColorContrast.ensureMinContrast(
                 colorScheme.primary,
                 colorScheme.surface,
@@ -455,6 +484,13 @@ object LookResolver {
             cardSurface,
             ColorContrast.WCAG_AA_CHROME,
         )
+        // Focus indicator tokens (WCAG 2.2 SC 2.4.7 / SC 1.4.11 / Techniques G195 & C40)
+        val (focusRingColor, focusRingHaloColor) = resolveFocusRingPair(
+            preferred = colorScheme.primary,
+            cardSurface = cardSurface,
+            panelSurface = panelSurface,
+            headerBackground = headerBg,
+        )
 
         return ResolvedLook(
             look = look,
@@ -511,11 +547,47 @@ object LookResolver {
             controlThumbOn = controlThumbOn,
             controlThumbOff = controlThumbOff,
             controlBorder = controlBorder,
+            focusRingColor = focusRingColor,
+            focusRingHaloColor = focusRingHaloColor,
             listSpacing = listSpacingFor(layout),
             controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp),
             uppercaseLabels = layout.uppercaseHeaders,
             measure = look.measure,
         )
+    }
+
+    /**
+     * Resolves a WCAG 2.2 Technique G195 / C40 two-color focus indicator pair
+     * (`focusRingColor`, `focusRingHaloColor`) such that:
+     * 1. `focusRingColor` meets `>= 3.0:1` ([ColorContrast.WCAG_AA_CHROME]) against [cardSurface]
+     *    (and against [panelSurface] and [headerBackground] whenever a single color can satisfy all three).
+     * 2. `focusRingHaloColor` meets `>= 3.0:1` against `focusRingColor`.
+     * 3. For every surface in `[cardSurface, panelSurface, headerBackground]`, the two-color
+     *    indicator guarantees `max(contrast(ring, bg), contrast(halo, bg)) >= 3.0:1`.
+     */
+    private fun resolveFocusRingPair(
+        preferred: Color,
+        cardSurface: Color,
+        panelSurface: Color,
+        headerBackground: Color,
+    ): Pair<Color, Color> {
+        val minRatio = ColorContrast.WCAG_AA_CHROME
+        val surfaces = listOf(cardSurface, panelSurface, headerBackground).map { it.copy(alpha = 1f) }
+        val allSatisfied = ColorContrast.ensureMinContrastAgainstAll(preferred, surfaces, minRatio)
+        val ring = if (surfaces.all { ColorContrast.contrastRatio(allSatisfied, it) >= minRatio }) {
+            allSatisfied
+        } else {
+            // When surfaces span dark + accent/light extremes (e.g. LCARS or Win95 sweep headers),
+            // anchor the primary ring on cardSurface with >= 4.5:1 contrast so it stays vibrant
+            // and the contrasting halo guarantees >= 3.0:1 visibility against every surface (C40).
+            ColorContrast.ensureMinContrast(preferred, cardSurface, ColorContrast.WCAG_AA_TEXT)
+        }
+        val halo = ColorContrast.ensureMinContrast(
+            cardSurface,
+            ring,
+            9.0,
+        )
+        return ring to halo
     }
 
     /** Default fallback [ResolvedLook] for [LocalLinkpointLook] outside [LinkpointTheme]. */
