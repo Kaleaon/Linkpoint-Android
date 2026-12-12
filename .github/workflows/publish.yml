@@ -59,6 +59,11 @@ jobs:
       - name: Check out main
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
+      - name: Verify repository guardrails
+        run: |
+          test -x tools/ci/check_repo_guardrails.sh
+          ./tools/ci/check_repo_guardrails.sh
+
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
       # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
@@ -126,18 +131,6 @@ jobs:
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
-
-      - name: Verify executable permissions on gradlew, hooks, material compiler, and CI scripts
-        # AI Studio imports have stripped +x before; keep gradlew, git hooks, material tooling, and CI scripts executable.
-        run: |
-          test -x gradlew
-          test -x .githooks/pre-commit
-          test -x .githooks/pre-push
-          test -x tools/compile_materials.sh
-          test -x tools/ci/check_pinned_actions.sh
-          test -x tools/ci/check_repo_guardrails.sh
-          test -x tools/ci/apply_main_ruleset.sh
-          test -x tools/ci/setup_filament_matc.sh
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2

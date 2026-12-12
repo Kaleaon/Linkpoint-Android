@@ -1,20 +1,84 @@
 #!/usr/bin/env bash
-# Validates repository branch-protection and Dependabot guardrails:
-#   1. .github/dependabot.yml schema, no Gradle wildcard "*" catch-all group,
+# Shared repository guardrail check for Linkpoint-Android:
+#   1. Verifies file existence, on-disk execute permissions, and Git index mode 100755
+#      for all required executable scripts/hooks (including .githooks/pre-push).
+#   2. Runs the GitHub Actions SHA-pinning check (tools/ci/check_pinned_actions.sh).
+#   3. Validates .github/dependabot.yml schema, no Gradle wildcard "*" catch-all group,
 #      minor/patch-only grouping, and isolation of high-risk toolchain updates.
-#   2. .github/rulesets/main-protection.json schema, enforcement, no admin
+#   4. Validates .github/rulesets/main-protection.json schema, enforcement, no admin
 #      bypass, strict up-to-date checks, and exact match against CI job names.
-#   3. .githooks/pre-push presence and executable permissions.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+cd "$REPO_ROOT"
 
-if [ ! -x "$REPO_ROOT/.githooks/pre-push" ]; then
-    echo "check_repo_guardrails error: .githooks/pre-push must exist and be executable." >&2
+REQUIRED_EXECUTABLES=(
+    "gradlew"
+    ".githooks/pre-commit"
+    ".githooks/pre-push"
+    "tools/compile_materials.sh"
+    "tools/ci/setup_filament_matc.sh"
+    "tools/ci/check_pinned_actions.sh"
+    "tools/ci/check_repo_guardrails.sh"
+    "tools/ci/apply_main_ruleset.sh"
+)
+
+in_git_repo=false
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    in_git_repo=true
+fi
+
+violations=0
+
+check_exec_file() {
+    local path="$1"
+
+    if [ ! -f "$path" ]; then
+        echo "check_repo_guardrails error: required file '$path' is missing." >&2
+        violations=$((violations + 1))
+        return
+    fi
+
+    if [ ! -x "$path" ]; then
+        echo "check_repo_guardrails error: '$path' is not executable on disk." >&2
+        echo "Fix with: chmod +x $path && git update-index --chmod=+x $path" >&2
+        violations=$((violations + 1))
+    fi
+
+    if [ "$in_git_repo" = true ]; then
+        local stage_lines
+        stage_lines="$(git ls-files --stage -- "$path" || true)"
+        if [ -z "$stage_lines" ]; then
+            echo "check_repo_guardrails error: '$path' is not tracked in the git index (expected mode 100755)." >&2
+            echo "Fix with: chmod +x $path && git add --chmod=+x $path" >&2
+            violations=$((violations + 1))
+        else
+            while IFS= read -r stage_line; do
+                [ -z "$stage_line" ] && continue
+                local mode="${stage_line%% *}"
+                if [ "$mode" != "100755" ]; then
+                    echo "check_repo_guardrails error: '$path' has git index mode $mode (expected 100755)." >&2
+                    echo "Fix with: chmod +x $path && git update-index --chmod=+x $path" >&2
+                    violations=$((violations + 1))
+                fi
+            done <<< "$stage_lines"
+        fi
+    fi
+}
+
+for req_file in "${REQUIRED_EXECUTABLES[@]}"; do
+    check_exec_file "$req_file"
+done
+
+if [ "$violations" -gt 0 ]; then
     exit 1
 fi
+
+echo "[check_repo_guardrails] OK: all ${#REQUIRED_EXECUTABLES[@]} required files exist, are executable on disk, and have git index mode 100755."
+
+./tools/ci/check_pinned_actions.sh
 
 ruby -ryaml -rjson -e '
 repo_root = ARGV[0]
