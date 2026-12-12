@@ -218,7 +218,6 @@
     <string name="social_info_outfit_items_in_folder">Outfit items in folder</string>
     <string name="social_info_inside_folder">Inside: %1$s</string>
     <string name="social_info_move_named">Move \"%1$s\"</string>
-    <string name="social_info_no_matching_destination_folders">No matching destination folders.</string>
     <string name="social_info_copy_named">Copy \"%1$s\"</string>
     <string name="social_info_permanently_delete_named">Permanently delete \"%1$s\"? This cannot be undone.</string>
     <string name="social_info_landmark_no_destination_asset">This landmark has no destination asset ID.</string>

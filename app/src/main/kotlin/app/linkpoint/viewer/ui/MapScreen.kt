@@ -906,7 +906,7 @@ fun MapScreen(host: ViewerHost) {
                     Spacer(Modifier.width(8.dp))
                     ThemedButton(
                         onClick = host::openPlacesDrawer,
-                        shape = RoundedCornerShape(999.dp),
+                        shape = CircleShape,
                         variant = ThemedButtonVariant.TONAL,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -1005,7 +1005,7 @@ fun MapScreen(host: ViewerHost) {
                     )
                 } else if (searchResults.isNotEmpty()) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = cs.surfaceContainer,
                         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
                         modifier = Modifier

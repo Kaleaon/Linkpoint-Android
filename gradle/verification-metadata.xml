@@ -33,6 +33,7 @@
             <trusting group="androidx.collection"/>
             <trusting group="androidx.databinding"/>
             <trusting group="androidx.emoji2"/>
+            <trusting group="androidx.lifecycle"/>
             <trusting group="^androidx[.]compose($|([.].*))" regex="true"/>
             <trusting group="^com[.]android($|([.].*))" regex="true"/>
          </trusted-key>
