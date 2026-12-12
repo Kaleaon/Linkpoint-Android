@@ -319,7 +319,7 @@ fun BuildStudioSheet(
                         ThemedHudChip(
                             label = stringResource(R.string.world_build_studio_multi_select),
                             icon = Icons.Filled.SelectAll,
-                            active = multiSelectEnabled,
+                            checked = multiSelectEnabled,
                             onClick = {
                                 val next = !multiSelectEnabled
                                 onToggleMultiSelect(next)

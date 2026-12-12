@@ -397,7 +397,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             }
 
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(http, scope)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 waitUntil { session.capabilities.value["InventoryAPIv3"] != null }
@@ -529,7 +529,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             }
 
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(http, scope)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = CopyOnWriteArrayList<ViewerNotice>()
             val noticeJob = scope.launch { session.notices.collect { notices += it } }
             try {
@@ -683,7 +683,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             }
 
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(http, scope)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, newOutfitId))
                 waitUntil { session.capabilities.value["InventoryAPIv3"] != null }
@@ -814,7 +814,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
             }
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(http, scope)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId).copy(seedCapability = ""))
                 seedFolderItems(session, cofId, emptyList(), markLoaded = true)
