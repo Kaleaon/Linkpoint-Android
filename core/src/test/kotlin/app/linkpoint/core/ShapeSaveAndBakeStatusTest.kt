@@ -10,6 +10,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Caps
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
@@ -281,7 +282,7 @@ class ShapeSaveAndBakeStatusTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(fakeHttp, scope)
+            val session = ViewerSession(fakeHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             val observedStates = CopyOnWriteArrayList<AppearanceSyncState>()
             val collector = scope.launch {
                 session.appearanceSyncState.collect { observedStates += it }
@@ -414,7 +415,7 @@ class ShapeSaveAndBakeStatusTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(fakeHttp, scope)
+            val session = ViewerSession(fakeHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, bodyPartsId))
                 eventually { session.capabilities.value["NewFileAgentInventory"] }
@@ -471,7 +472,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val session = ViewerSession(fakeHttp, scope)
+        val session = ViewerSession(fakeHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             // 1. Disconnected calls must never throw and must emit Failed state.
             assertFalse(session.saveAndSyncShape(VisualParams.defaultParams()))
