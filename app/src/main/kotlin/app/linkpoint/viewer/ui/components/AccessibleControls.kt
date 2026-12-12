@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -798,7 +797,7 @@ fun MasterAudioMuteButton(
         outlineVariant = cs.outlineVariant,
         tonalFloating = tonalFloating,
     )
-    val shape = if (tonalFloating) CircleShape else RoundedCornerShape(14.dp)
+    val shape = if (tonalFloating) CircleShape else MaterialTheme.shapes.medium
 
     Box(
         modifier = modifier
