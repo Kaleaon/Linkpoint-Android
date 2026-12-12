@@ -28,9 +28,15 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
-import java.text.DateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import java.util.UUID
+
+private val covenantDateTimeFmt: DateTimeFormatter =
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
 
 /**
  * Land Ownership (Buy / Reclaim / Deed to Group / Buy Pass) & Estate Administration (Covenant, Broadcast,
@@ -177,7 +183,10 @@ fun EstateToolsSection(
             val ownerLabel = host.session.knownName(cov.estateOwnerId) ?: cov.estateOwnerId.toString()
             Text(stringResource(R.string.settings_estate_tools_estate_owner, ownerLabel), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (cov.timestamp > 0L) {
-                val dateStr = DateFormat.getDateTimeInstance().format(Date(cov.timestamp * 1000L))
+                val dateStr =
+                    Instant.ofEpochSecond(cov.timestamp)
+                        .atZone(ZoneId.systemDefault())
+                        .format(covenantDateTimeFmt.withLocale(Locale.getDefault()))
                 Text(stringResource(R.string.settings_estate_tools_covenant_updated, dateStr), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(stringResource(R.string.settings_estate_tools_covenant_notecard_uuid, cov.covenantId), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
