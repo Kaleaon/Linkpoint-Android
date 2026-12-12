@@ -70,19 +70,18 @@ object BodyShapeEditorLogic {
 
     /** Resolve the localized `@StringRes` label for a [VisualParams.SLIDER_CATEGORIES] entry. */
     @StringRes
-    fun categoryLabelRes(category: String): Int =
-        when (category) {
-            "Body" -> R.string.settings_outfits_appearance_shape_cat_body
-            "Torso" -> R.string.settings_outfits_appearance_shape_cat_torso
-            "Legs" -> R.string.settings_outfits_appearance_shape_cat_legs
-            "Arms" -> R.string.settings_outfits_appearance_shape_cat_arms
-            "Head" -> R.string.settings_outfits_appearance_shape_cat_head
-            "Eyes" -> R.string.settings_outfits_appearance_shape_cat_eyes
-            "Ears" -> R.string.settings_outfits_appearance_shape_cat_ears
-            "Nose" -> R.string.settings_outfits_appearance_shape_cat_nose
-            "Mouth" -> R.string.settings_outfits_appearance_shape_cat_mouth
-            "Chin" -> R.string.settings_outfits_appearance_shape_cat_chin
-            "Extremities" -> R.string.settings_outfits_appearance_shape_cat_extremities
-            else -> R.string.settings_outfits_appearance_shape_cat_body
-        }
+    fun categoryLabelRes(category: String): Int = when (category) {
+        "Body" -> R.string.settings_outfits_appearance_shape_cat_body
+        "Torso" -> R.string.settings_outfits_appearance_shape_cat_torso
+        "Legs" -> R.string.settings_outfits_appearance_shape_cat_legs
+        "Arms" -> R.string.settings_outfits_appearance_shape_cat_arms
+        "Head" -> R.string.settings_outfits_appearance_shape_cat_head
+        "Eyes" -> R.string.settings_outfits_appearance_shape_cat_eyes
+        "Ears" -> R.string.settings_outfits_appearance_shape_cat_ears
+        "Nose" -> R.string.settings_outfits_appearance_shape_cat_nose
+        "Mouth" -> R.string.settings_outfits_appearance_shape_cat_mouth
+        "Chin" -> R.string.settings_outfits_appearance_shape_cat_chin
+        "Extremities" -> R.string.settings_outfits_appearance_shape_cat_extremities
+        else -> R.string.settings_outfits_appearance_shape_cat_body
+    }
 }

@@ -7,8 +7,7 @@ import app.linkpoint.core.mock.MockGrid
  *
  * Login URL: http://<host>:9000/login   Any avatar name and password are accepted.
  */
-internal fun resolveAdvertisedHost(args: Array<String>): String =
-    args.firstOrNull()?.takeIf { it.isNotBlank() } ?: "127.0.0.1"
+internal fun resolveAdvertisedHost(args: Array<String>): String = args.firstOrNull()?.takeIf { it.isNotBlank() } ?: "127.0.0.1"
 
 internal fun createMockGrid(
     host: String,

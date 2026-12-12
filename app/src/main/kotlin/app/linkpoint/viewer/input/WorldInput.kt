@@ -3,15 +3,15 @@ package app.linkpoint.viewer.input
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
-import kotlin.math.abs
-import kotlin.math.hypot
-import kotlin.math.sign
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.sign
 
 /** Logical action categories for the Controls & Keybindings settings screen. */
 enum class ActionCategory(val label: String) {
@@ -67,8 +67,7 @@ data class KeyChord(
     val ctrl: Boolean = false,
     val alt: Boolean = false,
 ) {
-    fun matches(eventKeyCode: Int, isShift: Boolean, isCtrl: Boolean, isAlt: Boolean): Boolean =
-        keyCode == eventKeyCode && shift == isShift && ctrl == isCtrl && alt == isAlt
+    fun matches(eventKeyCode: Int, isShift: Boolean, isCtrl: Boolean, isAlt: Boolean): Boolean = keyCode == eventKeyCode && shift == isShift && ctrl == isCtrl && alt == isAlt
 
     fun displayLabel(): String {
         val parts = ArrayList<String>(4)
@@ -96,30 +95,55 @@ data class KeyChord(
 
         fun keyCodeLabel(code: Int): String = when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> "Up"
+
             KeyEvent.KEYCODE_DPAD_DOWN -> "Down"
+
             KeyEvent.KEYCODE_DPAD_LEFT -> "Left"
+
             KeyEvent.KEYCODE_DPAD_RIGHT -> "Right"
+
             KeyEvent.KEYCODE_PAGE_UP -> "PgUp"
+
             KeyEvent.KEYCODE_PAGE_DOWN -> "PgDn"
+
             KeyEvent.KEYCODE_MOVE_HOME -> "Home"
+
             KeyEvent.KEYCODE_ESCAPE -> "Esc"
+
             KeyEvent.KEYCODE_SPACE -> "Space"
+
             KeyEvent.KEYCODE_ENTER -> "Enter"
+
             KeyEvent.KEYCODE_TAB -> "Tab"
+
             KeyEvent.KEYCODE_EQUALS -> "="
+
             KeyEvent.KEYCODE_MINUS -> "-"
+
             KeyEvent.KEYCODE_BUTTON_A -> "A"
+
             KeyEvent.KEYCODE_BUTTON_B -> "B"
+
             KeyEvent.KEYCODE_BUTTON_X -> "X"
+
             KeyEvent.KEYCODE_BUTTON_Y -> "Y"
+
             KeyEvent.KEYCODE_BUTTON_L1 -> "L1 / LB"
+
             KeyEvent.KEYCODE_BUTTON_R1 -> "R1 / RB"
+
             KeyEvent.KEYCODE_BUTTON_L2 -> "L2 / LT"
+
             KeyEvent.KEYCODE_BUTTON_R2 -> "R2 / RT"
+
             KeyEvent.KEYCODE_BUTTON_THUMBL -> "L3"
+
             KeyEvent.KEYCODE_BUTTON_THUMBR -> "R3"
+
             KeyEvent.KEYCODE_BUTTON_START -> "Start"
+
             KeyEvent.KEYCODE_BUTTON_SELECT -> "Select"
+
             else -> {
                 val raw = runCatching { KeyEvent.keyCodeToString(code) }.getOrDefault("KEY_$code")
                 raw.removePrefix("KEYCODE_").replace('_', ' ')
@@ -283,8 +307,7 @@ data class InputConfig(
     val leftStickMode: LeftStickMode = LeftStickMode.SL_STRAFE,
 ) {
     /** Find any OTHER action already bound to [chord]. */
-    fun findKeyConflict(action: WorldAction, chord: KeyChord): WorldAction? =
-        keyBindings.entries.firstOrNull { (act, chords) -> act != action && chords.any { it == chord } }?.key
+    fun findKeyConflict(action: WorldAction, chord: KeyChord): WorldAction? = keyBindings.entries.firstOrNull { (act, chords) -> act != action && chords.any { it == chord } }?.key
 
     /** Find any OTHER action already bound to gamepad [buttonCode]. */
     fun findGamepadConflict(action: WorldAction, buttonCode: Int): WorldAction? {
@@ -299,11 +322,10 @@ data class InputConfig(
     }
 
     /** Return which [GamepadPreset] exactly matches the current gamepad bindings + stick mode, if any. */
-    fun matchingGamepadPreset(): GamepadPreset? =
-        GamepadPreset.entries.firstOrNull { preset ->
-            leftStickMode == preset.leftStickMode &&
-                WorldAction.entries.all { act -> (gamepadBindings[act] ?: 0) == (preset.bindings[act] ?: 0) }
-        }
+    fun matchingGamepadPreset(): GamepadPreset? = GamepadPreset.entries.firstOrNull { preset ->
+        leftStickMode == preset.leftStickMode &&
+            WorldAction.entries.all { act -> (gamepadBindings[act] ?: 0) == (preset.bindings[act] ?: 0) }
+    }
 
     /** Return updated config with [action] bound to [chord] at [slot] (0 = primary, 1 = secondary). */
     fun withKeyBinding(action: WorldAction, chord: KeyChord?, slot: Int = 0, replaceConflict: Boolean = true): InputConfig {
@@ -323,7 +345,8 @@ data class InputConfig(
             cur[slot] = chord
             // Deduplicate while preserving order
             val dedup = cur.distinct()
-            cur.clear(); cur.addAll(dedup)
+            cur.clear()
+            cur.addAll(dedup)
         }
         updated[action] = cur
         return copy(keyBindings = updated)
@@ -441,17 +464,26 @@ data class InputConfig(
                 val v = line.substring(eq + 1).trim()
                 when {
                     k == "deadzone" -> deadzone = v.toFloatOrNull()?.coerceIn(0.02f, 0.5f) ?: deadzone
+
                     k == "sensitivity" -> sensitivity = v.toFloatOrNull()?.coerceIn(0.2f, 3.0f) ?: sensitivity
+
                     k == "turnSpeed" -> turnSpeed = v.toFloatOrNull()?.coerceIn(0.5f, 5.0f) ?: turnSpeed
+
                     k == "invertY" -> invertY = v.toBooleanStrictOrNull() ?: invertY
+
                     k == "invertX" -> invertX = v.toBooleanStrictOrNull() ?: invertX
+
                     k == "kb" -> kb = v.toBooleanStrictOrNull() ?: kb
+
                     k == "pad" -> pad = v.toBooleanStrictOrNull() ?: pad
+
                     k == "leftStickMode" -> leftStick = runCatching { LeftStickMode.valueOf(v) }.getOrDefault(leftStick)
+
                     k.startsWith("k.") -> {
                         val act = runCatching { WorldAction.valueOf(k.removePrefix("k.")) }.getOrNull() ?: continue
                         keys[act] = if (v.isEmpty()) emptyList() else v.split(',').mapNotNull { KeyChord.parse(it) }
                     }
+
                     k.startsWith("g.") -> {
                         val act = runCatching { WorldAction.valueOf(k.removePrefix("g.")) }.getOrNull() ?: continue
                         pads[act] = v.toIntOrNull() ?: 0
@@ -567,8 +599,7 @@ internal fun effectiveStickDeadzone(
     (rangeY?.flat ?: 0f).coerceAtLeast(0f),
 )
 
-private fun InputDevice.MotionRange.toStickAxisRange(): StickAxisRange =
-    StickAxisRange(min = min, max = max, flat = flat)
+private fun InputDevice.MotionRange.toStickAxisRange(): StickAxisRange = StickAxisRange(min = min, max = max, flat = flat)
 
 /** Per-frame continuous input axes sampled by the 3D World loop. */
 data class InputAxesState(
@@ -606,10 +637,12 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
     val hardwareActive: StateFlow<Boolean> = _hardwareActive.asStateFlow()
 
     private val _actions = MutableSharedFlow<WorldAction>(extraBufferCapacity = 32)
+
     /** One-shot discrete actions (Toggle Fly, Toggle Mouselook, Interact, Reset Camera, etc.). */
     val actions: SharedFlow<WorldAction> = _actions.asSharedFlow()
 
     private val _movementPulses = MutableSharedFlow<WorldAction>(extraBufferCapacity = 32)
+
     /**
      * One-shot key-down pulses for holdable movement/camera actions so rapid nav-key taps
      * (where ACTION_DOWN and ACTION_UP arrive between frame ticks) still register a clean step.
@@ -620,6 +653,7 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
     val connectedGamepads: StateFlow<List<String>> = _connectedGamepads.asStateFlow()
 
     private val _gamepadLive = MutableStateFlow(GamepadLiveState())
+
     /** Live controller buttons + sticks state for visual diagnostics in the Settings mapper. */
     val gamepadLive: StateFlow<GamepadLiveState> = _gamepadLive.asStateFlow()
 
@@ -707,6 +741,7 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
     private var rightStickY = 0f
     private var leftTrigger = 0f
     private var rightTrigger = 0f
+
     @Volatile private var lastHardwareMs = 0L
 
     internal val lastHardwareEventMs: Long
@@ -1155,6 +1190,7 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
                     _actions.tryEmit(matchedAction)
                 }
             }
+
             KeyEvent.ACTION_UP -> {
                 if (matchedAction.isHold) {
                     val removed = heldActions.remove(matchedAction)
@@ -1178,10 +1214,18 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         digitalHeldPadButtons.clear()
         digitalPadButtonsSeen.clear()
         virtualHeldPadButtons.clear()
-        hatUpHeld = false; hatDownHeld = false; hatLeftHeld = false; hatRightHeld = false
-        l2AxisHeld = false; r2AxisHeld = false
-        leftStickX = 0f; leftStickY = 0f; rightStickX = 0f; rightStickY = 0f
-        leftTrigger = 0f; rightTrigger = 0f
+        hatUpHeld = false
+        hatDownHeld = false
+        hatLeftHeld = false
+        hatRightHeld = false
+        l2AxisHeld = false
+        r2AxisHeld = false
+        leftStickX = 0f
+        leftStickY = 0f
+        rightStickX = 0f
+        rightStickY = 0f
+        leftTrigger = 0f
+        rightTrigger = 0f
         recomputeAxes()
     }
 
@@ -1229,8 +1273,7 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         return null
     }
 
-    private fun resolveGamepadAction(cfg: InputConfig, keyCode: Int): WorldAction? =
-        cfg.gamepadBindings.entries.firstOrNull { it.value == keyCode }?.key
+    private fun resolveGamepadAction(cfg: InputConfig, keyCode: Int): WorldAction? = cfg.gamepadBindings.entries.firstOrNull { it.value == keyCode }?.key
 
     private fun recomputeAxes() {
         val cfg = _config.value
@@ -1279,12 +1322,10 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         )
     }
 
-    private fun isGamepadSource(source: Int): Boolean =
-        (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-            (source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+    private fun isGamepadSource(source: Int): Boolean = (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+        (source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
 
-    private fun isGamepadButtonCode(code: Int): Boolean =
-        code in KeyEvent.KEYCODE_BUTTON_A..KeyEvent.KEYCODE_BUTTON_MODE
+    private fun isGamepadButtonCode(code: Int): Boolean = code in KeyEvent.KEYCODE_BUTTON_A..KeyEvent.KEYCODE_BUTTON_MODE
 
     private fun isDialogActivationKey(code: Int): Boolean = code in setOf(
         KeyEvent.KEYCODE_ENTER,

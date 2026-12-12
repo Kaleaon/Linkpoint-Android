@@ -3,7 +3,6 @@ package app.linkpoint.viewer
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Integration and lifecycle contract tests verifying that MainActivity.onStart / onStop
@@ -21,8 +21,7 @@ import org.junit.Test
  */
 class ForegroundLifecycleWiringTest {
     private val stubHttp = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-            HttpResponse(404, ByteArray(0))
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
 
         override suspend fun post(
             url: String,

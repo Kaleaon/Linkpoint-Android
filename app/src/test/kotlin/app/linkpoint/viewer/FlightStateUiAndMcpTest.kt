@@ -11,14 +11,6 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
-import java.io.File
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +21,14 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Verifies MCP bridge flight command propagation into [ViewerSession.isFlying] and confirms that
@@ -65,6 +65,7 @@ class FlightStateUiAndMcpTest {
                             .toByteArray()
                         send(from, Outgoing(Msg.AgentMovementComplete, body, reliable = true))
                     }
+
                     Msg.LogoutRequest -> {
                         val body = WireWriter()
                             .uuid(agent)
@@ -75,7 +76,10 @@ class FlightStateUiAndMcpTest {
                     }
                 }
             }
-        }, "flight-mcp-sim").apply { isDaemon = true; start() }
+        }, "flight-mcp-sim").apply {
+            isDaemon = true
+            start()
+        }
 
         private fun send(to: InetSocketAddress, msg: Outgoing) {
             val flags = if (msg.reliable) PacketFlags.RELIABLE else 0

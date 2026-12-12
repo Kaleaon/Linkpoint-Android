@@ -55,8 +55,7 @@ class McpServerAndPolicyTest {
             return McpExecutionResult(text = "{\"ok\":true,\"tool\":\"$toolName\"}")
         }
 
-        override suspend fun readResource(uri: String): McpExecutionResult =
-            McpExecutionResult(text = "{\"uri\":\"$uri\",\"status\":\"CONNECTED\"}")
+        override suspend fun readResource(uri: String): McpExecutionResult = McpExecutionResult(text = "{\"uri\":\"$uri\",\"status\":\"CONNECTED\"}")
 
         override fun onKillSwitchTriggered() {
             killCount.incrementAndGet()
@@ -389,8 +388,8 @@ class McpServerAndPolicyTest {
                 postMcpRaw(
                     port = port,
                     body =
-                        """{"jsonrpc":"2.0","id":30,"method":"initialize",""" +
-                            """"params":{"clientInfo":{"name":"RemoteClient"}}}""",
+                    """{"jsonrpc":"2.0","id":30,"method":"initialize",""" +
+                        """"params":{"clientInfo":{"name":"RemoteClient"}}}""",
                     token = token,
                     hostHeader = "mcp.linkpoint.example",
                     originHeader = "https://mcp.linkpoint.example",
@@ -520,10 +519,10 @@ class McpServerAndPolicyTest {
                 clientName = "QA",
                 toolName = "manage_session",
                 arguments =
-                    kotlinx.serialization.json.buildJsonObject {
-                        put("action", kotlinx.serialization.json.JsonPrimitive("login_credentials"))
-                        put("password", kotlinx.serialization.json.JsonPrimitive("SuperSecretPassword123"))
-                    },
+                kotlinx.serialization.json.buildJsonObject {
+                    put("action", kotlinx.serialization.json.JsonPrimitive("login_credentials"))
+                    put("password", kotlinx.serialization.json.JsonPrimitive("SuperSecretPassword123"))
+                },
                 bridge = bridge,
             )
             val entry = policy.auditLog.value.first { it.action == "manage_session" }
@@ -537,12 +536,11 @@ class McpServerAndPolicyTest {
                 override suspend fun executeTool(
                     toolName: String,
                     arguments: JsonObject,
-                ): McpExecutionResult =
-                    McpExecutionResult(
-                        text = "{\"captured\":true}",
-                        imageBase64 = "AQIDBA==",
-                        imageMimeType = "image/jpeg",
-                    )
+                ): McpExecutionResult = McpExecutionResult(
+                    text = "{\"captured\":true}",
+                    imageBase64 = "AQIDBA==",
+                    imageMimeType = "image/jpeg",
+                )
 
                 override suspend fun readResource(uri: String) = McpExecutionResult(text = "{}")
 

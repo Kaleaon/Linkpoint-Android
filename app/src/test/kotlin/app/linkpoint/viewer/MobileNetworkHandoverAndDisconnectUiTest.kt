@@ -61,40 +61,39 @@ class MobileNetworkHandoverAndDisconnectUiTest {
     }
 
     @Test
-    fun okHttpViewerHttpAbortsSlowRequestImmediatelyOnCoroutineCancellation() =
-        runBlocking {
-            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
-                val accepted = CompletableDeferred<Unit>()
-                val releaseServer = CompletableDeferred<Unit>()
-                val serverJob =
-                    launch(Dispatchers.IO) {
-                        try {
-                            server.accept().use { sock ->
-                                accepted.complete(Unit)
-                                sock.getInputStream().read(ByteArray(1024))
-                                releaseServer.await()
-                            }
-                        } catch (_: Throwable) {
+    fun okHttpViewerHttpAbortsSlowRequestImmediatelyOnCoroutineCancellation() = runBlocking {
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            val accepted = CompletableDeferred<Unit>()
+            val releaseServer = CompletableDeferred<Unit>()
+            val serverJob =
+                launch(Dispatchers.IO) {
+                    try {
+                        server.accept().use { sock ->
+                            accepted.complete(Unit)
+                            sock.getInputStream().read(ByteArray(1024))
+                            releaseServer.await()
                         }
+                    } catch (_: Throwable) {
                     }
+                }
 
-                val http = OkHttpViewerHttp(endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                val reqJob =
-                    launch(Dispatchers.IO) {
-                        http.get("http://127.0.0.1:${server.localPort}/hang", timeoutMs = 15_000)
-                    }
+            val http = OkHttpViewerHttp(endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val reqJob =
+                launch(Dispatchers.IO) {
+                    http.get("http://127.0.0.1:${server.localPort}/hang", timeoutMs = 15_000)
+                }
 
-                withTimeout(3_000) { accepted.await() }
-                withTimeout(3_000) { reqJob.cancelAndJoin() }
-                assertTrue("Expected cancelled OkHttp job to be cancelled", reqJob.isCancelled)
-                assertFalse(
-                    "Expected cancellation to finish while server still holds socket open",
-                    releaseServer.isCompleted,
-                )
-                releaseServer.complete(Unit)
-                serverJob.cancel()
-            }
+            withTimeout(3_000) { accepted.await() }
+            withTimeout(3_000) { reqJob.cancelAndJoin() }
+            assertTrue("Expected cancelled OkHttp job to be cancelled", reqJob.isCancelled)
+            assertFalse(
+                "Expected cancellation to finish while server still holds socket open",
+                releaseServer.isCompleted,
+            )
+            releaseServer.complete(Unit)
+            serverJob.cancel()
         }
+    }
 
     @Test
     fun disconnectNoticeFormatsReasonAndRegionClearly() {

@@ -32,10 +32,9 @@ class WorldPickerTest {
             glow = 0f,
         )
 
-    private fun sceneOf(vararg objects: SimObject): SceneStore =
-        SceneStore().also { store ->
-            for (o in objects) store.putForTest(o)
-        }
+    private fun sceneOf(vararg objects: SimObject): SceneStore = SceneStore().also { store ->
+        for (o in objects) store.putForTest(o)
+    }
 
     @Test
     fun boxFacesResolveExactFaceIndexUvAndTextureSt() {
@@ -326,20 +325,20 @@ class WorldPickerTest {
                 faceIndex = 0,
                 // Wedge occupies ONLY +X side in unit space [0..0.5, -0.5..0.5, -0.5..0.5].
                 positions =
-                    floatArrayOf(
-                        0.5f,
-                        -0.5f,
-                        -0.5f,
-                        0.5f,
-                        0.5f,
-                        -0.5f,
-                        0.5f,
-                        0.5f,
-                        0.5f,
-                        0.5f,
-                        -0.5f,
-                        0.5f,
-                    ),
+                floatArrayOf(
+                    0.5f,
+                    -0.5f,
+                    -0.5f,
+                    0.5f,
+                    0.5f,
+                    -0.5f,
+                    0.5f,
+                    0.5f,
+                    0.5f,
+                    0.5f,
+                    -0.5f,
+                    0.5f,
+                ),
                 normals = floatArrayOf(1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f),
                 uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f),
                 indices = intArrayOf(0, 1, 2, 0, 2, 3),

@@ -1,18 +1,14 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import android.content.ClipData
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -48,7 +44,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -59,23 +57,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import java.util.UUID
 
 /** Mode for [NotecardEditorDialog]: creating a brand-new notecard or editing an existing one. */
 sealed interface NotecardEditMode {
@@ -92,20 +91,18 @@ internal object TexturePreviewAccessibility {
 
     fun clampZoom(zoom: Float): Float = zoom.coerceIn(MIN_ZOOM, MAX_ZOOM)
 
-    fun clampPan(pan: Offset, zoom: Float): Offset =
-        if (zoom <= 1.01f) {
-            Offset.Zero
-        } else {
-            Offset(
-                x = pan.x.coerceIn(-PAN_LIMIT, PAN_LIMIT),
-                y = pan.y.coerceIn(-PAN_LIMIT, PAN_LIMIT),
-            )
-        }
+    fun clampPan(pan: Offset, zoom: Float): Offset = if (zoom <= 1.01f) {
+        Offset.Zero
+    } else {
+        Offset(
+            x = pan.x.coerceIn(-PAN_LIMIT, PAN_LIMIT),
+            y = pan.y.coerceIn(-PAN_LIMIT, PAN_LIMIT),
+        )
+    }
 
     fun stepZoom(currentZoom: Float, delta: Float): Float = clampZoom(currentZoom + delta)
 
-    fun stepPan(currentPan: Offset, dx: Float, dy: Float, zoom: Float): Offset =
-        clampPan(Offset(currentPan.x + dx, currentPan.y + dy), zoom)
+    fun stepPan(currentPan: Offset, dx: Float, dy: Float, zoom: Float): Offset = clampPan(Offset(currentPan.x + dx, currentPan.y + dy), zoom)
 
     fun formatZoomState(zoom: Float, pan: Offset): String {
         val zoomText = "Zoom ${AccessibleControlsDefaults.formatMultiplier(clampZoom(zoom))}"
@@ -129,17 +126,52 @@ internal object TexturePreviewAccessibility {
         stateDescription = formatZoomState(zoom, pan)
         customActions = buildList {
             if (zoom < MAX_ZOOM - 0.01f) {
-                add(CustomAccessibilityAction("Zoom in") { onZoomIn(); true })
+                add(
+                    CustomAccessibilityAction("Zoom in") {
+                        onZoomIn()
+                        true
+                    },
+                )
             }
             if (zoom > MIN_ZOOM + 0.01f) {
-                add(CustomAccessibilityAction("Zoom out") { onZoomOut(); true })
+                add(
+                    CustomAccessibilityAction("Zoom out") {
+                        onZoomOut()
+                        true
+                    },
+                )
             }
             if (zoom > 1.01f) {
-                add(CustomAccessibilityAction("Pan left") { onPan(PAN_STEP, 0f); true })
-                add(CustomAccessibilityAction("Pan right") { onPan(-PAN_STEP, 0f); true })
-                add(CustomAccessibilityAction("Pan up") { onPan(0f, PAN_STEP); true })
-                add(CustomAccessibilityAction("Pan down") { onPan(0f, -PAN_STEP); true })
-                add(CustomAccessibilityAction("Reset view") { onReset(); true })
+                add(
+                    CustomAccessibilityAction("Pan left") {
+                        onPan(PAN_STEP, 0f)
+                        true
+                    },
+                )
+                add(
+                    CustomAccessibilityAction("Pan right") {
+                        onPan(-PAN_STEP, 0f)
+                        true
+                    },
+                )
+                add(
+                    CustomAccessibilityAction("Pan up") {
+                        onPan(0f, PAN_STEP)
+                        true
+                    },
+                )
+                add(
+                    CustomAccessibilityAction("Pan down") {
+                        onPan(0f, -PAN_STEP)
+                        true
+                    },
+                )
+                add(
+                    CustomAccessibilityAction("Reset view") {
+                        onReset()
+                        true
+                    },
+                )
             }
         }
     }
@@ -159,38 +191,45 @@ internal object TexturePreviewAccessibility {
                 onZoomIn()
                 true
             }
+
             Key.Minus, Key.NumPadSubtract -> {
                 onZoomOut()
                 true
             }
+
             Key.Zero, Key.R -> {
                 onReset()
                 true
             }
+
             Key.DirectionLeft -> if (zoom > 1.01f) {
                 onPan(PAN_STEP, 0f)
                 true
             } else {
                 false
             }
+
             Key.DirectionRight -> if (zoom > 1.01f) {
                 onPan(-PAN_STEP, 0f)
                 true
             } else {
                 false
             }
+
             Key.DirectionUp -> if (zoom > 1.01f) {
                 onPan(0f, PAN_STEP)
                 true
             } else {
                 false
             }
+
             Key.DirectionDown -> if (zoom > 1.01f) {
                 onPan(0f, -PAN_STEP)
                 true
             } else {
                 false
             }
+
             else -> false
         }
     }
@@ -388,6 +427,7 @@ fun InventoryTexturePreviewDialog(
                                     label = "Decoding J2K texture…",
                                 )
                             }
+
                             error != null -> {
                                 Column(
                                     modifier = Modifier.padding(16.dp),
@@ -406,6 +446,7 @@ fun InventoryTexturePreviewDialog(
                                     )
                                 }
                             }
+
                             previewBitmap != null -> {
                                 Image(
                                     bitmap = previewBitmap!!,
@@ -507,7 +548,7 @@ fun InventoryTexturePreviewDialog(
                         }
                     }
                     Text(
-                        text = "${texWidth} × ${texHeight}px · ${if (hasAlpha) "RGBA (alpha)" else "RGB opaque"}",
+                        text = "$texWidth × ${texHeight}px · ${if (hasAlpha) "RGBA (alpha)" else "RGB opaque"}",
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
@@ -704,6 +745,7 @@ fun NotecardEditorDialog(
                                     )
                                     onSaved(body)
                                 }
+
                                 is NotecardEditMode.Edit -> {
                                     host.session.saveNotecardText(mode.item, body)
                                     onSaved(body)
@@ -795,21 +837,25 @@ fun InventoryUnpackStatusBanner(
                     size = 20.dp,
                     label = "Unpacking box…",
                 )
+
                 is UnpackProgressState.Done -> Icon(
                     imageVector = Icons.Filled.CheckCircle,
                     contentDescription = null,
                     tint = content,
                 )
+
                 is UnpackProgressState.Unconfirmed -> Icon(
                     imageVector = Icons.Filled.ErrorOutline,
                     contentDescription = null,
                     tint = content,
                 )
+
                 is UnpackProgressState.Error -> Icon(
                     imageVector = Icons.Filled.Inventory2,
                     contentDescription = null,
                     tint = content,
                 )
+
                 UnpackProgressState.Idle -> Unit
             }
             Column(modifier = Modifier.weight(1f)) {

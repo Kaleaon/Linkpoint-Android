@@ -9,10 +9,6 @@ import app.linkpoint.core.scene.ParsedMatParameter
 import com.google.android.filament.Engine
 import com.google.android.filament.Material
 import com.google.android.filament.filamat.MaterialBuilder
-import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -22,6 +18,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
 
 /**
  * Result of off-main-thread material payload preparation (asset `.filamat` read, disk cache hit,
@@ -82,6 +82,7 @@ object MobileMaterialCompiler {
     internal const val SOURCE_FALLBACK = "Fallback"
 
     private val initLock = Any()
+
     @Volatile private var initialized = false
 
     private val _records = MutableStateFlow<List<MaterialCompileRecord>>(emptyList())
@@ -209,7 +210,7 @@ object MobileMaterialCompiler {
 
             val sourceHash = sha256Short("$FILAMENT_VERSION|${targetApi.name}|$matSource")
             val cacheDir = cacheDirectory(context)
-            val cacheFile = File(cacheDir, "${name}_v${FILAMENT_VERSION}_${sourceHash}.filamat")
+            val cacheFile = File(cacheDir, "${name}_v${FILAMENT_VERSION}_$sourceHash.filamat")
 
             // 3. Check persistent mobile .filamat disk cache.
             if (!skipDiskCache && cacheFile.isFile && cacheFile.length() > 32L) {
@@ -323,7 +324,7 @@ object MobileMaterialCompiler {
         }
 
         val sourceHash = sha256Short("$FILAMENT_VERSION|$targetApiName|$matSource")
-        val cacheFile = File(cacheDir, "${name}_v${FILAMENT_VERSION}_${sourceHash}.filamat")
+        val cacheFile = File(cacheDir, "${name}_v${FILAMENT_VERSION}_$sourceHash.filamat")
 
         // 3. Check persistent mobile .filamat disk cache.
         if (!skipDiskCache && cacheFile.isFile && cacheFile.length() > 32L) {

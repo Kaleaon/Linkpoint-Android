@@ -2,13 +2,13 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class RenderBackendCapabilitiesTest {
 
@@ -153,7 +153,11 @@ class RenderBackendCapabilitiesTest {
             "WorldScreen must pass onOpenEepEditor to PhototoolsDrawer",
             worldScreen.contains("onOpenEepEditor = {") && worldScreen.contains("activeTool = ActiveWorldTool.EEP_EDITOR"),
         )
-        assertTrue("WorldScreen must capture 2D snapshots with SnapshotCapture.capture2dBytes", worldScreen.contains("SnapshotCapture.capture2dBytes("))
+        assertTrue(
+            "WorldScreen must capture 2D snapshots with SnapshotCapture.save2dSnapshot and SnapshotCapture.captureSurfaceBitmap",
+            worldScreen.contains("SnapshotCapture.save2dSnapshot(") &&
+                worldScreen.contains("SnapshotCapture.captureSurfaceBitmap("),
+        )
         assertTrue("WorldScreen must mount EepEditorDialog", worldScreen.contains("EepEditorDialog("))
 
         val quickPrefs = resolveAppSource("ui/QuickPrefsDrawer.kt")

@@ -207,7 +207,7 @@ class SoundProtocolTest {
                 sound = loop,
                 text = "label",
                 sculpt =
-                    UUID.randomUUID() to 5,
+                UUID.randomUUID() to 5,
             )
         val o =
             (
@@ -216,7 +216,7 @@ class SoundProtocolTest {
                         Msg.ObjectUpdateCompressed,
                         ObjectPackets.compressed(spec),
                     ).single() as ObjectChange.Full
-            ).obj
+                ).obj
         assertEquals(snd, o.sound!!.soundId)
         assertEquals(25f, o.sound.radius, 0f)
         assertEquals("label", o.text) // fields after the sound block are not shifted
@@ -238,7 +238,7 @@ class SoundProtocolTest {
                         Msg.ObjectUpdate,
                         ObjectPackets.full(ObjectSpec(10, position = Vec3.ZERO, sound = nil)),
                     ).single() as ObjectChange.Full
-            ).obj.sound,
+                ).obj.sound,
         )
     }
 
@@ -250,7 +250,7 @@ class SoundProtocolTest {
                         Msg.ObjectUpdate,
                         ObjectPackets.full(ObjectSpec(11, position = Vec3.ZERO, sound = ObjectSound(snd, 7f, 0, -3f))),
                     ).single() as ObjectChange.Full
-            ).obj
+                ).obj
         assertEquals(1f, o.sound!!.gain, 0f)
         assertEquals(0f, o.sound.radius, 0f)
     }
@@ -265,7 +265,7 @@ class SoundProtocolTest {
                             ObjectSpec(12, position = Vec3.ZERO, sound = ObjectSound(snd, 1f, SoundFlags.STOP, 0f)),
                         ),
                     ).single() as ObjectChange.Full
-            ).obj
+                ).obj
         assertTrue(o.sound!!.stopped)
     }
 
@@ -317,88 +317,86 @@ class SoundProtocolTest {
         eventually(timeoutMs) { true.takeIf { cond() } }
     }
 
-    @Test fun soundMessagesBecomeSoundEvents() =
-        runBlocking {
-            FakeSim().use { sim ->
-                val sc = scope()
-                val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                val events = java.util.concurrent.CopyOnWriteArrayList<SoundEvent>()
-                sc.launch(start = CoroutineStart.UNDISPATCHED) { s.soundEvents.collect { events += it } }
-                s.connect(login(sim))
-                sim.inject(
-                    Outgoing(
-                        Msg.SoundTrigger,
-                        WireWriter()
-                            .uuid(
-                                snd,
-                            ).uuid(owner)
-                            .uuid(obj)
-                            .uuid(UUID(0, 0))
-                            .u64(0)
-                            .vec3(11f, 22f, 33f)
-                            .f32(3f)
-                            .toByteArray(),
-                        false,
-                    ),
-                )
-                sim.inject(
-                    Outgoing(
-                        Msg.AttachedSound,
-                        WireWriter()
-                            .uuid(snd)
-                            .uuid(obj)
-                            .uuid(owner)
-                            .f32(0.6f)
-                            .u8(SoundFlags.LOOP)
-                            .toByteArray(),
-                        true,
-                    ),
-                )
-                sim.inject(Outgoing(Msg.AttachedSoundGainChange, WireWriter().uuid(obj).f32(0.1f).toByteArray(), true))
-                sim.inject(
-                    Outgoing(
-                        Msg.PreloadSound,
-                        WireWriter()
-                            .u8(1)
-                            .uuid(obj)
-                            .uuid(owner)
-                            .uuid(snd)
-                            .toByteArray(),
-                        true,
-                    ),
-                )
-                eventually { events.takeIf { it.size >= 4 } }
-                val t = events.filterIsInstance<SoundEvent.Trigger>().single()
-                assertEquals(snd, t.soundId)
-                assertEquals(Vec3(11f, 22f, 33f), t.position)
-                assertEquals("gain is clamped to 1", 1f, t.gain, 0f)
-                assertEquals(SoundFlags.LOOP, events.filterIsInstance<SoundEvent.Attached>().single().flags)
-                assertEquals(0.1f, events.filterIsInstance<SoundEvent.GainChange>().single().gain, 1e-6f)
-                assertEquals(listOf(snd), events.filterIsInstance<SoundEvent.Preload>().single().soundIds)
-                s.logout()
-                sc.cancel()
-            }
+    @Test fun soundMessagesBecomeSoundEvents() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val events = java.util.concurrent.CopyOnWriteArrayList<SoundEvent>()
+            sc.launch(start = CoroutineStart.UNDISPATCHED) { s.soundEvents.collect { events += it } }
+            s.connect(login(sim))
+            sim.inject(
+                Outgoing(
+                    Msg.SoundTrigger,
+                    WireWriter()
+                        .uuid(
+                            snd,
+                        ).uuid(owner)
+                        .uuid(obj)
+                        .uuid(UUID(0, 0))
+                        .u64(0)
+                        .vec3(11f, 22f, 33f)
+                        .f32(3f)
+                        .toByteArray(),
+                    false,
+                ),
+            )
+            sim.inject(
+                Outgoing(
+                    Msg.AttachedSound,
+                    WireWriter()
+                        .uuid(snd)
+                        .uuid(obj)
+                        .uuid(owner)
+                        .f32(0.6f)
+                        .u8(SoundFlags.LOOP)
+                        .toByteArray(),
+                    true,
+                ),
+            )
+            sim.inject(Outgoing(Msg.AttachedSoundGainChange, WireWriter().uuid(obj).f32(0.1f).toByteArray(), true))
+            sim.inject(
+                Outgoing(
+                    Msg.PreloadSound,
+                    WireWriter()
+                        .u8(1)
+                        .uuid(obj)
+                        .uuid(owner)
+                        .uuid(snd)
+                        .toByteArray(),
+                    true,
+                ),
+            )
+            eventually { events.takeIf { it.size >= 4 } }
+            val t = events.filterIsInstance<SoundEvent.Trigger>().single()
+            assertEquals(snd, t.soundId)
+            assertEquals(Vec3(11f, 22f, 33f), t.position)
+            assertEquals("gain is clamped to 1", 1f, t.gain, 0f)
+            assertEquals(SoundFlags.LOOP, events.filterIsInstance<SoundEvent.Attached>().single().flags)
+            assertEquals(0.1f, events.filterIsInstance<SoundEvent.GainChange>().single().gain, 1e-6f)
+            assertEquals(listOf(snd), events.filterIsInstance<SoundEvent.Preload>().single().soundIds)
+            s.logout()
+            sc.cancel()
         }
+    }
 
-    @Test fun anObjectWithASoundShowsUpInTheScene() =
-        runBlocking {
-            FakeSim().use { sim ->
-                val sc = scope()
-                val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                s.connect(login(sim))
-                sim.inject(
-                    Outgoing(
-                        Msg.ObjectUpdate,
-                        ObjectPackets.full(ObjectSpec(70, position = Vec3(9f, 9f, 9f), sound = loop)),
-                        false,
-                    ),
-                )
-                val o = eventually { s.scene.get(70)?.takeIf { it.sound != null } }
-                assertEquals(snd, o.sound!!.soundId)
-                s.logout()
-                sc.cancel()
-            }
+    @Test fun anObjectWithASoundShowsUpInTheScene() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+            sim.inject(
+                Outgoing(
+                    Msg.ObjectUpdate,
+                    ObjectPackets.full(ObjectSpec(70, position = Vec3(9f, 9f, 9f), sound = loop)),
+                    false,
+                ),
+            )
+            val o = eventually { s.scene.get(70)?.takeIf { it.sound != null } }
+            assertEquals(snd, o.sound!!.soundId)
+            s.logout()
+            sc.cancel()
         }
+    }
 
     // ---- parcel media ----------------------------------------------------------------------------
 
@@ -406,28 +404,27 @@ class SoundProtocolTest {
     private class EventCaps {
         val queue = ConcurrentLinkedQueue<Map<String, Any?>>()
 
-        fun http() =
-            FakeHttp { url, _ ->
-                when {
-                    url.endsWith("/seed") -> {
-                        HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
-                    }
+        fun http() = FakeHttp { url, _ ->
+            when {
+                url.endsWith("/seed") -> {
+                    HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
+                }
 
-                    url.endsWith("/eq") -> {
-                        val events = generateSequence { queue.poll() }.toList()
-                        if (events.isEmpty()) {
-                            delay(30)
-                            HttpResponse(499, ByteArray(0))
-                        } else {
-                            HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
-                        }
-                    }
-
-                    else -> {
-                        HttpResponse(404, ByteArray(0))
+                url.endsWith("/eq") -> {
+                    val events = generateSequence { queue.poll() }.toList()
+                    if (events.isEmpty()) {
+                        delay(30)
+                        HttpResponse(499, ByteArray(0))
+                    } else {
+                        HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
                     }
                 }
+
+                else -> {
+                    HttpResponse(404, ByteArray(0))
+                }
             }
+        }
     }
 
     private fun parcelEvent(
@@ -453,164 +450,159 @@ class SoundProtocolTest {
             },
     )
 
-    @Test fun parcelPropertiesWithMediaFillTheMediaState() =
-        runBlocking {
-            FakeSim().use { sim ->
-                val caps = EventCaps()
-                val sc = scope()
-                val s =
-                    ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                s.connect(login(sim, "http://caps.test/seed"))
-                val tex = UUID.randomUUID()
-                caps.queue +=
-                    parcelEvent(
-                        mapOf("MediaURL" to "http://example.test/clip.mp4", "MediaID" to tex, "MediaAutoScale" to true),
-                        mapOf(
-                            "MediaDesc" to "Clip",
-                            "MediaType" to "video/mp4",
-                            "MediaWidth" to 320,
-                            "MediaHeight" to 240,
-                            "MediaLoop" to true,
-                        ),
-                    )
-                val m = eventually { s.parcelMedia.value }
-                assertEquals("http://example.test/clip.mp4", m.url)
-                assertEquals(tex, m.mediaId)
-                assertTrue(m.autoScale)
-                assertEquals("video/mp4", m.type)
-                assertEquals("Clip", m.description)
-                assertEquals(320, m.width)
-                assertEquals(240, m.height)
-                assertTrue(m.loop)
-                assertFalse(m.isAudioOnly)
-                // the parcel's music stream is separate from its media
-                assertEquals("http://radio.test/stream.mp3", s.parcel.value!!.musicUrl)
-                s.logout()
-                sc.cancel()
-            }
-        }
-
-    @Test fun aParcelWithoutMediaHasNoMedia() =
-        runBlocking {
-            FakeSim().use { sim ->
-                val caps = EventCaps()
-                val sc = scope()
-                val s =
-                    ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                s.connect(login(sim, "http://caps.test/seed"))
-                caps.queue += parcelEvent(mapOf("MediaURL" to "", "MediaID" to UUID(0, 0)))
-                eventually { s.parcel.value }
-                assertNull(s.parcelMedia.value)
-                s.logout()
-                sc.cancel()
-            }
-        }
-
-    @Test fun noneSlashNoneMeansNoTypeInBothPaths() =
-        runBlocking {
-            FakeSim().use { sim ->
-                val caps = EventCaps()
-                val sc = scope()
-                val s =
-                    ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                s.connect(login(sim, "http://caps.test/seed"))
-                caps.queue +=
-                    parcelEvent(
-                        mapOf("MediaURL" to "http://example.test/s.mp3", "MediaID" to UUID(0, 0)),
-                        mapOf(
-                            "MediaType" to "none/none",
-                            "MediaDesc" to "",
-                            "MediaWidth" to 0,
-                            "MediaHeight" to 0,
-                            "MediaLoop" to false,
-                        ),
-                    )
-                assertEquals("", eventually { s.parcelMedia.value }.type)
-                sim.inject(
-                    Outgoing(
-                        Msg.ParcelMediaUpdate,
-                        WireWriter()
-                            .str1(
-                                "http://example.test/t.mp3",
-                            ).uuid(UUID(0, 0))
-                            .u8(0)
-                            .str1("none/none")
-                            .str1("")
-                            .s32(0)
-                            .s32(0)
-                            .u8(0)
-                            .toByteArray(),
-                        true,
+    @Test fun parcelPropertiesWithMediaFillTheMediaState() = runBlocking {
+        FakeSim().use { sim ->
+            val caps = EventCaps()
+            val sc = scope()
+            val s =
+                ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim, "http://caps.test/seed"))
+            val tex = UUID.randomUUID()
+            caps.queue +=
+                parcelEvent(
+                    mapOf("MediaURL" to "http://example.test/clip.mp4", "MediaID" to tex, "MediaAutoScale" to true),
+                    mapOf(
+                        "MediaDesc" to "Clip",
+                        "MediaType" to "video/mp4",
+                        "MediaWidth" to 320,
+                        "MediaHeight" to 240,
+                        "MediaLoop" to true,
                     ),
                 )
-                assertEquals(
-                    "http://example.test/t.mp3",
-                    eventually { s.parcelMedia.value?.takeIf { it.url.endsWith("t.mp3") } }.url,
-                )
-                assertEquals("", s.parcelMedia.value!!.type)
-                assertTrue("with no type the address decides: .mp3 is audio", s.parcelMedia.value!!.isAudioOnly)
-                s.logout()
-                sc.cancel()
-            }
+            val m = eventually { s.parcelMedia.value }
+            assertEquals("http://example.test/clip.mp4", m.url)
+            assertEquals(tex, m.mediaId)
+            assertTrue(m.autoScale)
+            assertEquals("video/mp4", m.type)
+            assertEquals("Clip", m.description)
+            assertEquals(320, m.width)
+            assertEquals(240, m.height)
+            assertTrue(m.loop)
+            assertFalse(m.isAudioOnly)
+            // the parcel's music stream is separate from its media
+            assertEquals("http://radio.test/stream.mp3", s.parcel.value!!.musicUrl)
+            s.logout()
+            sc.cancel()
         }
+    }
 
-    @Test fun aMediaTextureWithoutAnAddressStillCountsAsMedia() =
-        runBlocking {
-            FakeSim().use { sim ->
-                val caps = EventCaps()
-                val sc = scope()
-                val s =
-                    ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                s.connect(login(sim, "http://caps.test/seed"))
-                caps.queue += parcelEvent(mapOf("MediaURL" to "", "MediaID" to UUID.randomUUID()))
-                assertNotNull(eventually { s.parcelMedia.value })
-                s.logout()
-                sc.cancel()
-            }
+    @Test fun aParcelWithoutMediaHasNoMedia() = runBlocking {
+        FakeSim().use { sim ->
+            val caps = EventCaps()
+            val sc = scope()
+            val s =
+                ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim, "http://caps.test/seed"))
+            caps.queue += parcelEvent(mapOf("MediaURL" to "", "MediaID" to UUID(0, 0)))
+            eventually { s.parcel.value }
+            assertNull(s.parcelMedia.value)
+            s.logout()
+            sc.cancel()
         }
+    }
 
-    @Test fun aParcelMediaUpdateReplacesTheMediaAndAnEmptyOneClearsIt() =
-        runBlocking {
-            FakeSim().use { sim ->
-                val sc = scope()
-                val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                s.connect(login(sim))
-                sim.inject(
-                    Outgoing(
-                        Msg.ParcelMediaUpdate,
-                        WireWriter()
-                            .str1(
-                                "http://example.test/live.mp3",
-                            ).uuid(UUID(0, 0))
-                            .u8(0)
-                            .str1("audio/mpeg")
-                            .str1("Radio")
-                            .s32(0)
-                            .s32(0)
-                            .u8(0)
-                            .toByteArray(),
-                        true,
+    @Test fun noneSlashNoneMeansNoTypeInBothPaths() = runBlocking {
+        FakeSim().use { sim ->
+            val caps = EventCaps()
+            val sc = scope()
+            val s =
+                ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim, "http://caps.test/seed"))
+            caps.queue +=
+                parcelEvent(
+                    mapOf("MediaURL" to "http://example.test/s.mp3", "MediaID" to UUID(0, 0)),
+                    mapOf(
+                        "MediaType" to "none/none",
+                        "MediaDesc" to "",
+                        "MediaWidth" to 0,
+                        "MediaHeight" to 0,
+                        "MediaLoop" to false,
                     ),
                 )
-                val m = eventually { s.parcelMedia.value }
-                assertEquals("http://example.test/live.mp3", m.url)
-                assertTrue(m.isAudioOnly)
-                sim.inject(
-                    Outgoing(
-                        Msg.ParcelMediaUpdate,
-                        WireWriter()
-                            .str1("")
-                            .uuid(UUID(0, 0))
-                            .u8(0)
-                            .toByteArray(),
-                        true,
-                    ),
-                )
-                until { s.parcelMedia.value == null }
-                s.logout()
-                sc.cancel()
-            }
+            assertEquals("", eventually { s.parcelMedia.value }.type)
+            sim.inject(
+                Outgoing(
+                    Msg.ParcelMediaUpdate,
+                    WireWriter()
+                        .str1(
+                            "http://example.test/t.mp3",
+                        ).uuid(UUID(0, 0))
+                        .u8(0)
+                        .str1("none/none")
+                        .str1("")
+                        .s32(0)
+                        .s32(0)
+                        .u8(0)
+                        .toByteArray(),
+                    true,
+                ),
+            )
+            assertEquals(
+                "http://example.test/t.mp3",
+                eventually { s.parcelMedia.value?.takeIf { it.url.endsWith("t.mp3") } }.url,
+            )
+            assertEquals("", s.parcelMedia.value!!.type)
+            assertTrue("with no type the address decides: .mp3 is audio", s.parcelMedia.value!!.isAudioOnly)
+            s.logout()
+            sc.cancel()
         }
+    }
+
+    @Test fun aMediaTextureWithoutAnAddressStillCountsAsMedia() = runBlocking {
+        FakeSim().use { sim ->
+            val caps = EventCaps()
+            val sc = scope()
+            val s =
+                ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim, "http://caps.test/seed"))
+            caps.queue += parcelEvent(mapOf("MediaURL" to "", "MediaID" to UUID.randomUUID()))
+            assertNotNull(eventually { s.parcelMedia.value })
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test fun aParcelMediaUpdateReplacesTheMediaAndAnEmptyOneClearsIt() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+            sim.inject(
+                Outgoing(
+                    Msg.ParcelMediaUpdate,
+                    WireWriter()
+                        .str1(
+                            "http://example.test/live.mp3",
+                        ).uuid(UUID(0, 0))
+                        .u8(0)
+                        .str1("audio/mpeg")
+                        .str1("Radio")
+                        .s32(0)
+                        .s32(0)
+                        .u8(0)
+                        .toByteArray(),
+                    true,
+                ),
+            )
+            val m = eventually { s.parcelMedia.value }
+            assertEquals("http://example.test/live.mp3", m.url)
+            assertTrue(m.isAudioOnly)
+            sim.inject(
+                Outgoing(
+                    Msg.ParcelMediaUpdate,
+                    WireWriter()
+                        .str1("")
+                        .uuid(UUID(0, 0))
+                        .u8(0)
+                        .toByteArray(),
+                    true,
+                ),
+            )
+            until { s.parcelMedia.value == null }
+            s.logout()
+            sc.cancel()
+        }
+    }
 
     private fun command(
         sim: FakeSim,
@@ -628,155 +620,152 @@ class SoundProtocolTest {
         ),
     )
 
-    @Test fun mediaCommandsDrivePlaybackState() =
-        runBlocking {
-            FakeSim().use { sim ->
-                val sc = scope()
-                val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                s.connect(login(sim))
-                assertEquals(MediaPlayback(), s.mediaPlayback.value)
-                command(sim, 2)
-                assertEquals(
-                    MediaState.PLAYING,
-                    eventually {
-                        s.mediaPlayback.value.takeIf {
-                            it.state ==
-                                MediaState.PLAYING
-                        }
-                    }.state,
-                )
-                command(sim, 6, 90f)
-                assertEquals(90f, eventually { s.mediaPlayback.value.takeIf { it.timeSeconds == 90f } }.timeSeconds, 0f)
-                assertEquals("seeking does not change play state", MediaState.PLAYING, s.mediaPlayback.value.state)
-                command(sim, 1)
-                eventually { s.mediaPlayback.value.takeIf { it.state == MediaState.PAUSED } }
-                assertEquals("pause keeps the position", 90f, s.mediaPlayback.value.timeSeconds, 0f)
-                command(sim, 3)
-                val looping =
-                    eventually {
-                        s.mediaPlayback.value.takeIf {
-                            it.state == MediaState.PLAYING &&
-                                it.loop
-                        }
+    @Test fun mediaCommandsDrivePlaybackState() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+            assertEquals(MediaPlayback(), s.mediaPlayback.value)
+            command(sim, 2)
+            assertEquals(
+                MediaState.PLAYING,
+                eventually {
+                    s.mediaPlayback.value.takeIf {
+                        it.state ==
+                            MediaState.PLAYING
                     }
-                assertEquals(90f, looping.timeSeconds, 0f)
-                command(sim, 0)
-                val stopped = eventually { s.mediaPlayback.value.takeIf { it.state == MediaState.STOPPED } }
-                assertEquals(0f, stopped.timeSeconds, 0f)
-                s.logout()
-                sc.cancel()
-            }
+                }.state,
+            )
+            command(sim, 6, 90f)
+            assertEquals(90f, eventually { s.mediaPlayback.value.takeIf { it.timeSeconds == 90f } }.timeSeconds, 0f)
+            assertEquals("seeking does not change play state", MediaState.PLAYING, s.mediaPlayback.value.state)
+            command(sim, 1)
+            eventually { s.mediaPlayback.value.takeIf { it.state == MediaState.PAUSED } }
+            assertEquals("pause keeps the position", 90f, s.mediaPlayback.value.timeSeconds, 0f)
+            command(sim, 3)
+            val looping =
+                eventually {
+                    s.mediaPlayback.value.takeIf {
+                        it.state == MediaState.PLAYING &&
+                            it.loop
+                    }
+                }
+            assertEquals(90f, looping.timeSeconds, 0f)
+            command(sim, 0)
+            val stopped = eventually { s.mediaPlayback.value.takeIf { it.state == MediaState.STOPPED } }
+            assertEquals(0f, stopped.timeSeconds, 0f)
+            s.logout()
+            sc.cancel()
         }
+    }
 
-    @Test fun unloadClearsTheMedia() =
-        runBlocking {
-            FakeSim().use { sim ->
-                val sc = scope()
-                val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                s.connect(login(sim))
-                sim.inject(
-                    Outgoing(
-                        Msg.ParcelMediaUpdate,
-                        WireWriter()
-                            .str1("http://example.test/x.mp4")
-                            .uuid(UUID(0, 0))
-                            .u8(0)
-                            .toByteArray(),
-                        true,
-                    ),
-                )
-                eventually { s.parcelMedia.value }
-                command(sim, 2)
-                eventually { s.mediaPlayback.value.takeIf { it.state == MediaState.PLAYING } }
-                command(sim, 8)
-                until { s.parcelMedia.value == null }
-                assertEquals(MediaPlayback(), s.mediaPlayback.value)
-                s.logout()
-                sc.cancel()
-            }
+    @Test fun unloadClearsTheMedia() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+            sim.inject(
+                Outgoing(
+                    Msg.ParcelMediaUpdate,
+                    WireWriter()
+                        .str1("http://example.test/x.mp4")
+                        .uuid(UUID(0, 0))
+                        .u8(0)
+                        .toByteArray(),
+                    true,
+                ),
+            )
+            eventually { s.parcelMedia.value }
+            command(sim, 2)
+            eventually { s.mediaPlayback.value.takeIf { it.state == MediaState.PLAYING } }
+            command(sim, 8)
+            until { s.parcelMedia.value == null }
+            assertEquals(MediaPlayback(), s.mediaPlayback.value)
+            s.logout()
+            sc.cancel()
         }
+    }
 
-    @Test fun mediaDoesNotFollowYouToAnotherRegion() =
-        runBlocking {
-            FakeSim("West", 1000, 1001).use { west ->
-                FakeSim("East", 1001, 1001).use { east ->
-                    val caps =
-                        object {
-                            val q = HashMap<String, ConcurrentLinkedQueue<Map<String, Any?>>>()
-                        }
+    @Test fun mediaDoesNotFollowYouToAnotherRegion() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                val caps =
+                    object {
+                        val q = HashMap<String, ConcurrentLinkedQueue<Map<String, Any?>>>()
+                    }
 
-                    fun queue(n: String) = caps.q.getOrPut(n) { ConcurrentLinkedQueue() }
-                    val http =
-                        FakeHttp { url, _ ->
-                            val sim = url.removePrefix("http://caps.test/").substringBefore('/')
-                            when {
-                                url.endsWith("/seed") -> {
+                fun queue(n: String) = caps.q.getOrPut(n) { ConcurrentLinkedQueue() }
+                val http =
+                    FakeHttp { url, _ ->
+                        val sim = url.removePrefix("http://caps.test/").substringBefore('/')
+                        when {
+                            url.endsWith("/seed") -> {
+                                HttpResponse(
+                                    200,
+                                    Llsd
+                                        .toXml(
+                                            mapOf("EventQueueGet" to "http://caps.test/$sim/eq"),
+                                        ).toByteArray(),
+                                )
+                            }
+
+                            url.endsWith("/eq") -> {
+                                val ev = generateSequence { queue(sim).poll() }.toList()
+                                if (ev.isEmpty()) {
+                                    delay(30)
+                                    HttpResponse(499, ByteArray(0))
+                                } else {
                                     HttpResponse(
                                         200,
                                         Llsd
                                             .toXml(
-                                                mapOf("EventQueueGet" to "http://caps.test/$sim/eq"),
+                                                mapOf("id" to 1, "events" to ev),
                                             ).toByteArray(),
                                     )
                                 }
+                            }
 
-                                url.endsWith("/eq") -> {
-                                    val ev = generateSequence { queue(sim).poll() }.toList()
-                                    if (ev.isEmpty()) {
-                                        delay(30)
-                                        HttpResponse(499, ByteArray(0))
-                                    } else {
-                                        HttpResponse(
-                                            200,
-                                            Llsd
-                                                .toXml(
-                                                    mapOf("id" to 1, "events" to ev),
-                                                ).toByteArray(),
-                                        )
-                                    }
-                                }
-
-                                else -> {
-                                    HttpResponse(404, ByteArray(0))
-                                }
+                            else -> {
+                                HttpResponse(404, ByteArray(0))
                             }
                         }
-                    val sc = scope()
-                    val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                    s.connect(login(west, "http://caps.test/west/seed"))
-                    queue("west") +=
-                        parcelEvent(mapOf("MediaURL" to "http://example.test/west.mp4", "MediaID" to UUID.randomUUID()))
-                    eventually { s.parcelMedia.value }
-                    command(west, 2)
-                    eventually {
-                        s.mediaPlayback.value.takeIf {
-                            it.state ==
-                                MediaState.PLAYING
-                        }
                     }
-                    queue("west") +=
-                        mapOf(
-                            "message" to "CrossedRegion",
-                            "body" to
-                                mapOf(
-                                    "RegionData" to
-                                        listOf(
-                                            mapOf(
-                                                "SimIP" to byteArrayOf(127, 0, 0, 1),
-                                                "SimPort" to east.socket.localPort,
-                                                "SeedCapability" to "http://caps.test/east/seed",
-                                            ),
-                                        ),
-                                ),
-                        )
-                    until { s.region.value?.name == "East" }
-                    assertNull("the old parcel's media is dropped on arrival", s.parcelMedia.value)
-                    assertEquals(MediaPlayback(), s.mediaPlayback.value)
-                    s.logout()
-                    sc.cancel()
+                val sc = scope()
+                val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                s.connect(login(west, "http://caps.test/west/seed"))
+                queue("west") +=
+                    parcelEvent(mapOf("MediaURL" to "http://example.test/west.mp4", "MediaID" to UUID.randomUUID()))
+                eventually { s.parcelMedia.value }
+                command(west, 2)
+                eventually {
+                    s.mediaPlayback.value.takeIf {
+                        it.state ==
+                            MediaState.PLAYING
+                    }
                 }
+                queue("west") +=
+                    mapOf(
+                        "message" to "CrossedRegion",
+                        "body" to
+                            mapOf(
+                                "RegionData" to
+                                    listOf(
+                                        mapOf(
+                                            "SimIP" to byteArrayOf(127, 0, 0, 1),
+                                            "SimPort" to east.socket.localPort,
+                                            "SeedCapability" to "http://caps.test/east/seed",
+                                        ),
+                                    ),
+                            ),
+                    )
+                until { s.region.value?.name == "East" }
+                assertNull("the old parcel's media is dropped on arrival", s.parcelMedia.value)
+                assertEquals(MediaPlayback(), s.mediaPlayback.value)
+                s.logout()
+                sc.cancel()
             }
         }
+    }
 
     @Test fun audioOnlyIsRecognisedFromTypeOrAddress() {
         fun m(

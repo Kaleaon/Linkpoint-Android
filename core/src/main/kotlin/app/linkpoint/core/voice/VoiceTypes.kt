@@ -3,7 +3,7 @@ package app.linkpoint.core.voice
 import app.linkpoint.core.llsd.asLlsdMap
 import java.util.UUID
 
-/**
+/*
  * WebRTC voice for Second Life grids: HTTPS LLSD capability signaling in
  * this core, the media engine on the platform side. The full design —
  * flow, gate, app-facing API and the engine boundary — is linkpoint-base

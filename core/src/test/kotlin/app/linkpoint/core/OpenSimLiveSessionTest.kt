@@ -6,6 +6,7 @@ import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import kotlinx.coroutines.*
 import org.junit.Assert.*
@@ -26,18 +27,22 @@ class OpenSimLiveSessionTest {
 
     private suspend fun <T> eventually(timeoutMs: Long = 30_000, what: String, f: () -> T?): T {
         val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) { f()?.let { return it }; delay(50) }
+        while (System.currentTimeMillis() < end) {
+            f()?.let { return it }
+            delay(50)
+        }
         throw AssertionError("timed out waiting for $what")
     }
 
-    private suspend fun login(http: UrlConnectionHttp, pw: String = password): LoginResult =
-        LoginClient.login(http, LoginRequest(Grid("opensim-local", "Local OpenSim", url!!), user, pw, start = "uri:$home&128&128&40", deviceId = "live-session-test"))
+    private suspend fun login(http: UrlConnectionHttp, pw: String = password): LoginResult = LoginClient.login(http, LoginRequest(Grid("opensim-local", "Local OpenSim", url!!), user, pw, start = "uri:$home&128&128&40", deviceId = "live-session-test"))
 
     /** OpenSim answers "already logged in" for about a minute after a session ended without a logout. */
     private suspend fun loginPatiently(http: UrlConnectionHttp): LoginResult {
         val end = System.currentTimeMillis() + 120_000
         while (true) {
-            try { return login(http) } catch (e: LoginFailure) {
+            try {
+                return login(http)
+            } catch (e: LoginFailure) {
                 if (!e.message.contains("already logged in") || System.currentTimeMillis() > end) throw e
                 delay(3000)
             }
@@ -48,15 +53,19 @@ class OpenSimLiveSessionTest {
     private fun withLive(body: suspend (Live) -> Any?): Unit = runBlocking {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         val l = connected()
-        try { val _ = body(l) } finally { l.finish() }
+        try {
+            val _ = body(l)
+        } finally {
+            l.finish()
+        }
     }
 
     private class Live(val http: UrlConnectionHttp, val scope: CoroutineScope, val s: ViewerSession, val notices: MutableList<ViewerNotice>)
 
     private suspend fun connected(): Live {
-        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
         scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
         s.connect(loginPatiently(http))
@@ -64,15 +73,24 @@ class OpenSimLiveSessionTest {
         return Live(http, scope, s, notices)
     }
 
-    private suspend fun Live.finish() { val _ = runCatching { s.logout() }; scope.cancel() }
+    private suspend fun Live.finish() {
+        val _ = runCatching { s.logout() }
+        scope.cancel()
+    }
 
     /** Skips the test unless live.py (or the caller) says the second region exists: OPENSIM_NEIGHBOUR=<region name>. */
     private fun requireNeighbour() = assumeTrue("OPENSIM_NEIGHBOUR not set (no second region)", System.getenv("OPENSIM_NEIGHBOUR") == neighbour)
 
     @Test fun wrongPasswordIsAStructuredLoginFailure() = runBlocking {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
-        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        val failure = try { login(http, "not-the-password"); null } catch (e: LoginFailure) { e }
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val failure =
+            try {
+                login(http, "not-the-password")
+                null
+            } catch (e: LoginFailure) {
+                e
+            }
         assertNotNull("a wrong password must raise LoginFailure", failure)
         println("LIVE bad password -> code=${failure!!.code} reason=${failure.reason} message=${failure.message}")
         assertFalse(failure.mfaRequired)
@@ -144,7 +162,10 @@ class OpenSimLiveSessionTest {
         s.teleportHome()
         val end = System.currentTimeMillis() + (if (System.getenv("OPENSIM_HOME") == "1") 60_000 else 20_000)
         var arrived: RegionInfo? = null
-        while (arrived == null && System.currentTimeMillis() < end) { arrived = s.region.value?.takeIf { it.name == home }; delay(100) }
+        while (arrived == null && System.currentTimeMillis() < end) {
+            arrived = s.region.value?.takeIf { it.name == home }
+            delay(100)
+        }
         // live.py makes the home region the default region, which gives accounts a home; then arriving there is required.
         if (System.getenv("OPENSIM_HOME") == "1") assertNotNull("the account has a home, so teleport home must arrive", arrived)
         assumeTrue("this OpenSim account has no home location set, so there is nowhere to teleport to", arrived != null)
@@ -160,7 +181,9 @@ class OpenSimLiveSessionTest {
         s.setMovement(forward = 1, strafe = 0, yaw = 0f, fly = true) // yaw 0 faces +X (east)
         val crossed = try {
             eventually(60_000, "crossing into $neighbour") { s.region.value?.takeIf { it.name == neighbour } }
-        } finally { s.setMovement(0, 0) }
+        } finally {
+            s.setMovement(0, 0)
+        }
         println("LIVE crossed the border into ${crossed.name}; errors=${l.notices.filterIsInstance<ViewerNotice.Error>()}")
         assertEquals(ConnectionState.CONNECTED, s.state.value)
         s.sendChat("crossed on foot")
@@ -169,10 +192,15 @@ class OpenSimLiveSessionTest {
 
     @Test fun canLogOutAndInAgain() = runBlocking {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
-        val first = connected(); first.finish()
+        val first = connected()
+        first.finish()
         assertEquals(ConnectionState.DISCONNECTED, first.s.state.value)
         val again = connected() // retries while OpenSim still holds the old presence
-        try { assertEquals(ConnectionState.CONNECTED, again.s.state.value) } finally { again.finish() }
+        try {
+            assertEquals(ConnectionState.CONNECTED, again.s.state.value)
+        } finally {
+            again.finish()
+        }
     }
 
     /**
@@ -208,9 +236,13 @@ class OpenSimLiveSessionTest {
         class Play(val soundId: java.util.UUID, val loop: Boolean, val left: Float, val right: Float)
         val plays = java.util.concurrent.CopyOnWriteArrayList<Play>()
         val stops = java.util.concurrent.CopyOnWriteArrayList<Int>()
-        override fun play(channel: Int, soundId: java.util.UUID, loop: Boolean, left: Float, right: Float) { plays += Play(soundId, loop, left, right) }
+        override fun play(channel: Int, soundId: java.util.UUID, loop: Boolean, left: Float, right: Float) {
+            plays += Play(soundId, loop, left, right)
+        }
         override fun setVolume(channel: Int, left: Float, right: Float) {}
-        override fun stop(channel: Int) { stops += channel }
+        override fun stop(channel: Int) {
+            stops += channel
+        }
     }
 
     @Test fun objectSoundsArriveFromOpenSimDownloadAndPlayInSpace() = withLive { l ->
@@ -220,7 +252,8 @@ class OpenSimLiveSessionTest {
         val speaker = sounding.single { it.sound!!.radius == 30f }
         val chime = sounding.single { it.sound!!.radius == 3f }
         println("LIVE sounds: ${sounding.size} objects with sounds; speaker gain=${speaker.sound!!.gain} loops=${speaker.sound.loops} radius=${speaker.sound.radius}; chime radius=${chime.sound!!.radius}")
-        assertEquals(0.8f, speaker.sound.gain, 1e-5f); assertTrue(speaker.sound.loops)
+        assertEquals(0.8f, speaker.sound.gain, 1e-5f)
+        assertTrue(speaker.sound.loops)
 
         // The data through the real ViewerAsset capability.
         val caps = eventually(what = "ViewerAsset") { s.capabilities.value.takeIf { "ViewerAsset" in it } }
@@ -228,7 +261,9 @@ class OpenSimLiveSessionTest {
         fetcher.request(toneId)
         val tone = eventually(what = "the sound download") { fetcher.peek(toneId) ?: fetcher.failure(toneId)?.let { throw AssertionError("sound download failed: $it") } }
         println("LIVE sound asset: ${tone.bytes.size} bytes, ${tone.info.channels} ch, ${tone.info.sampleRate} Hz, ${tone.info.durationMs} ms")
-        assertEquals(1, tone.info.channels); assertEquals(44100, tone.info.sampleRate); assertEquals(0.5f, tone.info.durationSeconds, 0.05f)
+        assertEquals(1, tone.info.channels)
+        assertEquals(44100, tone.info.sampleRate)
+        assertEquals(0.5f, tone.info.durationSeconds, 0.05f)
 
         // Spatialised: the speaker is 6 m behind-ish of the avatar (west of it). Facing north, west is on the left.
         val backend = Recorder()

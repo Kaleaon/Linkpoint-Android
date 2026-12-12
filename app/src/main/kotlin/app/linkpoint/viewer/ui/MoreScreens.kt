@@ -182,27 +182,20 @@ object MoreRouteStack {
         val restoredTab: Tab?,
     )
 
-    fun <T : Enum<T>> push(
-        stack: List<T>,
-        route: T,
-    ): List<T> = if (stack.lastOrNull() == route) stack else stack + route
+    fun <T : Enum<T>> push(stack: List<T>, route: T): List<T> = if (stack.lastOrNull() == route) stack else stack + route
 
     fun <T : Enum<T>> stepBack(
         stack: List<T>,
         returnTab: Tab?,
-    ): Step<T> =
-        when {
-            stack.isEmpty() -> Step(emptyList(), null)
-            stack.size == 1 -> Step(emptyList(), returnTab)
-            else -> Step(stack.dropLast(1), null)
-        }
+    ): Step<T> = when {
+        stack.isEmpty() -> Step(emptyList(), null)
+        stack.size == 1 -> Step(emptyList(), returnTab)
+        else -> Step(stack.dropLast(1), null)
+    }
 
     fun <T : Enum<T>> encode(stack: List<T>): List<String> = stack.map { it.name }
 
-    fun <T : Enum<T>> decode(
-        names: List<String>,
-        entries: List<T>,
-    ): List<T> = names.mapNotNull { name -> entries.firstOrNull { it.name == name } }
+    fun <T : Enum<T>> decode(names: List<String>, entries: List<T>): List<T> = names.mapNotNull { name -> entries.firstOrNull { it.name == name } }
 }
 
 private enum class MoreScreen(
@@ -460,34 +453,34 @@ fun MoreScreen(
                     color = profileSurfaceColor,
                     border = cardBorder,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .then(profileDecor)
-                            .clip(profileShape)
-                            .clickable(role = Role.Button) { host.openOwnProfile() }
-                            .testTag("more_item_my_profile"),
+                    Modifier
+                        .fillMaxWidth()
+                        .then(profileDecor)
+                        .clip(profileShape)
+                        .clickable(role = Role.Button) { host.openOwnProfile() }
+                        .testTag("more_item_my_profile"),
                 ) {
                     Row(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Box(
                             modifier =
-                                Modifier
-                                    .size(44.dp)
-                                    .clip(
-                                        if (navChrome == NavChrome.PIP_BOY || navChrome == NavChrome.STARGATE_COMMAND ||
-                                            navChrome == NavChrome.TOP_PIVOT
-                                        ) {
-                                            RoundedCornerShape(0.dp)
-                                        } else {
-                                            CircleShape
-                                        },
-                                    ).background(cs.primaryContainer),
+                            Modifier
+                                .size(44.dp)
+                                .clip(
+                                    if (navChrome == NavChrome.PIP_BOY || navChrome == NavChrome.STARGATE_COMMAND ||
+                                        navChrome == NavChrome.TOP_PIVOT
+                                    ) {
+                                        RoundedCornerShape(0.dp)
+                                    } else {
+                                        CircleShape
+                                    },
+                                ).background(cs.primaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -512,18 +505,18 @@ fun MoreScreen(
                                 )
                                 Box(
                                     modifier =
-                                        Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(dotColor),
+                                    Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor),
                                 )
                                 Text(
                                     text =
-                                        if (layout.uppercaseHeaders) {
-                                            presence.status.label.uppercase()
-                                        } else {
-                                            presence.status.label
-                                        },
+                                    if (layout.uppercaseHeaders) {
+                                        presence.status.label.uppercase()
+                                    } else {
+                                        presence.status.label
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                 )
@@ -540,13 +533,13 @@ fun MoreScreen(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
                             tint =
-                                if (navChrome == NavChrome.PIP_BOY ||
-                                    navChrome == NavChrome.STARGATE_COMMAND
-                                ) {
-                                    cs.primary
-                                } else {
-                                    cs.onSurfaceVariant
-                                },
+                            if (navChrome == NavChrome.PIP_BOY ||
+                                navChrome == NavChrome.STARGATE_COMMAND
+                            ) {
+                                cs.primary
+                            } else {
+                                cs.onSurfaceVariant
+                            },
                         )
                     }
                 }
@@ -562,9 +555,9 @@ fun MoreScreen(
                     )
                 Column(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .testTag("more_quick_tiles"),
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("more_quick_tiles"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     quickTiles.chunked(2).forEachIndexed { rowIdx, rowItems ->
@@ -579,22 +572,22 @@ fun MoreScreen(
                                     val (liveBg, liveFg) = metroTileColors[tileIndex % metroTileColors.size]
                                     Box(
                                         modifier =
-                                            Modifier
-                                                .weight(1f)
-                                                .defaultMinSize(minHeight = 96.dp)
-                                                .background(liveBg, RectangleShape)
-                                                .clickable(role = Role.Button) { openItem(tile) }
-                                                .padding(12.dp)
-                                                .testTag("more_item_${tile.name.lowercase()}"),
+                                        Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 96.dp)
+                                            .background(liveBg, RectangleShape)
+                                            .clickable(role = Role.Button) { openItem(tile) }
+                                            .padding(12.dp)
+                                            .testTag("more_item_${tile.name.lowercase()}"),
                                     ) {
                                         Icon(
                                             imageVector = tile.icon,
                                             contentDescription = null,
                                             tint = liveFg,
                                             modifier =
-                                                Modifier
-                                                    .size(30.dp)
-                                                    .align(Alignment.Center),
+                                            Modifier
+                                                .size(30.dp)
+                                                .align(Alignment.Center),
                                         )
                                         Text(
                                             text = stringResource(tile.shortTitleRes).lowercase(),
@@ -640,74 +633,62 @@ fun MoreScreen(
                                         color = tileSurfaceColor,
                                         border = cardBorder,
                                         modifier =
-                                            Modifier
-                                                .weight(1f)
-                                                .defaultMinSize(minHeight = 68.dp)
-                                                .then(tileDecor)
-                                                .clip(tileShape)
-                                                .clickable(role = Role.Button) { openItem(tile) }
-                                                .testTag("more_item_${tile.name.lowercase()}"),
+                                        Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 68.dp)
+                                            .then(tileDecor)
+                                            .clip(tileShape)
+                                            .clickable(role = Role.Button) { openItem(tile) }
+                                            .testTag("more_item_${tile.name.lowercase()}"),
                                     ) {
                                         Row(
                                             modifier =
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         ) {
                                             Box(
-                                                modifier =
-                                                    Modifier
-                                                        .size(36.dp)
-                                                        .clip(
-                                                            when (navChrome) {
-                                                                NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> {
-                                                                    RoundedCornerShape(
-                                                                        12.dp,
-                                                                    )
-                                                                }
-
-                                                                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
-                                                                    RectangleShape
-                                                                }
-
-                                                                else -> {
-                                                                    MaterialTheme.shapes.small
-                                                                }
-                                                            },
-                                                        ).background(
-                                                            if (navChrome ==
-                                                                NavChrome.PIP_BOY
-                                                            ) {
-                                                                cs.primary.copy(alpha = 0.16f)
-                                                            } else {
-                                                                cs.primaryContainer.copy(alpha = 0.72f)
-                                                            },
-                                                        ),
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(
+                                                        when (navChrome) {
+                                                            NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(12.dp)
+                                                            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
+                                                            else -> MaterialTheme.shapes.small
+                                                        },
+                                                    )
+                                                    .background(
+                                                        if (navChrome == NavChrome.PIP_BOY) {
+                                                            cs.primary.copy(alpha = 0.16f)
+                                                        } else {
+                                                            cs.primaryContainer.copy(alpha = 0.72f)
+                                                        },
+                                                    ),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Icon(
                                                     imageVector = tile.icon,
                                                     contentDescription = null,
                                                     tint =
-                                                        if (navChrome ==
-                                                            NavChrome.PIP_BOY
-                                                        ) {
-                                                            cs.primary
-                                                        } else {
-                                                            cs.onPrimaryContainer
-                                                        },
+                                                    if (navChrome ==
+                                                        NavChrome.PIP_BOY
+                                                    ) {
+                                                        cs.primary
+                                                    } else {
+                                                        cs.onPrimaryContainer
+                                                    },
                                                     modifier = Modifier.size(20.dp),
                                                 )
                                             }
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text =
-                                                        SettingsThemeStyle.formatTitle(
-                                                            stringResource(tile.shortTitleRes),
-                                                            layout,
-                                                        ),
+                                                    SettingsThemeStyle.formatTitle(
+                                                        stringResource(tile.shortTitleRes),
+                                                        layout,
+                                                    ),
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.SemiBold,
                                                     maxLines = 1,
@@ -748,12 +729,12 @@ fun MoreScreen(
                                 sectionItems.forEachIndexed { idx, m ->
                                     Row(
                                         modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = 56.dp)
-                                                .clickable(role = Role.Button) { openItem(m) }
-                                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                                                .testTag("more_item_${m.name.lowercase()}"),
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 56.dp)
+                                            .clickable(role = Role.Button) { openItem(m) }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                                            .testTag("more_item_${m.name.lowercase()}"),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
@@ -808,9 +789,9 @@ fun MoreScreen(
             IconButton(
                 onClick = navigateBack,
                 modifier =
-                    Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("more_back_button"),
+                Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("more_back_button"),
             ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
             if (returnTab != null && routeStack.size == 1) {
@@ -823,100 +804,62 @@ fun MoreScreen(
                         )
                     },
                     modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("more_return_tab_chip"),
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("more_return_tab_chip"),
                 )
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         when (s) {
-            MoreScreen.GRID_SEARCH -> {
-                GridSearchScreen(host)
-            }
+            MoreScreen.GRID_SEARCH -> GridSearchScreen(host)
 
-            MoreScreen.OUTFITS -> {
-                OutfitsAppearanceScreen(host)
-            }
+            MoreScreen.OUTFITS -> OutfitsAppearanceScreen(host)
 
-            MoreScreen.INVENTORY -> {
-                InventoryScreen(host)
-            }
+            MoreScreen.INVENTORY -> InventoryScreen(host)
 
-            MoreScreen.ASSET_UPLOAD -> {
-                AssetUploadScreen(host)
-            }
+            MoreScreen.ASSET_UPLOAD -> AssetUploadScreen(host)
 
-            MoreScreen.GESTURES -> {
-                GesturesScreen(host)
-            }
+            MoreScreen.GESTURES -> GesturesScreen(host)
 
-            MoreScreen.AREA_SEARCH -> {
-                Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
-            }
+            MoreScreen.AREA_SEARCH -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
 
-            MoreScreen.CONTROLS -> {
-                ControlsSettingsScreen(host)
-            }
+            MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
 
-            MoreScreen.PARCEL -> {
-                ParcelAdminScreen(host)
-            }
+            MoreScreen.PARCEL -> ParcelAdminScreen(host)
 
-            MoreScreen.TRANSACTIONS -> {
-                TransactionsScreen(host)
-            }
+            MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
 
-            MoreScreen.TELEPORT -> {
-                TeleportScreen(host)
-            }
+            MoreScreen.TELEPORT -> TeleportScreen(host)
 
-            MoreScreen.SOUND -> {
-                SoundScreen(host)
-            }
+            MoreScreen.SOUND -> SoundScreen(host)
 
-            MoreScreen.BLOCKED -> {
-                BlockedListScreen(host)
-            }
+            MoreScreen.BLOCKED -> BlockedListScreen(host)
 
-            MoreScreen.CALENDAR -> {
-                CalendarScreen()
-            }
+            MoreScreen.CALENDAR -> CalendarScreen()
 
-            MoreScreen.SETTINGS -> {
-                SettingsScreen(
-                    host = host,
-                    onOpenControls = { openRoute(MoreScreen.CONTROLS, pushCurrent = true) },
-                    onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
-                    onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, pushCurrent = true) },
-                )
-            }
+            MoreScreen.SETTINGS -> SettingsScreen(
+                host = host,
+                onOpenControls = { openRoute(MoreScreen.CONTROLS, pushCurrent = true) },
+                onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
+                onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, pushCurrent = true) },
+            )
 
-            MoreScreen.DEVELOPER_SETTINGS -> {
-                DeveloperSettingsScreen(
-                    host = host,
-                    onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
-                    onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, pushCurrent = true) },
-                    onOpenOfflineGrid = { openRoute(MoreScreen.OFFLINE_GRID, pushCurrent = true) },
-                    onOpenGridConsole = { openRoute(MoreScreen.GRID_CONSOLE, pushCurrent = true) },
-                )
-            }
+            MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
+                host = host,
+                onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
+                onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, pushCurrent = true) },
+                onOpenOfflineGrid = { openRoute(MoreScreen.OFFLINE_GRID, pushCurrent = true) },
+                onOpenGridConsole = { openRoute(MoreScreen.GRID_CONSOLE, pushCurrent = true) },
+            )
 
-            MoreScreen.MCP_AGENT -> {
-                McpControlCenterScreen(host)
-            }
+            MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
 
-            MoreScreen.DIAGNOSTICS -> {
-                DiagnosticsScreen(host)
-            }
+            MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
 
-            MoreScreen.OFFLINE_GRID -> {
-                OfflineGridScreen()
-            }
+            MoreScreen.OFFLINE_GRID -> OfflineGridScreen()
 
-            MoreScreen.GRID_CONSOLE -> {
-                GridConsoleScreen(host)
-            }
+            MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
         }
     }
 }
@@ -956,10 +899,10 @@ internal fun ContactsScreen(host: ViewerHost) {
                             supportingContent = {
                                 Text(
                                     text =
-                                        listOf(
-                                            c.note.takeIf { it.isNotBlank() },
-                                            c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() },
-                                        ).filterNotNull().joinToString(" · ").ifBlank { "No note or links" },
+                                    listOf(
+                                        c.note.takeIf { it.isNotBlank() },
+                                        c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() },
+                                    ).filterNotNull().joinToString(" · ").ifBlank { "No note or links" },
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -970,9 +913,9 @@ internal fun ContactsScreen(host: ViewerHost) {
                                         IconButton(
                                             onClick = { host.imTarget.value = contactUuid to c.name },
                                             modifier =
-                                                Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .testTag("contact_im_${c.id}"),
+                                            Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("contact_im_${c.id}"),
                                         ) {
                                             Icon(
                                                 Icons.AutoMirrored.Filled.Chat,
@@ -982,9 +925,9 @@ internal fun ContactsScreen(host: ViewerHost) {
                                         IconButton(
                                             onClick = { host.openProfile(contactUuid, c.name) },
                                             modifier =
-                                                Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .testTag("contact_open_profile_${c.id}"),
+                                            Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("contact_open_profile_${c.id}"),
                                         ) {
                                             Icon(Icons.Filled.Person, contentDescription = "Open profile for ${c.name}")
                                         }
@@ -1006,9 +949,9 @@ internal fun ContactsScreen(host: ViewerHost) {
                                             }
                                         },
                                         modifier =
-                                            Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("contact_delete_${c.id}"),
+                                        Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("contact_delete_${c.id}"),
                                     ) { Icon(Icons.Filled.Delete, "Delete") }
                                 }
                             },
@@ -1066,9 +1009,7 @@ private fun ContactEditor(
         for (l in links) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${l.service.name.lowercase()}: ${l.label}", Modifier.weight(1f))
-                ThemedButton({
-                    links = links - l
-                }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.shell_more_remove)) }
+                ThemedButton({ links = links - l }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.shell_more_remove)) }
             }
         }
         Row(
@@ -1104,9 +1045,7 @@ private fun ContactEditor(
                     input = ""
                 }
 
-                is LinkResult.Error -> {
-                    error = r.message
-                }
+                is LinkResult.Error -> error = r.message
             }
         }, variant = ThemedButtonVariant.OUTLINED) { Text(stringResource(R.string.shell_more_add_link)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1192,10 +1131,10 @@ private fun CalendarScreen() {
             supportingText = titleError?.let { err -> { Text(err) } },
             singleLine = true,
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .linkpointFieldError(titleError)
-                    .testTag("calendar_title_input"),
+            Modifier
+                .fillMaxWidth()
+                .linkpointFieldError(titleError)
+                .testTag("calendar_title_input"),
         )
         ThemedTextField(
             value = start,
@@ -1208,10 +1147,10 @@ private fun CalendarScreen() {
             supportingText = startError?.let { err -> { Text(err) } },
             singleLine = true,
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .linkpointFieldError(startError)
-                    .testTag("calendar_start_input"),
+            Modifier
+                .fillMaxWidth()
+                .linkpointFieldError(startError)
+                .testTag("calendar_start_input"),
         )
         ThemedTextField(
             value = minutes,
@@ -1224,10 +1163,10 @@ private fun CalendarScreen() {
             supportingText = minutesError?.let { err -> { Text(err) } },
             singleLine = true,
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .linkpointFieldError(minutesError)
-                    .testTag("calendar_minutes_input"),
+            Modifier
+                .fillMaxWidth()
+                .linkpointFieldError(minutesError)
+                .testTag("calendar_minutes_input"),
         )
         ThemedTextField(where, {
             where = it
@@ -1383,17 +1322,17 @@ internal fun SettingsScreen(
 
     Box(
         modifier =
-            Modifier
-                .fillMaxSize()
-                .background(cs.background)
-                .testTag("settings_screen_root"),
+        Modifier
+            .fillMaxSize()
+            .background(cs.background)
+            .testTag("settings_screen_root"),
         contentAlignment = Alignment.TopCenter,
     ) {
         LazyColumn(
             modifier =
-                Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 760.dp),
+            Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp),
             contentPadding = PaddingValues(activeLayout.spacingUnit + 4.dp),
             verticalArrangement = Arrangement.spacedBy(listGap),
         ) {
@@ -1475,29 +1414,29 @@ internal fun SettingsScreen(
                 ThemedToolPanel(
                     title = "Controls & Input",
                     subtitle =
-                        if (connectedPads.isNotEmpty()) {
-                            "${connectedPads.first()} · $presetName Gamepad"
-                        } else if (hapticsEnabled) {
-                            "Tactile haptics active · $presetName SL Controls"
-                        } else {
-                            "Tactile haptics off · $presetName SL Controls"
-                        },
+                    if (connectedPads.isNotEmpty()) {
+                        "${connectedPads.first()} · $presetName Gamepad"
+                    } else if (hapticsEnabled) {
+                        "Tactile haptics active · $presetName SL Controls"
+                    } else {
+                        "Tactile haptics off · $presetName SL Controls"
+                    },
                     accentColor =
-                        SettingsThemeStyle.sectionAccent(
-                            SettingsSectionRole.CONTROLS,
-                            activeGroup,
-                            cs,
-                            lp,
-                        ),
+                    SettingsThemeStyle.sectionAccent(
+                        SettingsSectionRole.CONTROLS,
+                        activeGroup,
+                        cs,
+                        lp,
+                    ),
                 ) {
                     ThemedSwitchRow(
                         title = "Tactile Haptic Feedback",
                         summary =
-                            if (hapticsEnabled) {
-                                "Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)"
-                            } else {
-                                "Disabled — no vibration feedback for 3D viewport or settings controls"
-                            },
+                        if (hapticsEnabled) {
+                            "Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)"
+                        } else {
+                            "Disabled — no vibration feedback for 3D viewport or settings controls"
+                        },
                         checked = hapticsEnabled,
                         onCheckedChange = { enabled ->
                             host.setHapticFeedbackEnabled(enabled)
@@ -1511,13 +1450,13 @@ internal fun SettingsScreen(
                     ThemedSwitchRow(
                         title = stringResource(R.string.settings_reduce_motion),
                         summary =
-                            stringResource(
-                                if (reduceMotionEnabled) {
-                                    R.string.settings_reduce_motion_enabled_summary
-                                } else {
-                                    R.string.settings_reduce_motion_disabled_summary
-                                },
-                            ),
+                        stringResource(
+                            if (reduceMotionEnabled) {
+                                R.string.settings_reduce_motion_enabled_summary
+                            } else {
+                                R.string.settings_reduce_motion_disabled_summary
+                            },
+                        ),
                         checked = reduceMotionEnabled,
                         onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
                         modifier = Modifier.testTag("settings_reduce_motion_toggle"),
@@ -1538,10 +1477,10 @@ internal fun SettingsScreen(
                         onClick = onOpenControls,
                         shape = buttonShape,
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_open_controls"),
+                        Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_open_controls"),
                         variant = ThemedButtonVariant.TONAL,
                     ) {
                         Icon(Icons.Filled.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1553,49 +1492,34 @@ internal fun SettingsScreen(
             item(key = "settings_lovense_panel") {
                 ThemedToolPanel(
                     title = stringResource(R.string.settings_lovense_panel_title),
-                    subtitle =
-                        when {
-                            !lovenseConfig.enabled -> {
-                                stringResource(R.string.settings_lovense_subtitle_disabled)
-                            }
+                    subtitle = when {
+                        !lovenseConfig.enabled -> stringResource(R.string.settings_lovense_subtitle_disabled)
 
-                            lovenseStatus.panicStopped -> {
-                                stringResource(R.string.settings_lovense_subtitle_paused)
-                            }
+                        lovenseStatus.panicStopped -> stringResource(R.string.settings_lovense_subtitle_paused)
 
-                            lovenseStatus.toys.isNotEmpty() -> {
-                                pluralStringResource(
-                                    R.plurals.settings_lovense_subtitle_toys,
-                                    lovenseStatus.toys.size,
-                                    lovenseStatus.toys.size,
-                                    lovenseConfig.intensityCap,
-                                )
-                            }
+                        lovenseStatus.toys.isNotEmpty() -> pluralStringResource(
+                            R.plurals.settings_lovense_subtitle_toys,
+                            lovenseStatus.toys.size,
+                            lovenseStatus.toys.size,
+                            lovenseConfig.intensityCap,
+                        )
 
-                            else -> {
-                                stringResource(
-                                    R.string.settings_lovense_subtitle_enabled,
-                                    lovenseConfig.host,
-                                    lovenseConfig.intensityCap,
-                                )
-                            }
-                        },
-                    accentColor =
-                        SettingsThemeStyle.sectionAccent(
-                            SettingsSectionRole.ADVANCED,
-                            activeGroup,
-                            cs,
-                            lp,
-                        ),
+                        else -> stringResource(
+                            R.string.settings_lovense_subtitle_enabled,
+                            lovenseConfig.host,
+                            lovenseConfig.intensityCap,
+                        )
+                    },
+                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
                 ) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.settings_lovense_enable_title),
                         summary =
-                            if (lovenseConfig.enabled) {
-                                stringResource(R.string.settings_lovense_enable_summary_on)
-                            } else {
-                                stringResource(R.string.settings_lovense_enable_summary_off)
-                            },
+                        if (lovenseConfig.enabled) {
+                            stringResource(R.string.settings_lovense_enable_summary_on)
+                        } else {
+                            stringResource(R.string.settings_lovense_enable_summary_off)
+                        },
                         checked = lovenseConfig.enabled,
                         onCheckedChange = { host.setLovenseEnabled(it) },
                         modifier = Modifier.testTag("settings_lovense_toggle"),
@@ -1607,9 +1531,9 @@ internal fun SettingsScreen(
                             label = { Text(stringResource(R.string.settings_lovense_host_label)) },
                             singleLine = true,
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_lovense_host_field"),
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_lovense_host_field"),
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1621,9 +1545,9 @@ internal fun SettingsScreen(
                                 label = { Text(stringResource(R.string.settings_lovense_http_port_label)) },
                                 singleLine = true,
                                 modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .testTag("settings_lovense_http_port_field"),
+                                Modifier
+                                    .weight(1f)
+                                    .testTag("settings_lovense_http_port_field"),
                             )
                             ThemedTextField(
                                 value = lovenseHttpsPortText,
@@ -1631,9 +1555,9 @@ internal fun SettingsScreen(
                                 label = { Text(stringResource(R.string.settings_lovense_https_port_label)) },
                                 singleLine = true,
                                 modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .testTag("settings_lovense_https_port_field"),
+                                Modifier
+                                    .weight(1f)
+                                    .testTag("settings_lovense_https_port_field"),
                             )
                         }
                         ThemedSwitchRow(
@@ -1672,10 +1596,10 @@ internal fun SettingsScreen(
                             shape = buttonShape,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("settings_lovense_save_endpoint_button"),
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_lovense_save_endpoint_button"),
                         ) {
                             Text(stringResource(R.string.settings_lovense_save_endpoint))
                         }
@@ -1685,7 +1609,7 @@ internal fun SettingsScreen(
                             onValueChange = { host.setLovenseIntensityCap(it.roundToInt()) },
                             sliderModifier = Modifier.testTag("settings_lovense_intensity_slider"),
                             valueRange =
-                                LovenseConfig.MIN_INTENSITY_CAP.toFloat()..LovenseConfig.MAX_INTENSITY_CAP.toFloat(),
+                            LovenseConfig.MIN_INTENSITY_CAP.toFloat()..LovenseConfig.MAX_INTENSITY_CAP.toFloat(),
                             steps = LovenseConfig.MAX_INTENSITY_CAP - LovenseConfig.MIN_INTENSITY_CAP - 1,
                             unit = SliderValueUnit.INTEGER,
                             valueFormatter = { v -> "${v.roundToInt()} / 20 (${v.roundToInt() * 5}%)" },
@@ -1703,18 +1627,15 @@ internal fun SettingsScreen(
                                     lovenseScope.launch {
                                         try {
                                             val res = host.discoverLovenseToys()
-                                            lovenseFeedback =
-                                                if (res.ok) {
-                                                    if (res.toys.isEmpty()) {
-                                                        "Connected — no paired toys reported"
-                                                    } else {
-                                                        "Found ${res.toys.size} toy(s): ${res.toys.joinToString {
-                                                            it.displayName
-                                                        }}"
-                                                    }
+                                            lovenseFeedback = if (res.ok) {
+                                                if (res.toys.isEmpty()) {
+                                                    "Connected — no paired toys reported"
                                                 } else {
-                                                    "Discovery failed: ${res.message}"
+                                                    "Found ${res.toys.size} toy(s): ${res.toys.joinToString { it.displayName }}"
                                                 }
+                                            } else {
+                                                "Discovery failed: ${res.message}"
+                                            }
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Exception) {
@@ -1727,10 +1648,10 @@ internal fun SettingsScreen(
                                 shape = buttonShape,
                                 variant = ThemedButtonVariant.TONAL,
                                 modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("settings_lovense_discover_button"),
+                                Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_lovense_discover_button"),
                             ) {
                                 Text(stringResource(R.string.settings_lovense_discover_toys))
                             }
@@ -1756,10 +1677,10 @@ internal fun SettingsScreen(
                                 shape = buttonShape,
                                 variant = ThemedButtonVariant.OUTLINED,
                                 modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("settings_lovense_test_pulse_button"),
+                                Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_lovense_test_pulse_button"),
                             ) {
                                 Text(stringResource(R.string.settings_lovense_test_pulse))
                             }
@@ -1790,12 +1711,12 @@ internal fun SettingsScreen(
                                     }
                                 Text(
                                     text =
-                                        stringResource(
-                                            R.string.settings_lovense_toy_item,
-                                            toy.displayName,
-                                            stateLabel,
-                                            bat,
-                                        ),
+                                    stringResource(
+                                        R.string.settings_lovense_toy_item,
+                                        toy.displayName,
+                                        stateLabel,
+                                        bat,
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurface,
                                 )
@@ -1835,10 +1756,10 @@ internal fun SettingsScreen(
                             shape = buttonShape,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("settings_lovense_control_button"),
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_lovense_control_button"),
                         ) {
                             Text(
                                 if (showLovenseControl) {
@@ -1858,21 +1779,20 @@ internal fun SettingsScreen(
                 ThemedToolPanel(
                     title = "Advanced & RLVa",
                     subtitle =
-                        if (rlvaEnabled) {
-                            "RLVa active (${rlvaRestrictions.size} restrictions)"
-                        } else {
-                            "RLVa disabled"
-                        },
+                    if (rlvaEnabled) {
+                        "RLVa active (${rlvaRestrictions.size} restrictions)"
+                    } else {
+                        "RLVa disabled"
+                    },
                     accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
                 ) {
                     ThemedSwitchRow(
                         title = "Enable RLVa (RestrainedLove API)",
-                        summary =
-                            if (rlvaEnabled) {
-                                "Active (${rlvaRestrictions.size} restrictions) — objects you wear can issue @commands"
-                            } else {
-                                "Off by default — all scripted viewer restrictions are ignored"
-                            },
+                        summary = if (rlvaEnabled) {
+                            "Active (${rlvaRestrictions.size} restrictions) — objects you wear can issue @commands"
+                        } else {
+                            "Off by default — all scripted viewer restrictions are ignored"
+                        },
                         checked = rlvaEnabled,
                         onCheckedChange = { host.setRlvaEnabled(it) },
                         modifier = Modifier.testTag("settings_rlva_toggle"),
@@ -1890,9 +1810,9 @@ internal fun SettingsScreen(
                                 onClick = { host.setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.OWNER_ONLY) },
                                 label = { Text(stringResource(R.string.settings_rlva_mode_owner_only)) },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("settings_rlva_mode_owner_only"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_rlva_mode_owner_only"),
                             )
                             ThemedChip(
                                 selected = rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.TRUSTED_OWNERS,
@@ -1903,50 +1823,46 @@ internal fun SettingsScreen(
                                 },
                                 label = { Text(stringResource(R.string.settings_rlva_mode_trusted_owners)) },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("settings_rlva_mode_trusted_owners"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_rlva_mode_trusted_owners"),
                             )
                             ThemedChip(
                                 selected = rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.ALLOW_ALL,
                                 onClick = { host.setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.ALLOW_ALL) },
                                 label = { Text(stringResource(R.string.settings_rlva_mode_allow_all)) },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("settings_rlva_mode_allow_all"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_rlva_mode_allow_all"),
                             )
                         }
                         Text(
-                            text =
-                                when (rlvaOwnerVerificationMode) {
-                                    RlvaOwnerVerificationMode.OWNER_ONLY -> {
-                                        stringResource(R.string.settings_rlva_mode_owner_only_desc)
-                                    }
+                            text = when (rlvaOwnerVerificationMode) {
+                                RlvaOwnerVerificationMode.OWNER_ONLY ->
+                                    stringResource(R.string.settings_rlva_mode_owner_only_desc)
 
-                                    RlvaOwnerVerificationMode.TRUSTED_OWNERS -> {
-                                        stringResource(R.string.settings_rlva_mode_trusted_owners_desc)
-                                    }
+                                RlvaOwnerVerificationMode.TRUSTED_OWNERS ->
+                                    stringResource(R.string.settings_rlva_mode_trusted_owners_desc)
 
-                                    RlvaOwnerVerificationMode.ALLOW_ALL -> {
-                                        stringResource(R.string.settings_rlva_mode_allow_all_desc)
-                                    }
-                                },
+                                RlvaOwnerVerificationMode.ALLOW_ALL ->
+                                    stringResource(R.string.settings_rlva_mode_allow_all_desc)
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color =
-                                if (rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.ALLOW_ALL) {
-                                    cs.error
-                                } else {
-                                    cs.onSurfaceVariant
-                                },
+                            if (rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.ALLOW_ALL) {
+                                cs.error
+                            } else {
+                                cs.onSurfaceVariant
+                            },
                         )
                         if (rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.TRUSTED_OWNERS) {
                             Text(
                                 text =
-                                    stringResource(
-                                        R.string.settings_rlva_trusted_owners_header,
-                                        rlvaTrustedOwners.size,
-                                    ),
+                                stringResource(
+                                    R.string.settings_rlva_trusted_owners_header,
+                                    rlvaTrustedOwners.size,
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = cs.onSurface,
@@ -1966,9 +1882,9 @@ internal fun SettingsScreen(
                                     singleLine = true,
                                     isError = rlvaTrustedOwnerInvalid,
                                     modifier =
-                                        Modifier
-                                            .weight(1f)
-                                            .testTag("settings_rlva_trusted_owner_input"),
+                                    Modifier
+                                        .weight(1f)
+                                        .testTag("settings_rlva_trusted_owner_input"),
                                 )
                                 ThemedButton(
                                     onClick = {
@@ -1987,9 +1903,9 @@ internal fun SettingsScreen(
                                     },
                                     shape = buttonShape,
                                     modifier =
-                                        Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("settings_rlva_trusted_owner_add"),
+                                    Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("settings_rlva_trusted_owner_add"),
                                 ) {
                                     Text(stringResource(R.string.settings_rlva_trusted_owner_add))
                                 }
@@ -2033,17 +1949,17 @@ internal fun SettingsScreen(
                                             IconButton(
                                                 onClick = { host.removeRlvaTrustedOwner(ownerId) },
                                                 modifier =
-                                                    Modifier
-                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                        .testTag("settings_rlva_trusted_owner_remove_$ownerId"),
+                                                Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("settings_rlva_trusted_owner_remove_$ownerId"),
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Filled.Delete,
                                                     contentDescription =
-                                                        stringResource(
-                                                            R.string.settings_rlva_remove_trusted_owner_cd,
-                                                            ownerId.toString(),
-                                                        ),
+                                                    stringResource(
+                                                        R.string.settings_rlva_remove_trusted_owner_cd,
+                                                        ownerId.toString(),
+                                                    ),
                                                 )
                                             }
                                         }
@@ -2055,10 +1971,10 @@ internal fun SettingsScreen(
                             onClick = { showRlvaAudit = !showRlvaAudit },
                             shape = buttonShape,
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("settings_rlva_audit_button"),
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_rlva_audit_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(
@@ -2085,24 +2001,24 @@ internal fun SettingsScreen(
                 ThemedToolPanel(
                     title = "Developer Settings, Diagnostics & Bug Reporting",
                     subtitle =
-                        "${reportCount.size} recorded · " +
-                            if (autoCapture) "auto-capture on" else "auto-capture off",
+                    "${reportCount.size} recorded · " +
+                        if (autoCapture) "auto-capture on" else "auto-capture off",
                     accentColor =
-                        SettingsThemeStyle.sectionAccent(
-                            SettingsSectionRole.DIAGNOSTICS,
-                            activeGroup,
-                            cs,
-                            lp,
-                        ),
+                    SettingsThemeStyle.sectionAccent(
+                        SettingsSectionRole.DIAGNOSTICS,
+                        activeGroup,
+                        cs,
+                        lp,
+                    ),
                 ) {
                     ThemedButton(
                         onClick = onOpenDeveloperSettings,
                         shape = buttonShape,
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_open_developer_settings"),
+                        Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_open_developer_settings"),
                         variant = ThemedButtonVariant.TONAL,
                     ) {
                         Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -2142,28 +2058,19 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
         if (status is LocalGridStatus.Failed) enabled = false
         val prev = previousStatus
         if (prev != null && prev != status) {
-            statusLiveAnnouncement =
-                when (status) {
-                    is LocalGridStatus.Starting -> {
-                        "Starting local region simulator"
-                    }
+            statusLiveAnnouncement = when (status) {
+                is LocalGridStatus.Starting -> "Starting local region simulator"
 
-                    is LocalGridStatus.Hosting -> {
-                        if (shareable) {
-                            "Local region running and shared on Wi-Fi or LAN"
-                        } else {
-                            "Local region running on this device only"
-                        }
-                    }
-
-                    is LocalGridStatus.Stopped -> {
-                        "Local region simulator stopped"
-                    }
-
-                    is LocalGridStatus.Failed -> {
-                        null
-                    }
+                is LocalGridStatus.Hosting -> if (shareable) {
+                    "Local region running and shared on Wi-Fi or LAN"
+                } else {
+                    "Local region running on this device only"
                 }
+
+                is LocalGridStatus.Stopped -> "Local region simulator stopped"
+
+                is LocalGridStatus.Failed -> null
+            }
         }
         previousStatus = status
     }
@@ -2192,13 +2099,13 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
     ThemedToolPanel(
         title = "Your Local Region",
         subtitle =
-            when {
-                status is LocalGridStatus.Starting -> "Starting the single-region simulator"
-                status is LocalGridStatus.Hosting && shareable -> "Running · visitors on this Wi-Fi/LAN can join"
-                status is LocalGridStatus.Hosting -> "Running · this device only"
-                status is LocalGridStatus.Failed -> "Could not start · ${(status as LocalGridStatus.Failed).message}"
-                else -> "Host the fixed Linkpoint single-region sandbox"
-            },
+        when {
+            status is LocalGridStatus.Starting -> "Starting the single-region simulator"
+            status is LocalGridStatus.Hosting && shareable -> "Running · visitors on this Wi-Fi/LAN can join"
+            status is LocalGridStatus.Hosting -> "Running · this device only"
+            status is LocalGridStatus.Failed -> "Could not start · ${(status as LocalGridStatus.Failed).message}"
+            else -> "Host the fixed Linkpoint single-region sandbox"
+        },
         accentColor = accentColor,
     ) {
         Text(
@@ -2208,12 +2115,11 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
         )
         ThemedSwitchRow(
             title = "Run local region",
-            summary =
-                if (effectiveEnabled) {
-                    "A foreground notification keeps the region available while Linkpoint runs"
-                } else {
-                    "Start or stop the simulator on this device"
-                },
+            summary = if (effectiveEnabled) {
+                "A foreground notification keeps the region available while Linkpoint runs"
+            } else {
+                "Start or stop the simulator on this device"
+            },
             checked = effectiveEnabled,
             onCheckedChange = { applySettings(it, shareable) },
             modifier = Modifier.testTag("settings_local_region_toggle"),
@@ -2223,28 +2129,27 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
             listOf(false to "Device only", true to "Share on Wi-Fi/LAN").forEach { (lan, label) ->
                 ThemedRadioRow(
                     title = label,
-                    summary =
-                        if (lan) {
-                            "Other Linkpoint viewers on the same local network can visit"
-                        } else {
-                            "Only this app on this device can connect"
-                        },
+                    summary = if (lan) {
+                        "Other Linkpoint viewers on the same local network can visit"
+                    } else {
+                        "Only this app on this device can connect"
+                    },
                     selected = shareable == lan,
                     onClick = { applySettings(effectiveEnabled, lan) },
                     modifier =
-                        Modifier.testTag(
-                            if (lan) "settings_local_region_lan" else "settings_local_region_device",
-                        ),
+                    Modifier.testTag(
+                        if (lan) "settings_local_region_lan" else "settings_local_region_device",
+                    ),
                 )
             }
         }
         if (!statusLiveAnnouncement.isNullOrBlank()) {
             Box(
                 modifier =
-                    Modifier
-                        .size(1.dp)
-                        .linkpointPoliteStatus(announcement = statusLiveAnnouncement)
-                        .testTag("settings_local_region_live_status"),
+                Modifier
+                    .size(1.dp)
+                    .linkpointPoliteStatus(announcement = statusLiveAnnouncement)
+                    .testTag("settings_local_region_live_status"),
             )
         }
         if (loginUrl != null && status is LocalGridStatus.Hosting) {
@@ -2298,9 +2203,9 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier =
-                        Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("settings_local_region_clipboard_status"),
+                    Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("settings_local_region_clipboard_status"),
                 )
             }
         } else if (status is LocalGridStatus.Failed) {
@@ -2309,9 +2214,9 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
                 modifier =
-                    Modifier
-                        .linkpointAssertiveAlert()
-                        .testTag("settings_local_region_error"),
+                Modifier
+                    .linkpointAssertiveAlert()
+                    .testTag("settings_local_region_error"),
             )
         } else if (shareable && effectiveEnabled) {
             Text(
@@ -2363,7 +2268,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
                                         .toString()
                                         .lowercase()
                                         .contains(q)
-                            )
+                                )
                     typeOk && queryOk
                 }.sortedWith(compareBy<MuteEntry> { it.type.code }.thenBy { it.name.lowercase() })
         }
@@ -2525,10 +2430,10 @@ private fun AddBlockDialog(
                     supportingText = nameError?.let { err -> { Text(err) } },
                     singleLine = true,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .linkpointFieldError(nameError)
-                            .testTag("block_name_input"),
+                    Modifier
+                        .fillMaxWidth()
+                        .linkpointFieldError(nameError)
+                        .testTag("block_name_input"),
                 )
                 if (selectedType != MuteType.BY_NAME) {
                     ThemedTextField(
@@ -2542,10 +2447,10 @@ private fun AddBlockDialog(
                         supportingText = uuidError?.let { err -> { Text(err) } },
                         singleLine = true,
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .linkpointFieldError(uuidError)
-                                .testTag("block_uuid_input"),
+                        Modifier
+                            .fillMaxWidth()
+                            .linkpointFieldError(uuidError)
+                            .testTag("block_uuid_input"),
                     )
                 }
             }

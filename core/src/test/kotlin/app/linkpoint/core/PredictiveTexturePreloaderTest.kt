@@ -48,147 +48,144 @@ class PredictiveTexturePreloaderTest {
         tempRoot.deleteRecursively()
     }
 
-    private fun solidTexEntry(texId: UUID): TextureEntry =
-        TextureEntry(
-            default =
-                FaceAppearance(
-                    textureId = texId,
-                    color = floatArrayOf(1f, 1f, 1f, 1f),
-                    repeatU = 1f,
-                    repeatV = 1f,
-                    glow = 0f,
-                ),
-            faces = emptyMap(),
-        )
+    private fun solidTexEntry(texId: UUID): TextureEntry = TextureEntry(
+        default =
+        FaceAppearance(
+            textureId = texId,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        ),
+        faces = emptyMap(),
+    )
 
     @Test
-    fun textureFetcherPreloadsLowResMipAndUpgradesWithoutSecondHttpDownload() =
-        runBlocking {
-            val checker128 = javaClass.getResourceAsStream("/mock/checker.j2k")!!.readBytes()
-            val httpCalls = AtomicInteger(0)
-            val http =
-                object : Http {
-                    override suspend fun get(
-                        url: String,
-                        headers: Map<String, String>,
-                        timeoutMs: Int,
-                        maxResponseBytes: Int,
-                    ): HttpResponse {
-                        httpCalls.incrementAndGet()
-                        return HttpResponse(200, checker128)
-                    }
-
-                    override suspend fun post(
-                        url: String,
-                        body: ByteArray,
-                        contentType: String,
-                        headers: Map<String, String>,
-                        timeoutMs: Int,
-                        maxResponseBytes: Int,
-                    ): HttpResponse = HttpResponse(404, ByteArray(0))
+    fun textureFetcherPreloadsLowResMipAndUpgradesWithoutSecondHttpDownload() = runBlocking {
+        val checker128 = javaClass.getResourceAsStream("/mock/checker.j2k")!!.readBytes()
+        val httpCalls = AtomicInteger(0)
+        val http =
+            object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    httpCalls.incrementAndGet()
+                    return HttpResponse(200, checker128)
                 }
 
-            val diskCache = DiskByteCache(File(tempRoot, "tex_cache"), initialMaxBytes = 4L * 1024L * 1024L)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            try {
-                val fetcher =
-                    TextureFetcher(
-                        http = http,
-                        scope = scope,
-                        capability = { "https://sim.example/GetTexture" },
-                        maxDimension = 512,
-                        diskCache = diskCache,
-                    )
-                val texId = UUID.randomUUID()
-
-                // 1. Predictive low-res mip preload (32 px max) before object enters viewport.
-                assertTrue(fetcher.requestMip(texId, targetMaxDimension = 32))
-                assertFalse(
-                    "Duplicate predictive preload must be ignored",
-                    fetcher.requestMip(texId, targetMaxDimension = 32),
-                )
-
-                withTimeout(5_000) {
-                    while (fetcher.peekMip(texId) == null) delay(10)
-                }
-                val mip = fetcher.peekMip(texId)!!
-                assertTrue("Preview mip should be flagged as isPreviewMip", mip.isPreviewMip)
-                assertTrue(
-                    "128x128 preview mip should fit within 32px, was ${mip.width}x${mip.height}",
-                    maxOf(mip.width, mip.height) <= 32,
-                )
-                assertNull("Full-resolution texture should not be decoded yet", fetcher.peek(texId))
-                assertEquals(mip, fetcher.peekBest(texId))
-                assertEquals(1, httpCalls.get())
-                assertEquals(1L, fetcher.preloadedMipCount)
-
-                // 2. Object enters viewport: promote to full resolution reusing cached J2K bytes with zero extra HTTP calls.
-                assertTrue(fetcher.request(texId))
-                withTimeout(5_000) {
-                    while (fetcher.peek(texId) == null) delay(10)
-                }
-                val full = fetcher.peek(texId)!!
-                assertFalse("Full texture must not be flagged as preview mip", full.isPreviewMip)
-                assertEquals(128, full.width)
-                assertEquals(128, full.height)
-                assertEquals(
-                    "Promoting preview mip to full-res must not issue a second HTTP download",
-                    1,
-                    httpCalls.get(),
-                )
-                assertEquals(1L, fetcher.upgradedToFullCount)
-                assertEquals(full, fetcher.peekBest(texId))
-            } finally {
-                scope.cancel()
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
+
+        val diskCache = DiskByteCache(File(tempRoot, "tex_cache"), initialMaxBytes = 4L * 1024L * 1024L)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher =
+                TextureFetcher(
+                    http = http,
+                    scope = scope,
+                    capability = { "https://sim.example/GetTexture" },
+                    maxDimension = 512,
+                    diskCache = diskCache,
+                )
+            val texId = UUID.randomUUID()
+
+            // 1. Predictive low-res mip preload (32 px max) before object enters viewport.
+            assertTrue(fetcher.requestMip(texId, targetMaxDimension = 32))
+            assertFalse(
+                "Duplicate predictive preload must be ignored",
+                fetcher.requestMip(texId, targetMaxDimension = 32),
+            )
+
+            withTimeout(5_000) {
+                while (fetcher.peekMip(texId) == null) delay(10)
+            }
+            val mip = fetcher.peekMip(texId)!!
+            assertTrue("Preview mip should be flagged as isPreviewMip", mip.isPreviewMip)
+            assertTrue(
+                "128x128 preview mip should fit within 32px, was ${mip.width}x${mip.height}",
+                maxOf(mip.width, mip.height) <= 32,
+            )
+            assertNull("Full-resolution texture should not be decoded yet", fetcher.peek(texId))
+            assertEquals(mip, fetcher.peekBest(texId))
+            assertEquals(1, httpCalls.get())
+            assertEquals(1L, fetcher.preloadedMipCount)
+
+            // 2. Object enters viewport: promote to full resolution reusing cached J2K bytes with zero extra HTTP calls.
+            assertTrue(fetcher.request(texId))
+            withTimeout(5_000) {
+                while (fetcher.peek(texId) == null) delay(10)
+            }
+            val full = fetcher.peek(texId)!!
+            assertFalse("Full texture must not be flagged as preview mip", full.isPreviewMip)
+            assertEquals(128, full.width)
+            assertEquals(128, full.height)
+            assertEquals(
+                "Promoting preview mip to full-res must not issue a second HTTP download",
+                1,
+                httpCalls.get(),
+            )
+            assertEquals(1L, fetcher.upgradedToFullCount)
+            assertEquals(full, fetcher.peekBest(texId))
+        } finally {
+            scope.cancel()
         }
+    }
 
     @Test
-    fun textureFetcherSmallImagePromotesDirectlyWithoutRedundantDecode() =
-        runBlocking {
-            val rev5 = File(javaClass.getResource("/j2k/rev5.j2k")!!.toURI()).readBytes() // 61x37
-            val httpCalls = AtomicInteger(0)
-            val http =
-                object : Http {
-                    override suspend fun get(
-                        url: String,
-                        headers: Map<String, String>,
-                        timeoutMs: Int,
-                        maxResponseBytes: Int,
-                    ): HttpResponse {
-                        httpCalls.incrementAndGet()
-                        return HttpResponse(200, rev5)
-                    }
+    fun textureFetcherSmallImagePromotesDirectlyWithoutRedundantDecode() = runBlocking {
+        val rev5 = File(javaClass.getResource("/j2k/rev5.j2k")!!.toURI()).readBytes() // 61x37
+        val httpCalls = AtomicInteger(0)
+        val http =
+            object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    httpCalls.incrementAndGet()
+                    return HttpResponse(200, rev5)
+                }
 
-                    override suspend fun post(
-                        url: String,
-                        body: ByteArray,
-                        contentType: String,
-                        headers: Map<String, String>,
-                        timeoutMs: Int,
-                        maxResponseBytes: Int,
-                    ): HttpResponse = HttpResponse(404, ByteArray(0))
-                }
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            try {
-                val fetcher = TextureFetcher(http, scope, { "https://sim.example/GetTexture" }, maxDimension = 512)
-                val texId = UUID.randomUUID()
-                assertTrue(fetcher.requestMip(texId, targetMaxDimension = 64))
-                withTimeout(5_000) {
-                    while (fetcher.peek(texId) == null) delay(10)
-                }
-                val direct = fetcher.peek(texId)!!
-                assertFalse(
-                    "61x37 image already fits 64px target, so it promotes directly to full",
-                    direct.isPreviewMip,
-                )
-                assertEquals(61, direct.width)
-                assertEquals(37, direct.height)
-                assertEquals(1, httpCalls.get())
-            } finally {
-                scope.cancel()
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(http, scope, { "https://sim.example/GetTexture" }, maxDimension = 512)
+            val texId = UUID.randomUUID()
+            assertTrue(fetcher.requestMip(texId, targetMaxDimension = 64))
+            withTimeout(5_000) {
+                while (fetcher.peek(texId) == null) delay(10)
+            }
+            val direct = fetcher.peek(texId)!!
+            assertFalse(
+                "61x37 image already fits 64px target, so it promotes directly to full",
+                direct.isPreviewMip,
+            )
+            assertEquals(61, direct.width)
+            assertEquals(37, direct.height)
+            assertEquals(1, httpCalls.get())
+        } finally {
+            scope.cancel()
         }
+    }
 
     @Test
     fun outerFrustumPreloadsPeripheralAndNearHaloObjectsWhileSkippingCenterAndFarBehind() {
@@ -273,14 +270,14 @@ class PredictiveTexturePreloaderTest {
                 pcode = PCode.AVATAR,
                 position = Vec3(18f, -13f, 20f),
                 textures =
-                    TextureEntry(
-                        default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
-                        faces =
-                            mapOf(
-                                AvatarTextureSlots.HEAD_BAKED to
-                                    FaceAppearance(bakedHeadTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
-                            ),
+                TextureEntry(
+                    default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces =
+                    mapOf(
+                        AvatarTextureSlots.HEAD_BAKED to
+                            FaceAppearance(bakedHeadTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
                     ),
+                ),
             ),
         )
         // Body attachment carrying a glTF 2.0 PBR material.
@@ -373,9 +370,9 @@ class PredictiveTexturePreloaderTest {
                 TextureEntry(
                     default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
                     faces =
-                        bakedBySlot.mapValues { (_, id) ->
-                            FaceAppearance(id, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
-                        },
+                    bakedBySlot.mapValues { (_, id) ->
+                        FaceAppearance(id, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
+                    },
                 ).serialize(),
             )!!
 
@@ -649,11 +646,11 @@ class PredictiveTexturePreloaderTest {
                         localId = id,
                         fullId = UUID(6L, id),
                         position =
-                            Vec3(
-                                cornerX + (i % 32).toFloat(),
-                                cornerY + ((i / 32) % 32).toFloat(),
-                                25f,
-                            ),
+                        Vec3(
+                            cornerX + (i % 32).toFloat(),
+                            cornerY + ((i / 32) % 32).toFloat(),
+                            25f,
+                        ),
                         scale = Vec3(1.5f, 1.5f, 1.5f),
                         textures = solidTexEntry(UUID(7L, id)),
                     ),

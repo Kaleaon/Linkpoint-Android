@@ -5,26 +5,27 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class OutfitAndMultiHudTest {
     @Test
     fun inventoryItemResolvesClassicAndBomWearableSlots() {
-        val tattoo = InventoryItem(
-            id = UUID.randomUUID(),
-            parentId = UUID.randomUUID(),
-            name = "Dragon Sleeve",
-            assetType = 5,
-            invType = 18,
-            description = "",
-            assetId = UUID.randomUUID(),
-            flags = 14,
-        )
+        val tattoo =
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = UUID.randomUUID(),
+                name = "Dragon Sleeve",
+                assetType = 5,
+                invType = 18,
+                description = "",
+                assetId = UUID.randomUUID(),
+                flags = 14,
+            )
         assertEquals(WearableType.TATTOO, tattoo.wearableType)
         assertTrue(tattoo.wearableType!!.isBomLayer)
 
@@ -48,16 +49,17 @@ class OutfitAndMultiHudTest {
         val folderId = UUID.randomUUID()
         val oldItemId = UUID.randomUUID()
 
-        val linkOut = Messages.linkInventoryItem(
-            agentId = agentId,
-            sessionId = sessionId,
-            folderId = folderId,
-            oldItemId = oldItemId,
-            assetType = 5,
-            invType = 18,
-            name = "Bom Tattoo Link",
-            description = "Layer 1",
-        )
+        val linkOut =
+            Messages.linkInventoryItem(
+                agentId = agentId,
+                sessionId = sessionId,
+                folderId = folderId,
+                oldItemId = oldItemId,
+                assetType = 5,
+                invType = 18,
+                name = "Bom Tattoo Link",
+                description = "Layer 1",
+            )
         assertEquals(Msg.LinkInventoryItem, linkOut.id)
         val r = WireReader(linkOut.body)
         assertEquals(agentId, r.uuid())
@@ -87,14 +89,20 @@ class OutfitAndMultiHudTest {
         val jacketItem = UUID.randomUUID()
         val jacketAsset = UUID.randomUUID()
 
-        val body = app.linkpoint.core.net.WireWriter()
-            .uuid(agentId)
-            .uuid(sessionId)
-            .u32(42L)
-            .u8(2)
-            .uuid(shapeItem).uuid(shapeAsset).u8(WearableType.SHAPE.code)
-            .uuid(jacketItem).uuid(jacketAsset).u8(WearableType.JACKET.code)
-            .toByteArray()
+        val body =
+            app.linkpoint.core.net
+                .WireWriter()
+                .uuid(agentId)
+                .uuid(sessionId)
+                .u32(42L)
+                .u8(2)
+                .uuid(shapeItem)
+                .uuid(shapeAsset)
+                .u8(WearableType.SHAPE.code)
+                .uuid(jacketItem)
+                .uuid(jacketAsset)
+                .u8(WearableType.JACKET.code)
+                .toByteArray()
 
         val decoded = Messages.parse(Msg.AgentWearablesUpdate, body)
         assertTrue(decoded is app.linkpoint.core.net.Incoming.AgentWearablesUpdate)

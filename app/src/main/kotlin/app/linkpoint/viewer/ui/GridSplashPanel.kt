@@ -52,14 +52,16 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -70,14 +72,12 @@ enum class GridSplashTab(val label: String) {
 }
 
 /** Returns the first candidate URL that is a valid `https://` URL without userinfo, or empty string. */
-internal fun selectHttpsSplashUrl(vararg candidates: String?): String =
-    candidates.firstNotNullOfOrNull { raw ->
-        raw?.let { LoginClient.sanitizeOptionalHttpsUrl(it) }?.takeIf { it.isNotEmpty() }
-    }.orEmpty()
+internal fun selectHttpsSplashUrl(vararg candidates: String?): String = candidates.firstNotNullOfOrNull { raw ->
+    raw?.let { LoginClient.sanitizeOptionalHttpsUrl(it) }?.takeIf { it.isNotEmpty() }
+}.orEmpty()
 
 /** Returns true when a WebView navigation target must be blocked (anything other than valid `https://`). */
-internal fun shouldBlockSplashNavigation(target: String): Boolean =
-    LoginClient.sanitizeOptionalHttpsUrl(target).isEmpty()
+internal fun shouldBlockSplashNavigation(target: String): Boolean = LoginClient.sanitizeOptionalHttpsUrl(target).isEmpty()
 
 /**
  * Theme-matched startup Grid Splash, Destinations Guide & live Grid Info panel.
@@ -249,6 +249,7 @@ fun GridSplashPanel(
                     }
                 }
             }
+
             GridSplashTab.DESTINATIONS -> {
                 if (destinationsTargetUrl.isBlank()) {
                     Text(
@@ -294,6 +295,7 @@ fun GridSplashPanel(
                     }
                 }
             }
+
             GridSplashTab.INFO -> {
                 GridInfoDetails(
                     grid = grid,
@@ -632,6 +634,7 @@ private fun SlurlWebView(
                             }.onFailure { err ->
                                 browserLaunchError = when (err) {
                                     is ActivityNotFoundException -> "No browser app is available to open this link."
+
                                     else -> err.message?.takeIf { it.isNotBlank() }
                                         ?: "Could not open link in an external browser."
                                 }

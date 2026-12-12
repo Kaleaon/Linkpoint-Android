@@ -124,20 +124,20 @@ fun LinkifiedMessageText(
                             val spanEnd = length
                             addLink(
                                 clickable =
-                                    LinkAnnotation.Clickable(
-                                        tag = "viewer_uri_$index",
-                                        styles =
-                                            TextLinkStyles(
-                                                style =
-                                                    SpanStyle(
-                                                        color = linkColor,
-                                                        textDecoration = TextDecoration.Underline,
-                                                    ),
-                                            ),
-                                        linkInteractionListener = {
-                                            currentOnLinkClick(link.rawUri)
-                                        },
+                                LinkAnnotation.Clickable(
+                                    tag = "viewer_uri_$index",
+                                    styles =
+                                    TextLinkStyles(
+                                        style =
+                                        SpanStyle(
+                                            color = linkColor,
+                                            textDecoration = TextDecoration.Underline,
+                                        ),
                                     ),
+                                    linkInteractionListener = {
+                                        currentOnLinkClick(link.rawUri)
+                                    },
+                                ),
                                 start = spanStart,
                                 end = spanEnd,
                             )
@@ -153,20 +153,20 @@ fun LinkifiedMessageText(
 
     Box(
         modifier =
-            modifier
-                .pointerInput(messageId, rawText) {
-                    detectTapGestures(
-                        onLongPress = { menuExpanded = true },
+        modifier
+            .pointerInput(messageId, rawText) {
+                detectTapGestures(
+                    onLongPress = { menuExpanded = true },
+                )
+            }.semantics {
+                customActions =
+                    listOf(
+                        CustomAccessibilityAction(label = copyMenuA11yLabel) {
+                            menuExpanded = true
+                            true
+                        },
                     )
-                }.semantics {
-                    customActions =
-                        listOf(
-                            CustomAccessibilityAction(label = copyMenuA11yLabel) {
-                                menuExpanded = true
-                                true
-                            },
-                        )
-                },
+            },
     ) {
         Text(
             text = parsed.annotatedString,
@@ -207,9 +207,9 @@ fun LinkifiedMessageText(
                         menuExpanded = false
                     },
                     modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("chat_copy_link_action"),
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("chat_copy_link_action"),
                 )
             } else if (parsed.links.size > 1) {
                 parsed.links.forEachIndexed { idx, link ->
@@ -242,9 +242,9 @@ fun LinkifiedMessageText(
                             menuExpanded = false
                         },
                         modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("chat_copy_link_action_$idx"),
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("chat_copy_link_action_$idx"),
                     )
                 }
             }
@@ -269,9 +269,9 @@ fun LinkifiedMessageText(
                     menuExpanded = false
                 },
                 modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("chat_copy_message_action"),
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("chat_copy_message_action"),
             )
         }
     }
@@ -288,44 +288,43 @@ private fun formatInlineLinkLabel(
     parcelInfoFallback: String,
     profileSuffix: String,
     groupSuffix: String,
-): String =
-    when (val action = link.action) {
-        is ViewerUriAction.Agent -> {
-            val cachedName = resolveAgentName?.invoke(action.agentId)?.trim()?.takeIf { it.isNotEmpty() }
-            if (cachedName != null) {
-                "$cachedName ($profileSuffix)"
-            } else {
-                when (action.verb) {
-                    ViewerAgentVerb.IM -> agentImFallback
-                    ViewerAgentVerb.ABOUT, ViewerAgentVerb.INSPECT -> agentProfileFallback
-                }
+): String = when (val action = link.action) {
+    is ViewerUriAction.Agent -> {
+        val cachedName = resolveAgentName?.invoke(action.agentId)?.trim()?.takeIf { it.isNotEmpty() }
+        if (cachedName != null) {
+            "$cachedName ($profileSuffix)"
+        } else {
+            when (action.verb) {
+                ViewerAgentVerb.IM -> agentImFallback
+                ViewerAgentVerb.ABOUT, ViewerAgentVerb.INSPECT -> agentProfileFallback
             }
-        }
-
-        is ViewerUriAction.Group -> {
-            val cachedName = resolveGroupName?.invoke(action.groupId)?.trim()?.takeIf { it.isNotEmpty() }
-            if (cachedName != null) {
-                "$cachedName ($groupSuffix)"
-            } else {
-                when (action.verb) {
-                    ViewerGroupVerb.CHAT -> groupChatFallback
-                    ViewerGroupVerb.ABOUT, ViewerGroupVerb.INSPECT -> groupInfoFallback
-                }
-            }
-        }
-
-        is ViewerUriAction.Parcel -> {
-            parcelInfoFallback
-        }
-
-        is ViewerUriAction.Teleport,
-        is ViewerUriAction.WorldMap,
-        is ViewerUriAction.Chat,
-        is ViewerUriAction.WebUrl,
-        -> {
-            link.rawUri
         }
     }
+
+    is ViewerUriAction.Group -> {
+        val cachedName = resolveGroupName?.invoke(action.groupId)?.trim()?.takeIf { it.isNotEmpty() }
+        if (cachedName != null) {
+            "$cachedName ($groupSuffix)"
+        } else {
+            when (action.verb) {
+                ViewerGroupVerb.CHAT -> groupChatFallback
+                ViewerGroupVerb.ABOUT, ViewerGroupVerb.INSPECT -> groupInfoFallback
+            }
+        }
+    }
+
+    is ViewerUriAction.Parcel -> {
+        parcelInfoFallback
+    }
+
+    is ViewerUriAction.Teleport,
+    is ViewerUriAction.WorldMap,
+    is ViewerUriAction.Chat,
+    is ViewerUriAction.WebUrl,
+    -> {
+        link.rawUri
+    }
+}
 
 private fun copyTextToClipboard(
     context: Context,

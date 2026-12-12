@@ -2,10 +2,10 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.net.AgentControl
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Behavioral and contract tests for contextual Script Control HUD (`Release Keys` chip and

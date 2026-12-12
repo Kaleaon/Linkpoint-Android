@@ -31,12 +31,6 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,6 +42,12 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class AppearanceBakingPipelineTest {
 
@@ -70,6 +70,7 @@ class AppearanceBakingPipelineTest {
         val nowWearing = CopyOnWriteArrayList<List<Pair<UUID, Int>>>()
         val cachedTextureQueries = CopyOnWriteArrayList<Pair<Int, List<Pair<Int, UUID>>>>()
         val appearancePackets = CopyOnWriteArrayList<DecodedAgentSetAppearance>()
+
         @Volatile var running = true
         private var seq = 0
         private var client: java.net.SocketAddress? = null
@@ -105,6 +106,7 @@ class AppearanceBakingPipelineTest {
                             zero = true,
                         )
                     }
+
                     Msg.AgentWearablesRequest -> {
                         send(
                             Outgoing(
@@ -114,18 +116,23 @@ class AppearanceBakingPipelineTest {
                             ),
                         )
                     }
+
                     Msg.AgentWearablesUpdate -> {
                         wearablesUpdatesSentByClient += p.sequence
                     }
+
                     Msg.AgentIsNowWearing -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val n = r.u8()
                         nowWearing += List(n) { r.uuid() to r.u8() }
                     }
+
                     Msg.AgentCachedTexture -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val serial = r.s32()
                         val n = r.u8()
                         val items = List(n) {
@@ -136,9 +143,11 @@ class AppearanceBakingPipelineTest {
                         cachedTextureQueries += serial to items
                         onCachedTexture?.invoke(this, serial, items)
                     }
+
                     Msg.AgentSetAppearance -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val serial = r.u32()
                         val sizeArr = r.vec3()
                         val size = Vec3(sizeArr[0], sizeArr[1], sizeArr[2])
@@ -153,6 +162,7 @@ class AppearanceBakingPipelineTest {
                         val vps = ByteArray(vpCount) { r.u8().toByte() }
                         appearancePackets += DecodedAgentSetAppearance(serial, size, wData, te, vps)
                     }
+
                     Msg.LogoutRequest -> {
                         send(
                             Outgoing(
@@ -164,7 +174,10 @@ class AppearanceBakingPipelineTest {
                     }
                 }
             }
-        }.apply { isDaemon = true; start() }
+        }.apply {
+            isDaemon = true
+            start()
+        }
 
         fun inject(m: Outgoing) = send(m)
 
@@ -392,8 +405,7 @@ class AppearanceBakingPipelineTest {
         val currentCofVer = AtomicInteger(10)
 
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -418,12 +430,14 @@ class AppearanceBakingPipelineTest {
                     )
                     HttpResponse(200, xml.toByteArray())
                 }
+
                 url.startsWith(aisBase) -> {
                     val newVer = currentCofVer.incrementAndGet()
                     val linkId = UUID.randomUUID().toString()
                     val json = """{"category_id":"$cofId","version":$newVer,"_embedded":{"links":[{"item_id":"$linkId"}]}}"""
                     HttpResponse(200, json.toByteArray())
                 }
+
                 url == ssaCap -> {
                     val parsed = Llsd.parseXml(body).asLlsdMap()
                     val ver = (parsed?.get("cof_version") as? Number)?.toInt() ?: -1
@@ -431,6 +445,7 @@ class AppearanceBakingPipelineTest {
                     val resp = Llsd.toXml(mapOf("success" to true, "cof_version" to ver))
                     HttpResponse(200, resp.toByteArray())
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -487,7 +502,15 @@ class AppearanceBakingPipelineTest {
             width = 16,
             height = 16,
             components = 4,
-            pixels = ByteArray(16 * 16 * 4) { idx -> if (idx % 4 == 0) 200.toByte() else if (idx % 4 == 3) (-1).toByte() else 40.toByte() },
+            pixels = ByteArray(16 * 16 * 4) { idx ->
+                if (idx % 4 == 0) {
+                    200.toByte()
+                } else if (idx % 4 == 3) {
+                    (-1).toByte()
+                } else {
+                    40.toByte()
+                }
+            },
         ).bytes
         val shirtWearableText = """
             LLWearable version 22
@@ -522,6 +545,7 @@ class AppearanceBakingPipelineTest {
                     val xml = Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl))
                     HttpResponse(200, xml.toByteArray())
                 }
+
                 uploaderUrl -> {
                     // Verify uploaded bytes are a valid J2K codestream decodable by J2kDecoder
                     val dec = J2kDecoder.decode(body)
@@ -531,6 +555,7 @@ class AppearanceBakingPipelineTest {
                     val xml = Llsd.toXml(mapOf("state" to "complete", "new_asset" to newAsset))
                     HttpResponse(200, xml.toByteArray())
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }

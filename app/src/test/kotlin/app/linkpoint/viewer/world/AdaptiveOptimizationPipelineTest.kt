@@ -577,10 +577,10 @@ class AdaptiveOptimizationPipelineTest {
                     fullId = UUID(0L, i.toLong()),
                     position = Vec3(rng.nextFloat() * 256f, rng.nextFloat() * 256f, 20f + rng.nextFloat() * 30f),
                     textures =
-                        TextureEntry(
-                            default = FaceAppearance(UUID(1L, i.toLong()), floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
-                            faces = emptyMap(),
-                        ),
+                    TextureEntry(
+                        default = FaceAppearance(UUID(1L, i.toLong()), floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
                 ),
             )
         }

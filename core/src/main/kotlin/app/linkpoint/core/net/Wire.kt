@@ -48,6 +48,7 @@ object Msg {
 
     /** AvatarAnimation: High 20, Trusted, Zerocoded (message_template.msg). Active animation UUIDs for an avatar. */
     val AvatarAnimation = high(20)
+
     /** AvatarSitResponse: High 21, Trusted, Zerocoded (message_template.msg). Simulator approval/rejection and camera offsets for AgentRequestSit. */
     val AvatarSitResponse = high(21)
     val ParcelProperties = high(23)
@@ -99,13 +100,16 @@ object Msg {
     val TeleportCancel = low(72)
     val TeleportStart = low(73)
     val TeleportFailed = low(74)
+
     /** AgentPause: Low 78, NotTrusted, Unencoded (message_template.msg). Pauses simulator world/object updates while backgrounded. */
     val AgentPause = low(78)
+
     /** AgentResume: Low 79, NotTrusted, Unencoded (message_template.msg). Resumes simulator world/object updates on foreground return. */
     val AgentResume = low(79)
     val ChatFromViewer = low(80)
     val AgentThrottle = low(81)
     val AgentSetAppearance = low(84)
+
     /** RebakeAvatarTextures: Low 87, Trusted, Unencoded (message_template.msg). Simulator request to rebake a specific baked texture UUID. */
     val RebakeAvatarTextures = low(87)
     val SetAlwaysRun = low(88)
@@ -122,8 +126,10 @@ object Msg {
     val ObjectDescription = low(108)
     val ObjectSelect = low(110)
     val ObjectDeselect = low(111)
+
     /** ObjectAttach: Low 112, NotTrusted, Zerocoded (message_template.msg). Attach rezzed world objects to the avatar. */
     val ObjectAttach = low(112)
+
     /** ObjectDetach: Low 113, NotTrusted, Unencoded (message_template.msg). Detach worn scene objects by local ID. */
     val ObjectDetach = low(113)
     val ObjectLink = low(115)
@@ -138,6 +144,7 @@ object Msg {
 
     /** AgentAlertMessage: Low 135, Trusted, Unencoded (message_template.msg). Targeted alert for a single agent with modal flag. */
     val AgentAlertMessage = low(135)
+
     /** MeanCollisionAlert: Low 136, Trusted, Zerocoded (message_template.msg). Reports avatar bumps, pushes, and object collisions. */
     val MeanCollisionAlert = low(136)
     val ChatFromSimulator = low(139)
@@ -156,6 +163,7 @@ object Msg {
     val KickUser = low(163)
     val AvatarPropertiesRequest = low(169)
     val AvatarPropertiesReply = low(171)
+
     /** AvatarGroupsReply: Low 173, Trusted, Zerocoded (message_template.msg). Public groups shown on a resident profile. */
     val AvatarGroupsReply = low(173)
     val AvatarPropertiesUpdate = low(174)
@@ -169,10 +177,13 @@ object Msg {
     val PickDelete = low(186)
     val ScriptQuestion = low(188)
     val ScriptAnswerYes = low(189)
+
     /** ForceScriptControlRelease: Low 192, NotTrusted, Unencoded (message_template.msg). Forces simulator to release all script-captured controls for this agent. */
     val ForceScriptControlRelease = low(192)
+
     /** ScriptControlChange: Low 193, Trusted, Unencoded (message_template.msg). Simulator notification of script-captured controls and pass-through behavior. */
     val ScriptControlChange = low(193)
+
     /** LoadURL: Low 194, Trusted, Zerocoded (message_template.msg). An object script's llLoadURL web link prompt. */
     val LoadURL = low(194)
     val ParcelPropertiesUpdate = low(198)
@@ -215,8 +226,10 @@ object Msg {
     val UpdateInventoryFolder = low(274)
     val MoveInventoryFolder = low(275)
     val RemoveInventoryFolder = low(276)
+
     /** FetchInventoryDescendents: Low 277, NotTrusted, Zerocoded (message_template.msg). Request folder children over UDP. */
     val FetchInventoryDescendents = low(277)
+
     /** InventoryDescendents: Low 278, Trusted, Zerocoded (message_template.msg). Reply with folder children over UDP. */
     val InventoryDescendents = low(278)
     val BulkUpdateInventory = low(281)
@@ -254,6 +267,7 @@ object Msg {
     val JoinGroupReply = low(344)
     val EjectGroupMemberRequest = low(345)
     val EjectGroupMemberReply = low(346)
+
     /** InviteGroupRequest (Low 349, NotTrusted, Unencoded): invite one or more agents to a group role. */
     val InviteGroupRequest = low(349)
     val GroupProfileRequest = low(351)
@@ -271,6 +285,7 @@ object Msg {
     val AgentWearablesUpdate = low(382)
     val AgentIsNowWearing = low(383)
     val AgentCachedTexture = low(384)
+
     /** AgentCachedTextureResponse: Low 385, Trusted, Zerocoded (message_template.msg). Simulator reply with cached baked texture UUIDs per bake index. */
     val AgentCachedTextureResponse = low(385)
     val AgentDataUpdateRequest = low(386)
@@ -278,6 +293,7 @@ object Msg {
     val LeaveGroupRequest = low(393)
     val LeaveGroupReply = low(394)
     val RezSingleAttachmentFromInv = low(395)
+
     /** RezMultipleAttachmentsFromInv: Low 396, NotTrusted, Zerocoded (message_template.msg). Batch attach inventory items. */
     val RezMultipleAttachmentsFromInv = low(396)
     val DetachAttachmentIntoInv = low(397)
@@ -507,11 +523,10 @@ class WireWriter {
 
     fun bool(v: Boolean) = u8(if (v) 1 else 0)
 
-    fun u16(v: Int) =
-        apply {
-            out.write(v and 0xFF)
-            out.write((v ushr 8) and 0xFF)
-        }
+    fun u16(v: Int) = apply {
+        out.write(v and 0xFF)
+        out.write((v ushr 8) and 0xFF)
+    }
 
     fun s16(v: Int) = u16(v)
 
@@ -525,12 +540,11 @@ class WireWriter {
 
     fun f64(v: Double) = u64(java.lang.Double.doubleToRawLongBits(v))
 
-    fun uuid(v: UUID) =
-        apply {
-            // UUIDs travel as 16 raw bytes, most significant first.
-            for (s in 56 downTo 0 step 8) out.write(((v.mostSignificantBits ushr s) and 0xFF).toInt())
-            for (s in 56 downTo 0 step 8) out.write(((v.leastSignificantBits ushr s) and 0xFF).toInt())
-        }
+    fun uuid(v: UUID) = apply {
+        // UUIDs travel as 16 raw bytes, most significant first.
+        for (s in 56 downTo 0 step 8) out.write(((v.mostSignificantBits ushr s) and 0xFF).toInt())
+        for (s in 56 downTo 0 step 8) out.write(((v.leastSignificantBits ushr s) and 0xFF).toInt())
+    }
 
     fun vec3(
         x: Float,
@@ -562,37 +576,33 @@ class WireWriter {
     fun bytes(b: ByteArray) = apply { out.write(b) }
 
     /** Variable field with a 1-byte length. Text is NUL-terminated, as the simulator expects. */
-    fun str1(s: String) =
-        apply {
-            val b =
-                s.toByteArray(Charsets.UTF_8) + 0
-            require(b.size <= 255) { "Text too long" }
-            u8(b.size)
-            out.write(b)
-        }
+    fun str1(s: String) = apply {
+        val b =
+            s.toByteArray(Charsets.UTF_8) + 0
+        require(b.size <= 255) { "Text too long" }
+        u8(b.size)
+        out.write(b)
+    }
 
-    fun str2(s: String) =
-        apply {
-            val b =
-                s.toByteArray(Charsets.UTF_8) + 0
-            require(b.size <= 65535) { "Text too long" }
-            u16(b.size)
-            out.write(b)
-        }
+    fun str2(s: String) = apply {
+        val b =
+            s.toByteArray(Charsets.UTF_8) + 0
+        require(b.size <= 65535) { "Text too long" }
+        u16(b.size)
+        out.write(b)
+    }
 
-    fun bin1(b: ByteArray) =
-        apply {
-            require(b.size <= 255)
-            u8(b.size)
-            out.write(b)
-        }
+    fun bin1(b: ByteArray) = apply {
+        require(b.size <= 255)
+        u8(b.size)
+        out.write(b)
+    }
 
-    fun bin2(b: ByteArray) =
-        apply {
-            require(b.size <= 65535)
-            u16(b.size)
-            out.write(b)
-        }
+    fun bin2(b: ByteArray) = apply {
+        require(b.size <= 65535)
+        u16(b.size)
+        out.write(b)
+    }
 
     fun toByteArray(): ByteArray = out.toByteArray()
 }
@@ -656,14 +666,13 @@ class WireReader(
 
     fun f64() = guard(8) { buf.double }
 
-    fun uuid(): UUID =
-        guard(16) {
-            var msb = 0L
-            var lsb = 0L
-            repeat(8) { msb = (msb shl 8) or (buf.get().toLong() and 0xFF) }
-            repeat(8) { lsb = (lsb shl 8) or (buf.get().toLong() and 0xFF) }
-            UUID(msb, lsb)
-        }
+    fun uuid(): UUID = guard(16) {
+        var msb = 0L
+        var lsb = 0L
+        repeat(8) { msb = (msb shl 8) or (buf.get().toLong() and 0xFF) }
+        repeat(8) { lsb = (lsb shl 8) or (buf.get().toLong() and 0xFF) }
+        UUID(msb, lsb)
+    }
 
     fun vec3(): FloatArray = floatArrayOf(f32(), f32(), f32())
 
@@ -727,12 +736,16 @@ object AgentControl {
     const val TURN_LEFT = 0x2000000L
     const val TURN_RIGHT = 0x4000000L
     const val AWAY = 0x8000000L
+
     /** Primary fire / left mouse button down outside Mouselook (1 << 28). */
     const val LBUTTON_DOWN = 0x10000000L
+
     /** Primary fire / left mouse button up outside Mouselook (1 << 29). */
     const val LBUTTON_UP = 0x20000000L
+
     /** Primary fire / left mouse button down in Mouselook (1 << 30). */
     const val ML_LBUTTON_DOWN = 0x40000000L
+
     /** Primary fire / left mouse button up in Mouselook (1 << 31). */
     const val ML_LBUTTON_UP = 0x80000000L
 }

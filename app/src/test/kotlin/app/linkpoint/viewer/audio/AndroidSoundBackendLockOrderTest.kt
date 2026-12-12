@@ -35,11 +35,10 @@ class AndroidSoundBackendLockOrderTest {
         rootRel: String,
     ): File = listOf(File(appRel), File(rootRel)).first { it.exists() }
 
-    private fun readBackendSource(): String =
-        resolveFile(
-            "src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt",
-        ).readText()
+    private fun readBackendSource(): String = resolveFile(
+        "src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt",
+    ).readText()
 
     @Test
     fun `AndroidSoundBackend never invokes onFinished while holding its internal lock`() {

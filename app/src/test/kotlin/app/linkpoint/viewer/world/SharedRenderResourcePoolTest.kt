@@ -69,16 +69,15 @@ class SharedRenderResourcePoolTest {
         )
     }
 
-    private fun sampleTriangleFace(faceIndex: Int = 0): MeshFace =
-        MeshFace(
-            faceIndex = faceIndex,
-            positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
-            normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
-            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
-            indices = intArrayOf(0, 1, 2),
-            skinJoints = intArrayOf(0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0),
-            skinWeights = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f),
-        )
+    private fun sampleTriangleFace(faceIndex: Int = 0): MeshFace = MeshFace(
+        faceIndex = faceIndex,
+        positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+        normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+        uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+        indices = intArrayOf(0, 1, 2),
+        skinJoints = intArrayOf(0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0),
+        skinWeights = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f),
+    )
 
     @Test
     fun texturePoolProtectsFullResFromPreviewDowngradeAndEvictsAfterGpuUpload() {

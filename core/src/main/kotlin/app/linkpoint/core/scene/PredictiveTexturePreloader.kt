@@ -275,11 +275,11 @@ class PredictiveTexturePreloader(
         val outerFrustum =
             FrustumCuller.fromCamera(
                 pose =
-                    pose.copy(
-                        eye = pulledBackEye,
-                        center = pulledBackEye + motion.forward,
-                        fovYDegrees = (viewportFovDegrees + outerFovMargin).coerceAtMost(142f),
-                    ),
+                pose.copy(
+                    eye = pulledBackEye,
+                    center = pulledBackEye + motion.forward,
+                    fovYDegrees = (viewportFovDegrees + outerFovMargin).coerceAtMost(142f),
+                ),
                 aspect = safeAspect,
                 near = 0.1f,
                 far = outerFar + PERIPHERAL_PULLBACK_METERS,
@@ -303,11 +303,11 @@ class PredictiveTexturePreloader(
                     ).normalized(1e-6f, Vec3(1f, 0f, 0f))
                 FrustumCuller.fromCamera(
                     pose =
-                        pose.copy(
-                            eye = leadEye,
-                            center = leadEye + leadFwd,
-                            fovYDegrees = (viewportFovDegrees + 18f).coerceAtMost(135f),
-                        ),
+                    pose.copy(
+                        eye = leadEye,
+                        center = leadEye + leadFwd,
+                        fovYDegrees = (viewportFovDegrees + 18f).coerceAtMost(135f),
+                    ),
                     aspect = safeAspect,
                     near = 0.1f,
                     far = outerFar,

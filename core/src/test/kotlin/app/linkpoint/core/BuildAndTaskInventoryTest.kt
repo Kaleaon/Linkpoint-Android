@@ -21,13 +21,6 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.net.SocketAddress
-import java.net.SocketTimeoutException
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,6 +34,13 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.SocketAddress
+import java.net.SocketTimeoutException
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class BuildAndTaskInventoryTest {
     @Test
@@ -211,7 +211,8 @@ class BuildAndTaskInventoryTest {
         val flagOut = Messages.objectFlagUpdate(agentId, sessionId, 42L, usePhysics = true, isTemporary = false, isPhantom = true, castShadows = true)
         assertEquals(Msg.ObjectFlagUpdate, flagOut.id)
         val fr = WireReader(flagOut.body)
-        fr.uuid(); fr.uuid()
+        fr.uuid()
+        fr.uuid()
         assertEquals(42L, fr.u32())
         assertTrue(fr.bool())
         assertFalse(fr.bool())
@@ -225,7 +226,8 @@ class BuildAndTaskInventoryTest {
         val imgOut = Messages.objectImage(agentId, sessionId, 42L, teBytes, "https://example.org")
         assertEquals(Msg.ObjectImage, imgOut.id)
         val ir = WireReader(imgOut.body)
-        ir.uuid(); ir.uuid()
+        ir.uuid()
+        ir.uuid()
         assertEquals(1, ir.u8())
         assertEquals(42L, ir.u32())
         assertEquals("https://example.org", ir.str1())
@@ -650,7 +652,9 @@ class BuildAndTaskInventoryTest {
     ) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val xferConfirms = CopyOnWriteArrayList<Pair<Long, Long>>()
+
         @Volatile private var running = true
+
         @Volatile private var client: SocketAddress? = null
         private var seq = 0
 
@@ -696,27 +700,33 @@ class BuildAndTaskInventoryTest {
                             zero = true,
                         )
                     }
+
                     Msg.RequestTaskInventory -> {
                         send(
                             Outgoing(
                                 Msg.ReplyTaskInventory,
-                                WireWriter().uuid(taskId).s16(1).str1("inv_${taskId}.txt").toByteArray(),
+                                WireWriter().uuid(taskId).s16(1).str1("inv_$taskId.txt").toByteArray(),
                                 true,
                             ),
                         )
                     }
+
                     Msg.RequestXfer -> {
                         val r = WireReader(p.body)
                         val xferId = r.u64()
                         onXferRequest(this, xferId)
                     }
+
                     Msg.ConfirmXferPacket -> {
                         val r = WireReader(p.body)
                         xferConfirms += (r.u64() to r.u32())
                     }
                 }
             }
-        }.apply { isDaemon = true; start() }
+        }.apply {
+            isDaemon = true
+            start()
+        }
 
         fun login() = LoginResult(
             agentId = agent.toString(),
@@ -780,11 +790,16 @@ class BuildAndTaskInventoryTest {
         assertEquals(groupId, rr.uuid())
         assertEquals(555L, rr.u32())
         assertEquals(1, rr.u8()) // Enabled
-        rr.uuid(); rr.uuid() // ItemID, FolderID
+        rr.uuid()
+        rr.uuid() // ItemID, FolderID
         assertEquals(agentId, rr.uuid()) // CreatorID
         assertEquals(agentId, rr.uuid()) // OwnerID
         assertEquals(groupId, rr.uuid()) // GroupID
-        rr.u32(); rr.u32(); rr.u32(); rr.u32(); rr.u32() // Masks
+        rr.u32()
+        rr.u32()
+        rr.u32()
+        rr.u32()
+        rr.u32() // Masks
         assertFalse(rr.bool()) // GroupOwned
         rr.uuid() // TransactionID
         assertEquals(10, rr.u8()) // Type = LSL
@@ -820,7 +835,11 @@ class BuildAndTaskInventoryTest {
         assertEquals(agentId, ur.uuid())
         assertEquals(agentId, ur.uuid())
         assertEquals(item.groupId, ur.uuid())
-        ur.u32(); ur.u32(); ur.u32(); ur.u32(); ur.u32()
+        ur.u32()
+        ur.u32()
+        ur.u32()
+        ur.u32()
+        ur.u32()
         assertFalse(ur.bool())
         assertEquals(item.assetId, ur.uuid())
         assertEquals(7, ur.u8())

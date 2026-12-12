@@ -38,14 +38,14 @@ fun ConfirmDestructiveDialog(
             Button(
                 onClick = onConfirm,
                 colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = cs.error,
-                        contentColor = cs.onError,
-                    ),
+                ButtonDefaults.buttonColors(
+                    containerColor = cs.error,
+                    contentColor = cs.onError,
+                ),
                 modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(confirmTestTag),
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(confirmTestTag),
             ) {
                 Text(confirmLabel)
             }
@@ -54,9 +54,9 @@ fun ConfirmDestructiveDialog(
             TextButton(
                 onClick = onDismiss,
                 modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(dismissTestTag),
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(dismissTestTag),
             ) {
                 Text(dismissLabel)
             }

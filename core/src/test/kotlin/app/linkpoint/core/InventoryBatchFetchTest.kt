@@ -11,9 +11,6 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.sim.LocalGridServer
-import java.nio.file.Files
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +20,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class InventoryBatchFetchTest {
 
@@ -251,8 +251,7 @@ class InventoryBatchFetchTest {
             )
             val postCounts = CopyOnWriteArrayList<Int>()
             val countingHttp = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    http.get(url, headers, timeoutMs, maxResponseBytes)
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = http.get(url, headers, timeoutMs, maxResponseBytes)
 
                 override suspend fun post(
                     url: String,
@@ -319,8 +318,7 @@ class InventoryBatchFetchTest {
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "batch-malformed"),
                 )
                 val interceptHttp = object : Http {
-                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                        baseHttp.get(url, headers, timeoutMs, maxResponseBytes)
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = baseHttp.get(url, headers, timeoutMs, maxResponseBytes)
 
                     override suspend fun post(
                         url: String,

@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -65,6 +62,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
@@ -79,6 +77,7 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -87,6 +86,8 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -98,8 +99,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 /** Second Life local chat transmission range modes (`ChatFromViewer` type byte). */
 enum class LocalChatRange(
@@ -209,19 +208,25 @@ fun parseViewerSlashCommand(
 
     when (cmdToken) {
         "home", "gth" -> if (argText.isEmpty()) return SlashCommandAction.TeleportHome
+
         "sethome" -> if (argText.isEmpty()) return SlashCommandAction.SetHomeHere
+
         "stop" -> if (argText.isEmpty()) return SlashCommandAction.StopAutoPilot
+
         "landmark", "lm" -> {
             return SlashCommandAction.CreateLandmarkHere(argText.takeIf { it.isNotEmpty() })
         }
+
         "follow" -> {
             if (argText.isEmpty()) return null
             return SlashCommandAction.FollowResident(argText)
         }
+
         "lookat" -> {
             if (argText.isEmpty()) return null
             return SlashCommandAction.LookAtResident(argText)
         }
+
         "shout" -> {
             if (argText.isEmpty()) return null
             return SlashCommandAction.SendChat(
@@ -230,6 +235,7 @@ fun parseViewerSlashCommand(
                 channel = 0,
             )
         }
+
         "whisper" -> {
             if (argText.isEmpty()) return null
             return SlashCommandAction.SendChat(
@@ -238,6 +244,7 @@ fun parseViewerSlashCommand(
                 channel = 0,
             )
         }
+
         "say" -> {
             if (argText.isEmpty()) return null
             return SlashCommandAction.SendChat(
@@ -246,6 +253,7 @@ fun parseViewerSlashCommand(
                 channel = 0,
             )
         }
+
         "tp", "teleport" -> {
             if (argText.isEmpty()) return null
             return parseTeleportCommandArg(argText)
@@ -337,14 +345,19 @@ internal fun validateSlashCommandError(
     return when {
         cmdToken == "tp" || cmdToken == "teleport" ->
             "Usage: /tp x y [z] or /tp Region/x/y/z"
+
         cmdToken == "follow" ->
             "Usage: /follow <resident name>"
+
         cmdToken == "lookat" ->
             "Usage: /lookat <resident name>"
+
         cmdToken == "shout" || cmdToken == "whisper" || cmdToken == "say" ->
             "Usage: /$cmdToken <message>"
+
         cmdToken.toIntOrNull() != null ->
             "Enter a message after /$cmdToken"
+
         else ->
             "Invalid slash command: $trimmed"
     }
@@ -515,6 +528,7 @@ internal fun dispatchChatOrSlashCommandResult(
                 )
                 SlashCommandDispatchResult.ChatSent
             }
+
             is SlashCommandAction.TeleportLocalCoords -> {
                 val targetZ = action.z ?: session.agentPosition.value?.z ?: 30f
                 session.teleportLocal(action.x, action.y, targetZ)
@@ -522,6 +536,7 @@ internal fun dispatchChatOrSlashCommandResult(
                     "Teleporting to ${action.x.toInt()}, ${action.y.toInt()}, ${targetZ.toInt()}",
                 )
             }
+
             is SlashCommandAction.TeleportDestination -> {
                 if (scope != null) {
                     scope.launch {
@@ -551,14 +566,17 @@ internal fun dispatchChatOrSlashCommandResult(
                     }
                 }
             }
+
             SlashCommandAction.TeleportHome -> {
                 session.teleportHome()
                 SlashCommandDispatchResult.Status("Teleporting home")
             }
+
             SlashCommandAction.SetHomeHere -> {
                 session.setHomeHere()
                 SlashCommandDispatchResult.Status("Home location set")
             }
+
             is SlashCommandAction.CreateLandmarkHere -> {
                 session.createLandmarkHere(action.name)
                 val label = action.name?.takeIf { it.isNotBlank() }
@@ -566,9 +584,11 @@ internal fun dispatchChatOrSlashCommandResult(
                     if (label != null) "Landmark \"$label\" created" else "Landmark created",
                 )
             }
+
             SlashCommandAction.StopAutoPilot -> onStopAutoPilot("Auto-Pilot stopped").let {
                 SlashCommandDispatchResult.Status("Auto-Pilot stopped")
             }
+
             is SlashCommandAction.FollowResident -> {
                 val match = session.nearby.value.firstOrNull {
                     it.name?.contains(action.query, ignoreCase = true) == true
@@ -583,6 +603,7 @@ internal fun dispatchChatOrSlashCommandResult(
                     )
                 }
             }
+
             is SlashCommandAction.LookAtResident -> {
                 val match = session.nearby.value.firstOrNull {
                     it.name?.contains(action.query, ignoreCase = true) == true
@@ -710,6 +731,7 @@ fun WorldChatBar(
             SlashCommandDispatchResult.Ignored -> {
                 commandError = validateSlashCommandError(text, range)
             }
+
             SlashCommandDispatchResult.ChatSent -> {
                 slashErrorAnnouncement = ""
                 commandError = null
@@ -718,6 +740,7 @@ fun WorldChatBar(
                 focusManager.clearFocus()
                 onMessageSent()
             }
+
             is SlashCommandDispatchResult.Status -> {
                 slashErrorAnnouncement = ""
                 slashStatusAnnouncement = result.message
@@ -727,6 +750,7 @@ fun WorldChatBar(
                 focusManager.clearFocus()
                 onMessageSent()
             }
+
             is SlashCommandDispatchResult.Error -> {
                 slashErrorAnnouncement = result.message
                 commandError = result.message
@@ -810,15 +834,21 @@ fun WorldChatBar(
         }
 
         val chatBarModifier = when (pack.navChrome) {
-            NavChrome.LIQUID_GLASS -> Modifier
-                .fillMaxWidth()
-                .themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> Modifier
-                .fillMaxWidth()
-                .bevel3DFrame(raised = true, thickness = 1.5.dp)
-            NavChrome.FRUTIGER_AERO -> Modifier
-                .fillMaxWidth()
-                .frutigerAeroGloss(cornerRadius = 28.dp, tint = cs.surfaceContainerHigh)
+            NavChrome.LIQUID_GLASS ->
+                Modifier
+                    .fillMaxWidth()
+                    .themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
+
+            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+                Modifier
+                    .fillMaxWidth()
+                    .bevel3DFrame(raised = true, thickness = 1.5.dp)
+
+            NavChrome.FRUTIGER_AERO ->
+                Modifier
+                    .fillMaxWidth()
+                    .frutigerAeroGloss(cornerRadius = 28.dp, tint = cs.surfaceContainerHigh)
+
             else -> Modifier.fillMaxWidth()
         }
 

@@ -376,21 +376,21 @@ internal fun buildTestOar(out: File): Int {
                 1f,
                 faces = checker,
                 children =
-                    listOf(
-                        Prim("Linkset child A", 0f, 0f, 1.5f, 1f, 1f, 2f, profileCurve = 0, faces = plasma),
-                        Prim(
-                            "Linkset child B",
-                            1.5f,
-                            0f,
-                            0f,
-                            1f,
-                            1f,
-                            1f,
-                            profileCurve = 5,
-                            pathCurve = 32,
-                            faces = glow,
-                        ),
+                listOf(
+                    Prim("Linkset child A", 0f, 0f, 1.5f, 1f, 1f, 2f, profileCurve = 0, faces = plasma),
+                    Prim(
+                        "Linkset child B",
+                        1.5f,
+                        0f,
+                        0f,
+                        1f,
+                        1f,
+                        1f,
+                        profileCurve = 5,
+                        pathCurve = 32,
+                        faces = glow,
                     ),
+                ),
             ),
             Prim("Sign", cx + 14, cy + 6, z, 1f, 1f, 1f, text = "Linkpoint test", faces = checker),
             Prim(
@@ -418,7 +418,7 @@ internal fun buildTestOar(out: File): Int {
             (
                 "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
                     group(p)
-            ).toByteArray(),
+                ).toByteArray(),
         )
     }
 

@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,6 +50,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceResolver
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -376,6 +375,7 @@ fun BomWearablesStatusCard(
 
             when (val st = syncState) {
                 is AppearanceSyncState.Idle -> Unit
+
                 is AppearanceSyncState.Uploading, is AppearanceSyncState.Baking -> {
                     Surface(
                         shape = MaterialTheme.shapes.small,
@@ -404,6 +404,7 @@ fun BomWearablesStatusCard(
                         }
                     }
                 }
+
                 is AppearanceSyncState.Succeeded -> {
                     Row(
                         modifier = Modifier
@@ -421,6 +422,7 @@ fun BomWearablesStatusCard(
                         )
                     }
                 }
+
                 is AppearanceSyncState.Failed -> {
                     Surface(
                         shape = MaterialTheme.shapes.small,

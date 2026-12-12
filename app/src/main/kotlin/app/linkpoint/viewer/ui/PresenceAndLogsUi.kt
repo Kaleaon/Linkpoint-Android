@@ -103,12 +103,11 @@ import java.text.DateFormat
 import java.util.Date
 
 /** Returns the Material icon representing [PresenceStatus]. */
-internal fun PresenceStatus.icon(): ImageVector =
-    when (this) {
-        PresenceStatus.ONLINE -> Icons.Filled.CheckCircle
-        PresenceStatus.AWAY -> Icons.Filled.Schedule
-        PresenceStatus.BUSY -> Icons.Filled.DoNotDisturbOn
-    }
+internal fun PresenceStatus.icon(): ImageVector = when (this) {
+    PresenceStatus.ONLINE -> Icons.Filled.CheckCircle
+    PresenceStatus.AWAY -> Icons.Filled.Schedule
+    PresenceStatus.BUSY -> Icons.Filled.DoNotDisturbOn
+}
 
 /**
  * Compact, theme-faithful Presence indicator pill (Online / Away / Busy) for Chat and Top Bar.
@@ -123,46 +122,39 @@ fun PresenceStatusChip(
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val shape = MaterialTheme.shapes.small
-    val (container, content, border) =
-        when (presence.status) {
-            PresenceStatus.ONLINE -> {
-                Triple(
-                    cs.primaryContainer.copy(alpha = 0.55f),
-                    cs.primary,
-                    cs.primary.copy(alpha = 0.55f),
-                )
-            }
+    val (container, content, border) = when (presence.status) {
+        PresenceStatus.ONLINE -> Triple(
+            cs.primaryContainer.copy(alpha = 0.55f),
+            cs.primary,
+            cs.primary.copy(alpha = 0.55f),
+        )
 
-            PresenceStatus.AWAY -> {
-                Triple(
-                    cs.tertiaryContainer.copy(alpha = 0.7f),
-                    cs.onTertiaryContainer,
-                    cs.tertiary.copy(alpha = 0.65f),
-                )
-            }
+        PresenceStatus.AWAY -> Triple(
+            cs.tertiaryContainer.copy(alpha = 0.7f),
+            cs.onTertiaryContainer,
+            cs.tertiary.copy(alpha = 0.65f),
+        )
 
-            PresenceStatus.BUSY -> {
-                Triple(
-                    cs.errorContainer.copy(alpha = 0.75f),
-                    cs.onErrorContainer,
-                    cs.error.copy(alpha = 0.7f),
-                )
-            }
-        }
+        PresenceStatus.BUSY -> Triple(
+            cs.errorContainer.copy(alpha = 0.75f),
+            cs.onErrorContainer,
+            cs.error.copy(alpha = 0.7f),
+        )
+    }
 
     Surface(
         shape = shape,
         color = container,
         border = BorderStroke(layout.borderWidth, border),
         modifier =
-            modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .clip(shape)
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = "Presence status ${presence.status.label}. Tap to change.",
-                    onClick = onClick,
-                ).testTag("presence_status_chip"),
+        modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(shape)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = "Presence status ${presence.status.label}. Tap to change.",
+                onClick = onClick,
+            ).testTag("presence_status_chip"),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -217,17 +209,17 @@ fun PresenceSettingsDialog(
         text = {
             Column(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ThemedSectionTitle("Current Status")
                 FlowRow(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
+                    Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -253,10 +245,10 @@ fun PresenceSettingsDialog(
                     label = { Text(stringResource(R.string.social_presence_and_logs_away_auto_reply)) },
                     maxLines = 3,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("presence_away_message_input"),
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("presence_away_message_input"),
                 )
                 ThemedTextField(
                     value = busyDraft,
@@ -264,10 +256,10 @@ fun PresenceSettingsDialog(
                     label = { Text(stringResource(R.string.social_presence_and_logs_busy_auto_reply)) },
                     maxLines = 3,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("presence_busy_message_input"),
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("presence_busy_message_input"),
                 )
                 ThemedSwitchRow(
                     title = "Auto-decline teleports when Busy",
@@ -297,9 +289,9 @@ fun PresenceSettingsDialog(
                     onDismiss()
                 },
                 modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("presence_settings_save"),
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("presence_settings_save"),
             ) {
                 Text(stringResource(R.string.social_info_save))
             }
@@ -393,11 +385,11 @@ fun ChatLogHistorySheet(
     ) {
         Column(
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 320.dp, max = 620.dp)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 20.dp),
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 320.dp, max = 620.dp)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
@@ -414,11 +406,11 @@ fun ChatLogHistorySheet(
                     )
                     Text(
                         text =
-                            stringResource(
-                                R.string.social_presence_and_logs_stored_lines,
-                                host.activeAccountLabel(),
-                                allRecords.size,
-                            ),
+                        stringResource(
+                            R.string.social_presence_and_logs_stored_lines,
+                            host.activeAccountLabel(),
+                            allRecords.size,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -436,9 +428,9 @@ fun ChatLogHistorySheet(
                     },
                     enabled = filtered.isNotEmpty(),
                     modifier =
-                        Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("chat_logs_save_button"),
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("chat_logs_save_button"),
                 ) {
                     Icon(Icons.Filled.Download, contentDescription = "Save logs as text file")
                 }
@@ -463,9 +455,9 @@ fun ChatLogHistorySheet(
                     },
                     enabled = filtered.isNotEmpty(),
                     modifier =
-                        Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("chat_logs_share_button"),
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("chat_logs_share_button"),
                 ) {
                     Icon(Icons.Filled.Share, contentDescription = "Share chat logs")
                 }
@@ -473,9 +465,9 @@ fun ChatLogHistorySheet(
                     onClick = { confirmClear = true },
                     enabled = allRecords.isNotEmpty(),
                     modifier =
-                        Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("chat_logs_clear_button"),
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("chat_logs_clear_button"),
                 ) {
                     Icon(Icons.Filled.DeleteOutline, contentDescription = "Clear chat logs", tint = cs.error)
                 }
@@ -504,19 +496,19 @@ fun ChatLogHistorySheet(
                 },
                 singleLine = true,
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("chat_logs_search_input"),
+                Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("chat_logs_search_input"),
             )
 
             if (channels.size > 1) {
                 Row(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for ((key, label) in channels) {
@@ -547,9 +539,9 @@ fun ChatLogHistorySheet(
                 loading -> {
                     Box(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
                         contentAlignment = Alignment.Center,
                     ) {
                         LinkpointLoadingState(
@@ -562,18 +554,18 @@ fun ChatLogHistorySheet(
                 filtered.isEmpty() -> {
                     Box(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text =
-                                if (allRecords.isEmpty()) {
-                                    "No saved chat transcripts yet for this account."
-                                } else {
-                                    "No log entries match your current filter."
-                                },
+                            if (allRecords.isEmpty()) {
+                                "No saved chat transcripts yet for this account."
+                            } else {
+                                "No log entries match your current filter."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
                         )
@@ -583,9 +575,9 @@ fun ChatLogHistorySheet(
                 else -> {
                     LazyColumn(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         items(
@@ -616,15 +608,15 @@ fun ChatLogHistorySheet(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier =
-                                                Modifier
-                                                    .weight(1f)
-                                                    .semantics(
-                                                        properties =
-                                                            AccessibleControlsDefaults.buildStatusSemantics(
-                                                                label = entry.senderName,
-                                                                state = if (entry.outgoing) "Outgoing" else "Incoming",
-                                                            ),
+                                            Modifier
+                                                .weight(1f)
+                                                .semantics(
+                                                    properties =
+                                                    AccessibleControlsDefaults.buildStatusSemantics(
+                                                        label = entry.senderName,
+                                                        state = if (entry.outgoing) "Outgoing" else "Incoming",
                                                     ),
+                                                ),
                                         )
                                         Text(
                                             text = "${entry.channelLabel} · ${timeFmt.format(Date(entry.timestampMs))}",
@@ -663,10 +655,10 @@ fun ChatLogHistorySheet(
             confirmButton = {
                 ThemedButton(
                     colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = cs.error,
-                            contentColor = cs.onError,
-                        ),
+                    ButtonDefaults.buttonColors(
+                        containerColor = cs.error,
+                        contentColor = cs.onError,
+                    ),
                     onClick = {
                         confirmClear = false
                         scope.launch {
@@ -715,9 +707,9 @@ fun AltAccountSwitcherDialog(
         text = {
             Column(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 460.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
@@ -741,9 +733,9 @@ fun AltAccountSwitcherDialog(
                 }
                 FlowRow(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
+                    Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -821,11 +813,11 @@ fun AltAccountSwitcherDialog(
         ConfirmDestructiveDialog(
             title = stringResource(R.string.social_confirm_remove_account_title),
             message =
-                stringResource(
-                    R.string.social_confirm_remove_account_message,
-                    profile.residentName,
-                    gridLabel,
-                ),
+            stringResource(
+                R.string.social_confirm_remove_account_message,
+                profile.residentName,
+                gridLabel,
+            ),
             confirmLabel = stringResource(R.string.social_confirm_remove_account_action),
             onConfirm = {
                 pendingRemoveProfile = null
@@ -857,9 +849,9 @@ private fun SavedAccountRow(
     ) {
         Row(
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -905,9 +897,9 @@ private fun SavedAccountRow(
             IconButton(
                 onClick = onRemove,
                 modifier =
-                    Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("alt_remove_${profile.gridKey}_${profile.residentName}"),
+                Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("alt_remove_${profile.gridKey}_${profile.residentName}"),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Delete,

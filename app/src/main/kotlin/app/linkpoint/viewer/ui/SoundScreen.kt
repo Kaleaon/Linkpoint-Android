@@ -98,10 +98,10 @@ fun SoundScreen(host: ViewerHost) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier =
-                Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 760.dp)
-                    .testTag("sound_mixer_list"),
+            Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp)
+                .testTag("sound_mixer_list"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -113,17 +113,17 @@ fun SoundScreen(host: ViewerHost) {
                 ThemedToolPanel(
                     title = "Master Audio Mixer",
                     subtitle =
-                        if (cfg.masterMuted) {
-                            "ALL AUDIO MUTED"
-                        } else {
-                            "Master ${(cfg.masterVolume * 100).roundToInt()}%"
-                        },
+                    if (cfg.masterMuted) {
+                        "ALL AUDIO MUTED"
+                    } else {
+                        "Master ${(cfg.masterVolume * 100).roundToInt()}%"
+                    },
                     accentColor =
-                        if (cfg.masterMuted) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
+                    if (cfg.masterMuted) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                     headerActions = {
                         IconButton(
                             onClick = { host.setAudio { it.copy(masterMuted = !it.masterMuted) } },
@@ -131,11 +131,11 @@ fun SoundScreen(host: ViewerHost) {
                         ) {
                             Icon(
                                 imageVector =
-                                    if (cfg.masterMuted) {
-                                        Icons.AutoMirrored.Filled.VolumeOff
-                                    } else {
-                                        Icons.AutoMirrored.Filled.VolumeUp
-                                    },
+                                if (cfg.masterMuted) {
+                                    Icons.AutoMirrored.Filled.VolumeOff
+                                } else {
+                                    Icons.AutoMirrored.Filled.VolumeUp
+                                },
                                 contentDescription = if (cfg.masterMuted) "Unmute all audio" else "Mute all audio",
                             )
                         }
@@ -158,11 +158,10 @@ fun SoundScreen(host: ViewerHost) {
                 val meta = audio.musicMeta
                 ThemedToolPanel(
                     title = "Parcel Music & Live Radio",
-                    subtitle =
-                        buildString {
-                            append(statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn))
-                            meta.bitrateKbps?.let { append(" · $it kbps") }
-                        },
+                    subtitle = buildString {
+                        append(statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn))
+                        meta.bitrateKbps?.let { append(" · $it kbps") }
+                    },
                     accentColor = MaterialTheme.colorScheme.secondary,
                 ) {
                     val musicStatusLabel = statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn)
@@ -176,9 +175,9 @@ fun SoundScreen(host: ViewerHost) {
                             checked = cfg.musicOn,
                             onCheckedChange = { on -> host.setAudio { it.copy(musicOn = on) } },
                             modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .testTag("sound_music_switch"),
+                            Modifier
+                                .weight(1f)
+                                .testTag("sound_music_switch"),
                         )
                         if (activeUrl != null) {
                             IconButton(
@@ -201,13 +200,13 @@ fun SoundScreen(host: ViewerHost) {
                         text = stringResource(R.string.world_sound_stream_status, musicStatusLabel),
                         style = MaterialTheme.typography.labelSmall,
                         color =
-                            if (audio.music ==
-                                StreamStatus.ERROR
-                            ) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                        if (audio.music ==
+                            StreamStatus.ERROR
+                        ) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         modifier = Modifier.linkpointPoliteStatus(),
                     )
                     if (!meta.nowPlaying.isNullOrBlank() || !meta.station.isNullOrBlank()) {
@@ -225,9 +224,9 @@ fun SoundScreen(host: ViewerHost) {
                                     Text(
                                         it,
                                         style =
-                                            MaterialTheme.typography.titleSmall.copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
+                                        MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -246,20 +245,20 @@ fun SoundScreen(host: ViewerHost) {
                     }
                     Text(
                         text =
-                            when {
-                                audio.customMusicUrl.isNotBlank() -> {
-                                    "Custom override: ${audio.customMusicUrl}"
-                                }
+                        when {
+                            audio.customMusicUrl.isNotBlank() -> {
+                                "Custom override: ${audio.customMusicUrl}"
+                            }
 
-                                parcelMusic != null -> {
-                                    "Parcel stream: $parcelMusic"
-                                }
+                            parcelMusic != null -> {
+                                "Parcel stream: $parcelMusic"
+                            }
 
-                                else -> {
-                                    "This parcel has no music stream URL. " +
-                                        "Enter a custom stream below to listen anytime."
-                                }
-                            },
+                            else -> {
+                                "This parcel has no music stream URL. " +
+                                    "Enter a custom stream below to listen anytime."
+                            }
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -284,10 +283,10 @@ fun SoundScreen(host: ViewerHost) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemedButton(
                             enabled =
-                                customUrlDraft.isNotBlank() &&
-                                    StreamUrlResolver.isPlayableHttpUrl(
-                                        customUrlDraft,
-                                    ),
+                            customUrlDraft.isNotBlank() &&
+                                StreamUrlResolver.isPlayableHttpUrl(
+                                    customUrlDraft,
+                                ),
                             onClick = { host.parcelAudio.setCustomMusicUrl(customUrlDraft) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_play"),
                         ) {
@@ -302,10 +301,10 @@ fun SoundScreen(host: ViewerHost) {
                                     host.parcelAudio.setCustomMusicUrl("")
                                 },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(
-                                            minHeight = 48.dp,
-                                        ).testTag("sound_custom_stream_clear"),
+                                Modifier
+                                    .defaultMinSize(
+                                        minHeight = 48.dp,
+                                    ).testTag("sound_custom_stream_clear"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.world_sound_use_parcel_stream))
@@ -323,8 +322,8 @@ fun SoundScreen(host: ViewerHost) {
                     ThemedSwitchRow(
                         title = "3D object & ambient sounds",
                         summary =
-                            "Distance rolloff + constant-power stereo panning; " +
-                                "hybrid engine plays both short effects and 10–30s ambient loops.",
+                        "Distance rolloff + constant-power stereo panning; " +
+                            "hybrid engine plays both short effects and 10–30s ambient loops.",
                         checked = cfg.soundOn,
                         onCheckedChange = { on -> host.setAudio { it.copy(soundOn = on) } },
                         modifier = Modifier.testTag("sound_3d_switch"),
@@ -339,12 +338,11 @@ fun SoundScreen(host: ViewerHost) {
                     )
                     ThemedSwitchRow(
                         title = "Spatialize from Camera (Ears at Camera)",
-                        summary =
-                            if (cfg.earsAtCamera) {
-                                "3D panning follows your camera position & look direction"
-                            } else {
-                                "3D panning follows your avatar body position & facing"
-                            },
+                        summary = if (cfg.earsAtCamera) {
+                            "3D panning follows your camera position & look direction"
+                        } else {
+                            "3D panning follows your avatar body position & facing"
+                        },
                         checked = cfg.earsAtCamera,
                         onCheckedChange = { on -> host.setAudio { it.copy(earsAtCamera = on) } },
                         modifier = Modifier.testTag("sound_ears_camera_switch"),
@@ -451,13 +449,13 @@ fun SoundScreen(host: ViewerHost) {
                 ThemedToolPanel(
                     title = "Parcel Media (Audio & Video)",
                     subtitle =
-                        if (media ==
-                            null
-                        ) {
-                            "None on parcel"
-                        } else {
-                            statusText(audio.mediaStatus, audio.mediaMessage, cfg.effectiveMediaOn)
-                        },
+                    if (media ==
+                        null
+                    ) {
+                        "None on parcel"
+                    } else {
+                        statusText(audio.mediaStatus, audio.mediaMessage, cfg.effectiveMediaOn)
+                    },
                 ) {
                     ThemedSwitchRow(
                         title = "Parcel media audio & video",
@@ -527,10 +525,10 @@ fun SoundScreen(host: ViewerHost) {
                             ThemedButton(
                                 onClick = { host.parcelAudio.toggleMediaPlayback() },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(
-                                            minHeight = 48.dp,
-                                        ).testTag("sound_media_toggle_play"),
+                                Modifier
+                                    .defaultMinSize(
+                                        minHeight = 48.dp,
+                                    ).testTag("sound_media_toggle_play"),
                             ) {
                                 Icon(
                                     if (isMediaPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
@@ -545,10 +543,10 @@ fun SoundScreen(host: ViewerHost) {
                                     ThemedButton(
                                         onClick = { videoPlayerUrl = media.url },
                                         modifier =
-                                            Modifier
-                                                .defaultMinSize(
-                                                    minHeight = 48.dp,
-                                                ).testTag("sound_media_play_video"),
+                                        Modifier
+                                            .defaultMinSize(
+                                                minHeight = 48.dp,
+                                            ).testTag("sound_media_play_video"),
                                     ) {
                                         Icon(Icons.Filled.PlayArrow, contentDescription = null)
                                         Spacer(Modifier.width(4.dp))
@@ -614,10 +612,10 @@ fun SoundScreen(host: ViewerHost) {
                         ThemedButton(
                             onClick = { pendingClearBucket = CacheBucket.STREAMING },
                             modifier =
-                                Modifier
-                                    .defaultMinSize(
-                                        minHeight = 48.dp,
-                                    ).testTag("sound_clear_streaming_cache"),
+                            Modifier
+                                .defaultMinSize(
+                                    minHeight = 48.dp,
+                                ).testTag("sound_clear_streaming_cache"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) { Text(stringResource(R.string.world_sound_clear_streams)) }
                     }
@@ -714,9 +712,9 @@ private fun ParcelVideoPlayerDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                     modifier =
-                        Modifier
-                            .padding(bottom = 8.dp)
-                            .linkpointPoliteStatus(),
+                    Modifier
+                        .padding(bottom = 8.dp)
+                        .linkpointPoliteStatus(),
                 )
             }
             AndroidView(
@@ -727,9 +725,9 @@ private fun ParcelVideoPlayerDialog(
                     }
                 },
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f),
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f),
             )
             Spacer(Modifier.height(4.dp))
             ThemedButton(
