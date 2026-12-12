@@ -409,6 +409,7 @@ fun WorldScreen(
     val inputConfig by host.worldInput.config.collectAsState()
 
     var selectedPick by remember { mutableStateOf<PickHit?>(null) }
+    var sharedMediaTarget by remember { mutableStateOf<Pair<PickHit, Int>?>(null) }
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
     var buildMultiSelectMode by remember { mutableStateOf(false) }
     var buildMultiSelectedIds by remember { mutableStateOf<List<Long>>(emptyList()) }
@@ -480,6 +481,7 @@ fun WorldScreen(
             activeTool = ActiveWorldTool.NONE
             hudMenuOpen = false
             selectedPick = null
+            sharedMediaTarget = null
             hudEditLayoutMode = false
             hudPanExpanded = false
             diagnosticPickMode = false
@@ -493,6 +495,7 @@ fun WorldScreen(
             if (activeTool == ActiveWorldTool.EEP_EDITOR) {
                 activeTool = ActiveWorldTool.NONE
             }
+            sharedMediaTarget = null
         }
     }
     LaunchedEffect(rlvaEnabled, rlvaRestrictions) {
@@ -523,6 +526,7 @@ fun WorldScreen(
     var wasImeVisible by remember { mutableStateOf(false) }
 
     val anyOverlayOpen = selectedPick != null ||
+        sharedMediaTarget != null ||
         activeTool != ActiveWorldTool.NONE ||
         camControlsExpanded ||
         hudMenuOpen ||
@@ -594,24 +598,44 @@ fun WorldScreen(
                 host.session.requestAgentName(targetId)
             }
             if (!hit.isAvatar && host.quickTouchEnabled.value) {
-                val maxTouch = if (host.rlvaEnabled.value) host.session.rlva.maxTouchDistanceMeters() else null
-                if (maxTouch != null && hit.distance > maxTouch + 1e-3f) {
-                    quickTouchBanner = hit to "Too far to touch (RLVa limit: %.1f m)".format(maxTouch)
-                } else {
+                val liveObj = targetId?.let { host.session.scene.findByFullId(it) } ?: hit.obj
+                val mediaImpl = targetId?.let { host.session.mediaImplFor(it, hit.faceIndex) }
+                val firstClickMedia = SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
+                    obj = liveObj,
+                    pickedFaceIndex = hit.faceIndex,
+                    mediaImpl = mediaImpl,
+                    settingAllows = true,
+                )
+                if (firstClickMedia != null) {
                     LinkpointHaptics.perform(
                         view = surfaceViewRef ?: hostWindowView,
-                        effect = HapticEffect.VIEWPORT_QUICK_TOUCH,
+                        effect = HapticEffect.VIEWPORT_PICK,
                         enabled = host.hapticFeedbackEnabled.value,
                     )
-                    val touched = host.session.touchObject(hit.obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
-                    val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
-                    val label = props?.name?.takeIf { it.isNotBlank() }
-                        ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                        ?: "Object #${hit.obj.localId}"
-                    quickTouchBanner = hit to if (touched) {
-                        "Touched $label · Face ${hit.faceIndex}"
+                    quickTouchBanner = null
+                    selectedPick = null
+                    activeTool = ActiveWorldTool.NONE
+                    sharedMediaTarget = hit to firstClickMedia.faceIndex
+                } else {
+                    val maxTouch = if (host.rlvaEnabled.value) host.session.rlva.maxTouchDistanceMeters() else null
+                    if (maxTouch != null && hit.distance > maxTouch + 1e-3f) {
+                        quickTouchBanner = hit to "Too far to touch (RLVa limit: %.1f m)".format(maxTouch)
                     } else {
-                        "Touch blocked by RLVa"
+                        LinkpointHaptics.perform(
+                            view = surfaceViewRef ?: hostWindowView,
+                            effect = HapticEffect.VIEWPORT_QUICK_TOUCH,
+                            enabled = host.hapticFeedbackEnabled.value,
+                        )
+                        val touched = host.session.touchObject(hit.obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                        val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
+                        val label = props?.name?.takeIf { it.isNotBlank() }
+                            ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+                            ?: "Object #${hit.obj.localId}"
+                        quickTouchBanner = hit to if (touched) {
+                            "Touched $label · Face ${hit.faceIndex}"
+                        } else {
+                            "Touch blocked by RLVa"
+                        }
                     }
                 }
             } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && buildMultiSelectMode && !hit.isAvatar) {
@@ -707,13 +731,14 @@ fun WorldScreen(
         }
     }
 
-    // Back button closes diagnostic pick mode, HUD Adjust mode, Cam sheet, HUD menu, pick sheet, or active bottom sheet first.
-    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || camControlsExpanded || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
+    // Back button closes diagnostic pick mode, HUD Adjust mode, Cam sheet, HUD menu, shared media sheet, pick sheet, or active bottom sheet first.
+    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || camControlsExpanded || sharedMediaTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
         when {
             diagnosticPickMode -> diagnosticPickMode = false
             hudEditLayoutMode -> hudEditLayoutMode = false
             camControlsExpanded -> camControlsExpanded = false
             hudMenuOpen -> hudMenuOpen = false
+            sharedMediaTarget != null -> sharedMediaTarget = null
             selectedPick != null -> selectedPick = null
             else -> activeTool = ActiveWorldTool.NONE
         }
@@ -1455,7 +1480,7 @@ fun WorldScreen(
             val banner = quickTouchBanner
             val chatBarVisible = !zenMode && pick == null
             val hudBottomClearance = if (chatBarVisible) 70.dp else 16.dp
-            val anyBottomSheetExpanded = camControlsExpanded || activeTool != ActiveWorldTool.NONE || pick != null
+            val anyBottomSheetExpanded = camControlsExpanded || activeTool != ActiveWorldTool.NONE || pick != null || sharedMediaTarget != null
 
             // Slot 1 (Top-Start): Compact 3-pill essentials bar (Voice, Quick, Tools) + optional stats strip
             if (!zenMode) {
@@ -2586,8 +2611,25 @@ fun WorldScreen(
                                 buildMultiSelectedIds = listOf(targetHit.obj.localId)
                                 activeTool = ActiveWorldTool.BUILD_STUDIO
                             },
+                            onOpenSharedMedia = { targetHit, faceIndex ->
+                                selectedPick = null
+                                sharedMediaTarget = targetHit to faceIndex
+                            },
                             onDismiss = { selectedPick = null },
                             modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    sharedMediaTarget?.let { (mediaHit, faceIndex) ->
+                        SharedMediaSheet(
+                            host = host,
+                            hit = mediaHit,
+                            initialFaceIndex = faceIndex,
+                            onFocusCamera = { pos ->
+                                renderer.cameraRig.focusOn(pos)
+                                camModeLabel = renderer.cameraRig.mode.label
+                            },
+                            onDismiss = { sharedMediaTarget = null },
                         )
                     }
                 }

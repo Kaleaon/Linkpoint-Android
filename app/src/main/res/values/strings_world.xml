@@ -358,4 +358,16 @@
     <string name="world_sound_state_stopped">stopped</string>
     <string name="world_sound_region_command_at_seconds">" at %1$.0f s"</string>
     <string name="world_action_buy_linden">Buy L$%1$d</string>
+    <string name="world_shared_media_subtitle">Owner: %1$s · %2$.1f m · Face %3$d</string>
+    <string name="world_shared_media_face_chip">Face %1$d</string>
+    <string name="world_shared_media_probing">Probing media…</string>
+    <string name="world_shared_media_no_url">No media URL configured on Face %1$d</string>
+    <string name="world_shared_media_unsupported">Unsupported media type</string>
+    <string name="world_shared_media_live">LIVE</string>
+    <string name="world_shared_media_chip_label">Media</string>
+    <string name="world_shared_media_badge_status">F%1$d · %2$s</string>
+    <string name="world_shared_media_action_details">Details</string>
+    <string name="world_shared_media_action_focus">Focus</string>
+    <string name="world_shared_media_action_open_external">Open External</string>
+    <string name="world_shared_media_details_heading">Object &amp; Media Details</string>
 </resources>
