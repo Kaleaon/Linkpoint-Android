@@ -449,7 +449,7 @@ fun LoadUrlCautionModal(
 
                 launchError?.let { errMsg ->
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = cs.errorContainer,
                         contentColor = cs.onErrorContainer,
                         modifier = Modifier
