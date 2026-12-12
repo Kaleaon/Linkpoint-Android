@@ -1413,9 +1413,13 @@ class ViewerSession(
     @Volatile private var mapBlockRequestActiveUntilMs: Long = 0L
     private var coarse: Incoming.CoarseLocations? = null
 
+    @Volatile private var loginTimestampSecBacking: Long? = null
+
     val selfId: UUID? get() = if (::agentId.isInitialized) agentId else null
     val selfName: String? get() = login?.fullName
     val currentCircuit: Circuit? get() = circuit
+    /** Epoch second when the current session logged in, or null when disconnected. */
+    val loginTimestampSec: Long? get() = loginTimestampSecBacking
 
     suspend fun connect(result: LoginResult, grid: Grid? = null) {
         check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
@@ -1541,6 +1545,7 @@ class ViewerSession(
                 runCatching { Friend(UUID.fromString(b.id), null, null, b.rightsGiven, b.rightsHas) }.getOrNull()
             }
             enterSimulator(result.simIp, result.simPort, result.seedCapability)
+            loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
             if (!appInForeground) {
                 scheduleAgentPauseIfNeeded()
@@ -5536,6 +5541,43 @@ class ViewerSession(
                 throw e
             } catch (e: Exception) {
                 _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not delete item"))
+            }
+        }
+    }
+
+    /**
+     * Offer [item] from local inventory to [toAgentId] using `ImprovedInstantMessage`
+     * with `ImDialog.INVENTORY_OFFERED` and the `[assetType][itemId]` binary bucket.
+     *
+     * Rejects links, trashed items, no-transfer items, and invalid/self recipients.
+     * If [item] is no-copy (`!item.canCopy`), removes it from local [inventory] state immediately.
+     */
+    fun giveInventoryItem(item: InventoryItem, toAgentId: UUID) {
+        requireConnected()
+        require(toAgentId != Messages.NULL_UUID && toAgentId != agentId) {
+            "Choose another resident to receive this item."
+        }
+        require(!item.isLink) { "Inventory links cannot be given to another resident." }
+        require(item.canTransfer) { "This item does not have transfer permission." }
+        require(!_inventory.value.isItemInTrash(item)) {
+            "Move this item out of Trash before giving it."
+        }
+        val activeCircuit = circuit ?: throw IllegalStateException("Not connected to a simulator.")
+        activeCircuit.send(
+            Messages.instantMessage(
+                agentId = agentId,
+                sessionId = sessionId,
+                fromName = login?.fullName ?: selfName ?: "",
+                toId = toAgentId,
+                text = item.name,
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionIdForIm = item.id,
+                binaryBucket = Messages.encodeInventoryOfferBucket(item.assetType, item.id),
+            ),
+        )
+        if (!item.canCopy) {
+            _inventory.update { st ->
+                st.copy(items = st.items.mapValues { (_, list) -> list.filterNot { it.id == item.id } })
             }
         }
     }
@@ -13957,6 +13999,7 @@ class ViewerSession(
     }
 
     private suspend fun teardown(preserveVoiceIntent: Boolean = false) {
+        loginTimestampSecBacking = null
         stopInventoryCrawl()
         voice.onDisconnected(preserveIntent = preserveVoiceIntent)
         appearanceBakeCoordinator.onDisconnected()
