@@ -239,6 +239,11 @@ class UnreadAndPeerNameTest {
             val explicitEntry = s.chat.value.last { it.kind == ChatKind.IM && it.fromId == recipient }
             assertEquals("Elena Vance", explicitEntry.peerName)
 
+            // sendInstantMessage to an unknown peer fires its own UUIDNameRequest;
+            // suppress FakeSim's auto-reply ("Pal Friendly") so it cannot race the
+            // manual reply below — backfill only fills a blank peerName, so
+            // whichever reply landed first used to win and flake this test.
+            sim.suppressUuidNameReply = true
             val unknownPeer = UUID.randomUUID()
             s.sendInstantMessage(unknownPeer, "hi before name lookup")
             val beforeBackfill = s.chat.value.last { it.kind == ChatKind.IM && it.fromId == unknownPeer }
