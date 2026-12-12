@@ -903,8 +903,11 @@ class WorldRenderer(
 
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val vsyncController = AdaptiveVSyncController()
+    private val performanceHintController = RenderPerformanceHintController.create(context)
 
     @Volatile private var vsyncDirty: Boolean = true
+    private var appliedThermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL
+    private var appliedPostFxCapped: Boolean = false
 
     @Volatile private var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
         mode = VSyncMode.DEFAULT,
@@ -981,6 +984,7 @@ class WorldRenderer(
             drawDistanceMeters = drawDistanceMeters,
             maxDrawnObjects = maxDrawnObjects,
             batterySaverEnabled = batterySaverEnabled,
+            thermalTier = appliedThermalTier,
         )
         val opts = View.DynamicResolutionOptions()
         opts.enabled = profile.enabled
@@ -998,6 +1002,15 @@ class WorldRenderer(
         val telemetry = displayPowerMonitor.telemetry.value
         val telemetryChanged = telemetry != appliedDisplayTelemetry
         if (!telemetryChanged && !vsyncDirty) return
+
+        val thermalTier = telemetry.powerState.thermalTier
+        val thermalTierChanged = thermalTier != appliedThermalTier
+        if (thermalTierChanged) {
+            appliedThermalTier = thermalTier
+            dynamicResDirty = true
+            syncDynamicResolution()
+            syncGlow()
+        }
 
         if (telemetryChanged) {
             renderer.displayInfo = Renderer.DisplayInfo(
@@ -1024,6 +1037,7 @@ class WorldRenderer(
                 decision.vsyncInterval,
             )
             applySurfaceFrameRate(attachedSurface?.holder?.surface, decision)
+            performanceHintController.updateTargetFps(decision.targetFps)
             stats = stats.copy(
                 vsyncStatus = decision.statusBadge,
                 targetFps = decision.targetFps.roundToInt(),
@@ -1318,7 +1332,8 @@ class WorldRenderer(
                     }
                     val stereoForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
                     val lowBudgetOrOverloaded = vsyncController.isSteppedDownForLoad ||
-                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE
+                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
+                        appliedThermalTier != ThermalHeadroomTier.NORMAL
                     val runStereoRefractionBase = FilamentRenderPolicy.shouldRunRefractionPass(
                         showWater = renderDebugFilter.showWater,
                         isolatedObject = renderDebugFilter.isolatedLocalId != null,
@@ -1399,7 +1414,8 @@ class WorldRenderer(
                     }
                     val camForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
                     val lowBudgetOrOverloaded = vsyncController.isSteppedDownForLoad ||
-                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE
+                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
+                        appliedThermalTier != ThermalHeadroomTier.NORMAL
                     val runRefraction = FilamentRenderPolicy.shouldRunRefractionPass(
                         showWater = renderDebugFilter.showWater,
                         isolatedObject = renderDebugFilter.isolatedLocalId != null,
@@ -1437,8 +1453,10 @@ class WorldRenderer(
             } finally {
                 renderer.endFrame()
             }
+            val workNanos = System.nanoTime() - workStartNs
+            performanceHintController.reportActualWorkDuration(workNanos, targetFps = decision.targetFps)
             currentBudget = frameGovernor.recordFrameTimeNanos(
-                frameDurationNanos = System.nanoTime() - workStartNs,
+                frameDurationNanos = workNanos,
                 targetFps = decision.targetFps,
                 batterySaverEnabled = batterySaverEnabled,
             )
@@ -4189,16 +4207,18 @@ class WorldRenderer(
     }
 
     private fun syncGlow() {
+        val capOptionalPostFx = appliedThermalTier != ThermalHeadroomTier.NORMAL
         val plan = FilamentRenderPolicy.resolvePostProcess(
-            glowOn = glowOn,
+            glowOn = glowOn && !capOptionalPostFx,
             auroraSettings = auroraSettings,
             auroraFrame = latestAuroraFrame,
             filter = renderDebugFilter,
         )
         val grade = CinematicLook.resolve(cinematicLook)
-        if (appliedPostProcessPlan == plan && appliedCinematicGrade == grade) return
+        if (appliedPostProcessPlan == plan && appliedCinematicGrade == grade && appliedPostFxCapped == capOptionalPostFx) return
         appliedPostProcessPlan = plan
         appliedCinematicGrade = grade
+        appliedPostFxCapped = capOptionalPostFx
 
         val needsPost = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active
         val bloom = View.BloomOptions()
@@ -4221,7 +4241,7 @@ class WorldRenderer(
         view.setBloomOptions(bloom)
 
         val dof = View.DepthOfFieldOptions()
-        dof.enabled = grade.dofEnabled && needsPost
+        dof.enabled = grade.dofEnabled && needsPost && !capOptionalPostFx
         if (dof.enabled) {
             dof.cocScale = grade.dofCocScale
             camera.setFocusDistance(grade.dofFocusDistanceMeters)
@@ -4910,6 +4930,7 @@ class WorldRenderer(
         bgPrepWorker.shutdown()
         pickingSupport.clearSculptFaceCache()
         stop()
+        performanceHintController.close()
         engine.flushAndWait() // let in-flight frames finish before resources go away
         for (d in drawn.values) destroyDrawn(d)
         drawn.clear()
