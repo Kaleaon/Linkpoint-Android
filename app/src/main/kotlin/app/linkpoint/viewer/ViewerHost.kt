@@ -16,6 +16,7 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
@@ -62,6 +63,9 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.ViewerNotice
@@ -69,6 +73,7 @@ import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -116,6 +121,10 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
+import app.linkpoint.viewer.notifications.ActiveChatView
+import app.linkpoint.viewer.notifications.BackgroundChatNotificationManager
+import app.linkpoint.viewer.notifications.ChatDeepLinkTarget
+import app.linkpoint.viewer.notifications.ConversationKey
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
@@ -144,13 +153,33 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal const val LOCAL_GRID_START_TIMEOUT_MS = 10_000L
+
+internal suspend fun ensureLocalGridReady(
+    statusFlow: StateFlow<LocalGridStatus> = LocalGridRuntime.status,
+    timeoutMs: Long = LOCAL_GRID_START_TIMEOUT_MS,
+    startLocalGrid: () -> Unit,
+): LocalGridStatus {
+    val current = statusFlow.value
+    if (current is LocalGridStatus.Hosting) return current
+    if (current is LocalGridStatus.Stopped || current is LocalGridStatus.Failed) {
+        startLocalGrid()
+    }
+    return withTimeoutOrNull(timeoutMs) {
+        statusFlow.first { it is LocalGridStatus.Hosting || it is LocalGridStatus.Failed }
+    } ?: LocalGridStatus.Failed(
+        "Local region simulator did not start within ${timeoutMs / 1000} seconds.",
+    )
+}
 
 /** What the login screen shows after an attempt. */
 sealed class LoginUi {
     data object Idle : LoginUi()
     data object Working : LoginUi()
     data class NeedsMfa(val message: String, val rejectedCode: Boolean = false) : LoginUi()
-    data class Failed(val message: String) : LoginUi()
+    data class Failed(val message: String, val code: String = "login_failed") : LoginUi()
 }
 
 /** Persistent post-disconnect alert shown on [app.linkpoint.viewer.ui.LoginScreen] after an unexpected drop. */
@@ -167,6 +196,106 @@ data class DisconnectNotice(
         } else {
             "$cleanReason."
         }
+    }
+}
+
+/** One sub-view entry inside a screen's CSUB sub-view list. */
+data class SubViewEntry(
+    val id: String,
+    val label: String,
+    val shortLabel: String = label,
+    val code: String = "",
+)
+
+/**
+ * Shared sub-view registry (`CSUB`) driving both indented LCARS spine sub-segments
+ * and [app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar] across all
+ * 17 [app.linkpoint.viewer.theme.NavChrome] layout packs without desynchronization.
+ */
+class ScreenSubViewRegistry(
+    private val definitions: Map<String, List<SubViewEntry>> = CSUB,
+) {
+    private val _activeSubViews = MutableStateFlow(defaultSelections(definitions))
+    val activeSubViews: StateFlow<Map<String, String>> = _activeSubViews.asStateFlow()
+
+    fun entriesFor(screenKey: String): List<SubViewEntry> =
+        definitions[screenKey.uppercase()].orEmpty()
+
+    fun activeSubView(screenKey: String): String {
+        val key = screenKey.uppercase()
+        val entries = definitions[key].orEmpty()
+        val current = _activeSubViews.value[key]
+        if (current != null && (entries.isEmpty() || entries.any { it.id == current })) {
+            return current
+        }
+        return entries.firstOrNull()?.id.orEmpty()
+    }
+
+    fun select(screenKey: String, subViewId: String) {
+        val key = screenKey.uppercase()
+        val entries = definitions[key]
+        if (entries != null && entries.none { it.id == subViewId }) return
+        _activeSubViews.update { current ->
+            if (current[key] == subViewId) current else current + (key to subViewId)
+        }
+    }
+
+    fun reset() {
+        _activeSubViews.value = defaultSelections(definitions)
+    }
+
+    companion object {
+        const val SCREEN_CHAT = "CHAT"
+        const val SCREEN_PEOPLE = "PEOPLE"
+        const val SCREEN_RADAR = "RADAR"
+        const val SCREEN_MAP = "MAP"
+        const val SCREEN_WORLD = "WORLD"
+        const val SCREEN_OUTFITS = "OUTFITS"
+        const val SCREEN_BUILD = "BUILD"
+
+        /** Canonical screen-to-sub-view table (`CSUB`) shared across all layout packs. */
+        val CSUB: Map<String, List<SubViewEntry>> = linkedMapOf(
+            SCREEN_CHAT to listOf(
+                SubViewEntry(id = "local", label = "Local", shortLabel = "LOC", code = "01"),
+                SubViewEntry(id = "im", label = "Messages", shortLabel = "IM", code = "02"),
+                SubViewEntry(id = "group", label = "Groups", shortLabel = "GRP", code = "03"),
+            ),
+            SCREEN_PEOPLE to listOf(
+                SubViewEntry(id = "all", label = "All Friends", shortLabel = "ALL", code = "01"),
+                SubViewEntry(id = "online", label = "Online", shortLabel = "ONL", code = "02"),
+                SubViewEntry(id = "offline", label = "Offline", shortLabel = "OFF", code = "03"),
+            ),
+            SCREEN_RADAR to listOf(
+                SubViewEntry(id = "nearby", label = "Nearby", shortLabel = "NBY", code = "01"),
+                SubViewEntry(id = "friends", label = "Friends", shortLabel = "FRD", code = "02"),
+            ),
+            SCREEN_MAP to listOf(
+                SubViewEntry(id = "region", label = "Region", shortLabel = "REG", code = "01"),
+                SubViewEntry(id = "landmarks", label = "Landmarks", shortLabel = "LMK", code = "02"),
+            ),
+            SCREEN_WORLD to listOf(
+                SubViewEntry(id = "cam", label = "Camera", shortLabel = "CAM", code = "01"),
+                SubViewEntry(id = "gfx", label = "Graphics", shortLabel = "GFX", code = "02"),
+            ),
+            SCREEN_OUTFITS to listOf(
+                SubViewEntry(id = "outfits", label = "Outfits", shortLabel = "WORN", code = "01"),
+                SubViewEntry(id = "shape", label = "Body Shape", shortLabel = "SHP", code = "02"),
+            ),
+            SCREEN_BUILD to listOf(
+                SubViewEntry(id = "create", label = "Create", shortLabel = "NEW", code = "01"),
+                SubViewEntry(id = "object", label = "Object", shortLabel = "OBJ", code = "02"),
+                SubViewEntry(id = "permissions", label = "Perms", shortLabel = "PRM", code = "03"),
+                SubViewEntry(id = "shape", label = "Shape", shortLabel = "SHP", code = "04"),
+                SubViewEntry(id = "texture", label = "Texture", shortLabel = "TEX", code = "05"),
+                SubViewEntry(id = "contents", label = "Contents", shortLabel = "CNT", code = "06"),
+            ),
+        )
+
+        private fun defaultSelections(
+            definitions: Map<String, List<SubViewEntry>>,
+        ): Map<String, String> = definitions.mapNotNull { (screen, entries) ->
+            entries.firstOrNull()?.let { screen to it.id }
+        }.toMap()
     }
 }
 
@@ -201,11 +330,25 @@ class ViewerHost(
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
     /** GitHub-release self-updater: launch popup + the Settings manual check. */
     val updates: UpdateController by lazy { UpdateController(app, prefs, scope) }
-    private val http: Http = OkHttpViewerHttp()
+    private val activeEndpointPolicy = java.util.concurrent.atomic.AtomicReference(EndpointPolicy.PUBLIC_ONLY)
+    private val endpointPolicy = EndpointPolicy.dynamic { activeEndpointPolicy.get() }
+    private val http: Http = OkHttpViewerHttp(endpointPolicy = endpointPolicy)
+
+    internal fun endpointPolicyForGrid(grid: Grid): EndpointPolicy =
+        if (grid.key == Grid.LOCAL.key || (grid.isCustom && EndpointPolicy.isExplicitLocalUrl(grid.loginUrl))) {
+            EndpointPolicy.ALLOW_LOCAL
+        } else {
+            EndpointPolicy.PUBLIC_ONLY
+        }
     val hasExternalCacheDir: Boolean get() = app.externalCacheDir != null
     private fun resolveCacheRoot(external: Boolean): File {
         val base = if (external) (app.externalCacheDir ?: app.cacheDir) else app.cacheDir
         return File(base, "linkpoint_cache").apply { mkdirs() }
+    }
+
+    private val initialGrid: Grid = Grid.byKey(prefs.gridKey, prefs.loadCustomGrids())
+    private val initialGridCacheKey: String = GridCacheKey.fromGrid(initialGrid).also {
+        prefs.activeGridCacheKey = it
     }
 
     private var streamingCacheRef: StreamingCacheController? = null
@@ -244,9 +387,16 @@ class ViewerHost(
                 StatFs(path).availableBytes
             }.getOrElse { dir.usableSpace }
         },
+        initialGridKey = initialGridCacheKey,
         initialBucketEnabled = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) },
         eagerScan = false,
     )
+
+    /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
+    val activeGridCacheKey = MutableStateFlow(caches.activeGridKey())
+
+    /** Display label of the grid whose cache namespace is currently active. */
+    val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
 
     val streamingCache: StreamingCacheController = StreamingCacheController(
         context = app,
@@ -280,9 +430,17 @@ class ViewerHost(
         assetDiskCache = caches.meshesAssets,
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,
+        endpointPolicy = endpointPolicy,
+        initialDisplayNameFormat = prefs.displayNameFormat,
     )
     /** Controls the top-level slide-over Notification Center drawer across all shells and Zen mode. */
     val notificationDrawerOpen = MutableStateFlow(false)
+    /** Controls the unified Places modal drawer (Favorites, Landmarks, History). */
+    val placesDrawerOpen = MutableStateFlow(false)
+    /** Pending region name to search and preview on the World Map (e.g. triggered from Places History). */
+    val pendingMapRegionQuery = MutableStateFlow<String?>(null)
+    /** Persistent toggle controlling whether the global Favorites bar is shown below the top header. */
+    val showFavoritesBar = MutableStateFlow(prefs.showFavoritesBar)
     /** Pending `LoadURL` / `IM_GOTO_URL` notification awaiting user host confirmation in `LoadUrlCautionModal`. */
     val pendingWebLinkModal = MutableStateFlow<app.linkpoint.core.model.NotificationRecord?>(null)
 
@@ -291,7 +449,39 @@ class ViewerHost(
     }
 
     fun closeNotificationDrawer() {
-        notificationDrawerOpen.value = false
+        closeNotificationDrawerIfOpen(notificationDrawerOpen, session::markAllNotificationsRead)
+    }
+
+    fun openPlacesDrawer() {
+        placesDrawerOpen.value = true
+        session.loadPlacesFolders()
+    }
+
+    fun closePlacesDrawer() {
+        placesDrawerOpen.value = false
+    }
+
+    fun setShowFavoritesBar(enabled: Boolean) {
+        prefs.showFavoritesBar = enabled
+        showFavoritesBar.value = enabled
+        if (enabled) {
+            session.loadPlacesFolders()
+        }
+    }
+
+    fun previewRegionOnMap(regionName: String) {
+        val clean = regionName.trim()
+        if (clean.isEmpty()) return
+        placesDrawerOpen.value = false
+        pendingMapRegionQuery.value = clean
+    }
+
+    fun consumePendingMapRegionQuery(): String? {
+        val current = pendingMapRegionQuery.value
+        if (current != null) {
+            pendingMapRegionQuery.value = null
+        }
+        return current
     }
 
     fun openWebLinkCaution(record: app.linkpoint.core.model.NotificationRecord) {
@@ -330,7 +520,14 @@ class ViewerHost(
     val worldInput = WorldInputController(InputConfig.parse(prefs.inputConfigRaw))
     val audioSettings = MutableStateFlow(AudioSettings.load(prefs))
     /** Places object sounds in 3D around the camera or avatar. */
-    val soundController = SoundController(app, session, sounds, scope, audioSettings)
+    val soundController = SoundController(
+        context = app,
+        session = session,
+        sounds = sounds,
+        scope = scope,
+        settings = audioSettings,
+        soundStageDir = File(caches.rootDirectory(), "sound_stage"),
+    )
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(app, session, prefs, scope, audioSettings, streamingCache)
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -415,6 +612,8 @@ class ViewerHost(
     val autoReconnect = MutableStateFlow(prefs.autoReconnect)
     val notifyImGroup = MutableStateFlow(prefs.notifyImGroup)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
+    /** Lumiya-style background chat notification manager (separate channels, unread grouping, deep links). */
+    val chatNotifications = BackgroundChatNotificationManager(app)
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
     /** Manages scoped Wi-Fi and bounded-timeout partial wake locks for session resilience. */
@@ -432,6 +631,7 @@ class ViewerHost(
     fun onActivityStopped() = lifecycleTracker.onActivityStopped()
 
     private fun onAppForegroundChanged(inForeground: Boolean) {
+        chatNotifications.setAppInForeground(inForeground)
         bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
         if (inForeground && session.state.value != ConnectionState.DISCONNECTED) {
             connectivityObserver.refreshNow()
@@ -447,18 +647,38 @@ class ViewerHost(
         val pa = parcelAudio.state.value
         val voiceActive = vs == VoiceSessionState.CONNECTED || vs == VoiceSessionState.CONNECTING
         val mediaActive = pa.isAnyStreamActive
+        val gridLabel = activeGridLabel()
         val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
+        val resolvedStatus = statusOverride?.takeIf { it.isNotBlank() }
+        if (ViewerService.isRunning) {
+            scope.launch(Dispatchers.Main) {
+                ViewerService.updateNotification(
+                    context = app,
+                    statusText = resolvedStatus,
+                    voiceActive = voiceActive,
+                    mediaActive = mediaActive,
+                    nowPlaying = pa.nowPlayingBanner,
+                    connectionState = st,
+                    gridName = gridLabel,
+                    regionName = regionName,
+                    masterMuted = audioSettings.value.masterMuted,
+                )
+            }
+            return
+        }
         val intent = Intent(app, ViewerService::class.java)
+            .putExtra(ViewerService.EXTRA_ACTIVE_SESSION, true)
             .putExtra(ViewerService.EXTRA_STATE, st.name)
-            .putExtra(ViewerService.EXTRA_GRID_NAME, activeGridLabel())
+            .putExtra(ViewerService.EXTRA_GRID_NAME, gridLabel)
             .putExtra(ViewerService.EXTRA_REGION_NAME, regionName)
             .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, voiceActive)
             .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
             .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
+            .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, appInForeground.value)
             .putExtra(ViewerService.EXTRA_MASTER_MUTED, audioSettings.value.masterMuted)
             .apply {
-                if (!statusOverride.isNullOrBlank()) {
-                    putExtra(ViewerService.EXTRA_STATUS, statusOverride)
+                if (resolvedStatus != null) {
+                    putExtra(ViewerService.EXTRA_STATUS, resolvedStatus)
                 }
             }
         scope.launch(Dispatchers.Main) {
@@ -470,9 +690,7 @@ class ViewerHost(
     }
 
     private fun stopSessionForegroundService() {
-        connectivityObserver.stop()
-        powerAndWifiLocks.releaseAll()
-        runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
+        stopViewerService()
     }
 
     // Retained for auto-relogin only (Lumiya keeps authParams in memory for the
@@ -544,12 +762,25 @@ class ViewerHost(
     val profileTarget = MutableStateFlow<Pair<UUID, String>?>(null)
     /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
     val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+    /** One-shot request to open ChatScreen on a specific sub-tab (`0` = Local, `1` = Messages, `2` = Groups). */
+    val chatTabTarget = MutableStateFlow<Pair<Long, Int>?>(null)
+    /** One-shot request to expand the notices panel for a group opened via a group notice notification. */
+    val groupNoticeTarget = MutableStateFlow<UUID?>(null)
+    private var chatNavSeq = 0L
     /** Optional target sub-tab inside PeopleHubScreen (e.g. legacy `debug_tab=RADAR` -> Nearby). */
     val peopleHubTab = MutableStateFlow<app.linkpoint.viewer.ui.PeopleHubTab?>(null)
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
     val pendingTeleportPrompt = MutableStateFlow<SlurlDestination?>(null)
+    /** Pending `secondlife:///app/chat/<channel>/<text>` command awaiting explicit user confirmation. */
+    val pendingChatCommandPrompt = MutableStateFlow<PendingChatCommand?>(null)
+    /** In-app group profile inspector opened via a `secondlife:///app/group/<uuid>/about` URI. */
+    val groupInspectorState = MutableStateFlow<UriGroupInspectorState?>(null)
+    /** In-app parcel info inspector opened via a `secondlife:///app/parcel/<uuid>/about` URI. */
+    val parcelInspectorState = MutableStateFlow<UriParcelInspectorState?>(null)
+    private var groupInspectorJob: kotlinx.coroutines.Job? = null
+    private var parcelInspectorJob: kotlinx.coroutines.Job? = null
     /** Persisted + live recent teleport locations for the searchable dropdown picker (newest first). */
     val recentTeleportLocations = MutableStateFlow(prefs.loadRecentTeleportLocations(prefs.gridKey))
     /** Aurora-Viewer shader, god-rays, sky-aurora, fog, bloom, and progressive streaming config. */
@@ -609,6 +840,7 @@ class ViewerHost(
 
     /** Live UI navigation & overlay telemetry + remote automation triggers for MCP App Control. */
     val activeAppTab = MutableStateFlow("CHAT")
+    val subViews = ScreenSubViewRegistry()
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
@@ -624,7 +856,10 @@ class ViewerHost(
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
+        session.setActiveGrid(initialGrid)
         session.voice.engine = voiceEngine
+        session.voice.setPttEnabled(prefs.voicePttEnabled)
+        session.voice.setPttToggleMode(prefs.voicePttToggleMode)
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
         session.setRlvaEnabled(prefs.rlvaEnabled)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
@@ -680,7 +915,10 @@ class ViewerHost(
                     lastGeneration = gen
                     val st = session.state.value
                     if (st == ConnectionState.CONNECTED) {
-                        bugReporter.recordBreadcrumb("network", "Network handover (gen=$gen); probing active transport")
+                        bugReporter.recordBreadcrumb(
+                            "network",
+                            "Network handover (gen=$gen); probing active transport, voice, and parcel audio",
+                        )
                         scope.launch {
                             powerAndWifiLocks.withWakeLock("network_handover") {
                                 session.probeOrReconnectAfterHandover()
@@ -691,6 +929,12 @@ class ViewerHost(
                         scope.launch {
                             powerAndWifiLocks.withWakeLock("network_rebind") {
                                 session.rebindActiveTransport()
+                            }
+                        }
+                        session.voice.onNetworkHandover()
+                        scope.launch {
+                            withContext(Dispatchers.Main) {
+                                parcelAudio.reconnectActiveStreams()
                             }
                         }
                     }
@@ -722,6 +966,9 @@ class ViewerHost(
                     userInitiatedLogout = false
                     lastDisconnectNotice.value = null
                     bugReporter.onLoginCompleted()
+                    if (ViewerService.isRunning) {
+                        ViewerService.updateNotification(context = app, statusText = "Connected")
+                    }
                     val selfId = session.selfId
                     if (selfId != null) {
                         val savedHover = prefs.avatarHoverHeight(selfId)
@@ -738,19 +985,34 @@ class ViewerHost(
                 if (st == ConnectionState.DISCONNECTED) {
                     powerAndWifiLocks.releaseHandshakeWakeLock("session_reconnecting")
                     errorRecoveryManager.clearActiveError()
-                    val willAutoReconnect = wasConnected && userWantsConnected && autoReconnect.value && !userInitiatedLogout
-                    if (SessionLifecycleTracker.shouldStopService(st, willAutoReconnect, explicitDisconnect = userInitiatedLogout)) {
+                    val reconnectAlreadyScheduled =
+                        autoReconnectJob?.isActive == true && userWantsConnected && autoReconnect.value
+                    val canStartAutoReconnect =
+                        wasConnected && userWantsConnected && autoReconnect.value && !userInitiatedLogout && hasAutoReconnectCredentials()
+                    val willAutoReconnect = reconnectAlreadyScheduled || canStartAutoReconnect
+                    if (!willAutoReconnect) {
+                        stopViewerService()
+                    } else if (SessionLifecycleTracker.shouldStopService(st, willAutoReconnect, explicitDisconnect = userInitiatedLogout)) {
                         stopSessionForegroundService()
                     }
                     userInitiatedLogout = false
                     hoverSyncJob?.cancel()
                     localHoverHeight.value = 0f
                     pendingTeleportPrompt.value = null
+                    pendingChatCommandPrompt.value = null
+                    groupInspectorJob?.cancel()
+                    groupInspectorState.value = null
+                    parcelInspectorJob?.cancel()
+                    parcelInspectorState.value = null
                     paymentTarget.value = null
                     groupTarget.value = null
+                    groupNoticeTarget.value = null
                     peopleHubTab.value = null
                     notificationDrawerOpen.value = false
+                    placesDrawerOpen.value = false
+                    pendingMapRegionQuery.value = null
                     pendingWebLinkModal.value = null
+                    subViews.reset()
                     unpackProgress.value = UnpackProgressState.Idle
                     miniMapState.update { it.copy(activeWaypoint = null) }
                     aoController.reset()
@@ -760,7 +1022,7 @@ class ViewerHost(
                         activeSetName = aoProfile.value.activeSet().name,
                     )
                     sharedRenderPool.clear()
-                    if (willAutoReconnect) {
+                    if (canStartAutoReconnect) {
                         syncForegroundService(statusOverride = "Reconnecting…")
                         scheduleAutoReconnect()
                     }
@@ -768,8 +1030,8 @@ class ViewerHost(
                 }
             }
         }
-        // Clear any minimap waypoint beacon whenever session autopilot returns to Idle
-        // (arrival, manual override, teleport, or disconnect teardown).
+        // Clear any floating Mini-Map waypoint beacon whenever session autopilot returns to Idle
+        // (arrival, manual movement, sit, teleport, disconnect, or /stop).
         scope.launch {
             session.autoPilot.collect { ap ->
                 if (ap is AutoPilotState.Idle && miniMapState.value.activeWaypoint != null) {
@@ -1016,17 +1278,41 @@ class ViewerHost(
                 }
             }
         }
-        // Keep ViewerService foreground type and notification mute action synchronized with live WebRTC voice, parcel media, and master mute.
+        // Keep ViewerService notification, foreground type, and mute action synchronized with live WebRTC voice, parcel media, and master mute.
         scope.launch {
             kotlinx.coroutines.flow.combine(session.voice.state, parcelAudio.state, audioSettings) { vs, pa, audio ->
                 Triple(vs, pa, audio.masterMuted)
             }.collect { (vs, pa, masterMuted) ->
                 bugReporter.recordBreadcrumb("voice", "Voice=${vs.name} Music=${pa.music.name} Muted=$masterMuted")
-                if (session.state.value == ConnectionState.CONNECTED || session.state.value == ConnectionState.RECONNECTING) {
-                    syncForegroundService()
+                val state = session.state.value
+                if (state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING) {
+                    val voiceActive = vs == VoiceSessionState.CONNECTED || vs == VoiceSessionState.CONNECTING
+                    val mediaActive = pa.isAnyStreamActive
+                    val statusText = if (state == ConnectionState.RECONNECTING) "Reconnecting…" else "Connected"
+                    withContext(Dispatchers.Main) {
+                        ViewerService.syncMediaAndVoice(
+                            context = app,
+                            statusText = statusText,
+                            voiceActive = voiceActive,
+                            mediaActive = mediaActive,
+                            nowPlaying = pa.nowPlayingBanner,
+                            foregroundEligible = appInForeground.value,
+                            masterMuted = masterMuted,
+                        )
+                    }
                 }
             }
         }
+    }
+
+    fun setVoicePttEnabled(enabled: Boolean) {
+        prefs.voicePttEnabled = enabled
+        session.voice.setPttEnabled(enabled)
+    }
+
+    fun setVoicePttToggleMode(toggle: Boolean) {
+        prefs.voicePttToggleMode = toggle
+        session.voice.setPttToggleMode(toggle)
     }
 
     fun login(
@@ -1040,18 +1326,26 @@ class ViewerHost(
         tosAccepted: Boolean = prefs.tosAccepted(grid.key),
     ) {
         if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
-        // TPV compliance: never assert agree_to_tos on the user's behalf. The login screen
-        // presents the grid's Terms of Service and collects explicit acceptance first.
-        if (!tosAccepted) {
+        val isLocalGrid = grid.key == Grid.LOCAL.key
+        // TPV compliance: never assert agree_to_tos on the user's behalf for external grids.
+        // The login screen presents the grid's Terms of Service and collects explicit acceptance first.
+        // The built-in On-device Local Region is hosted locally on this device and has no external ToS.
+        if (!isLocalGrid && !tosAccepted) {
             loginUi.value = LoginUi.Failed(
-                "Please read and accept ${grid.label}'s Terms of Service on the login screen before logging in.",
+                message = "Please read and accept ${grid.label}'s Terms of Service on the login screen before logging in.",
+                code = "terms",
             )
             return
         }
+        val localHosting = if (grid.key == Grid.LOCAL.key) LocalGridRuntime.status.value as? LocalGridStatus.Hosting else null
+        val localSecret = if (localHosting != null) LocalGridRuntime.activeSecret() else null
+        val effectiveGrid = if (localHosting != null) grid.copy(loginUrl = localHosting.loginUrl) else grid
+        val effectivePassword = localSecret ?: password
         userWantsConnected = true
         retainedGrid = grid
         retainedName = name
-        retainedSecret = password
+        retainedSecret = if (localSecret != null) "" else password
+        activeEndpointPolicy.set(endpointPolicyForGrid(grid))
         loginUi.value = LoginUi.Working
         lastDisconnectNotice.value = null
         userInitiatedLogout = false
@@ -1064,10 +1358,22 @@ class ViewerHost(
             }
             connectivityObserver.start()
             try {
+                if (isLocalGrid) {
+                    val readyStatus = ensureLocalGridReady(
+                        startLocalGrid = { startLocalGrid(prefs.localGridShareable) },
+                    )
+                    if (readyStatus is LocalGridStatus.Failed) {
+                        loginUi.value = LoginUi.Failed(readyStatus.message)
+                        if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
+                            stopSessionForegroundService()
+                        }
+                        return@launch
+                    }
+                }
                 val req = LoginRequest(
-                    grid = grid,
+                    grid = effectiveGrid,
                     username = name,
-                    password = password,
+                    password = effectivePassword,
                     start = start,
                     mfaToken = cleanToken,
                     // Never send a stored trusted-device hash alongside a fresh TOTP code.
@@ -1090,10 +1396,12 @@ class ViewerHost(
                 prefs.savePasswordEnabled = savePassword
                 prefs.startLocation = start
                 prefs.rememberedName = if (remember) name else ""
-                if (savePassword && remember) {
-                    prefs.savePassword(grid.key, name, password)
-                } else {
-                    prefs.clearSavedPassword(grid.key, name)
+                if (localSecret == null) {
+                    if (savePassword && remember) {
+                        prefs.savePassword(grid.key, name, password)
+                    } else {
+                        prefs.clearSavedPassword(grid.key, name)
+                    }
                 }
                 if (remember && name.trim().isNotEmpty()) {
                     savedAccounts.value = prefs.upsertSavedAccount(
@@ -1107,11 +1415,13 @@ class ViewerHost(
                     )
                 }
                 savedPasswordCount.value = prefs.savedPasswordCount()
+                switchActiveGridCache(grid)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
-                session.voice.gridKey = grid.key
-                session.connect(result)
+                session.connect(result, grid)
                 loginUi.value = LoginUi.Idle
-                syncForegroundService()
+                withContext(Dispatchers.Main) {
+                    startOrUpdateViewerService(statusText = "Connected")
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 loginUi.value = LoginUi.Idle
                 throw e
@@ -1123,12 +1433,13 @@ class ViewerHost(
                 if (e.mfaRequired) {
                     // Purge any stale or expired trusted-device hash so retries submit cleanly.
                     prefs.clearMfaHash(grid.key, name)
+                    stopViewerService()
                     loginUi.value = LoginUi.NeedsMfa(
                         message = e.message,
                         rejectedCode = e.code == "mfa_failed" || e.reason == "mfa_failure" || cleanToken.isNotEmpty(),
                     )
                 } else {
-                    loginUi.value = LoginUi.Failed(e.message)
+                    loginUi.value = LoginUi.Failed(e.message, code = e.code)
                 }
                 if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
                     stopSessionForegroundService()
@@ -1157,18 +1468,19 @@ class ViewerHost(
     /** Immediately cancels any in-flight login HTTP request, region handshake, or logout wait. */
     fun cancelLogin() {
         userWantsConnected = false
-        autoReconnectJob?.cancel()
         loginJob?.cancel()
         loginJob = null
+        autoReconnectJob?.cancel()
+        autoReconnectJob = null
         loginUi.value = LoginUi.Idle
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
             userInitiatedLogout = true
             scope.launch {
                 session.cancelConnection()
-                stopSessionForegroundService()
+                stopViewerService()
             }
         } else if (session.state.value == ConnectionState.DISCONNECTED) {
-            stopSessionForegroundService()
+            stopViewerService()
         }
     }
 
@@ -1251,17 +1563,67 @@ class ViewerHost(
         }
     }
 
+    /**
+     * Switch all disk and in-memory caches to [grid]'s isolated namespace before connecting to a
+     * session on that grid, preventing cross-grid asset/UUID collisions and data leakage.
+     */
+    private suspend fun switchActiveGridCache(grid: Grid) {
+        val targetKey = GridCacheKey.fromGrid(grid)
+        prefs.activeGridCacheKey = targetKey
+        activeGridDisplayLabel.value = grid.label
+        session.setActiveGrid(grid)
+        if (targetKey == caches.activeGridKey()) {
+            activeGridCacheKey.value = targetKey
+            return
+        }
+        withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+        withContext(Dispatchers.IO) {
+            backgroundCache.resetPendingWrites()
+            clearInMemoryAssetCaches(clearStagedSoundFiles = false)
+            caches.switchGrid(targetKey)
+            val newGridRoot = caches.rootDirectory()
+            soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
+            streamingCache.reconfigure(
+                newRootDir = newGridRoot,
+                newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
+                newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
+                newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
+                newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+            )
+            activeGridCacheKey.value = targetKey
+            cacheOverview.value = caches.overview()
+        }
+    }
+
+    private fun clearInMemoryAssetCaches(clearStagedSoundFiles: Boolean) {
+        textures.clear()
+        sculpts.clear()
+        meshes.clear()
+        materials.clear()
+        legacyMaterials.clear()
+        animations.clear()
+        sounds.clear()
+        sharedRenderPool.clear()
+        streamingCache.clearMemoryCache()
+        if (clearStagedSoundFiles) {
+            soundController.clearStagedSounds()
+        }
+    }
+
     fun setCacheLocationExternal(external: Boolean) {
         val effectiveExternal = external && hasExternalCacheDir
         prefs.cacheLocationExternal = effectiveExternal
         scope.launch(Dispatchers.IO) {
             withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+            backgroundCache.resetPendingWrites()
             val newRoot = resolveCacheRoot(effectiveExternal)
             streamingCache.clearStreamingCache()
             streamingCache.clearDownloadsExtraCache()
             caches.configureLocation(newRoot, isExternal = effectiveExternal, clearOldLocation = true)
+            val activeGridRoot = caches.rootDirectory()
+            soundController.switchCacheDirectory(File(activeGridRoot, "sound_stage"))
             streamingCache.reconfigure(
-                newRootDir = newRoot,
+                newRootDir = activeGridRoot,
                 newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
                 newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
                 newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
@@ -1299,6 +1661,31 @@ class ViewerHost(
             if (bucket == CacheBucket.STREAMING) {
                 withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
             }
+            backgroundCache.resetPendingWrites()
+            when (bucket) {
+                CacheBucket.SOUNDS -> {
+                    sounds.clear()
+                    soundController.clearStagedSounds()
+                }
+                CacheBucket.TEXTURES -> {
+                    textures.clear()
+                    sharedRenderPool.clear()
+                }
+                CacheBucket.MESHES_ASSETS -> {
+                    meshes.clear()
+                    sculpts.clear()
+                    animations.clear()
+                    sharedRenderPool.clear()
+                }
+                CacheBucket.GLTF_ASSETS -> {
+                    materials.clear()
+                    legacyMaterials.clear()
+                }
+                CacheBucket.DOWNLOADS -> {
+                    streamingCache.clearMemoryCache()
+                }
+                CacheBucket.STREAMING -> Unit
+            }
             caches.clearBucket(bucket)
             cacheOverview.value = caches.overview()
             if (bucket == CacheBucket.STREAMING) {
@@ -1307,10 +1694,25 @@ class ViewerHost(
         }
     }
 
+    /** Clear all cache buckets for the currently active grid only, leaving other grids intact. */
     fun clearAllCaches() {
         scope.launch(Dispatchers.IO) {
             withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+            backgroundCache.resetPendingWrites()
+            clearInMemoryAssetCaches(clearStagedSoundFiles = true)
             caches.clearAll()
+            cacheOverview.value = caches.overview()
+            withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
+        }
+    }
+
+    /** Clear cached data across ALL grids (active + inactive grids + any legacy un-namespaced caches). */
+    fun clearAllGridCaches() {
+        scope.launch(Dispatchers.IO) {
+            withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+            backgroundCache.resetPendingWrites()
+            clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+            caches.clearAllGrids()
             cacheOverview.value = caches.overview()
             withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
         }
@@ -1357,12 +1759,68 @@ class ViewerHost(
      * logout, MFA demand, or success. The foreground service notification
      * shows the reconnecting state meanwhile.
      */
+    private fun hasAutoReconnectCredentials(): Boolean {
+        val grid = retainedGrid ?: return false
+        val name = retainedName
+        val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, name) }
+        return name.isNotBlank() && secret.isNotEmpty()
+    }
+
+    private fun stopViewerService() {
+        connectivityObserver.stop()
+        powerAndWifiLocks.releaseAll()
+        runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
+    }
+
+    private fun startOrUpdateViewerService(statusText: String = "Connected") {
+        val st = session.state.value
+        val vs = session.voice.state.value
+        val pa = parcelAudio.state.value
+        val voiceActive = vs == VoiceSessionState.CONNECTED || vs == VoiceSessionState.CONNECTING
+        val mediaActive = pa.isAnyStreamActive
+        val gridLabel = activeGridLabel()
+        val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
+        if (ViewerService.isRunning) {
+            ViewerService.updateNotification(
+                context = app,
+                statusText = statusText,
+                voiceActive = voiceActive,
+                mediaActive = mediaActive,
+                nowPlaying = pa.nowPlayingBanner,
+                connectionState = st,
+                gridName = gridLabel,
+                regionName = regionName,
+            )
+            return
+        }
+        val intent = Intent(app, ViewerService::class.java)
+            .putExtra(ViewerService.EXTRA_ACTIVE_SESSION, true)
+            .putExtra(ViewerService.EXTRA_STATE, st.name)
+            .putExtra(ViewerService.EXTRA_GRID_NAME, gridLabel)
+            .putExtra(ViewerService.EXTRA_REGION_NAME, regionName)
+            .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, voiceActive)
+            .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
+            .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
+            .putExtra(ViewerService.EXTRA_STATUS, statusText)
+            .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, appInForeground.value)
+        val started = runCatching {
+            ContextCompat.startForegroundService(app, intent)
+        }
+        started.onFailure { err ->
+            bugReporter.recordBreadcrumb(
+                "service",
+                "ViewerService start deferred/blocked (${err::class.simpleName}): ${err.message}",
+            )
+        }
+    }
+
     private fun scheduleAutoReconnect() {
         if (autoReconnectJob?.isActive == true) return
         val grid = retainedGrid ?: return
         val name = retainedName
         val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, name) }
-        if (name.isBlank() || secret.isEmpty()) return
+        val hasLocalSecret = grid.key == Grid.LOCAL.key && LocalGridRuntime.activeSecret() != null
+        if (name.isBlank() || (secret.isEmpty() && !hasLocalSecret)) return
         autoReconnectJob = scope.launch {
             connectivityObserver.start()
             try {
@@ -1371,13 +1829,23 @@ class ViewerHost(
                     if (session.state.value == ConnectionState.CONNECTED) return@launch
                     if (!networkMonitor.isOnline.value) {
                         bugReporter.recordBreadcrumb("session", "Auto-reconnect waiting for network connectivity")
-                        syncForegroundService(statusOverride = "Waiting for network…")
+                        withContext(Dispatchers.Main) {
+                            ViewerService.updateNotification(context = app, statusText = "Waiting for network…")
+                        }
                         networkMonitor.isOnline.first { it }
                         if (!userWantsConnected || !autoReconnect.value) return@launch
                         if (session.state.value == ConnectionState.CONNECTED) return@launch
                     }
                     bugReporter.recordBreadcrumb("session", "Auto-reconnect attempt ${attempt + 1}")
-                    syncForegroundService(statusOverride = "Reconnecting…")
+                    withContext(Dispatchers.Main) {
+                        val updated = ViewerService.updateNotification(
+                            context = app,
+                            statusText = "Reconnecting…",
+                        )
+                        if (!updated && appInForeground.value) {
+                            startOrUpdateViewerService(statusText = "Reconnecting…")
+                        }
+                    }
                     delay(3_000L)
                     if (!userWantsConnected || session.state.value != ConnectionState.DISCONNECTED) return@launch
                     val shouldStopAfterAttempt = powerAndWifiLocks.withWakeLock("auto_reconnect_attempt") {
@@ -1396,7 +1864,10 @@ class ViewerHost(
                         while (waitedMs < 45_000L && userWantsConnected) {
                             if (session.state.value == ConnectionState.CONNECTED) return@withWakeLock true
                             val ui = loginUi.value
-                            if (ui is LoginUi.NeedsMfa) return@withWakeLock true
+                            if (ui is LoginUi.NeedsMfa) {
+                                stopViewerService()
+                                return@withWakeLock true
+                            }
                             if (ui is LoginUi.Failed && session.state.value == ConnectionState.DISCONNECTED) break
                             delay(500L); waitedMs += 500L
                         }
@@ -1407,82 +1878,178 @@ class ViewerHost(
                 bugReporter.recordBreadcrumb("session", "Auto-reconnect gave up after 10 attempts")
             } finally {
                 if (session.state.value == ConnectionState.DISCONNECTED) {
-                    stopSessionForegroundService()
+                    stopViewerService()
                 }
+            }
+        }
+    }
+
+    fun setActiveChatView(view: ActiveChatView) {
+        chatNotifications.setActiveChatView(view)
+    }
+
+    fun handleChatNotificationDeepLink(target: ChatDeepLinkTarget) {
+        when (target) {
+            ChatDeepLinkTarget.LocalChat -> {
+                chatTabTarget.value = (++chatNavSeq) to 0
+                chatNotifications.markConversationRead(ConversationKey.LocalChat)
+            }
+            ChatDeepLinkTarget.MessagesList -> {
+                chatTabTarget.value = (++chatNavSeq) to 1
+            }
+            ChatDeepLinkTarget.GroupsList -> {
+                chatTabTarget.value = (++chatNavSeq) to 2
+            }
+            is ChatDeepLinkTarget.PrivateIm -> {
+                val resolvedPeerId = target.peerId
+                    ?: target.sessionId?.let { sid ->
+                        session.chat.value.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sid && !it.outgoing }?.fromId
+                            ?: session.chat.value.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sid }?.fromId
+                    }
+                val resolvedName = target.peerName.ifBlank {
+                    resolvedPeerId?.let { session.knownName(it) } ?: "Resident"
+                }
+                val resolvedSessionId = target.sessionId ?: resolvedPeerId
+                if (resolvedSessionId != null) {
+                    chatNotifications.markConversationRead(
+                        ConversationKey.PrivateIm(peerId = resolvedPeerId, sessionId = resolvedSessionId),
+                    )
+                }
+                if (resolvedPeerId != null) {
+                    imTarget.value = resolvedPeerId to resolvedName
+                } else {
+                    chatTabTarget.value = (++chatNavSeq) to 1
+                }
+            }
+            is ChatDeepLinkTarget.GroupChat -> {
+                val resolvedName = target.groupName.ifBlank {
+                    session.groups.value.firstOrNull { it.id == target.groupId }?.name ?: "Group"
+                }
+                chatNotifications.markConversationRead(ConversationKey.GroupChat(target.groupId))
+                if (target.showNotices) {
+                    groupNoticeTarget.value = target.groupId
+                }
+                groupTarget.value = target.groupId to resolvedName
             }
         }
     }
 
     /**
      * Lumiya-style background message notifications: while the activity is not
-     * in the foreground and the session stays alive in the foreground service,
-     * incoming IMs/group chat (and optionally local chat) post notifications.
+     * in the foreground (or a conversation is not actively visible) and the session
+     * stays alive in [ViewerService], incoming private IMs, group chats, group notices,
+     * and local chat messages are tracked per conversation and posted to dedicated
+     * grouped Android notification channels (`localChat`, `groupChat`, `privateIM`).
      */
     private fun startBackgroundMessageNotifications() {
+        chatNotifications.ensureChannels()
         scope.launch {
             var lastChatId = -1L
             var firstEmission = true
             session.chat.collect { entries ->
+                if (entries.isEmpty()) {
+                    lastChatId = -1L
+                    firstEmission = false
+                    return@collect
+                }
                 if (firstEmission) {
                     // History loaded at login is not new mail.
                     firstEmission = false
-                    if (entries.isNotEmpty()) lastChatId = entries.maxOf { it.id }
+                    lastChatId = entries.maxOf { it.id }
                     return@collect
                 }
                 val fresh = entries.filter { it.id > lastChatId }
-                if (entries.isNotEmpty()) lastChatId = maxOf(lastChatId, entries.maxOf { it.id })
-                if (appInForeground.value) return@collect
+                lastChatId = maxOf(lastChatId, entries.maxOf { it.id })
                 for (e in fresh) {
-                    if (e.outgoing) continue
-                    val wanted = when (e.kind) {
-                        ChatKind.IM,
-                        ChatKind.OBJECT_IM -> notifyImGroup.value
-                        ChatKind.LOCAL -> notifyLocalChat.value
-                        ChatKind.SYSTEM -> false
-                    }
-                    if (wanted) postMessageNotification(e.fromName, e.text, e.sessionId?.hashCode() ?: 100)
+                    chatNotifications.onIncomingChatEntry(
+                        entry = e,
+                        selfId = session.selfId,
+                        notifyImGroup = notifyImGroup.value,
+                        notifyLocalChat = notifyLocalChat.value,
+                    )
                 }
             }
         }
         scope.launch {
-            val seenCounts = HashMap<java.util.UUID, Int>()
+            val lastSeenGroupMsgIds = HashMap<UUID, Long>()
+            var firstEmission = true
             session.groupChat.collect { byGroup ->
+                if (byGroup.isEmpty()) {
+                    lastSeenGroupMsgIds.clear()
+                    firstEmission = false
+                    return@collect
+                }
+                if (firstEmission) {
+                    firstEmission = false
+                    for ((gid, list) in byGroup) {
+                        lastSeenGroupMsgIds[gid] = list.maxOfOrNull { it.id } ?: -1L
+                    }
+                    return@collect
+                }
                 for ((gid, list) in byGroup) {
-                    val prev = seenCounts[gid] ?: list.size
-                    seenCounts[gid] = list.size
-                    if (appInForeground.value || !notifyImGroup.value) continue
+                    if (list.isEmpty()) continue
+                    val prevId = lastSeenGroupMsgIds[gid] ?: -1L
+                    val fresh = list.filter { it.id > prevId }
+                    lastSeenGroupMsgIds[gid] = maxOf(prevId, list.maxOf { it.id })
+                    if (fresh.isEmpty()) continue
                     val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
-                    for (idx in prev until list.size) {
-                        val g = list[idx]
-                        if (!g.outgoing) {
-                            postMessageNotification("$groupName · ${g.fromName}", g.text, gid.hashCode())
-                        }
+                    for (g in fresh) {
+                        chatNotifications.onIncomingGroupChat(
+                            entry = g,
+                            groupName = groupName,
+                            notifyImGroup = notifyImGroup.value,
+                        )
                     }
                 }
             }
         }
-    }
-
-    private fun postMessageNotification(title: String, text: String, id: Int) {
-        val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return
-        nm.createNotificationChannel(
-            android.app.NotificationChannel(
-                "messages", "Messages", android.app.NotificationManager.IMPORTANCE_DEFAULT,
-            ),
-        )
-        val open = android.app.PendingIntent.getActivity(
-            app, id, Intent(app, MainActivity::class.java),
-            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val n = androidx.core.app.NotificationCompat.Builder(app, "messages")
-            .setContentTitle(title.ifBlank { "Linkpoint" })
-            .setContentText(text.take(240))
-            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text.take(1000)))
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        runCatching { nm.notify(2000 + (id and 0x3FF), n) }
+        scope.launch {
+            val seenNoticeIds = HashSet<UUID>()
+            var firstEmission = true
+            session.groupNotices.collect { notices ->
+                if (notices.isEmpty()) {
+                    seenNoticeIds.clear()
+                    firstEmission = false
+                    return@collect
+                }
+                if (firstEmission) {
+                    firstEmission = false
+                    for (n in notices) seenNoticeIds.add(n.id)
+                    return@collect
+                }
+                val account = activeAccountKey()
+                for (notice in notices) {
+                    if (!seenNoticeIds.add(notice.id)) continue
+                    if (chatLogsEnabled.value) {
+                        val groupLabel = notice.groupName.takeIf { it.isNotBlank() && it != "—" } ?: "Group"
+                        val logText = buildString {
+                            if (notice.subject.isNotBlank()) append("[Notice] ").append(notice.subject.trim())
+                            if (notice.body.isNotBlank()) {
+                                if (isNotEmpty()) append(" — ")
+                                append(notice.body.trim())
+                            }
+                        }
+                        if (logText.isNotEmpty()) {
+                            chatLogStore.append(
+                                account,
+                                ChatLogRecord(
+                                    timestampMs = notice.timestampMs,
+                                    channelKey = "group_${notice.groupId}",
+                                    channelLabel = "Group · $groupLabel",
+                                    senderName = notice.senderName.ifBlank { groupLabel },
+                                    message = logText,
+                                    outgoing = false,
+                                ),
+                            )
+                        }
+                    }
+                    chatNotifications.onIncomingGroupNotice(
+                        notice = notice,
+                        notifyImGroup = notifyImGroup.value,
+                    )
+                }
+            }
+        }
     }
 
     fun logout() {
@@ -1491,14 +2058,23 @@ class ViewerHost(
         autoReconnectJob?.cancel()
         userInitiatedLogout = true
         lastDisconnectNotice.value = null
+        chatNotifications.clearAll()
         scope.launch {
             activeBeacon.value = null
             paymentTarget.value = null
             profileTarget.value = null
             peopleHubTab.value = null
             pendingTeleportPrompt.value = null
+            pendingChatCommandPrompt.value = null
+            groupInspectorJob?.cancel()
+            groupInspectorState.value = null
+            parcelInspectorJob?.cancel()
+            parcelInspectorState.value = null
             notificationDrawerOpen.value = false
+            placesDrawerOpen.value = false
+            pendingMapRegionQuery.value = null
             pendingWebLinkModal.value = null
+            subViews.reset()
             session.logout()
             stopSessionForegroundService()
         }
@@ -1528,6 +2104,12 @@ class ViewerHost(
         profileTarget.value = null
     }
 
+    /** Persist and apply the resident display name format preference immediately across the active session. */
+    fun setDisplayNameFormat(format: app.linkpoint.core.model.DisplayNameFormat) {
+        prefs.displayNameFormat = format
+        session.setDisplayNameFormat(format)
+    }
+
     /** Launch a teleport on [scope] so dismissing a modal (e.g. Picks / Classifieds) does not cancel it. */
     fun teleportToLocation(regionName: String, x: Float = 128f, y: Float = 128f, z: Float = 25f) {
         val target = regionName.trim()
@@ -1555,26 +2137,143 @@ class ViewerHost(
         recentTeleportLocations.value = emptyList()
     }
 
-    /**
-     * Handles an external `ACTION_VIEW` SLurl deep link (`secondlife://`, `sl://`, `hop://`,
-     * `maps.secondlife.com/secondlife/`). Prefills the login start location when disconnected,
-     * or queues a confirmation dialog before triggering an in-session teleport when connected.
-     */
-    fun handleExternalSlurl(rawUri: String): Boolean {
-        val dest = SlurlParser.parseUrl(rawUri) ?: return false
-        bugReporter.recordBreadcrumb("slurl", "External SLurl received: ${dest.toDisplayLabel()}")
-        return when (session.state.value) {
-            ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> {
-                SlurlParser.matchKnownGridKey(dest.gridHost)?.let { prefs.gridKey = it }
-                prefs.startLocation = dest.toStartLocationUri()
-                pendingLoginDestination.value = dest
-                true
+    /** Central URI router shared by external `ACTION_VIEW` intents and inline chat/notice links. */
+    val uriRouter: ViewerUriRouter = ViewerUriRouter(
+        object : ViewerUriRouteTarget {
+            override val isConnected: Boolean
+                get() = when (session.state.value) {
+                    ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> false
+                    ConnectionState.CONNECTING, ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> true
+                }
+
+            override val customGrids: List<Grid>
+                get() = this@ViewerHost.customGrids.value
+
+            override fun onDisconnectedTeleport(destination: SlurlDestination, resolvedGridKey: String?) {
+                resolvedGridKey?.let { prefs.gridKey = it }
+                prefs.startLocation = destination.toStartLocationUri()
+                pendingLoginDestination.value = destination
             }
-            ConnectionState.CONNECTING, ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> {
-                pendingTeleportPrompt.value = dest
-                true
+
+            override fun onConfirmTeleport(destination: SlurlDestination) {
+                pendingTeleportPrompt.value = destination
+            }
+
+            override fun onOpenProfile(agentId: UUID) {
+                openProfile(agentId, session.knownName(agentId).orEmpty())
+            }
+
+            override fun onOpenIm(agentId: UUID) {
+                val label = session.knownName(agentId)?.takeIf { it.isNotBlank() } ?: "Resident"
+                imTarget.value = agentId to label
+            }
+
+            override fun onOpenGroupProfile(groupId: UUID) {
+                openGroupInspector(groupId)
+            }
+
+            override fun onOpenGroupChat(groupId: UUID) {
+                val label = session.groups.value.firstOrNull { it.id == groupId }?.name?.takeIf { it.isNotBlank() } ?: "Group"
+                groupTarget.value = groupId to label
+            }
+
+            override fun onOpenParcelInfo(parcelId: UUID) {
+                openParcelInspector(parcelId)
+            }
+
+            override fun onConfirmChatCommand(channel: Int, message: String) {
+                pendingChatCommandPrompt.value = PendingChatCommand(channel = channel, message = message)
+            }
+
+            override fun onOpenWebUrlCaution(url: String, host: String, sourceLabel: String?) {
+                val record = NotificationRecord(
+                    id = "uri-web-${System.currentTimeMillis()}",
+                    category = NotificationCategory.LINKS,
+                    kind = NotificationKind.WEB_LINK,
+                    title = "External Web Link",
+                    subtitle = sourceLabel.orEmpty(),
+                    body = "",
+                    timestampMs = System.currentTimeMillis(),
+                    requiresCaution = true,
+                    modal = true,
+                    url = url,
+                    host = host,
+                )
+                openWebLinkCaution(record)
+            }
+
+            override fun onRecordBreadcrumb(category: String, message: String) {
+                bugReporter.recordBreadcrumb(category, message)
+            }
+        },
+    )
+
+    /**
+     * Handles an external `ACTION_VIEW` deep link (`secondlife://`, `sl://`, `hop://`,
+     * `maps.secondlife.com/secondlife/`, or `secondlife:///app/...`).
+     */
+    fun handleExternalSlurl(rawUri: String): Boolean = uriRouter.route(rawUri, sourceLabel = null)
+
+    /** Routes an inline URI tapped in chat, the mini-feed, or a group notice through [uriRouter]. */
+    fun handleViewerUri(rawUri: String, sourceLabel: String? = null): Boolean =
+        uriRouter.route(rawUri, sourceLabel = sourceLabel)
+
+    fun openGroupInspector(groupId: UUID) {
+        groupInspectorJob?.cancel()
+        groupInspectorState.value = UriGroupInspectorState.Loading(groupId)
+        groupInspectorJob = scope.launch {
+            val result = runCatching { session.requestGroupProfileAsync(groupId) }
+            val failure = result.exceptionOrNull()
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            val profile = result.getOrNull()
+            groupInspectorState.value = if (profile != null) {
+                UriGroupInspectorState.Loaded(profile)
+            } else {
+                UriGroupInspectorState.Error(
+                    groupId = groupId,
+                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                )
             }
         }
+    }
+
+    fun dismissGroupInspector() {
+        groupInspectorJob?.cancel()
+        groupInspectorState.value = null
+    }
+
+    fun openParcelInspector(parcelId: UUID) {
+        parcelInspectorJob?.cancel()
+        parcelInspectorState.value = UriParcelInspectorState.Loading(parcelId)
+        parcelInspectorJob = scope.launch {
+            val result = runCatching { session.requestParcelInfo(parcelId) }
+            val failure = result.exceptionOrNull()
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            val info = result.getOrNull()
+            parcelInspectorState.value = if (info != null) {
+                UriParcelInspectorState.Loaded(info)
+            } else {
+                UriParcelInspectorState.Error(
+                    parcelId = parcelId,
+                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                )
+            }
+        }
+    }
+
+    fun dismissParcelInspector() {
+        parcelInspectorJob?.cancel()
+        parcelInspectorState.value = null
+    }
+
+    fun dismissPendingChatCommand() {
+        pendingChatCommandPrompt.value = null
+    }
+
+    fun confirmPendingChatCommand() {
+        val pending = pendingChatCommandPrompt.value ?: return
+        pendingChatCommandPrompt.value = null
+        session.sendChat(pending.message, chatType = 1, channel = pending.channel)
     }
 
     fun consumePendingLoginDestination() {
@@ -2163,6 +2862,9 @@ class ViewerHost(
     fun startLocalGrid(shareable: Boolean = false) {
         prefs.localGridEnabled = true
         prefs.localGridShareable = shareable
+        if (LocalGridRuntime.status.value !is LocalGridStatus.Hosting) {
+            LocalGridRuntime.update(LocalGridStatus.Starting)
+        }
         val intent = Intent(app, LocalGridService::class.java)
             .putExtra(LocalGridService.EXTRA_ENABLED, true)
             .putExtra(LocalGridService.EXTRA_SHAREABLE, shareable)
@@ -2299,11 +3001,24 @@ class ViewerHost(
     }
 
     suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo = withContext(Dispatchers.IO) {
-        GridInfoClient.fetchLiveInfo(http, grid)
+        val gridPolicy = endpointPolicyForGrid(grid)
+        val gridHttp: Http = if (gridPolicy.allowsLocal) {
+            OkHttpViewerHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        } else {
+            OkHttpViewerHttp(endpointPolicy = EndpointPolicy.PUBLIC_ONLY)
+        }
+        GridInfoClient.fetchLiveInfo(gridHttp, grid)
     }
 
     suspend fun addCustomGrid(rawUri: String, customLabel: String = ""): Grid = withContext(Dispatchers.IO) {
-        val grid = LoginClient.resolveCustomGrid(http, rawUri, customLabel)
+        val normalized = LoginClient.normalizeLoginUri(rawUri)
+        val probePolicy = if (EndpointPolicy.isExplicitLocalUrl(normalized)) {
+            EndpointPolicy.ALLOW_LOCAL
+        } else {
+            EndpointPolicy.PUBLIC_ONLY
+        }
+        val probeHttp = OkHttpViewerHttp(endpointPolicy = probePolicy)
+        val grid = LoginClient.resolveCustomGrid(probeHttp, rawUri, customLabel)
         val updated = prefs.addCustomGrid(grid)
         customGrids.value = updated
         prefs.gridKey = grid.key
@@ -2311,9 +3026,15 @@ class ViewerHost(
     }
 
     fun deleteCustomGrid(key: String) {
+        val removed = customGrids.value.firstOrNull { it.key == key.trim().lowercase() }
         val updated = prefs.removeCustomGrid(key)
         customGrids.value = updated
         savedPasswordCount.value = prefs.savedPasswordCount()
+        val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(key)
+        scope.launch(Dispatchers.IO) {
+            caches.clearGrid(removedCacheKey)
+            cacheOverview.value = caches.overview()
+        }
     }
 
     fun setActiveBeacon(beacon: WorldBeacon?) {
@@ -2898,7 +3619,15 @@ class ViewerHost(
         autoReconnectJob?.cancel()
         scope.launch {
             notificationDrawerOpen.value = false
+            placesDrawerOpen.value = false
+            pendingMapRegionQuery.value = null
             pendingWebLinkModal.value = null
+            subViews.reset()
+            pendingChatCommandPrompt.value = null
+            groupInspectorJob?.cancel()
+            groupInspectorState.value = null
+            parcelInspectorJob?.cancel()
+            parcelInspectorState.value = null
             peopleHubTab.value = null
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 activeBeacon.value = null
@@ -3088,4 +3817,17 @@ class ViewerHost(
             unpackProgress.value = UnpackProgressState.Idle
         }
     }
+}
+
+/**
+ * Transitions [drawerOpen] from `true` to `false` and invokes [onClosed] only on that transition,
+ * ensuring repeated close calls when the drawer is already closed do not mark newly arrived alerts read.
+ */
+internal fun closeNotificationDrawerIfOpen(
+    drawerOpen: MutableStateFlow<Boolean>,
+    onClosed: () -> Unit,
+): Boolean {
+    if (!drawerOpen.compareAndSet(expect = true, update = false)) return false
+    onClosed()
+    return true
 }

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -73,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 internal fun DeveloperSettingsScreen(
     host: ViewerHost,
     onOpenBugReports: () -> Unit = {},
+    onOpenMcpAgent: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -181,6 +183,21 @@ internal fun DeveloperSettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
+                    ThemedButton(
+                        onClick = onOpenMcpAgent,
+                        shape = buttonShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = "Open MCP Agent Server control center" }
+                            .testTag("dev_settings_open_mcp_agent_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(Icons.Filled.SmartToy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(text = "MCP Agent Server")
+                    }
                 }
             }
 

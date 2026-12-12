@@ -1,17 +1,21 @@
 package app.linkpoint.viewer.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
@@ -22,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -33,23 +38,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.notifications.ActiveChatView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.draw.clip
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
+import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
@@ -70,15 +82,41 @@ fun ChatScreen(host: ViewerHost) {
     val unreadGroupTotal = remember(unreadGroups, unreadNotices) { unreadGroups.values.sum() + unreadNotices }
     val target by host.imTarget.collectAsState()
     val groupTarget by host.groupTarget.collectAsState()
-    var mode by rememberSaveable { mutableIntStateOf(0) }
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val chatEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_CHAT) }
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CHAT] ?: "local"
+    val chatTabTarget by host.chatTabTarget.collectAsState()
     val coalescer = remember { ChatAnnouncementCoalescer() }
     var liveAnnouncement by remember { mutableStateOf("") }
     var pendingVersion by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(target) { if (target != null) mode = 1 }
-    LaunchedEffect(groupTarget) { if (groupTarget != null) mode = 2 }
-    LaunchedEffect(mode, unreadLocal) {
-        if (mode == 0 && unreadLocal > 0) {
+    LaunchedEffect(target) {
+        if (target != null) host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+    }
+    LaunchedEffect(groupTarget) {
+        if (groupTarget != null) host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+    }
+    LaunchedEffect(chatTabTarget) {
+        chatTabTarget?.let { (_, requestedMode) ->
+            val subViewId = when (requestedMode.coerceIn(0, 2)) {
+                1 -> "im"
+                2 -> "group"
+                else -> "local"
+            }
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, subViewId)
+            host.chatTabTarget.value = null
+        }
+    }
+    LaunchedEffect(activeSubView) {
+        if (activeSubView == "local") {
+            host.setActiveChatView(ActiveChatView.LocalChat)
+        }
+    }
+    DisposableEffect(host) {
+        onDispose { host.setActiveChatView(ActiveChatView.None) }
+    }
+    LaunchedEffect(activeSubView, unreadLocal) {
+        if (activeSubView == "local" && unreadLocal > 0) {
             host.session.markLocalChatRead()
         }
     }
@@ -107,6 +145,20 @@ fun ChatScreen(host: ViewerHost) {
 
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
     var showLogsSheet by rememberSaveable { mutableStateOf(false) }
+    val incomingVoiceCall by host.session.incomingVoiceCall.collectAsState()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pendingCallAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val micPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!granted) {
+            host.session.voice.setMicrophoneMuted(true)
+        }
+        val action = pendingCallAction
+        pendingCallAction = null
+        action?.invoke()
+    }
 
     Box(Modifier.fillMaxSize()) {
         if (liveAnnouncement.isNotBlank()) {
@@ -117,6 +169,46 @@ fun ChatScreen(host: ViewerHost) {
             )
         }
         Column(Modifier.fillMaxSize()) {
+            val pendingCall = incomingVoiceCall
+            if (pendingCall != null) {
+                IncomingVoiceCallBanner(
+                    call = pendingCall,
+                    onAccept = {
+                        val acceptAction = {
+                            scope.launch {
+                                try {
+                                    host.session.acceptVoiceCall(pendingCall)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                }
+                            }
+                            Unit
+                        }
+                        val hasMic = ContextCompat.checkSelfPermission(
+                            ctx,
+                            Manifest.permission.RECORD_AUDIO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (hasMic) {
+                            acceptAction()
+                        } else {
+                            pendingCallAction = acceptAction
+                            micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    onDecline = {
+                        scope.launch {
+                            try {
+                                host.session.declineVoiceCall(pendingCall)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                            }
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
@@ -136,62 +228,51 @@ fun ChatScreen(host: ViewerHost) {
                     ThemedHudChip(
                         label = "Logs",
                         icon = Icons.Filled.History,
-                        active = showLogsSheet,
+                        checked = showLogsSheet,
                         onClick = { showLogsSheet = true },
                         modifier = Modifier.testTag("chat_open_logs_chip"),
                     )
                 }
             }
-            SecondaryTabRow(selectedTabIndex = mode) {
-                Tab(
-                    selected = mode == 0,
-                    onClick = {
-                        mode = 0
-                        host.session.markLocalChatRead()
-                    },
-                    text = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(stringResource(R.string.social_chat_local), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            LinkpointBadge(count = unreadLocal, tag = "chat_tab_local_badge")
-                        }
-                    },
-                    modifier = Modifier.testTag("chat_tab_local"),
-                )
-                Tab(
-                    selected = mode == 1,
-                    onClick = { mode = 1 },
-                    text = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(stringResource(R.string.social_chat_messages), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            LinkpointBadge(count = unreadImTotal, tag = "chat_tab_messages_badge")
-                        }
-                    },
-                    modifier = Modifier.testTag("chat_tab_messages"),
-                )
-                Tab(
-                    selected = mode == 2,
-                    onClick = { mode = 2 },
-                    text = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(stringResource(R.string.social_chat_groups), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            LinkpointBadge(count = unreadGroupTotal, tag = "chat_tab_groups_badge")
-                        }
-                    },
-                    modifier = Modifier.testTag("chat_tab_groups"),
-                )
-            }
-            when (mode) {
-                0 -> LocalChat(host, chat.filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM })
-                1 -> Messages(host, chat.filter { it.kind == ChatKind.IM }, target)
+            ThemedSegmentedSubViewBar(
+                entries = chatEntries,
+                selectedId = activeSubView,
+                onSelect = {
+                    host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, it)
+                    if (it == "local") host.session.markLocalChatRead()
+                },
+                labelProvider = { entry ->
+                    when (entry.id) {
+                        "local" -> stringResource(R.string.social_chat_local)
+                        "im" -> stringResource(R.string.social_chat_messages)
+                        else -> stringResource(R.string.social_chat_groups)
+                    }
+                },
+                badgeCountProvider = { entry ->
+                    when (entry.id) {
+                        "local" -> unreadLocal
+                        "im" -> unreadImTotal
+                        else -> unreadGroupTotal
+                    }
+                },
+                badgeTagProvider = { entry ->
+                    when (entry.id) {
+                        "local" -> "chat_tab_local_badge"
+                        "im" -> "chat_tab_messages_badge"
+                        else -> "chat_tab_groups_badge"
+                    }
+                },
+                testTagProvider = { entry ->
+                    when (entry.id) {
+                        "local" -> "chat_tab_local"
+                        "im" -> "chat_tab_messages"
+                        else -> "chat_tab_groups"
+                    }
+                },
+            )
+            when (activeSubView) {
+                "local" -> LocalChat(host, chat.filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM })
+                "im" -> Messages(host, chat.filter { it.kind == ChatKind.IM }, target)
                 else -> GroupsChat(host, groupTarget)
             }
         }
@@ -228,6 +309,9 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
                 else host.session.muteEntity(id, name, isObject = isObject)
             },
             onOpenProfile = { id, name -> host.openProfile(id, name) },
+            onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
+            resolveAgentName = { host.session.knownName(it) },
+            resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
         )
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
@@ -301,6 +385,25 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
     var openId by remember { mutableStateOf<UUID?>(null) }
     var openName by remember { mutableStateOf("") }
     LaunchedEffect(target) { target?.let { openId = it.first; openName = it.second; host.imTarget.value = null } }
+    val selfId = host.session.selfId
+    val openSessionId = remember(selfId, openId) {
+        val currentOpenId = openId
+        if (selfId != null && currentOpenId != null) {
+            app.linkpoint.core.net.Messages.imSessionId(selfId, currentOpenId)
+        } else {
+            null
+        }
+    }
+    LaunchedEffect(openId, openSessionId) {
+        val currentOpenId = openId
+        host.setActiveChatView(
+            if (currentOpenId != null) {
+                ActiveChatView.PrivateIm(peerId = currentOpenId, sessionId = openSessionId)
+            } else {
+                ActiveChatView.None
+            },
+        )
+    }
 
     val id = openId
     BackHandler(enabled = id != null) { openId = null }
@@ -373,6 +476,28 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
     val peerIsTyping = id in typingPeers
     val blocked = id in mutedIds
     var text by remember { mutableStateOf("") }
+    val imCtx = LocalContext.current
+    val imScope = rememberCoroutineScope()
+    val imMicPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!granted) host.session.voice.setMicrophoneMuted(true)
+        if (sid != null) {
+            imScope.launch {
+                try {
+                    host.session.startVoiceCall(
+                        sessionId = sid,
+                        label = openName,
+                        isGroupCall = false,
+                        targetAgentId = id,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
@@ -380,6 +505,41 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
         ) {
             IconButton({ openId = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Text(openName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (id != me && sid != null) {
+                IconButton(
+                    onClick = {
+                        val hasMic = ContextCompat.checkSelfPermission(
+                            imCtx,
+                            Manifest.permission.RECORD_AUDIO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (hasMic) {
+                            imScope.launch {
+                                try {
+                                    host.session.startVoiceCall(
+                                        sessionId = sid,
+                                        label = openName,
+                                        isGroupCall = false,
+                                        targetAgentId = id,
+                                    )
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                }
+                            }
+                        } else {
+                            imMicPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("im_voice_call_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Call,
+                        contentDescription = stringResource(R.string.social_voice_start_call_cd, openName),
+                    )
+                }
+            }
             IconButton(
                 onClick = { host.openProfile(id, openName) },
                 modifier = Modifier
@@ -403,7 +563,13 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
                 }
             }
         }
-        Transcript(lines, Modifier.weight(1f))
+        Transcript(
+            lines = lines,
+            modifier = Modifier.weight(1f),
+            onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
+            resolveAgentName = { host.session.knownName(it) },
+            resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+        )
         if (peerIsTyping) {
             Text(
                 text = stringResource(R.string.social_chat_is_typing, openName),
@@ -450,6 +616,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
     val groupChat by host.session.groupChat.collectAsState()
     val activeSessions by host.session.activeGroupSessions.collectAsState()
     val groupNotices by host.session.groupNotices.collectAsState()
+    val groupNoticeTarget by host.groupNoticeTarget.collectAsState()
     val unreadGroups by host.session.unreadGroupCounts.collectAsState()
     val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsState()
 
@@ -462,6 +629,12 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
             openGroupName = gname
             host.groupTarget.value = null
         }
+    }
+    LaunchedEffect(openGroupId) {
+        val currentGroupId = openGroupId
+        host.setActiveChatView(
+            if (currentGroupId != null) ActiveChatView.GroupChat(currentGroupId) else ActiveChatView.None,
+        )
     }
 
     val gid = openGroupId
@@ -531,7 +704,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                             ) {
                                 if (noticeCount > 0) {
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = MaterialTheme.shapes.extraSmall,
                                         color = MaterialTheme.colorScheme.secondaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                     ) {
@@ -544,7 +717,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                                 }
                                 if (isActive) {
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = MaterialTheme.shapes.extraSmall,
                                         color = MaterialTheme.colorScheme.primaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     ) {
@@ -594,6 +767,12 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
     LaunchedEffect(hasPendingNoticeAttachment) {
         if (hasPendingNoticeAttachment) showNotices = true
     }
+    LaunchedEffect(gid, groupNoticeTarget) {
+        if (groupNoticeTarget == gid) {
+            showNotices = true
+            host.groupNoticeTarget.value = null
+        }
+    }
     LaunchedEffect(gid, showNotices, sessionNotices.size) {
         if (showNotices) {
             host.session.markGroupNoticesRead(gid)
@@ -601,6 +780,25 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
     }
 
     var text by remember(gid) { mutableStateOf("") }
+    val groupCtx = LocalContext.current
+    val groupScope = rememberCoroutineScope()
+    val groupMicPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!granted) host.session.voice.setMicrophoneMuted(true)
+        groupScope.launch {
+            try {
+                host.session.startVoiceCall(
+                    sessionId = gid,
+                    label = resolvedGroupName,
+                    isGroupCall = true,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize().testTag("group_session_view")) {
         Row(
@@ -629,6 +827,38 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.linkpointPoliteStatus(),
+                )
+            }
+            IconButton(
+                onClick = {
+                    val hasMic = ContextCompat.checkSelfPermission(
+                        groupCtx,
+                        Manifest.permission.RECORD_AUDIO,
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (hasMic) {
+                        groupScope.launch {
+                            try {
+                                host.session.startVoiceCall(
+                                    sessionId = gid,
+                                    label = resolvedGroupName,
+                                    isGroupCall = true,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                            }
+                        }
+                    } else {
+                        groupMicPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("group_voice_call_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Call,
+                    contentDescription = stringResource(R.string.social_voice_start_call_cd, resolvedGroupName),
                 )
             }
             ThemedButton(
@@ -691,6 +921,9 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
             lines = lines,
             modifier = Modifier.weight(1f),
             onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
+            onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
+            resolveAgentName = { host.session.knownName(it) },
+            resolveGroupName = { id -> host.session.groups.value.firstOrNull { it.id == id }?.name },
         )
         Composer(
             text = text,
@@ -709,6 +942,9 @@ private fun GroupTranscript(
     lines: List<GroupChatEntry>,
     modifier: Modifier,
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
+    onLinkClick: ((uri: String, sender: String) -> Unit)? = null,
+    resolveAgentName: ((UUID) -> String?)? = null,
+    resolveGroupName: ((UUID) -> String?)? = null,
 ) {
     val state = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -736,11 +972,12 @@ private fun GroupTranscript(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics(mergeDescendants = true) {},
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.semantics(mergeDescendants = true) {},
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             text = header,
                             fontWeight = FontWeight.Bold,
@@ -753,7 +990,13 @@ private fun GroupTranscript(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(e.text)
+                    LinkifiedMessageText(
+                        messageId = e.id,
+                        rawText = e.text,
+                        onLinkClick = { uri -> onLinkClick?.invoke(uri, header) },
+                        resolveAgentName = resolveAgentName,
+                        resolveGroupName = resolveGroupName,
+                    )
                 }
                 if (onOpenProfile != null && speakerId != null) {
                     IconButton(
@@ -782,6 +1025,9 @@ private fun Transcript(
     mutedIds: Set<UUID> = emptySet(),
     onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)? = null,
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
+    onLinkClick: ((uri: String, sender: String) -> Unit)? = null,
+    resolveAgentName: ((UUID) -> String?)? = null,
+    resolveGroupName: ((UUID) -> String?)? = null,
 ) {
     val state = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -803,11 +1049,12 @@ private fun Transcript(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics(mergeDescendants = true) {},
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.semantics(mergeDescendants = true) {},
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             text = senderHeader,
                             fontWeight = FontWeight.Bold,
@@ -820,7 +1067,13 @@ private fun Transcript(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(bodyText)
+                    LinkifiedMessageText(
+                        messageId = e.id,
+                        rawText = bodyText,
+                        onLinkClick = { uri -> onLinkClick?.invoke(uri, senderHeader) },
+                        resolveAgentName = resolveAgentName,
+                        resolveGroupName = resolveGroupName,
+                    )
                 }
                 if (canOpenProfile) {
                     IconButton(

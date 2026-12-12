@@ -111,6 +111,7 @@ object Msg {
     val ObjectDescription = low(108)
     val ObjectSelect = low(110)
     val ObjectDeselect = low(111)
+    val ObjectDetach = low(113)
     val ObjectLink = low(115)
     val ObjectDelink = low(116)
     val ObjectGrab = low(117)
@@ -137,6 +138,8 @@ object Msg {
     val KickUser = low(163)
     val AvatarPropertiesRequest = low(169)
     val AvatarPropertiesReply = low(171)
+    /** AvatarGroupsReply: Low 173, Trusted, Zerocoded (message_template.msg). Public groups shown on a resident profile. */
+    val AvatarGroupsReply = low(173)
     val AvatarPropertiesUpdate = low(174)
     val AvatarNotesReply = low(176)
     val AvatarNotesUpdate = low(177)
@@ -191,6 +194,7 @@ object Msg {
     val RemoveInventoryFolder = low(276)
     val BulkUpdateInventory = low(281)
     val PurgeInventoryDescendents = low(285)
+    val UpdateTaskInventory = low(286)
     val RemoveTaskInventory = low(287)
     val MoveTaskInventory = low(288)
     val RequestTaskInventory = low(289)
@@ -201,6 +205,7 @@ object Msg {
     val AcceptFriendship = low(297)
     val DeclineFriendship = low(298)
     val TerminateFriendship = low(300)
+    val RezScript = low(304)
     val CreateInventoryItem = low(305)
     val RegionHandleRequest = low(309)
     val MoneyTransferRequest = low(311)
@@ -400,6 +405,30 @@ class WireWriter {
     fun bin1(b: ByteArray) = apply { require(b.size <= 255); u8(b.size); out.write(b) }
     fun bin2(b: ByteArray) = apply { require(b.size <= 65535); u16(b.size); out.write(b) }
     fun toByteArray(): ByteArray = out.toByteArray()
+}
+
+/**
+ * Truncate [s] so its UTF-8 encoding is at most [maxBytes] bytes without splitting
+ * any multi-byte UTF-8 code point or UTF-16 surrogate pair.
+ */
+fun truncateUtf8Bytes(s: String, maxBytes: Int = 254): String {
+    require(maxBytes >= 0) { "maxBytes must be non-negative" }
+    if (s.isEmpty() || maxBytes == 0) return ""
+    var bytes = 0
+    var i = 0
+    while (i < s.length) {
+        val cp = s.codePointAt(i)
+        val cpBytes = when {
+            cp <= 0x7F -> 1
+            cp <= 0x7FF -> 2
+            cp <= 0xFFFF -> 3
+            else -> 4
+        }
+        if (bytes + cpBytes > maxBytes) break
+        bytes += cpBytes
+        i += Character.charCount(cp)
+    }
+    return if (i == s.length) s else s.substring(0, i)
 }
 
 /** Little-endian field reader for message bodies. Throws [IllegalArgumentException] on truncated data. */

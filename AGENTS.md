@@ -19,11 +19,13 @@ CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build t
   - MockGrid compilation: `./gradlew :mockgrid:classes`
   - Android Lint (strict: `abortOnError = true`, `warningsAsErrors = true`, `checkReleaseBuilds = true`, `error += "LintBaselineFixed"`, backed by `app/lint-baseline.xml`): `./gradlew :app:lintDebug`
   - Kotlin compiler warnings: `allWarningsAsErrors = true` is enforced across `:core`, `:mockgrid`, and `:app` (`:app` downgrades only `DEPRECATION` via `-Xwarning-level=DEPRECATION:warning` so upstream SDK/Compose deprecations do not block builds; all three modules disable Kotlin 2.5's default-on unused-return-value checker via `-Xreturn-value-checker=disable` because the codebase deliberately fire-and-forgets `runCatching { }` / LRU-touch `get()` calls — do not re-enable it without consuming those results, `.getOrNull()` does not count). Do not add broad `@Suppress` annotations to hide real nullability, cast, or unreachable-code warnings.
-  - AAR metadata compatibility checks (`compileSdk = 37`, `targetSdk = 35`, Filament 1.81.0): `./gradlew :app:checkDebugAarMetadata :app:checkReleaseAarMetadata`
+  - AAR metadata compatibility checks (`compileSdk = 37`, `targetSdk = 35`, Filament version pinned in `gradle/libs.versions.toml`): `./gradlew :app:checkDebugAarMetadata :app:checkReleaseAarMetadata`
+  - Filament shader freshness (recompile `.filamat` bundles with the pinned `matc` and verify no drift): `./tools/compile_materials.sh && git diff --exit-code -- app/src/main/assets/materials`
   - Debug APK: `./gradlew :app:assembleDebug`
   - Release APK (R8 minification, resource shrinking, and vital lint) & symbols (R8 `mapping.txt` + native debug symbols when unstripped `.so` libraries are present): `./gradlew :app:assembleRelease :app:mergeReleaseNativeDebugMetadata --build-cache` (outputs in `app/build/outputs/apk/release/app-release.apk`, `app/build/outputs/mapping/release/mapping.txt`, and `app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip`)
 - Against a REAL OpenSim, fully automated (downloads and configures OpenSim, creates an account, loads an OAR, runs the tests, stops it):
   `python3 tools/opensim/live.py` (add `--big` for a 770 MB real-world OAR, `--oar PATH` for your own, `--keep` to leave OpenSim up).
+  Run `python3 -m unittest discover -s tools/opensim` to verify the helper script's SHA-256 and safe ZIP extraction tests.
   Needs `dotnet-sdk-8.0` and `libgdiplus`. Exit code is the result; `LIVE ...` lines in the Gradle output show what was measured.
 - Live tests are in `core/src/test/kotlin/app/linkpoint/core/OpenSimLiveTest.kt` and skip themselves unless `OPENSIM_LOGIN_URL` is set.
 

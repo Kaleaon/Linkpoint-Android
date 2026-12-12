@@ -1,7 +1,12 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.MeshFace
@@ -13,7 +18,14 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -113,18 +125,61 @@ class HudTest {
 
     // --- Touch conversion ---------------------------------------------------
 
-    @Test fun touchPositionUsesTheAttachAnchorAndViewportWidthForBothAxes() {
+    @Test fun touchPositionNormalizesHorizontalByWidthAndVerticalByHeight() {
         val topLeft = AttachmentPoint.of(AttachmentPoint.HUD_TOP_LEFT)!!
-        // A tap at (W/2, W/2) reports the anchor itself — the y axis is also
-        // referenced to the WIDTH (the Lumiya quirk this test pins).
-        val c = HudLayout.touchPosition(topLeft, 400f, 400f, 800f)
-        assertEquals(0f, c.x, 1e-6f)
-        assertEquals(0.5f, c.y, 1e-6f)
-        assertEquals(0.5f, c.z, 1e-6f)
-        // Top-left corner of the screen: +0.5 in x-units for both axes (width quirk).
-        val tl = HudLayout.touchPosition(topLeft, 0f, 0f, 800f)
-        assertEquals(1.0f, tl.y, 1e-6f)
-        assertEquals(1.0f, tl.z, 1e-6f)
+        // Portrait 400x800: viewport center (200, 400) reports the exact attach anchor.
+        val portraitCenter = HudLayout.touchPosition(topLeft, 200f, 400f, viewportWidth = 400f, viewportHeight = 800f)
+        assertEquals(0f, portraitCenter.x, 1e-6f)
+        assertEquals(0.5f, portraitCenter.y, 1e-6f)
+        assertEquals(0.5f, portraitCenter.z, 1e-6f)
+        // Top-left corner (0, 0) adds +0.5 on both axes, and bottom-right (400, 800) subtracts 0.5.
+        val portraitTopLeft = HudLayout.touchPosition(topLeft, 0f, 0f, viewportWidth = 400f, viewportHeight = 800f)
+        assertEquals(1.0f, portraitTopLeft.y, 1e-6f)
+        assertEquals(1.0f, portraitTopLeft.z, 1e-6f)
+        val portraitBottom = HudLayout.touchPosition(topLeft, 200f, 800f, viewportWidth = 400f, viewportHeight = 800f)
+        assertEquals(0.5f, portraitBottom.y, 1e-6f)
+        assertEquals(0.0f, portraitBottom.z, 1e-6f)
+
+        // Landscape 1600x900: center (800, 450) reports anchor, and quarter-height (800, 225) adds +0.25 vertically.
+        val bottomRight = AttachmentPoint.of(AttachmentPoint.HUD_BOTTOM_RIGHT)!!
+        val landscapeCenter = HudLayout.touchPosition(bottomRight, 800f, 450f, viewportWidth = 1600f, viewportHeight = 900f)
+        assertEquals(-0.5f, landscapeCenter.y, 1e-6f)
+        assertEquals(-0.5f, landscapeCenter.z, 1e-6f)
+        val landscapeUpper = HudLayout.touchPosition(bottomRight, 800f, 225f, viewportWidth = 1600f, viewportHeight = 900f)
+        assertEquals(-0.5f, landscapeUpper.y, 1e-6f)
+        assertEquals(-0.25f, landscapeUpper.z, 1e-6f)
+    }
+
+    @Test fun fitMatrixAndPickRayApplyAttachmentPointAnchorsOnPortraitAndLandscape() {
+        val e = HudExtents(Vec3(-0.025f, -0.2f, -0.1f), Vec3(0.025f, 0.2f, 0.1f))
+        val topLeft = AttachmentPoint.of(AttachmentPoint.HUD_TOP_LEFT)!!
+        val topRight = AttachmentPoint.of(AttachmentPoint.HUD_TOP_RIGHT)!!
+
+        // Landscape (aspect = 16/9): Top Left anchor sits at (-0.5 * aspect, +0.5), Top Right at (+0.5 * aspect, +0.5).
+        val landscapeAspect = 16f / 9f
+        val tlMatrix = HudLayout.fitMatrix(e, userScale = 0.5f, offsetH = 0.1f, offsetV = -0.05f, anchorY = topLeft.anchorY, anchorZ = topLeft.anchorZ, aspect = landscapeAspect)
+        val tlCenterView = HudLayout.applyMatrix(tlMatrix, Vec3(e.min.x, e.centreY, e.centreZ))
+        val s = HudLayout.fitScale(e, 0.5f)
+        assertEquals(-s * 0.1f - topLeft.anchorY * landscapeAspect, tlCenterView.x, 1e-5f)
+        assertEquals(s * (-0.05f) + topLeft.anchorZ, tlCenterView.y, 1e-5f)
+
+        // Pick ray at the projected NDC of the anchored centre must invert back to (centreY, centreZ).
+        val ndcX = tlCenterView.x / landscapeAspect
+        val ndcY = tlCenterView.y
+        val (rayOrigin, rayDir) = HudLayout.pickRay(ndcX, ndcY, landscapeAspect, e, 0.5f, 0.1f, -0.05f, topLeft.anchorY, topLeft.anchorZ)
+        assertEquals(1f, rayDir.x, 0f)
+        assertEquals(e.centreY, rayOrigin.y, 1e-5f)
+        assertEquals(e.centreZ, rayOrigin.z, 1e-5f)
+
+        // Portrait (aspect = 0.5): Top Right anchor sits on the right (+0.25 viewX, +0.5 viewY).
+        val portraitAspect = 0.5f
+        val trMatrix = HudLayout.fitMatrix(e, userScale = 0.6f, offsetH = 0f, offsetV = 0f, anchorY = topRight.anchorY, anchorZ = topRight.anchorZ, aspect = portraitAspect)
+        val trCenterView = HudLayout.applyMatrix(trMatrix, Vec3(e.min.x, e.centreY, e.centreZ))
+        assertEquals(0.25f, trCenterView.x, 1e-5f)
+        assertEquals(0.5f, trCenterView.y, 1e-5f)
+        val (pOrigin, _) = HudLayout.pickRay(trCenterView.x / portraitAspect, trCenterView.y, portraitAspect, e, 0.6f, 0f, 0f, topRight.anchorY, topRight.anchorZ)
+        assertEquals(e.centreY, pOrigin.y, 1e-5f)
+        assertEquals(e.centreZ, pOrigin.z, 1e-5f)
     }
 
     // --- Picking --------------------------------------------------------------
@@ -199,5 +254,128 @@ class HudTest {
         r.uuid(); r.uuid()
         assertEquals(99L, r.u32())
         assertEquals(1, r.u8()) // SurfaceInfo count follows the local id directly
+    }
+
+    @Test fun objectGrabUpdateEncodesObjectDataAndSurfaceInfo() {
+        val objId = UUID.fromString("11111111-2222-4333-8444-555555555555")
+        val out = Messages.objectGrabUpdate(
+            agentId = agent,
+            sessionId = session,
+            objectId = objId,
+            faceIndex = 2,
+            position = Vec3(0f, 0.15f, -0.35f),
+            uv = Vec3(0.4f, 0.6f, 0f),
+            st = Vec3(0.8f, 0.2f, 0f),
+            timeSinceLastMs = 64L,
+        )
+        assertEquals(Msg.ObjectGrabUpdate, out.id)
+        assertTrue(out.reliable)
+        val r = WireReader(out.body)
+        assertEquals(agent, r.uuid())
+        assertEquals(session, r.uuid())
+        assertEquals(objId, r.uuid())
+        r.vec3() // GrabOffsetInitial
+        val grabPos = r.vec3()
+        assertEquals(0.15f, grabPos[1], 1e-6f)
+        assertEquals(-0.35f, grabPos[2], 1e-6f)
+        assertEquals(64L, r.u32())
+        assertEquals(1, r.u8())
+        assertEquals(2, r.s32())
+        val pos = r.vec3(); assertEquals(0.15f, pos[1], 1e-6f); assertEquals(-0.35f, pos[2], 1e-6f)
+        val uv = r.vec3(); assertEquals(0.4f, uv[0], 1e-6f); assertEquals(0.6f, uv[1], 1e-6f)
+        val st = r.vec3(); assertEquals(0.8f, st[0], 1e-6f); assertEquals(0.2f, st[1], 1e-6f)
+        r.vec3(); r.vec3()
+    }
+
+    @Test fun objectDetachEncodesLocalIds() {
+        val out = Messages.objectDetach(agent, session, listOf(501L, 502L))
+        assertEquals(Msg.ObjectDetach, out.id)
+        assertTrue(out.reliable)
+        val r = WireReader(out.body)
+        assertEquals(agent, r.uuid())
+        assertEquals(session, r.uuid())
+        assertEquals(2, r.u8())
+        assertEquals(501L, r.u32())
+        assertEquals(502L, r.u32())
+    }
+
+    private suspend fun <T> eventually(timeoutMs: Long = 10_000, what: String, f: () -> T?): T {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            f()?.let { return it }
+            delay(25)
+        }
+        throw AssertionError("timed out waiting for $what")
+    }
+
+    @Test fun viewerSessionDragGrabSendsGrabThrottledUpdatesAndDeGrabIncludingCancel() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "hud-grab-test"),
+                )
+                s.connect(login)
+                val pillar = eventually(what = "scene object #2") { s.scene.get(2L) }
+                val basePos = Vec3(0f, 0.2f, 0.3f)
+                assertTrue(s.beginTouchObject(pillar.localId, 0, basePos, Vec3(0.2f, 0.3f, 0f), Vec3(0.2f, 0.3f, 0f), nowMs = 1000L))
+                // Within 50ms throttle window -> suppressed.
+                assertFalse(s.updateTouchObject(pillar.localId, 0, Vec3(0f, 0.25f, 0.35f), Vec3(0.25f, 0.35f, 0f), Vec3(0.25f, 0.35f, 0f), nowMs = 1020L))
+                // At 55ms -> sent.
+                assertTrue(s.updateTouchObject(pillar.localId, 0, Vec3(0f, 0.3f, 0.4f), Vec3(0.3f, 0.4f, 0f), Vec3(0.3f, 0.4f, 0f), nowMs = 1055L))
+                // Gesture release / cancel -> ObjectDeGrab sent.
+                assertTrue(s.endTouchObject(pillar.localId, 0, Vec3(0f, 0.3f, 0.4f), Vec3(0.3f, 0.4f, 0f), Vec3(0.3f, 0.4f, 0f)))
+
+                val touches = eventually(what = "ObjectGrab, ObjectGrabUpdate, ObjectDeGrab") {
+                    grid.touchesReceived.takeIf { it.size >= 3 }
+                }
+                assertFalse(touches[0].isUpdate)
+                assertFalse(touches[0].isDeGrab)
+                assertEquals(2L, touches[0].localId)
+                assertTrue(touches[1].isUpdate)
+                assertEquals(pillar.fullId, touches[1].objectId)
+                assertEquals(55L, touches[1].timeSinceLastMs)
+                assertEquals(0.3f, touches[1].uv.x, 1e-5f)
+                assertTrue(touches[2].isDeGrab)
+                assertEquals(2L, touches[2].localId)
+            } finally {
+                s.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test fun viewerSessionDetachWornObjectRespectsRlvaAndSendsObjectDetach() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "hud-detach-test"),
+                )
+                s.connect(login)
+                eventually(what = "connected scene") { s.scene.get(2L) }
+                // Allowed when no RLVa detach restriction is active.
+                assertTrue(s.detachWornObject(777L, "Top Right"))
+                val detached = eventually(what = "ObjectDetach packet") {
+                    grid.detachedObjectsReceived.takeIf { 777L in it }
+                }
+                assertTrue(777L in detached)
+
+                // Blocked when RLVa sets @detach=n.
+                s.rlva.enabled = true
+                s.rlva.processCommand(UUID.randomUUID(), "HUD Lock", "@detach=n")
+                assertFalse(s.detachWornObject(778L, "Top Left"))
+                assertFalse(778L in grid.detachedObjectsReceived)
+            } finally {
+                s.logout()
+                scope.cancel()
+            }
+        }
     }
 }

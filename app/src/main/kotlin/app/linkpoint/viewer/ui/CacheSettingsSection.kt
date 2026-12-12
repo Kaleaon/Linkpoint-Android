@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -192,7 +193,7 @@ private fun CacheStackedUsageChart(
             }
             .testTag("settings_cache_stacked_chart"),
         height = 16.dp,
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
     )
 }
 
@@ -200,6 +201,7 @@ private fun CacheStackedUsageChart(
 internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
     item(key = "setting_storage_cache_panel") {
         val overview by host.cacheOverview.collectAsState()
+        val activeGridLabel by host.activeGridDisplayLabel.collectAsState()
         val limitMb by host.cacheTotalLimitMb.collectAsState()
         val autoPurgeEnabled by host.cacheAutoPurgeEnabled.collectAsState()
         val minFreeMb by host.cacheMinFreeDiskMb.collectAsState()
@@ -213,7 +215,8 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         var limitInput by remember(limitMb, inputInGb) {
             mutableStateOf(CacheLimitInputCodec.formatForInput(limitMb, inputInGb))
         }
-        var confirmClearAll by remember { mutableStateOf(false) }
+        var confirmClearCurrentGrid by remember { mutableStateOf(false) }
+        var confirmClearAllGrids by remember { mutableStateOf(false) }
         var confirmClearPasswords by remember { mutableStateOf(false) }
         val cs = MaterialTheme.colorScheme
         val lp = LocalLinkpoint.current
@@ -247,7 +250,12 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ThemedToolPanel(
                 title = "Storage, Caches (Up to 100 GB) & Credentials",
-                subtitle = "${AssetCacheManager.formatBytes(overview.totalBytesUsed)} used of ${AssetCacheManager.formatMbBudget(sliderMb)}",
+                subtitle = buildString {
+                    append("$activeGridLabel · ${AssetCacheManager.formatBytes(overview.totalBytesUsed)} used of ${AssetCacheManager.formatMbBudget(sliderMb)}")
+                    if (overview.cachedGridCount > 1 || overview.allGridsBytesUsed > overview.totalBytesUsed) {
+                        append(" (${AssetCacheManager.formatBytes(overview.allGridsBytesUsed)} across ${overview.cachedGridCount} grids)")
+                    }
+                },
                 accentColor = storageAccent,
                 headerActions = {
                     IconButton(
@@ -379,14 +387,17 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     }
                 }
                 FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for ((presetMb, label) in CACHE_PRESETS_MB) {
                         ThemedHudChip(
                             label = label,
-                            active = sliderMb == presetMb,
+                            selected = sliderMb == presetMb,
+                            role = Role.RadioButton,
                             onClick = {
                                 sliderMb = presetMb
                                 limitInput = CacheLimitInputCodec.formatForInput(presetMb, inputInGb)
@@ -433,13 +444,22 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ThemedButton(
-                        onClick = { confirmClearAll = true },
+                        onClick = { confirmClearCurrentGrid = true },
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("settings_cache_clear_current_grid"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(Icons.Filled.DeleteSweep, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.settings_cache_settings_clear_current_grid))
+                    }
+                    ThemedButton(
+                        onClick = { confirmClearAllGrids = true },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("settings_cache_clear_all"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.settings_cache_settings_clear_all_caches))
+                        Text(stringResource(R.string.settings_cache_settings_clear_all_grids))
                     }
                 }
             }
@@ -484,14 +504,17 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     style = MaterialTheme.typography.labelMedium,
                 )
                 FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for ((presetMb, label) in MIN_FREE_DISK_PRESETS_MB) {
                         ThemedHudChip(
                             label = label,
-                            active = minFreeMb == presetMb,
+                            selected = minFreeMb == presetMb,
+                            role = Role.RadioButton,
                             onClick = { host.setCacheMinFreeDiskMb(presetMb) },
                             modifier = Modifier.testTag("settings_cache_min_free_${presetMb}"),
                         )
@@ -602,7 +625,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             progress = bucketRatio,
                             fillColor = bucketColor,
                             height = 6.dp,
-                            shape = RoundedCornerShape(3.dp),
+                            shape = MaterialTheme.shapes.extraSmall,
                         )
                         val statsLine = buildString {
                             append(AssetCacheManager.formatBytes(bucketStat.bytesUsed))
@@ -662,19 +685,51 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
             }
         }
 
-        if (confirmClearAll) {
+        if (confirmClearCurrentGrid) {
             AlertDialog(
-                onDismissRequest = { confirmClearAll = false },
-                title = { Text(stringResource(R.string.settings_cache_settings_clear_all_caches_2)) },
-                text = { Text(stringResource(R.string.settings_cache_settings_this_deletes_cached_local_sounds, AssetCacheManager.formatBytes(overview.totalBytesUsed))) },
+                onDismissRequest = { confirmClearCurrentGrid = false },
+                title = { Text(stringResource(R.string.settings_cache_settings_clear_current_grid_title, activeGridLabel)) },
+                text = {
+                    Text(
+                        stringResource(
+                            R.string.settings_cache_settings_clear_current_grid_body,
+                            activeGridLabel,
+                            AssetCacheManager.formatBytes(overview.totalBytesUsed),
+                        ),
+                    )
+                },
                 confirmButton = {
                     ThemedButton(onClick = {
-                        confirmClearAll = false
+                        confirmClearCurrentGrid = false
                         host.clearAllCaches()
+                    }) { Text(stringResource(R.string.settings_cache_settings_clear_grid_confirm)) }
+                },
+                dismissButton = {
+                    ThemedButton(onClick = { confirmClearCurrentGrid = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+                },
+            )
+        }
+
+        if (confirmClearAllGrids) {
+            AlertDialog(
+                onDismissRequest = { confirmClearAllGrids = false },
+                title = { Text(stringResource(R.string.settings_cache_settings_clear_all_grids_title)) },
+                text = {
+                    Text(
+                        stringResource(
+                            R.string.settings_cache_settings_clear_all_grids_body,
+                            AssetCacheManager.formatBytes(overview.allGridsBytesUsed),
+                        ),
+                    )
+                },
+                confirmButton = {
+                    ThemedButton(onClick = {
+                        confirmClearAllGrids = false
+                        host.clearAllGridCaches()
                     }) { Text(stringResource(R.string.settings_cache_settings_clear_all)) }
                 },
                 dismissButton = {
-                    ThemedButton(onClick = { confirmClearAll = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+                    ThemedButton(onClick = { confirmClearAllGrids = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
                 },
             )
         }
