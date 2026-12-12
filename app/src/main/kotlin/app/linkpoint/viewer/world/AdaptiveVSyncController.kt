@@ -39,6 +39,21 @@ enum class VSyncMode(
 }
 
 /**
+ * Continuous thermal headroom tier derived from `PowerManager.getThermalHeadroom(10)` (API 30+)
+ * and `PowerManager.currentThermalStatus` (API 29+).
+ */
+enum class ThermalHeadroomTier {
+    /** Headroom `< 0.75f` (or unavailable): full quality and target refresh rate. */
+    NORMAL,
+
+    /** Headroom in `0.75f..<0.90f`: step down dynamic resolution ceiling by 10% and cap optional post-FX. */
+    PRE_THROTTLE,
+
+    /** Headroom `>= 0.90f` or `THERMAL_STATUS_MODERATE`+: engage full thermal protection (FPS step-down + reduced scale). */
+    THROTTLED,
+}
+
+/**
  * Snapshot of current device power and thermal conditions used by [AdaptiveVSyncController].
  */
 data class DevicePowerState(
@@ -48,13 +63,38 @@ data class DevicePowerState(
     val thermalThrottling: Boolean = false,
     val appBatterySaver: Boolean = false,
     val inPictureInPicture: Boolean = false,
+    val thermalHeadroom: Float? = null,
 ) {
+    /** Validated thermal headroom forecast (`>= 0f`, finite), or `null` when unavailable/invalid. */
+    val sanitizedThermalHeadroom: Float?
+        get() = sanitizeThermalHeadroom(thermalHeadroom)
+
+    /** Continuous thermal headroom tier combining OS thermal status and proactive headroom forecasting. */
+    val thermalTier: ThermalHeadroomTier
+        get() {
+            if (thermalThrottling) return ThermalHeadroomTier.THROTTLED
+            val headroom = sanitizedThermalHeadroom ?: return ThermalHeadroomTier.NORMAL
+            return when {
+                headroom >= THERMAL_HEADROOM_CRITICAL_THRESHOLD -> ThermalHeadroomTier.THROTTLED
+                headroom >= THERMAL_HEADROOM_WARN_THRESHOLD -> ThermalHeadroomTier.PRE_THROTTLE
+                else -> ThermalHeadroomTier.NORMAL
+            }
+        }
+
+    /** True when headroom `>= 0.90f` or `THERMAL_STATUS_MODERATE`+ engages full thermal protection. */
+    val isThermalProtectionActive: Boolean
+        get() = thermalTier == ThermalHeadroomTier.THROTTLED
+
+    /** True when headroom is in `0.75f..<0.90f`, triggering proactive resolution/post-FX step-down. */
+    val isThermalPreThrottle: Boolean
+        get() = thermalTier == ThermalHeadroomTier.PRE_THROTTLE
+
     /** True when OS/app power saving, PiP mode, thermal pressure, or low unplugged battery warrants 30 FPS eco pacing. */
     val isPowerConstrained: Boolean
         get() = appBatterySaver ||
             inPictureInPicture ||
             osPowerSaveMode ||
-            thermalThrottling ||
+            isThermalProtectionActive ||
             (!isCharging && batteryPercent in 1..LOW_BATTERY_THRESHOLD_PERCENT)
 
     /** True when running unplugged on normal battery without thermal or power-save pressure. */
@@ -64,6 +104,10 @@ data class DevicePowerState(
     companion object {
         const val LOW_BATTERY_THRESHOLD_PERCENT = 20
         const val MODERATE_BATTERY_THRESHOLD_PERCENT = 40
+        const val THERMAL_HEADROOM_WARN_THRESHOLD = 0.75f
+        const val THERMAL_HEADROOM_CRITICAL_THRESHOLD = 0.90f
+
+        fun sanitizeThermalHeadroom(raw: Float?): Float? = if (raw == null || raw.isNaN() || raw.isInfinite() || raw < 0f) null else raw
     }
 }
 
@@ -221,7 +265,7 @@ class AdaptiveVSyncController(
             val divisor = divisorForTarget(refreshHz, WorldRenderOptimization.BATTERY_SAVER_TARGET_FPS.toFloat())
             val fps = (refreshHz / divisor).coerceAtMost(WorldRenderOptimization.BATTERY_SAVER_TARGET_FPS.toFloat())
             val reason = when {
-                power.thermalThrottling -> "thermal"
+                power.isThermalProtectionActive -> "thermal"
                 power.osPowerSaveMode -> "saver"
                 else -> "low-bat"
             }

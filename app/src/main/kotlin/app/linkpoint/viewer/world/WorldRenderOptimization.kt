@@ -331,6 +331,9 @@ object WorldRenderOptimization {
     const val PIP_TARGET_FPS = 30
     const val PIP_MIN_RES_SCALE = 0.50f
     const val PIP_MAX_RES_SCALE = 0.65f
+    const val THERMAL_PRE_THROTTLE_MAX_RES_SCALE = 0.90f
+    const val THERMAL_PROTECT_MIN_RES_SCALE = BATTERY_SAVER_MIN_RES_SCALE
+    const val THERMAL_PROTECT_MAX_RES_SCALE = BATTERY_SAVER_MAX_RES_SCALE
     const val SHADOW_MAX_CASTER_DISTANCE = 96f
     const val SHADOW_TINY_OBJECT_RADIUS = 0.28f
     const val SHADOW_TINY_OBJECT_MAX_DISTANCE = 28f
@@ -345,6 +348,7 @@ object WorldRenderOptimization {
         val minScale: Float,
         val maxScale: Float,
         val highQualityUpscaling: Boolean,
+        val capOptionalPostFx: Boolean = false,
     )
 
     fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
@@ -405,12 +409,16 @@ object WorldRenderOptimization {
     /**
      * Resolve the active 3D render resolution profile for Filament.
      *
-     * When [pictureInPictureMode] is active, caps 3D render resolution at [PIP_MAX_RES_SCALE]
-     * (65% linear) with a floor of [PIP_MIN_RES_SCALE] (50%) and lightweight upscaling to minimize
-     * battery and thermal draw while multitasking.
-     * When [batterySaverEnabled] is active, forces reduced 3D render resolution capped at
-     * [BATTERY_SAVER_MAX_RES_SCALE] (72% linear / ~52% fragment fill-rate) with a floor of
-     * [BATTERY_SAVER_MIN_RES_SCALE] (50%) and lightweight upscaling to minimize mobile GPU power draw.
+     * - When [pictureInPictureMode] is active: caps 3D render resolution at [PIP_MAX_RES_SCALE]
+     *   (65% linear) with a floor of [PIP_MIN_RES_SCALE] (50%), lightweight upscaling, and optional
+     *   post-FX capped to minimize battery and thermal draw while multitasking.
+     * - [ThermalHeadroomTier.NORMAL]: full quality and target refresh rate (respecting user dynamic-res toggle).
+     * - [ThermalHeadroomTier.PRE_THROTTLE] (`0.75f..0.90f`): steps down dynamic resolution ceiling by 10%
+     *   ([THERMAL_PRE_THROTTLE_MAX_RES_SCALE]) and caps optional post-FX before OS throttling triggers.
+     * - [ThermalHeadroomTier.THROTTLED] (`>= 0.90f` or `THERMAL_STATUS_MODERATE`) or [batterySaverEnabled]:
+     *   engages full thermal/eco protection capped at [THERMAL_PROTECT_MAX_RES_SCALE] (72% linear / ~52%
+     *   fragment fill-rate) with a floor of [THERMAL_PROTECT_MIN_RES_SCALE] (50%), lightweight upscaling,
+     *   and optional post-FX capped.
      */
     fun resolveRenderResolutionProfile(
         dynamicResolutionEnabled: Boolean,
@@ -418,26 +426,41 @@ object WorldRenderOptimization {
         maxDrawnObjects: Int,
         batterySaverEnabled: Boolean,
         pictureInPictureMode: Boolean = false,
+        thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
     ): RenderResolutionProfile = when {
         pictureInPictureMode -> RenderResolutionProfile(
             enabled = true,
             minScale = PIP_MIN_RES_SCALE,
             maxScale = PIP_MAX_RES_SCALE,
             highQualityUpscaling = false,
+            capOptionalPostFx = true,
         )
 
-        batterySaverEnabled -> RenderResolutionProfile(
+        batterySaverEnabled || thermalTier == ThermalHeadroomTier.THROTTLED -> RenderResolutionProfile(
             enabled = true,
-            minScale = BATTERY_SAVER_MIN_RES_SCALE,
-            maxScale = BATTERY_SAVER_MAX_RES_SCALE,
+            minScale = THERMAL_PROTECT_MIN_RES_SCALE,
+            maxScale = THERMAL_PROTECT_MAX_RES_SCALE,
             highQualityUpscaling = false,
+            capOptionalPostFx = true,
         )
+
+        thermalTier == ThermalHeadroomTier.PRE_THROTTLE -> {
+            val baseMin = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects)
+            RenderResolutionProfile(
+                enabled = true,
+                minScale = baseMin.coerceAtMost(THERMAL_PRE_THROTTLE_MAX_RES_SCALE),
+                maxScale = THERMAL_PRE_THROTTLE_MAX_RES_SCALE,
+                highQualityUpscaling = true,
+                capOptionalPostFx = true,
+            )
+        }
 
         else -> RenderResolutionProfile(
             enabled = dynamicResolutionEnabled,
             minScale = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects),
             maxScale = 1.0f,
             highQualityUpscaling = true,
+            capOptionalPostFx = false,
         )
     }
 

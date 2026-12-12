@@ -23,7 +23,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
-import app.linkpoint.viewer.notifications.ChatNotificationDeepLink
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -289,7 +288,6 @@ class MainActivity :
             NotificationDeepLink.clearFromIntent(intent)
             host.handleNotificationDeepLink(deepLink)
         }
-        ChatNotificationDeepLink.parseIntent(intent)?.let { host.handleChatNotificationDeepLink(it) }
         if (intent.action == android.content.Intent.ACTION_VIEW) {
             intent.dataString?.let { host.handleExternalSlurl(it) }
         }

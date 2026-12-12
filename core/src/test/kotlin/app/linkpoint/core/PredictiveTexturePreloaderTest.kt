@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -20,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -691,5 +693,149 @@ class PredictiveTexturePreloaderTest {
             "Expected evaluated candidates at 15,000 objects ($evaluated15000) to stay below 5,292 total scene size",
             evaluated15000 < 5_292,
         )
+    }
+
+    @Test
+    fun telemetryDoesNotEmitWhenConsecutiveTicksProduceIdenticalCounters() = runBlocking {
+        val preloader = PredictiveTexturePreloader(minIntervalMs = 100L)
+        val store = SceneStore()
+        val pose =
+            CameraPose(
+                eye = Vec3(0f, 0f, 20f),
+                center = Vec3(1f, 0f, 20f),
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            )
+
+        val emissions = java.util.concurrent.CopyOnWriteArrayList<PredictivePreloadTelemetry>()
+        val collectJob =
+            launch(Dispatchers.Unconfined) {
+                preloader.telemetry.collect { emissions += it }
+            }
+        try {
+            // Initial default state.
+            assertEquals(1, emissions.size)
+
+            // Consecutive ticks on an empty scene (all counters stay 0, enabled stays true) must not emit.
+            preloader.tick(
+                pose = pose,
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = store,
+                selfId = null,
+                nowMs = 1_000L,
+                requestMip = { _, _ -> false },
+            )
+            preloader.tick(
+                pose = pose,
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = store,
+                selfId = null,
+                nowMs = 1_500L,
+                requestMip = { _, _ -> false },
+            )
+            assertEquals("Empty scene ticks with unchanged counters must not emit", 1, emissions.size)
+            assertEquals(0L, preloader.telemetry.value.lastPassTimestampMs)
+
+            // Add an outer-zone object and queue 1 mip: counters change -> emits once.
+            val peripheralTex = UUID.randomUUID()
+            store.putForTest(
+                SimObject(localId = 1L, position = Vec3(20f, -15f, 20f), textures = solidTexEntry(peripheralTex)),
+            )
+            var decodedCount = 0L
+            var upgradedCount = 0L
+            val queued1 =
+                preloader.tick(
+                    pose = pose,
+                    aspect = 1.0f,
+                    viewportFovDegrees = 60f,
+                    drawDistanceMeters = 100f,
+                    scene = store,
+                    selfId = null,
+                    nowMs = 2_000L,
+                    requestMip = { _, _ -> true },
+                    decodedMipsCount = { decodedCount },
+                    upgradedMipsCount = { upgradedCount },
+                )
+            assertEquals(1, queued1.size)
+            assertEquals(2, emissions.size)
+            assertEquals(2_000L, preloader.telemetry.value.lastPassTimestampMs)
+
+            // Next pass queues 0 mips (queuedThisPass changes 1 -> 0): emits once.
+            preloader.tick(
+                pose = pose,
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = store,
+                selfId = null,
+                nowMs = 2_500L,
+                isTextureAlreadyReadyOrQueued = { true },
+                requestMip = { _, _ -> false },
+                decodedMipsCount = { decodedCount },
+                upgradedMipsCount = { upgradedCount },
+            )
+            assertEquals(3, emissions.size)
+            assertEquals(0, preloader.telemetry.value.queuedThisPass)
+            assertEquals(2_500L, preloader.telemetry.value.lastPassTimestampMs)
+
+            // Subsequent ticks with identical counters must NOT emit despite advancing nowMs.
+            preloader.tick(
+                pose = pose,
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = store,
+                selfId = null,
+                nowMs = 3_000L,
+                isTextureAlreadyReadyOrQueued = { true },
+                requestMip = { _, _ -> false },
+                decodedMipsCount = { decodedCount },
+                upgradedMipsCount = { upgradedCount },
+            )
+            preloader.tick(
+                pose = pose,
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = store,
+                selfId = null,
+                nowMs = 3_500L,
+                isTextureAlreadyReadyOrQueued = { true },
+                requestMip = { _, _ -> false },
+                decodedMipsCount = { decodedCount },
+                upgradedMipsCount = { upgradedCount },
+            )
+            assertEquals(
+                "Consecutive ticks with identical counters must not emit new telemetry states",
+                3,
+                emissions.size,
+            )
+            assertEquals(2_500L, preloader.telemetry.value.lastPassTimestampMs)
+
+            // Once a counter changes (decoded increments), telemetry emits again.
+            decodedCount = 1L
+            preloader.tick(
+                pose = pose,
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = store,
+                selfId = null,
+                nowMs = 4_000L,
+                isTextureAlreadyReadyOrQueued = { true },
+                requestMip = { _, _ -> false },
+                decodedMipsCount = { decodedCount },
+                upgradedMipsCount = { upgradedCount },
+            )
+            assertEquals(4, emissions.size)
+            assertEquals(1L, preloader.telemetry.value.totalMipsDecoded)
+            assertEquals(4_000L, preloader.telemetry.value.lastPassTimestampMs)
+        } finally {
+            collectJob.cancel()
+        }
     }
 }

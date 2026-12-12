@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,20 +40,26 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -62,9 +70,18 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import kotlinx.coroutines.launch
+
+/** True when Body Shape Studio's Sync to Grid action should be enabled. */
+internal fun canSyncBodyShapeToGrid(
+    hydrated: Boolean,
+    isConnected: Boolean,
+    syncState: AppearanceSyncState,
+): Boolean = hydrated && isConnected && !syncState.isActive
 
 /**
  * Shared reactive Body Shape editor content used both inside [OutfitsAppearanceScreen] and inside
@@ -78,23 +95,41 @@ internal fun BodyShapeStudioContent(
     onOpenLivePreview: (() -> Unit)? = null,
 ) {
     val selfId = host.session.selfId
+    val ctx = LocalContext.current
+    val hostSnack = LocalSnackbarHostState.current
+    val fallbackSnack = remember { SnackbarHostState() }
+    val snack = hostSnack ?: fallbackSnack
+    val scope = rememberCoroutineScope()
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
+    val connState by host.session.state.collectAsState()
+    val syncState by host.session.appearanceSyncState.collectAsState()
+    val isConnected = connState == ConnectionState.CONNECTED
+    val isSyncInProgress = syncState.isActive
     var editorState by remember(selfId) {
         mutableStateOf(BodyShapeEditorState.initial(host.session.scene.avatarAppearance(selfId)))
     }
+    var syncRequested by remember(selfId) { mutableStateOf(false) }
     val categories = remember { VisualParams.SHAPE_CATEGORIES }
     var selectedCategory by rememberSaveable { mutableStateOf(categories.firstOrNull() ?: "Body") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var syncStatus by remember { mutableStateOf<String?>(null) }
+    var localStatus by remember { mutableStateOf<String?>(null) }
     val cs = MaterialTheme.colorScheme
 
     val revertedMessage = stringResource(R.string.settings_outfits_appearance_reverted_shape)
     val resetMessage = stringResource(R.string.settings_outfits_appearance_reset_local_shape)
-    val syncedMessage = stringResource(R.string.settings_outfits_appearance_synced_shape)
 
     LaunchedEffect(selfId, appearanceRevision) {
         val latest = host.session.scene.avatarAppearance(selfId)
         editorState = editorState.onAppearanceUpdate(latest)
+    }
+
+    LaunchedEffect(syncState, syncRequested) {
+        if (syncRequested && syncState is AppearanceSyncState.Succeeded) {
+            editorState = editorState.onSyncedToGrid()
+            syncRequested = false
+        } else if (syncRequested && syncState is AppearanceSyncState.Failed) {
+            syncRequested = false
+        }
     }
 
     fun applyParamsToScene(next: ByteArray) {
@@ -111,6 +146,41 @@ internal fun BodyShapeStudioContent(
         }
     }
 
+    fun handleRevert() {
+        val nextState = editorState.onRevert()
+        editorState = nextState
+        applyParamsToScene(nextState.params)
+        localStatus = revertedMessage
+    }
+
+    fun handleResetNeutral() {
+        val previousState = editorState.copy(
+            baselineParams = editorState.baselineParams?.copyOf(),
+            params = editorState.params.copyOf(),
+        )
+        val nextState = editorState.onResetNeutral()
+        editorState = nextState
+        applyParamsToScene(nextState.params)
+        localStatus = resetMessage
+        val msg = ctx.getString(R.string.settings_outfits_reset_shape_undo)
+        val undoLabel = ctx.getString(R.string.shell_undo_action)
+        scope.launch {
+            val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                editorState = previousState
+                applyParamsToScene(previousState.params)
+                localStatus = revertedMessage
+            }
+        }
+    }
+
+    fun handleSyncToGrid() {
+        if (!canSyncBodyShapeToGrid(editorState.hydrated, isConnected, syncState)) return
+        localStatus = null
+        syncRequested = true
+        host.session.clearAppearanceSyncStatus()
+        host.session.syncAvatarAppearance(padVisualParams(editorState.params))
+    }
+
     val allGrouped = remember { VisualParams.EDITABLE_SLIDERS.groupBy { it.category } }
     val trimmedQuery = searchQuery.trim()
     val grouped = remember(trimmedQuery, selectedCategory) {
@@ -122,183 +192,173 @@ internal fun BodyShapeStudioContent(
         }
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (compactHeader) 8.dp else 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item(key = "shape_header") {
-            if (compactHeader) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (compactHeader) 8.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "shape_header") {
+                if (compactHeader) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_outfits_appearance_live_shape_morphs),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = cs.onSurface,
+                        )
+                        BodyShapeActionRow(
+                            editorState = editorState,
+                            isConnected = isConnected,
+                            isSyncInProgress = isSyncInProgress,
+                            onRevert = ::handleRevert,
+                            onResetNeutral = ::handleResetNeutral,
+                            onSyncToGrid = ::handleSyncToGrid,
+                        )
+                        BodyShapeStatusBanner(
+                            hydrated = editorState.hydrated,
+                            isConnected = isConnected,
+                            syncState = syncState,
+                            localStatus = localStatus,
+                            onRetrySync = ::handleSyncToGrid,
+                        )
+                    }
+                } else {
+                    ThemedToolPanel(
+                        title = stringResource(R.string.settings_outfits_appearance_live_shape_morphs),
+                        subtitle = stringResource(R.string.settings_outfits_appearance_live_shape_subtitle),
+                        headerActions = {
+                            if (onOpenLivePreview != null) {
+                                ThemedHudChip(
+                                    label = stringResource(R.string.settings_outfits_appearance_live_3d_preview),
+                                    icon = Icons.Filled.ViewInAr,
+                                    active = true,
+                                    onClick = onOpenLivePreview,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("shape_open_live_preview"),
+                                )
+                            }
+                        },
+                    ) {
+                        BodyShapeActionRow(
+                            editorState = editorState,
+                            isConnected = isConnected,
+                            isSyncInProgress = isSyncInProgress,
+                            onRevert = ::handleRevert,
+                            onResetNeutral = ::handleResetNeutral,
+                            onSyncToGrid = ::handleSyncToGrid,
+                        )
+                        BodyShapeStatusBanner(
+                            hydrated = editorState.hydrated,
+                            isConnected = isConnected,
+                            syncState = syncState,
+                            localStatus = localStatus,
+                            onRetrySync = ::handleSyncToGrid,
+                        )
+                    }
+                }
+            }
+
+            item(key = "shape_search") {
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text(
+                            pluralStringResource(
+                                R.plurals.settings_outfits_appearance_shape_search_placeholder,
+                                VisualParams.EDITABLE_SLIDERS.size,
+                                VisualParams.EDITABLE_SLIDERS.size,
+                            ),
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.testTag("shape_slider_search_clear"),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.settings_outfits_appearance_shape_search_clear_cd),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("shape_slider_search"),
+                )
+            }
+
+            item(key = "shape_category_chips") {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("shape_category_row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    items(categories, key = { it }) { category ->
+                        val count = allGrouped[category]?.size ?: 0
+                        ThemedChip(
+                            selected = trimmedQuery.isEmpty() && selectedCategory == category,
+                            onClick = {
+                                selectedCategory = category
+                                if (searchQuery.isNotEmpty()) searchQuery = ""
+                            },
+                            label = { Text("$category ($count)") },
+                            modifier = Modifier.testTag("shape_cat_chip_$category"),
+                        )
+                    }
+                }
+            }
+
+            if (grouped.isEmpty()) {
+                item(key = "shape_no_matches") {
                     Text(
-                        text = stringResource(R.string.settings_outfits_appearance_live_shape_morphs),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = cs.onSurface,
-                    )
-                    BodyShapeActionRow(
-                        editorState = editorState,
-                        onRevert = {
-                            val nextState = editorState.onRevert()
-                            editorState = nextState
-                            applyParamsToScene(nextState.params)
-                            syncStatus = revertedMessage
-                        },
-                        onResetNeutral = {
-                            val nextState = editorState.onResetNeutral()
-                            editorState = nextState
-                            applyParamsToScene(nextState.params)
-                            syncStatus = resetMessage
-                        },
-                        onSyncToGrid = {
-                            host.session.syncAvatarAppearance(padVisualParams(editorState.params))
-                            editorState = editorState.onSyncedToGrid()
-                            syncStatus = syncedMessage
-                        },
-                    )
-                    BodyShapeStatusBanner(
-                        hydrated = editorState.hydrated,
-                        syncStatus = syncStatus,
+                        text = stringResource(R.string.settings_outfits_appearance_shape_search_empty, trimmedQuery),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp),
                     )
                 }
             } else {
-                ThemedToolPanel(
-                    title = stringResource(R.string.settings_outfits_appearance_live_shape_morphs),
-                    subtitle = stringResource(R.string.settings_outfits_appearance_live_shape_subtitle),
-                    headerActions = {
-                        if (onOpenLivePreview != null) {
-                            ThemedHudChip(
-                                label = stringResource(R.string.settings_outfits_appearance_live_3d_preview),
-                                icon = Icons.Filled.ViewInAr,
-                                active = true,
-                                onClick = onOpenLivePreview,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 40.dp)
-                                    .testTag("shape_open_live_preview"),
-                            )
-                        }
-                    },
-                ) {
-                    BodyShapeActionRow(
-                        editorState = editorState,
-                        onRevert = {
-                            val nextState = editorState.onRevert()
-                            editorState = nextState
-                            applyParamsToScene(nextState.params)
-                            syncStatus = revertedMessage
-                        },
-                        onResetNeutral = {
-                            val nextState = editorState.onResetNeutral()
-                            editorState = nextState
-                            applyParamsToScene(nextState.params)
-                            syncStatus = resetMessage
-                        },
-                        onSyncToGrid = {
-                            host.session.syncAvatarAppearance(padVisualParams(editorState.params))
-                            editorState = editorState.onSyncedToGrid()
-                            syncStatus = syncedMessage
-                        },
-                    )
-                    BodyShapeStatusBanner(
-                        hydrated = editorState.hydrated,
-                        syncStatus = syncStatus,
-                    )
-                }
-            }
-        }
-
-        item(key = "shape_search") {
-            ThemedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = {
-                    Text(
-                        pluralStringResource(
-                            R.plurals.settings_outfits_appearance_shape_search_placeholder,
-                            VisualParams.EDITABLE_SLIDERS.size,
-                            VisualParams.EDITABLE_SLIDERS.size,
-                        ),
-                    )
-                },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = if (searchQuery.isNotEmpty()) {
-                    {
-                        IconButton(
-                            onClick = { searchQuery = "" },
-                            modifier = Modifier.testTag("shape_slider_search_clear"),
-                        ) {
-                            Icon(
-                                Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.settings_outfits_appearance_shape_search_clear_cd),
-                            )
-                        }
+                for ((category, sliders) in grouped) {
+                    item(key = "shape_cat_$category") {
+                        ThemedSectionTitle("$category (${sliders.size})")
                     }
-                } else {
-                    null
-                },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("shape_slider_search"),
+                    items(sliders, key = { it.id }) { spec ->
+                        val value = VisualParams.readSlider(editorState.params, spec)
+                        ThemedLabeledSlider(
+                            label = if (trimmedQuery.isNotEmpty()) "${spec.label} (${spec.category})" else spec.label,
+                            value = value,
+                            onValueChange = { nextVal ->
+                                val nextState = editorState.onSliderChanged(spec, nextVal)
+                                editorState = nextState
+                                applyParamsToScene(nextState.params)
+                            },
+                            valueRange = 0f..1f,
+                            unit = SliderValueUnit.PERCENT,
+                            enabled = editorState.hydrated,
+                            sliderModifier = Modifier.testTag("shape_slider_${spec.id}"),
+                        )
+                    }
+                }
+            }
+        }
+        if (hostSnack == null) {
+            LinkpointSnackbarHost(
+                hostState = fallbackSnack,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
-        }
-
-        item(key = "shape_category_chips") {
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("shape_category_row"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(categories, key = { it }) { category ->
-                    val count = allGrouped[category]?.size ?: 0
-                    ThemedChip(
-                        selected = trimmedQuery.isEmpty() && selectedCategory == category,
-                        onClick = {
-                            selectedCategory = category
-                            if (searchQuery.isNotEmpty()) searchQuery = ""
-                        },
-                        label = { Text("$category ($count)") },
-                        modifier = Modifier.testTag("shape_cat_chip_$category"),
-                    )
-                }
-            }
-        }
-
-        if (grouped.isEmpty()) {
-            item(key = "shape_no_matches") {
-                Text(
-                    text = stringResource(R.string.settings_outfits_appearance_shape_search_empty, trimmedQuery),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-            }
-        } else {
-            for ((category, sliders) in grouped) {
-                item(key = "shape_cat_$category") {
-                    ThemedSectionTitle("$category (${sliders.size})")
-                }
-                items(sliders, key = { it.id }) { spec ->
-                    val value = VisualParams.readSlider(editorState.params, spec)
-                    ThemedLabeledSlider(
-                        label = if (trimmedQuery.isNotEmpty()) "${spec.label} (${spec.category})" else spec.label,
-                        value = value,
-                        onValueChange = { nextVal ->
-                            val nextState = editorState.onSliderChanged(spec, nextVal)
-                            editorState = nextState
-                            applyParamsToScene(nextState.params)
-                        },
-                        valueRange = 0f..1f,
-                        unit = SliderValueUnit.PERCENT,
-                        enabled = editorState.hydrated,
-                        sliderModifier = Modifier.testTag("shape_slider_${spec.id}"),
-                    )
-                }
-            }
         }
     }
 }
@@ -306,6 +366,8 @@ internal fun BodyShapeStudioContent(
 @Composable
 private fun BodyShapeActionRow(
     editorState: BodyShapeEditorState,
+    isConnected: Boolean,
+    isSyncInProgress: Boolean,
     onRevert: () -> Unit,
     onResetNeutral: () -> Unit,
     onSyncToGrid: () -> Unit,
@@ -347,7 +409,7 @@ private fun BodyShapeActionRow(
         }
         ThemedButton(
             onClick = onSyncToGrid,
-            enabled = editorState.hydrated,
+            enabled = editorState.hydrated && isConnected && !isSyncInProgress,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
             modifier = Modifier
                 .weight(1f)
@@ -368,7 +430,10 @@ private fun BodyShapeActionRow(
 @Composable
 private fun BodyShapeStatusBanner(
     hydrated: Boolean,
-    syncStatus: String?,
+    isConnected: Boolean,
+    syncState: AppearanceSyncState,
+    localStatus: String?,
+    onRetrySync: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     if (!hydrated) {
@@ -388,7 +453,154 @@ private fun BodyShapeStatusBanner(
             )
         }
     }
-    syncStatus?.let {
+    when {
+        syncState is AppearanceSyncState.Uploading || syncState is AppearanceSyncState.Baking -> {
+            val progressText = if (syncState is AppearanceSyncState.Uploading) {
+                stringResource(R.string.settings_outfits_appearance_shape_uploading)
+            } else {
+                stringResource(R.string.settings_outfits_appearance_shape_baking)
+            }
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shape_sync_progress_banner"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .linkpointPoliteStatus(progressText, mergeDescendants = true),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CrystalLoader(
+                        modifier = Modifier.size(16.dp),
+                        variant = CrystalLoaderVariant.Inline,
+                    )
+                    Text(
+                        text = progressText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.primary,
+                    )
+                }
+            }
+        }
+
+        syncState is AppearanceSyncState.Failed -> {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.errorContainer.copy(alpha = 0.35f),
+                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shape_sync_error_banner"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.ErrorOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = cs.error,
+                    )
+                    Text(
+                        text = syncState.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onErrorContainer,
+                        modifier = Modifier
+                            .weight(1f)
+                            .linkpointPoliteStatus(),
+                    )
+                    ThemedButton(
+                        onClick = onRetrySync,
+                        enabled = hydrated && isConnected,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("shape_sync_retry_button"),
+                    ) {
+                        Text(stringResource(R.string.settings_outfits_appearance_retry))
+                    }
+                }
+            }
+        }
+
+        !isConnected -> {
+            val disconnectedMessage = stringResource(R.string.settings_outfits_appearance_shape_disconnected)
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.errorContainer.copy(alpha = 0.25f),
+                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shape_disconnected_banner"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.ErrorOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = cs.error,
+                    )
+                    Text(
+                        text = disconnectedMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onErrorContainer,
+                        modifier = Modifier
+                            .weight(1f)
+                            .linkpointPoliteStatus(),
+                    )
+                }
+            }
+        }
+
+        syncState is AppearanceSyncState.Succeeded -> {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shape_sync_success_banner"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .linkpointPoliteStatus(syncState.message, mergeDescendants = true),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.CloudDone,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = cs.primary,
+                    )
+                    Text(
+                        text = syncState.message,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.primary,
+                    )
+                }
+            }
+        }
+    }
+    localStatus?.let {
         Text(
             text = it,
             style = MaterialTheme.typography.labelMedium,
