@@ -33,6 +33,8 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     @Volatile var greetsOnUseCircuitCode = false
     /** When true, LogoutRequest is not answered with LogoutReply, simulating a slow/unresponsive simulator during logout. */
     @Volatile var suppressLogoutReply = false
+    /** When true, UUIDNameRequest is not auto-answered with "Pal Friendly", for tests that inject their own UUIDNameReply. */
+    @Volatile var suppressUuidNameReply = false
     /** The first N distinct viewer endpoints are ignored completely, like OpenSim dropping a first connection into a region with a stale presence. */
     @Volatile var ignoreFirstClients = 0
     private val ignoredClients = java.util.concurrent.CopyOnWriteArrayList<java.net.SocketAddress>()
@@ -51,7 +53,11 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     /** Regions this sim answers map-name lookups with: name, grid x, grid y. */
     val knownRegions = java.util.concurrent.CopyOnWriteArrayList<Triple<String, Int, Int>>()
     @Volatile var running = true
-    private var seq = 0
+    // Atomic: send() runs on both the sim thread (auto-replies, acks) and the
+    // test thread (inject). A plain ++seq can hand both callers the same
+    // sequence, and the viewer's Circuit then drops the second reliable
+    // packet as a duplicate.
+    private val seq = java.util.concurrent.atomic.AtomicInteger(0)
     private var client: java.net.SocketAddress? = null
     /** Reliable datagrams awaiting the viewer's PacketAck, by sequence: a real simulator resends
      * these until acked, so `inject(..., reliable = true)` must too — otherwise one lost loopback
@@ -110,7 +116,7 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                     send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true))
                 }
                 Msg.LogoutRequest -> if (!suppressLogoutReply) send(Outgoing(Msg.LogoutReply, WireWriter().uuid(agent).uuid(agent).u8(1).uuid(UUID(0, 0)).toByteArray(), true))
-                Msg.UUIDNameRequest -> {
+                Msg.UUIDNameRequest -> if (!suppressUuidNameReply) {
                     val r = WireReader(p.body); val n = r.u8(); val ids = List(n) { r.uuid() }
                     val w = WireWriter().u8(n); ids.forEach { w.uuid(it).str1("Pal").str1("Friendly") }
                     send(Outgoing(Msg.UUIDNameReply, w.toByteArray(), true))
@@ -171,7 +177,7 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
 
     private fun send(m: Outgoing, zero: Boolean = false) {
         val c = client ?: return
-        val s = ++seq
+        val s = seq.incrementAndGet()
         val flags = if (m.reliable) PacketFlags.RELIABLE else 0
         val b = if (zero) PacketCodec.encodeZeroCoded(s, flags, m.id, m.body) else PacketCodec.encode(s, flags, m.id, m.body)
         if (m.reliable) unackedReliable[s] = Unacked(b, System.currentTimeMillis())
