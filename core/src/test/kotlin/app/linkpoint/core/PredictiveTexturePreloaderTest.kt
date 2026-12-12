@@ -469,7 +469,7 @@ class PredictiveTexturePreloaderTest {
     }
 
     @Test
-    fun indexedPlanPreloadsStaysUnder1MsMedianAt5292And15000Objects() {
+    fun indexedPlanPreloadsWorkIsBoundedByOuterZoneNotSceneSizeAt5292And15000Objects() {
         fun benchmarkScene(totalObjects: Int, avatarCount: Int, attachmentsPerAvatar: Int): Int {
             val store = SceneStore()
             val rng = java.util.Random(42L + totalObjects)
@@ -529,21 +529,78 @@ class PredictiveTexturePreloaderTest {
                 fovYDegrees = 60f,
             )
 
-            val (outerCount, plan) = preloader.planPreloads(
-                pose = pose,
-                aspect = 1.6f,
-                viewportFovDegrees = 60f,
-                drawDistanceMeters = 64f,
-                scene = store,
-                selfId = null,
-            )
-            assertTrue("Expected outer-zone objects in $totalObjects-object region", outerCount > 0)
-            assertTrue("Expected preload requests in $totalObjects-object region", plan.isNotEmpty())
+            // Deterministic algorithmic bound, independent of wall clock: count how many
+            // textures planPreloads actually considers (one isTextureAlreadyReadyOrQueued
+            // call per considered texture) and how many world candidates the SpatialOctree
+            // returns, then double the scene with prims parked in the region corners —
+            // every one >135 m from the camera, far outside the ~75.5 m outer predictive
+            // range (64 m draw x 1.18). An indexed query prunes them, so the evaluated
+            // candidate count, considered-texture count, outer-zone count, and plan must
+            // remain identical.
+            fun countedPlan(): Triple<Int, Int, List<app.linkpoint.core.scene.PredictiveTextureRequest>> {
+                val considered = AtomicInteger(0)
+                val (outerCount, plan) = preloader.planPreloads(
+                    pose = pose,
+                    aspect = 1.6f,
+                    viewportFovDegrees = 60f,
+                    drawDistanceMeters = 64f,
+                    scene = store,
+                    selfId = null,
+                    isTextureAlreadyReadyOrQueued = { considered.incrementAndGet(); false },
+                )
+                return Triple(considered.get(), outerCount, plan)
+            }
+
+            val (consideredBefore, outerBefore, planBefore) = countedPlan()
+            val evaluatedBefore = preloader.lastEvaluatedWorldCandidates
+            assertTrue("Expected outer-zone objects in $totalObjects-object region", outerBefore > 0)
+            assertTrue("Expected preload requests in $totalObjects-object region", planBefore.isNotEmpty())
             assertTrue(
-                "Expected plan size bounded by DEFAULT_MAX_REQUESTS_PER_PASS (${PredictiveTexturePreloader.DEFAULT_MAX_REQUESTS_PER_PASS}), was ${plan.size}",
-                plan.size <= PredictiveTexturePreloader.DEFAULT_MAX_REQUESTS_PER_PASS,
+                "Expected considered textures ($consideredBefore) to stay below scene size ($totalObjects)",
+                consideredBefore < totalObjects,
             )
-            return preloader.lastEvaluatedWorldCandidates
+            assertTrue(
+                "Expected plan size ${planBefore.size} <= per-pass cap " +
+                    "${PredictiveTexturePreloader.DEFAULT_MAX_REQUESTS_PER_PASS}",
+                planBefore.size <= PredictiveTexturePreloader.DEFAULT_MAX_REQUESTS_PER_PASS,
+            )
+
+            repeat(totalObjects) { i ->
+                val id = nextId++
+                // Deterministic spread over the four 32x32 m region corners.
+                val cornerX = if (i % 2 == 0) 0f else 224f
+                val cornerY = if ((i / 2) % 2 == 0) 0f else 224f
+                store.putForTest(
+                    SimObject(
+                        localId = id,
+                        fullId = UUID(6L, id),
+                        position = Vec3(
+                            cornerX + (i % 32).toFloat(),
+                            cornerY + ((i / 32) % 32).toFloat(),
+                            25f,
+                        ),
+                        scale = Vec3(1.5f, 1.5f, 1.5f),
+                        textures = solidTexEntry(UUID(7L, id)),
+                    ),
+                )
+            }
+
+            val (consideredAfter, outerAfter, planAfter) = countedPlan()
+            val evaluatedAfter = preloader.lastEvaluatedWorldCandidates
+            assertEquals(
+                "Doubling the scene with out-of-range prims must not grow evaluated world candidates",
+                evaluatedBefore,
+                evaluatedAfter,
+            )
+            assertEquals(
+                "Doubling the scene with out-of-range prims must not grow considered textures",
+                consideredBefore,
+                consideredAfter,
+            )
+            assertEquals("Outer-zone count must not grow with out-of-range prims", outerBefore, outerAfter)
+            assertEquals("Plan must not change when out-of-range prims are added", planBefore, planAfter)
+
+            return evaluatedBefore
         }
 
         val evaluated5292 = benchmarkScene(totalObjects = 5_292, avatarCount = 6, attachmentsPerAvatar = 183)
