@@ -135,7 +135,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: core-junit-reports
+          name: core-junit-reports-${{ github.run_attempt }}
           path: |
             core/build/test-results/test/**/*.xml
             core/build/reports/tests/test/**
@@ -277,7 +277,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: app-test-and-lint-reports
+          name: app-test-and-lint-reports-${{ github.run_attempt }}
           path: |
             app/build/test-results/testDebugUnitTest/**/*.xml
             app/build/reports/tests/testDebugUnitTest/**
@@ -405,7 +405,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: app-build-reports
+          name: app-build-reports-${{ github.run_attempt }}
           path: |
             app/build/outputs/mapping/release/configuration.txt
             app/build/reports/lint-results-*.*
