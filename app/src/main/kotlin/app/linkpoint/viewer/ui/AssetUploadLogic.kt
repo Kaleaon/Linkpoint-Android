@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.audio.WavPcmParser
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
@@ -153,6 +154,7 @@ sealed class AssetInspection {
         val byteSize: Int,
         val encodedVorbisBytes: ByteArray? = null,
         val wasTranscoded: Boolean = false,
+        val isGridUploadable: Boolean = encodedVorbisBytes?.isNotEmpty() == true && warning == null,
     ) : AssetInspection()
 
     data class Material(
@@ -425,18 +427,44 @@ object AssetUploadLogic {
         fileName: String,
         transcoded: TranscodedAudioResult? = null,
     ): AssetInspection.Sound {
-        if (WavPcmParser.isOggContainer(bytes)) {
-            return AssetInspection.Sound(
-                formatLabel = "Ogg Vorbis (.ogg)",
-                channels = transcoded?.channels,
-                sampleRateHz = transcoded?.sampleRateHz,
-                bitsPerSample = null,
-                durationSec = transcoded?.durationSec?.takeIf { it > 0f },
-                warning = null,
-                byteSize = bytes.size,
-                encodedVorbisBytes = transcoded?.oggVorbisBytes ?: bytes,
-                wasTranscoded = false,
-            )
+        if (WavPcmParser.isOggContainer(bytes) || fileName.lowercase(Locale.US).endsWith(".ogg")) {
+            return try {
+                val info = OggInfo.parse(bytes)
+                val warning = when {
+                    info.sampleRate != 44_100 ->
+                        "Sample rate is ${info.sampleRate} Hz; Second Life requires 44,100 Hz Ogg Vorbis (.ogg) audio."
+                    info.totalSamples <= 0L ->
+                        "Ogg Vorbis clip has zero duration."
+                    info.durationSeconds > 30.05f ->
+                        String.format(Locale.US, "Clip is %.1fs; Second Life limits sound uploads to 30 seconds.", info.durationSeconds)
+                    else -> null
+                }
+                AssetInspection.Sound(
+                    formatLabel = "Ogg Vorbis (.ogg)",
+                    channels = info.channels,
+                    sampleRateHz = info.sampleRate,
+                    bitsPerSample = null,
+                    durationSec = info.durationSeconds,
+                    warning = warning,
+                    byteSize = bytes.size,
+                    encodedVorbisBytes = if (warning == null) transcoded?.oggVorbisBytes ?: bytes else null,
+                    wasTranscoded = false,
+                    isGridUploadable = warning == null,
+                )
+            } catch (e: IllegalArgumentException) {
+                AssetInspection.Sound(
+                    formatLabel = "Ogg Vorbis (.ogg)",
+                    channels = transcoded?.channels,
+                    sampleRateHz = transcoded?.sampleRateHz,
+                    bitsPerSample = null,
+                    durationSec = transcoded?.durationSec?.takeIf { it > 0f },
+                    warning = "Invalid Ogg Vorbis file: ${e.message ?: "malformed header"}.",
+                    byteSize = bytes.size,
+                    encodedVorbisBytes = null,
+                    wasTranscoded = false,
+                    isGridUploadable = false,
+                )
+            }
         }
         if (bytes.size >= 44 &&
             String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
@@ -483,6 +511,7 @@ object AssetUploadLogic {
                 byteSize = bytes.size,
                 encodedVorbisBytes = transcoded?.oggVorbisBytes,
                 wasTranscoded = transcoded != null && !transcoded.wasAlreadyOgg,
+                isGridUploadable = transcoded?.oggVorbisBytes?.isNotEmpty() == true && warning == null,
             )
         }
         return AssetInspection.Sound(
@@ -491,10 +520,11 @@ object AssetUploadLogic {
             sampleRateHz = null,
             bitsPerSample = null,
             durationSec = null,
-            warning = "Unrecognized audio header; Second Life requires 16-bit PCM .wav or .ogg.",
+            warning = "Unrecognized audio header; Second Life requires validated 44.1 kHz Ogg Vorbis (.ogg) audio.",
             byteSize = bytes.size,
             encodedVorbisBytes = null,
             wasTranscoded = false,
+            isGridUploadable = false,
         )
     }
 

@@ -4,6 +4,30 @@
     <string name="tab_map">Map</string>
     <string name="tab_world">World</string>
     <string name="tab_more">More</string>
+    <plurals name="shell_tab_unread_count">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
+    <string name="shell_root_logging_out">Logging out…</string>
+    <string name="shell_root_connecting">Connecting…</string>
+    <string name="shell_root_reconnecting">Reconnecting…</string>
+    <string name="shell_root_location_hidden">Location Hidden</string>
+    <string name="shell_root_open_split_cockpit">Open split-screen cockpit</string>
+    <string name="shell_root_teleport_to_slurl">Teleport to SLurl?</string>
+    <string name="shell_root_external_link_host">External link · %1$s</string>
+    <string name="shell_root_external_link">External link</string>
+    <string name="shell_root_refresh_balance">Refresh L$ balance and view payments</string>
+    <string name="shell_root_theme_and_layout">Theme and layout</string>
+    <string name="shell_root_account_menu">Account menu (%1$s)</string>
+    <string name="shell_root_teleport_history">Teleport History</string>
+    <string name="shell_root_saved_accounts_ready" tools:ignore="PluralsCandidate">%1$d saved accounts ready</string>
+    <string name="shell_root_manage_saved_accounts">Manage saved accounts &amp; instant switching</string>
+    <string name="shell_root_unblock_object">Unblock object</string>
+    <string name="shell_root_block_object">Block object</string>
+    <string name="shell_root_unblock_owner">Unblock owner</string>
+    <string name="shell_root_block_owner">Block owner</string>
+    <string name="shell_classic_start_menu">Start menu</string>
+    <string name="shell_classic_start">Start</string>
     <string name="more_section_avatar_creation">Avatar &amp; Creation</string>
     <string name="more_section_world_social">World &amp; Social</string>
     <string name="more_section_viewer_system">Viewer &amp; System</string>
@@ -109,7 +133,11 @@
     <string name="shell_grid_splash_refresh_live_grid_info">Refresh Live Grid Info</string>
     <string name="shell_grid_splash_reload">Reload</string>
     <string name="shell_grid_splash_open_in_browser">Open in Browser</string>
+    <string name="shell_grid_splash_endpoint_help">Help</string>
+    <string name="shell_grid_splash_endpoint_sign_up">Sign Up</string>
+    <string name="shell_grid_splash_endpoint_reset_password">Reset Password</string>
     <string name="shell_login_grid_authentication_terminal">// GRID AUTHENTICATION TERMINAL</string>
+    <string name="shell_login_connecting">Connecting…</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL COCKPIT LINK</string>
     <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // SIGN IN ]</string>
     <string name="shell_login_sgc_dialing_console_grid_link">SGC DIALING CONSOLE // GRID LINK</string>
@@ -138,6 +166,9 @@
     <string name="shell_login_clear_saved">Clear saved</string>
     <string name="shell_login_read_the_terms_of_service">Read the %1$s Terms of Service</string>
     <string name="shell_login_before_logging_in_read_the">Before logging in, read the Terms of Service published by %1$s on its website.</string>
+    <string name="shell_login_create_account">Create account</string>
+    <string name="shell_login_reset_password">Reset password</string>
+    <string name="shell_login_need_help_logging_in">Need help logging in?</string>
     <string name="shell_login_linkpoint_is_an_open_source">Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.</string>
     <string name="shell_login_settings">Settings</string>
     <string name="shell_login_add_custom_grid_2">Add Custom Grid</string>
