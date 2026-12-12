@@ -802,8 +802,13 @@ private fun Main(
                     }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val isWide = maxWidth >= 680.dp
+                    val isConnected = state == ConnectionState.CONNECTED
                     val onOpenBalancePill: () -> Unit = {
-                        session.refreshBalance()
+                        if (isConnected) {
+                            val _ = runConnectedSessionAction(session) {
+                                session.refreshBalance()
+                            }
+                        }
                         showBalanceDialog = true
                     }
                     val chromeState =
