@@ -47,31 +47,39 @@ To enable the matching local pre-commit guardrail in your clone:
      code reads the installed version from Android `PackageInfo` with `BuildConfig`
      fallback for JVM tests). The code strictly increases, so each APK
      installs as an update over the previous one.
-   - Runs the full verification suite once on `main`: `:core:test`,
-     `:app:testDebugUnitTest`, `:mockgrid:classes`,
+   - Runs the full verification suite once on `main`: `spotlessCheck`,
+     `:core:test`, `:app:testDebugUnitTest`, `:mockgrid:classes`,
      `:app:checkDebugAarMetadata`, `:app:checkReleaseAarMetadata`,
-     `:app:lintDebug`, `:app:assembleRelease` with
-     `-PrequireReleaseSigning=true` using an ephemeral keystore decoded from
-     GitHub Actions secrets into `$RUNNER_TEMP` (shredded immediately after
-     the build), and `:mockgrid:runOar` (verifying a non-empty `.oar` archive
-     output).
+     `:app:lintDebug`, `:app:assembleRelease` and
+     `:app:mergeReleaseNativeDebugMetadata` with `-PrequireReleaseSigning=true`
+     using an ephemeral keystore decoded from GitHub Actions secrets into
+     `$RUNNER_TEMP` (shredded immediately after the build), and
+     `:mockgrid:runOar` (verifying a non-empty `.oar` archive output).
    - Verifies the release APK signature with
      `apksigner verify --min-sdk-version 26 --print-certs` (rejecting
      `CN=Android Debug` and the retired `debug.keystore` certificate), then
-     emits both `Linkpoint-<versionName>.apk` and
-     `Linkpoint-<versionName>.apk.sha256` as a versioned workflow artifact
-     (`linkpoint-release-apk-<run number>`) after verifying `sha256sum -c`.
+     packages and verifies `sha256sum -c` for:
+     - `Linkpoint-<versionName>.apk` + `.sha256`
+     - `Linkpoint-<versionName>-mapping.zip` + `.sha256` (the R8 `mapping.txt`
+       compressed with `zip -9 -j`, with `SourceFile` and `LineNumberTable`
+       retained for `retrace`)
+     - `Linkpoint-<versionName>-native-symbols.zip` + `.sha256` (extracted via
+       `ndk.debugSymbolLevel = "FULL"` whenever unstripped native `.so`
+       libraries are present; skipped cleanly when all bundled `.so` libraries
+       are pre-stripped)
+     and uploads them as a versioned workflow artifact
+     (`linkpoint-release-apk-<run number>`).
 3. **`release` job (`needs: build`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
    - Runs in an isolated workspace **without** checking out repository code
      or build scripts.
-   - Downloads the build artifact and re-verifies `sha256sum -c`.
-   - Generates a SLSA build provenance attestation for
-     `Linkpoint-<versionName>.apk` with `actions/attest-build-provenance@v3`.
+   - Downloads the build artifact and re-verifies `sha256sum -c` for the APK
+     and every symbol archive.
+   - Generates SLSA build provenance attestations for the APK and symbol
+     archives with `actions/attest-build-provenance@v3`.
    - Creates a GitHub Release tagged `v2.0.0.<run number>` (marked *latest*)
-     via `gh release create` with both
-     `Linkpoint-<versionName>.apk` and `Linkpoint-<versionName>.apk.sha256`
-     attached and the SHA-256 in the release notes. Auto-generated notes list
-     the commits and PRs in the release.
+     via `gh release create` with the APK, symbol archives, and
+     their `.sha256` files attached and their SHA-256 digests in the release
+     notes. Auto-generated notes list the commits and PRs in the release.
 
 The newest build is always at:
 <https://github.com/Kaleaon/Linkpoint-Android/releases/latest>
@@ -79,16 +87,61 @@ The newest build is always at:
 Every build ever published is at:
 <https://github.com/Kaleaon/Linkpoint-Android/releases>
 
-## Verifying a downloaded APK
+## Verifying a downloaded APK and symbol archives
 
-Download both `Linkpoint-<versionName>.apk` and
-`Linkpoint-<versionName>.apk.sha256` from the release page, then verify
-the SHA-256 checksum and GitHub Actions SLSA build provenance attestation:
+Download the release files and their matching `.sha256` checksum files from the
+release page, then verify the SHA-256 checksums and GitHub Actions SLSA build
+provenance attestations:
 
 ```sh
 sha256sum -c Linkpoint-<versionName>.apk.sha256
+sha256sum -c Linkpoint-<versionName>-mapping.zip.sha256
 gh attestation verify Linkpoint-<versionName>.apk --repo Kaleaon/Linkpoint-Android
+gh attestation verify Linkpoint-<versionName>-mapping.zip --repo Kaleaon/Linkpoint-Android
 ```
+
+If `Linkpoint-<versionName>-native-symbols.zip` is attached to the release,
+verify it the same way:
+
+```sh
+sha256sum -c Linkpoint-<versionName>-native-symbols.zip.sha256
+gh attestation verify Linkpoint-<versionName>-native-symbols.zip --repo Kaleaon/Linkpoint-Android
+```
+
+## Decoding crash stack traces with release symbols
+
+Crash reports captured by `AutoBugReporter` (serialized via `BugReport` in
+`core/src/main/kotlin/app/linkpoint/core/diagnostics/BugReportModels.kt`)
+include `appVersion`, `abi`, `exceptionClass`, and `stackTrace`. Because release
+APKs are minified by R8, decode managed Kotlin/Java stack traces with the
+matching release's mapping archive:
+
+1. Match `BugReport.appVersion` (for example `2.0.1`) to the corresponding
+   GitHub Release and download `Linkpoint-<versionName>-mapping.zip` and
+   `Linkpoint-<versionName>-mapping.zip.sha256`.
+2. Verify the archive digest and unpack `mapping.txt`:
+   ```sh
+   sha256sum -c Linkpoint-<versionName>-mapping.zip.sha256
+   unzip Linkpoint-<versionName>-mapping.zip -d symbols/
+   ```
+3. Save `BugReport.exceptionClass` and `BugReport.stackTrace` to a text file
+   (e.g. `stacktrace.txt`) and run Android SDK `retrace`:
+   ```sh
+   "$ANDROID_HOME/cmdline-tools/latest/bin/retrace" symbols/mapping.txt stacktrace.txt
+   ```
+4. For Android 11+ native exits (`BugReportSeverity.NATIVE_OR_ANR`), if the
+   release includes `Linkpoint-<versionName>-native-symbols.zip`, verify its
+   checksum, unpack it, and symbolize native frames for the report's
+   `BugReport.abi` (for example `arm64-v8a`) with `ndk-stack` or
+   `llvm-symbolizer`:
+   ```sh
+   sha256sum -c Linkpoint-<versionName>-native-symbols.zip.sha256
+   unzip Linkpoint-<versionName>-native-symbols.zip -d native-symbols/
+   ndk-stack -sym "native-symbols/<abi>" -dump native-crash.txt
+   ```
+   *(Note: third-party `.so` libraries shipped pre-stripped by upstream AARs do
+   not contain DWARF debug info, so `Linkpoint-<versionName>-native-symbols.zip`
+   is only emitted when unstripped native libraries are part of the build.)*
 
 ## Installing and updating on Android
 

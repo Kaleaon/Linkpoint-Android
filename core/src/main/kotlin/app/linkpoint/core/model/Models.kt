@@ -23,6 +23,17 @@ data class ChatEntry(
     val peerName: String? = null,
 )
 
+/** Session-scoped unread chat counts derived from per-channel message ID read cursors. */
+data class ChatUnreadState(
+    val localCount: Int = 0,
+    val imCounts: Map<UUID, Int> = emptyMap(),
+    val groupCounts: Map<UUID, Int> = emptyMap(),
+) {
+    val imTotal: Int get() = imCounts.values.sum()
+    val groupTotal: Int get() = groupCounts.values.sum()
+    val totalCount: Int get() = localCount + imTotal + groupTotal
+}
+
 data class Friend(
     val id: UUID,
     val name: String?,
@@ -322,6 +333,18 @@ sealed class BuyObjectResult {
     ) : BuyObjectResult()
 
     data object Disconnected : BuyObjectResult()
+}
+
+/** Outcome of `ViewerSession.saveWornShape` / `ViewerSession.saveWornShapeAs`. */
+sealed class ShapeSaveResult {
+    data class Success(
+        val item: InventoryItem,
+        val assetId: UUID,
+        val usedUdpFallback: Boolean = false,
+    ) : ShapeSaveResult()
+    data class BlockedByRlva(val reason: String) : ShapeSaveResult()
+    data class NotModifiable(val reason: String) : ShapeSaveResult()
+    data class Error(val reason: String) : ShapeSaveResult()
 }
 
 /** Standard Second Life / OpenSim wearable slots (including Bakes on Mesh Tattoo, Alpha, Physics, Universal). */

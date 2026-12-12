@@ -310,4 +310,24 @@
         <item quantity="one">Resolving %1$d object name…</item>
         <item quantity="other">Resolving %1$d object names…</item>
     </plurals>
+    <string name="shell_update_available_title">Update available</string>
+    <string name="shell_update_ready_to_install">Linkpoint %1$s is ready to install.</string>
+    <string name="shell_update_available_body">You\'re on v%1$s. The new build downloads from the project\'s GitHub releases and installs over this one — your settings are kept.</string>
+    <string name="shell_update_now">Update now</string>
+    <string name="shell_update_skip_version">Skip this version</string>
+    <string name="shell_update_later">Later</string>
+    <string name="shell_update_downloading_title">Downloading update</string>
+    <string name="shell_update_downloading_progress">%1$d%% of Linkpoint %2$s</string>
+    <string name="shell_update_downloading_indeterminate">Downloading Linkpoint %1$s…</string>
+    <string name="shell_update_please_wait">Please wait</string>
+    <string name="shell_update_permission_title">Allow Linkpoint to install updates</string>
+    <string name="shell_update_permission_body">The update is downloaded, but Android needs your OK before Linkpoint can install it. Open Settings, turn on \"Allow from this source\" for Linkpoint, then come back here and tap Install.</string>
+    <string name="shell_update_open_settings">Open Settings</string>
+    <string name="shell_update_install">Install</string>
+    <string name="shell_update_failed_title">Update failed</string>
+    <string name="shell_update_retry">Retry</string>
+    <string name="shell_update_dismiss">Dismiss</string>
+    <string name="shell_update_check_for_updates">Check for updates</string>
+    <string name="shell_update_checking">Checking for updates…</string>
+    <string name="shell_update_up_to_date">You\'re on the latest version — v%1$s</string>
 </resources>

@@ -26,6 +26,19 @@ enum class JoystickHorizontalMode(val label: String) {
     }
 }
 
+/** Bottom-corner placement for the on-screen World movement pad and opposing Cam/Fly cluster. */
+enum class ThumbstickPlacement(val label: String, val shortLabel: String) {
+    LEFT("Left", "Left"),
+    RIGHT("Right", "Right"),
+    AUTO_HIDE("Auto-Hide", "Auto"),
+    ;
+
+    companion object {
+        fun fromKey(raw: String?): ThumbstickPlacement =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: LEFT
+    }
+}
+
 /**
  * Saved resident account profile for Linkpoint's one-tap Alt Switcher.
  * Passwords and MFA hashes are NEVER stored here — they stay strictly inside Keystore-backed [SecretStore].

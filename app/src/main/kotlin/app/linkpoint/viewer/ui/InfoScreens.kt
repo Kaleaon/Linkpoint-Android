@@ -1718,7 +1718,7 @@ fun InventoryScreen(host: ViewerHost) {
                         }
                     },
                     enabled = assetId != null,
-                ) { Text(stringResource(R.string.commerce_grid_search_teleport)) }
+                ) { Text(stringResource(R.string.social_info_teleport)) }
             },
             dismissButton = {
                 ThemedButton(onClick = { confirmLandmarkTeleport = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }

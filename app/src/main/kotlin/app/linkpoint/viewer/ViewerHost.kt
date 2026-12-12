@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Build
 import android.os.StatFs
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.tools.RlvaEngine
@@ -65,9 +66,12 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.LoadUrlValidationResult
+import app.linkpoint.core.model.LoadUrlValidator
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.ViewerNotice
@@ -126,6 +130,7 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.StreamingCacheController
+import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
@@ -147,6 +152,7 @@ import app.linkpoint.viewer.world.SavedGraphicsPreset
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
+import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import java.io.File
 import java.util.UUID
@@ -340,7 +346,8 @@ class ScreenSubViewRegistry(
             SCREEN_OUTFITS to listOf(
                 SubViewEntry(id = "outfits", label = "Outfits", shortLabel = "WORN", code = "01"),
                 SubViewEntry(id = "shape", label = "Body Shape", shortLabel = "SHP", code = "02"),
-                SubViewEntry(id = "studio", label = "Shape Studio", shortLabel = "STD", code = "03"),
+                SubViewEntry(id = "appearance", label = "Appearance", shortLabel = "APP", code = "03"),
+                SubViewEntry(id = "studio", label = "Shape Studio", shortLabel = "STD", code = "04"),
             ),
             SCREEN_BUILD to listOf(
                 SubViewEntry(id = "create", label = "Create", shortLabel = "NEW", code = "01"),
@@ -498,6 +505,7 @@ class ViewerHost(
         assetDiskCache = caches.meshesAssets,
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,
+        monotonicClock = SystemClock::elapsedRealtime,
         endpointPolicy = endpointPolicy,
         initialDisplayNameFormat = prefs.displayNameFormat,
     )
@@ -619,6 +627,29 @@ class ViewerHost(
         notificationPresentation.openWebLinkCaution(record)
     }
 
+    fun openWebLinkCaution(url: String, senderName: String? = null, body: String = "") {
+        val validation = LoadUrlValidator.validate(url)
+        val resolvedUrl = (validation as? LoadUrlValidationResult.Valid)?.url ?: url.trim()
+        val resolvedHost = (validation as? LoadUrlValidationResult.Valid)?.host
+        val cleanSender = senderName?.trim().orEmpty()
+        openWebLinkCaution(
+            NotificationRecord(
+                id = "chat_link_${System.nanoTime()}",
+                category = NotificationCategory.LINKS,
+                kind = NotificationKind.WEB_LINK,
+                title = "Web link in chat",
+                subtitle = cleanSender,
+                body = body,
+                timestampMs = System.currentTimeMillis(),
+                status = NotificationStatus.READ,
+                requiresCaution = true,
+                url = resolvedUrl,
+                host = resolvedHost,
+                senderName = cleanSender.takeIf { it.isNotEmpty() },
+            ),
+        )
+    }
+
     fun dismissWebLinkCaution(markRead: Boolean = true) {
         notificationPresentation.dismissWebLinkCaution(markRead = markRead)
     }
@@ -636,6 +667,7 @@ class ViewerHost(
     val contacts = MutableStateFlow(prefs.loadContacts())
     val movementControlStyle = MutableStateFlow(prefs.movementControlStyle)
     val joystickHorizontalMode = MutableStateFlow(prefs.joystickHorizontalMode)
+    val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
     val chatLogStore = ChatLogStore(File(app.filesDir, "chat_logs"))
     private val aoController = ClientAoController()
@@ -742,6 +774,7 @@ class ViewerHost(
         session.setAppForeground(inForeground)
         chatNotifications.setAppInForeground(inForeground)
         bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
+        session.setForeground(inForeground)
         if (inForeground) {
             backgroundNotifications.onAppForegrounded()
             if (session.state.value != ConnectionState.DISCONNECTED) {
@@ -784,6 +817,9 @@ class ViewerHost(
             .putExtra(ViewerService.EXTRA_GRID_NAME, gridLabel)
             .putExtra(ViewerService.EXTRA_REGION_NAME, regionName)
             .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, voiceActive)
+            .putExtra(ViewerService.EXTRA_VOICE_CONNECTING, vs == VoiceSessionState.CONNECTING)
+            .putExtra(ViewerService.EXTRA_VOICE_MUTED, session.voice.microphoneMuted.value)
+            .putExtra(ViewerService.EXTRA_VOICE_CALL_LABEL, session.voice.activeCallLabel.value)
             .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
             .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
             .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, appInForeground.value)
@@ -1085,6 +1121,7 @@ class ViewerHost(
         }
         backgroundNotifications.start()
         startBackgroundMessageNotifications()
+        bindForegroundLifecycle(scope, appInForeground, session)
         scope.launch {
             session.state.collect { st ->
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
@@ -1462,31 +1499,101 @@ class ViewerHost(
                 }
             }
         }
-        // Keep ViewerService notification, foreground type, and mute action synchronized with live WebRTC voice, parcel media, and master mute.
+        // Keep ViewerService notification, foreground type, active-call controls, and master mute
+        // synchronized with live WebRTC voice (state, mute, call label), parcel media, and audio settings.
         scope.launch {
-            kotlinx.coroutines.flow.combine(session.voice.state, parcelAudio.state, audioSettings) { vs, pa, audio ->
-                Triple(vs, pa, audio.masterMuted)
-            }.collect { (vs, pa, masterMuted) ->
-                bugReporter.recordBreadcrumb("voice", "Voice=${vs.name} Music=${pa.music.name} Muted=$masterMuted")
+            kotlinx.coroutines.flow.combine(
+                session.voice.state,
+                session.voice.microphoneMuted,
+                session.voice.activeCallLabel,
+                parcelAudio.state,
+                audioSettings,
+            ) { vs, muted, callLabel, pa, audio ->
+                VoiceServiceSyncSnapshot(
+                    voiceState = vs,
+                    microphoneMuted = muted,
+                    activeCallLabel = callLabel,
+                    musicName = pa.music.name,
+                    mediaActive = pa.isAnyStreamActive,
+                    nowPlayingBanner = pa.nowPlayingBanner,
+                    masterMuted = audio.masterMuted,
+                )
+            }.collect { snap ->
+                bugReporter.recordBreadcrumb(
+                    "voice",
+                    "Voice=${snap.voiceState.name} Muted=${snap.microphoneMuted} Music=${snap.musicName} MasterMuted=${snap.masterMuted}",
+                )
                 val state = session.state.value
                 if (state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING) {
-                    val voiceActive = vs == VoiceSessionState.CONNECTED || vs == VoiceSessionState.CONNECTING
-                    val mediaActive = pa.isAnyStreamActive
+                    val voiceActive = snap.voiceState == VoiceSessionState.CONNECTED ||
+                        snap.voiceState == VoiceSessionState.CONNECTING
                     val statusText = if (state == ConnectionState.RECONNECTING) "Reconnecting…" else "Connected"
                     withContext(Dispatchers.Main) {
                         ViewerService.syncMediaAndVoice(
                             context = app,
                             statusText = statusText,
                             voiceActive = voiceActive,
-                            mediaActive = mediaActive,
-                            nowPlaying = pa.nowPlayingBanner,
+                            voiceConnecting = snap.voiceState == VoiceSessionState.CONNECTING,
+                            voiceMuted = snap.microphoneMuted,
+                            voiceCallLabel = snap.activeCallLabel,
+                            mediaActive = snap.mediaActive,
+                            nowPlaying = snap.nowPlayingBanner,
                             foregroundEligible = appInForeground.value,
-                            masterMuted = masterMuted,
+                            masterMuted = snap.masterMuted,
                         )
                     }
                 }
             }
         }
+        // Post or dismiss high-priority incoming WebRTC voice call notifications (Accept / Reject).
+        scope.launch {
+            session.voice.incomingCall.collect { incoming ->
+                withContext(Dispatchers.Main) {
+                    if (incoming != null) {
+                        VoiceCallNotifications.showIncomingCall(app, incoming)
+                    } else {
+                        VoiceCallNotifications.dismissIncomingCall(app)
+                    }
+                }
+            }
+        }
+    }
+
+    private data class VoiceServiceSyncSnapshot(
+        val voiceState: VoiceSessionState,
+        val microphoneMuted: Boolean,
+        val activeCallLabel: String?,
+        val musicName: String,
+        val mediaActive: Boolean,
+        val nowPlayingBanner: String?,
+        val masterMuted: Boolean,
+    )
+
+    fun acceptIncomingVoiceCall(callId: String? = null) {
+        VoiceCallNotifications.dismissIncomingCall(app)
+        scope.launch {
+            val _ = runCatching { session.acceptIncomingVoiceCall(callId) }
+        }
+    }
+
+    fun rejectIncomingVoiceCall(callId: String? = null) {
+        VoiceCallNotifications.dismissIncomingCall(app)
+        session.rejectIncomingVoiceCall(callId)
+    }
+
+    fun toggleVoiceMute() {
+        val current = session.voice.microphoneMuted.value
+        session.voice.setMicrophoneMuted(!current)
+    }
+
+    fun hangUpVoiceCall() {
+        scope.launch {
+            val _ = runCatching { session.leaveVoice() }
+        }
+    }
+
+    fun openVoiceCallUi() {
+        requestAppNavigation(tab = "WORLD", worldTool = "VOICE_MIXER")
     }
 
     fun setVoicePttEnabled(enabled: Boolean) {
@@ -2239,6 +2346,7 @@ class ViewerHost(
             placesDrawerOpen.value = false
             pendingMapRegionQuery.value = null
             notificationPresentation.reset()
+            VoiceCallNotifications.dismissIncomingCall(app)
             subViews.reset()
             session.logout()
             stopSessionForegroundService()
@@ -3699,6 +3807,11 @@ class ViewerHost(
         joystickHorizontalMode.value = mode
     }
 
+    fun setThumbstickPlacement(placement: ThumbstickPlacement) {
+        prefs.thumbstickPlacement = placement
+        thumbstickPlacement.value = placement
+    }
+
     // ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------
 
     fun setPresenceStatus(status: PresenceStatus) {
@@ -4269,6 +4382,20 @@ class ViewerHost(
             "inventory",
             "Delivery ($status): $itemCount x $name from $from",
         )
+    }
+}
+
+/**
+ * Propagates [appInForeground] changes from [ViewerHost] into [ViewerSession.setForeground].
+ * Extracted as an internal top-level helper so pure-JVM tests can verify the exact wiring.
+ */
+internal fun bindForegroundLifecycle(
+    scope: CoroutineScope,
+    appInForeground: StateFlow<Boolean>,
+    session: ViewerSession,
+): kotlinx.coroutines.Job = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+    appInForeground.collect { inForeground ->
+        session.setForeground(inForeground)
     }
 }
 

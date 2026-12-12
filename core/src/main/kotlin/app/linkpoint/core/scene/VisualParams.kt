@@ -84,6 +84,12 @@ data class ShapeSliderSpec(
     val minValue: Float = 0f,
     val maxValue: Float = 1f,
     val sex: String? = null,
+    /** Official Second Life `avatar_lad.xml` parameter ID persisted in `LLWearable` v22 assets. */
+    val wearableParamId: Int = id,
+    /** Minimum float value in `avatar_lad.xml` for `LLWearable` serialization. */
+    val valueMin: Float = 0f,
+    /** Maximum float value in `avatar_lad.xml` for `LLWearable` serialization. */
+    val valueMax: Float = 1f,
 )
 
 /** Editable texture entry slot exposed for a wearable type in the Appearance editor. */
@@ -251,6 +257,7 @@ object VisualParams {
     const val IDX_BREAST_BUOYANCY = 80  // id=507
     const val IDX_FOOT_SIZE = 84        // id=515
     const val IDX_BODY_FAT = 100        // id=637
+    const val IDX_EGG_HEAD = 102        // id=646
     const val IDX_HAND_SIZE = 116       // id=675
     const val IDX_LOVE_HANDLES = 117    // id=676
     const val IDX_HEAD_SIZE = 119       // id=682
@@ -459,8 +466,28 @@ object VisualParams {
     /** Ordered shape editor categories (`Body`, `Torso`, `Legs`, `Head`, `Eyes`, `Ears`, `Nose`, `Mouth`, `Chin`). */
     val SHAPE_CATEGORIES: List<String> get() = table.categories
 
+    /** Alias for [SHAPE_CATEGORIES] for appearance editor callers. */
+    val SLIDER_CATEGORIES: List<String> get() = SHAPE_CATEGORIES
+
     /** All 83 `wearable="shape"` slider specs from `avatar_lad.xml` for the Appearance Shape editor. */
     val EDITABLE_SLIDERS: List<ShapeSliderSpec> get() = table.sliders
+
+    /** Return all editable sliders belonging to [category]. */
+    fun slidersForCategory(category: String): List<ShapeSliderSpec> =
+        EDITABLE_SLIDERS.filter { it.category == category }
+
+    /** Convert a normalized `0f..1f` slider position to its `avatar_lad.xml` float value. */
+    fun normalizedToWearableFloat(spec: ShapeSliderSpec, normalized: Float): Float {
+        val clamped = normalized.coerceIn(0f, 1f)
+        return spec.valueMin + clamped * (spec.valueMax - spec.valueMin)
+    }
+
+    /** Convert an `avatar_lad.xml` float value to a normalized `0f..1f` slider position. */
+    fun wearableFloatToNormalized(spec: ShapeSliderSpec, value: Float): Float {
+        val span = spec.valueMax - spec.valueMin
+        if (span <= 0f || !value.isFinite()) return spec.defaultNormalized
+        return ((value - spec.valueMin) / span).coerceIn(0f, 1f)
+    }
 
     /** Build a neutral 249-byte visual-param array initialized to `avatar_lad.xml` default values. */
     fun defaultParams(): ByteArray = table.defaultBytes.copyOf()
@@ -722,7 +749,9 @@ object VisualParams {
             }
         }
 
+        val wireById = parsed.wireParams.associateBy { it.id }
         val sliders = parsed.sliders.map { s ->
+            val wp = wireById[s.id]
             ShapeSliderSpec(
                 id = s.id,
                 paramIndex = s.wireIndex,
@@ -730,6 +759,9 @@ object VisualParams {
                 category = s.category,
                 defaultNormalized = s.defaultNormalized,
                 sex = s.sex,
+                wearableParamId = s.id,
+                valueMin = wp?.min ?: 0f,
+                valueMax = wp?.max ?: 1f,
             )
         }
 
