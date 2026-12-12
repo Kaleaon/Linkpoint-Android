@@ -284,7 +284,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(testHttp(), scope)
+                val session = ViewerSession(testHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
                 session.fetchInventoryFolder(cofId)
@@ -748,7 +748,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["FetchInventory2"] }
 
@@ -900,7 +900,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
@@ -1008,7 +1008,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["FetchInventory2"] }
 

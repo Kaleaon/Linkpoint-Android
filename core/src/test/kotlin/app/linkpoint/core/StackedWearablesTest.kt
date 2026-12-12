@@ -7,6 +7,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
@@ -294,7 +295,7 @@ class StackedWearablesTest {
 
         StackedFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 val tattoo1 = clothingItem(rootId, "Makeup Tattoo", WearableType.TATTOO)
@@ -353,7 +354,7 @@ class StackedWearablesTest {
 
         StackedFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 val shirt1 = clothingItem(rootId, "White Shirt", WearableType.SHIRT)
@@ -397,7 +398,7 @@ class StackedWearablesTest {
 
         StackedFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 val u1 = UUID.randomUUID()
@@ -438,7 +439,7 @@ class StackedWearablesTest {
 
         StackedFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 val alpha1 = clothingItem(outfitId, "Alpha 1", WearableType.ALPHA)
@@ -482,7 +483,7 @@ class StackedWearablesTest {
 
         StackedFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 val shape = clothingItem(rootId, "Base Shape", WearableType.SHAPE)
@@ -548,7 +549,7 @@ class StackedWearablesTest {
 
         StackedFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 val tattoo1 = clothingItem(rootId, "Tattoo 1", WearableType.TATTOO)
@@ -587,7 +588,7 @@ class StackedWearablesTest {
 
         StackedFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             val notices = CopyOnWriteArrayList<ViewerNotice>()
             val collector = scope.launch { session.notices.collect { notices += it } }
             try {
@@ -626,7 +627,7 @@ class StackedWearablesTest {
 
         StackedFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 val tattoo1 = clothingItem(rootId, "Tattoo 1", WearableType.TATTOO)

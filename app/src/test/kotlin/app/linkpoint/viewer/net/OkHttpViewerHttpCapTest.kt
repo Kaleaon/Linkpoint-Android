@@ -65,7 +65,7 @@ class OkHttpViewerHttpCapTest {
             server.start()
 
             val base = "http://127.0.0.1:${server.address.port}"
-            val http = OkHttpViewerHttp()
+            val http = OkHttpViewerHttp(endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
 
             // Within cap succeeds
             val okRes = http.get("$base/ok-fixed", maxResponseBytes = 40 * 1024)
