@@ -226,9 +226,18 @@
     <string name="social_voice_pill_mod_muted">Mod Muted</string>
     <string name="social_voice_pill_ptt">PTT</string>
     <string name="social_voice_pill_mixer">Mixer</string>
-    <string name="social_voice_status_spatial_connected">Spatial Voice Connected · %1$d active</string>
-    <string name="social_voice_status_group_connected">Group Call Connected · %1$d active</string>
-    <string name="social_voice_status_call_connected">Voice Call Connected · %1$d active</string>
+    <plurals name="social_voice_status_spatial_connected">
+        <item quantity="one">Spatial Voice Connected · %1$d active</item>
+        <item quantity="other">Spatial Voice Connected · %1$d active</item>
+    </plurals>
+    <plurals name="social_voice_status_group_connected">
+        <item quantity="one">Group Call Connected · %1$d active</item>
+        <item quantity="other">Group Call Connected · %1$d active</item>
+    </plurals>
+    <plurals name="social_voice_status_call_connected">
+        <item quantity="one">Voice Call Connected · %1$d active</item>
+        <item quantity="other">Voice Call Connected · %1$d active</item>
+    </plurals>
     <string name="social_voice_status_suffix_listen_only"> · Listen-only</string>
     <string name="social_voice_status_suffix_mod_muted"> · Moderator muted</string>
     <string name="social_voice_status_connecting">Negotiating WebRTC SDP &amp; ICE…</string>
