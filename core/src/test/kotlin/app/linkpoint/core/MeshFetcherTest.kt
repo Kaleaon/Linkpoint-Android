@@ -92,7 +92,7 @@ class MeshFetcherTest {
         val gets = intArrayOf(0)
         val (f, scope) = fetcher(gets = gets)
         try {
-            f.request(id)!!.await().getOrThrow()
+            val _ = f.request(id)!!.await().getOrThrow()
             val low = f.peek(id, "lowest_lod")!!
             assertEquals("lowest_lod", low.lod)
             assertEquals(1, low.faces.single().indices.size / 3)
@@ -127,7 +127,7 @@ class MeshFetcherTest {
         val (f, scope) = fetcher()
         try {
             assertNull(f.peekNonBlocking(id, "lowest_lod"))
-            f.request(id, preferredLod = "lowest_lod", highPriority = true)!!.await().getOrThrow()
+            val _ = f.request(id, preferredLod = "lowest_lod", highPriority = true)!!.await().getOrThrow()
             val decoded = f.peekNonBlocking(id, "lowest_lod")
             assertNotNull(decoded)
             assertEquals("lowest_lod", decoded!!.lod)

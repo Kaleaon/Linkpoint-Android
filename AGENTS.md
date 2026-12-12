@@ -11,18 +11,23 @@ published APKs and report they work well).
 
 CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build target, AAR metadata check, and Android Lint gate on every pull request and `main` push. Run the exact same suite locally before committing or opening a PR:
 
-- Full CI check suite (all modules + AAR metadata + lint + debug & release APKs):
-  `./gradlew :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --build-cache`
+- Full CI check suite (all modules + AAR metadata + lint + debug & release APKs) with strict dependency verification:
+  `./gradlew :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --dependency-verification=strict --build-cache`
 - Individual checks:
-  - Core JVM protocol & decoder unit tests (includes a fake grid over real sockets): `./gradlew :core:test`
-  - App JVM unit tests: `./gradlew :app:testDebugUnitTest`
-  - MockGrid compilation: `./gradlew :mockgrid:classes`
-  - Android Lint (strict: `abortOnError = true`, `warningsAsErrors = true`, `checkReleaseBuilds = true`, `error += "LintBaselineFixed"`, backed by `app/lint-baseline.xml`): `./gradlew :app:lintDebug`
+  - Core JVM protocol & decoder unit tests (includes a fake grid over real sockets): `./gradlew :core:test --dependency-verification=strict`
+  - App JVM unit tests: `./gradlew :app:testDebugUnitTest --dependency-verification=strict`
+  - MockGrid compilation: `./gradlew :mockgrid:classes --dependency-verification=strict`
+  - Android Lint (strict: `abortOnError = true`, `warningsAsErrors = true`, `checkReleaseBuilds = true`, `error += "LintBaselineFixed"`, backed by `app/lint-baseline.xml`): `./gradlew :app:lintDebug --dependency-verification=strict`
   - Kotlin compiler warnings: `allWarningsAsErrors = true` is enforced across `:core`, `:mockgrid`, and `:app` (`:app` downgrades only `DEPRECATION` via `-Xwarning-level=DEPRECATION:warning` so upstream SDK/Compose deprecations do not block builds; all three modules disable Kotlin 2.5's default-on unused-return-value checker via `-Xreturn-value-checker=disable` because the codebase deliberately fire-and-forgets `runCatching { }` / LRU-touch `get()` calls — do not re-enable it without consuming those results, `.getOrNull()` does not count). Do not add broad `@Suppress` annotations to hide real nullability, cast, or unreachable-code warnings.
-  - AAR metadata compatibility checks (`compileSdk = 37`, `targetSdk = 35`, Filament version pinned in `gradle/libs.versions.toml`): `./gradlew :app:checkDebugAarMetadata :app:checkReleaseAarMetadata`
+  - AAR metadata compatibility checks (`compileSdk = 37`, `targetSdk = 35`, Filament version pinned in `gradle/libs.versions.toml`): `./gradlew :app:checkDebugAarMetadata :app:checkReleaseAarMetadata --dependency-verification=strict`
   - Filament shader freshness (recompile `.filamat` bundles with the pinned `matc` and verify no drift): `./tools/compile_materials.sh && git diff --exit-code -- app/src/main/assets/materials`
-  - Debug APK: `./gradlew :app:assembleDebug`
-  - Release APK (R8 minification, resource shrinking, and vital lint) & symbols (R8 `mapping.txt` + native debug symbols when unstripped `.so` libraries are present): `./gradlew :app:assembleRelease :app:mergeReleaseNativeDebugMetadata --build-cache` (outputs in `app/build/outputs/apk/release/app-release.apk`, `app/build/outputs/mapping/release/mapping.txt`, and `app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip`)
+  - Debug APK: `./gradlew :app:assembleDebug --dependency-verification=strict`
+  - Release APK (R8 minification, resource shrinking, and vital lint) & symbols (R8 `mapping.txt` + native debug symbols when unstripped `.so` libraries are present): `./gradlew :app:assembleRelease :app:mergeReleaseNativeDebugMetadata --dependency-verification=strict --build-cache` (outputs in `app/build/outputs/apk/release/app-release.apk`, `app/build/outputs/mapping/release/mapping.txt`, and `app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip`)
+- Updating Gradle dependency verification metadata after upgrading plugins or dependencies in `gradle/libs.versions.toml`:
+  1. Temporarily enable keyservers (or remove `<key-servers enabled="false"/>`) in `gradle/verification-metadata.xml` if new PGP keys must be fetched, then run:
+     `./gradlew :core:test :mockgrid:classes :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --write-verification-metadata pgp,sha256 --export-keys`
+  2. Restore `<key-servers enabled="false"/>`, ensure every `<trusted-key>` in `gradle/verification-metadata.xml` is scoped to an explicit Maven `group` (never globally trusted), keep multi-OS `aapt2` SHA-256 entries (`linux`, `osx`, `windows`) updated, and commit `gradle/verification-metadata.xml` and `gradle/verification-keyring.keys` (do not commit the binary `gradle/verification-keyring.gpg` cache).
+  3. Re-verify offline with `--dependency-verification=strict`.
 - Against a REAL OpenSim, fully automated (downloads and configures OpenSim, creates an account, loads an OAR, runs the tests, stops it):
   `python3 tools/opensim/live.py` (add `--big` for a 770 MB real-world OAR, `--oar PATH` for your own, `--keep` to leave OpenSim up).
   Run `python3 -m unittest discover -s tools/opensim` to verify the helper script's SHA-256 and safe ZIP extraction tests.

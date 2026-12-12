@@ -198,14 +198,14 @@ class TextureFetcher(
     /** Full-resolution decoded texture, or null while downloading/decoding or failed. */
     fun peek(id: UUID): TextureData? {
         val value = fullCache[id]?.completedValueOrNull() ?: return null
-        synchronized(decodedLock) { fullDecodedLru[id]  != null }
+        synchronized(decodedLock) { val _ = fullDecodedLru[id] }
         return value
     }
 
     /** Predictive low-resolution preview mipmap if decoded (and not yet released). */
     fun peekMip(id: UUID): TextureData? {
         val value = mipCache[id]?.completedValueOrNull() ?: return null
-        synchronized(decodedLock) { mipDecodedLru[id]  != null }
+        synchronized(decodedLock) { val _ = mipDecodedLru[id] }
         return value
     }
 
