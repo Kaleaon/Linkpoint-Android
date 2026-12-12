@@ -167,7 +167,7 @@ internal suspend fun executeShapeSyncAction(
     disconnectedError
 } else {
     try {
-        action()
+        val _ = action()
         null
     } catch (e: CancellationException) {
         throw e
