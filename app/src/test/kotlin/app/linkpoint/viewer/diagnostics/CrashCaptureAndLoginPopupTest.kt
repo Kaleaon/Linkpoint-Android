@@ -1060,7 +1060,7 @@ class CrashCaptureAndLoginPopupTest {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/report") { exchange ->
             exchange.requestHeaders.getFirst("X-Linkpoint-Fingerprint")?.let { uploadedFingerprints += it }
-            exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val _ = exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val resp = """{"ok":true}""".toByteArray(Charsets.UTF_8)
             exchange.sendResponseHeaders(200, resp.size.toLong())
             exchange.responseBody.use { it.write(resp) }

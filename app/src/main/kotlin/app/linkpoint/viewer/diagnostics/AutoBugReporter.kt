@@ -445,7 +445,7 @@ class AutoBugReporter(
         val launched = urlLauncher?.invoke(ctx, payload.issueUrl)
             ?: (ctx != null && launchBrowserUrl(ctx, payload.issueUrl))
         if (!launched && urlLauncher == null && ctx != null) {
-            runCatching { shareReport(ctx, latest) }
+            val _ = runCatching { shareReport(ctx, latest) }
         }
 
         synchronized(storeLock) {
@@ -1474,7 +1474,7 @@ class AutoBugReporter(
             fos.write(bytes)
             fos.flush()
             if (forceSync) {
-                runCatching { fos.fd.sync() }
+                val _ = runCatching { fos.fd.sync() }
             }
         }
     }

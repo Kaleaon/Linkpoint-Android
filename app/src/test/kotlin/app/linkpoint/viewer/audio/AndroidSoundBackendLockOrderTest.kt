@@ -562,7 +562,7 @@ class AndroidSoundBackendLockOrderTest {
 
         fun close() {
             backend.release()
-            runCatching { awaitShutdown() }
+            val _ = runCatching { awaitShutdown() }
             scope.cancel()
             dir.deleteRecursively()
         }
@@ -690,7 +690,7 @@ class AndroidSoundBackendLockOrderTest {
 
         override fun post(action: Runnable) {
             if (executor.isShutdown) return
-            runCatching { executor.execute(action) }
+            val _ = runCatching { executor.execute(action) }
         }
 
         override fun postDelayed(action: Runnable, delayMs: Long) {
