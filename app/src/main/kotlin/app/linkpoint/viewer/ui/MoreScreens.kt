@@ -76,6 +76,7 @@ import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.tools.*
+import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridService
 import app.linkpoint.viewer.LocalGridStatus

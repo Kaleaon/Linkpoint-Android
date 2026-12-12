@@ -35,13 +35,14 @@ import java.io.File
  *    defaults and the ViewerIdentity fallback agree and pin no release number.
  */
 class BuildManifestIntegrityTest {
-
     private fun repoRoot(): File {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {
             if (File(dir, "settings.gradle.kts").isFile &&
                 File(dir, "gradle/libs.versions.toml").isFile
-            ) return dir
+            ) {
+                return dir
+            }
             dir = dir.parentFile
         }
         error("repo root (settings.gradle.kts + gradle/libs.versions.toml) not found above user.dir")
@@ -49,17 +50,22 @@ class BuildManifestIntegrityTest {
 
     private fun gradleScripts(root: File): List<File> =
         listOf(
-            "settings.gradle.kts", "build.gradle.kts",
-            "app/build.gradle.kts", "core/build.gradle.kts", "mockgrid/build.gradle.kts",
+            "settings.gradle.kts",
+            "build.gradle.kts",
+            "app/build.gradle.kts",
+            "core/build.gradle.kts",
+            "mockgrid/build.gradle.kts",
         ).map { File(root, it) }
 
     @Test
     fun settingsIncludesEachModuleOnceAndEveryModuleHasABuildScript() {
         val root = repoRoot()
         val settings = File(root, "settings.gradle.kts").readText()
-        val included = Regex("""include\(([^)]*)\)""").findAll(settings)
-            .flatMap { Regex(""""(:[\w-]+)"""").findAll(it.groupValues[1]).map { m -> m.groupValues[1] } }
-            .toList()
+        val included =
+            Regex("""include\(([^)]*)\)""")
+                .findAll(settings)
+                .flatMap { Regex(""""(:[\w-]+)"""").findAll(it.groupValues[1]).map { m -> m.groupValues[1] } }
+                .toList()
         assertTrue("settings must include modules", included.isNotEmpty())
         assertEquals("duplicate module include", included.size, included.toSet().size)
         for (module in included) {
@@ -84,23 +90,26 @@ class BuildManifestIntegrityTest {
             }
             if (line.isEmpty() || line.startsWith("#") || "=" !in line) continue
             val key = line.substringBefore("=").trim()
-            val alias = when (section) {
-                "libraries" -> key.replace("-", ".")
-                "plugins" -> "plugins." + key.replace("-", ".")
-                "versions" -> "versions." + key.replace("-", ".")
-                else -> continue
-            }
+            val alias =
+                when (section) {
+                    "libraries" -> key.replace("-", ".")
+                    "plugins" -> "plugins." + key.replace("-", ".")
+                    "versions" -> "versions." + key.replace("-", ".")
+                    else -> continue
+                }
             assertTrue("duplicate catalog key $section.$key", defined.add(alias))
         }
-        val referenced = gradleScripts(root)
-            .flatMap {
-                Regex("""libs\.([a-zA-Z0-9_.]+)""").findAll(it.readText())
-                    .map { m -> m.groupValues[1].removeSuffix(".get") }
-            }
-            .toSet()
+        val referenced =
+            gradleScripts(root)
+                .flatMap {
+                    Regex("""libs\.([a-zA-Z0-9_.]+)""")
+                        .findAll(it.readText())
+                        .map { m -> m.groupValues[1].removeSuffix(".get") }
+                }.toSet()
         assertEquals(
             "libs.* references with no catalog definition",
-            emptySet<String>(), referenced - defined,
+            emptySet<String>(),
+            referenced - defined,
         )
         assertEquals(
             "defined-but-unused catalog aliases",
@@ -114,15 +123,19 @@ class BuildManifestIntegrityTest {
         val root = repoRoot()
         val manifest = File(root, "app/src/main/AndroidManifest.xml").readText()
         for (tag in listOf("uses-permission", "uses-feature", "activity", "service", "provider")) {
-            val names = Regex("""<$tag[^>]*android:name="([^"]+)"""")
-                .findAll(manifest).map { it.groupValues[1] }.toList()
+            val names =
+                Regex("""<$tag[^>]*android:name="([^"]+)"""")
+                    .findAll(manifest)
+                    .map { it.groupValues[1] }
+                    .toList()
             assertEquals("duplicate <$tag> declaration", names.size, names.toSet().size)
             if (tag in listOf("activity", "service")) {
                 for (name in names.filter { it.startsWith(".") }) {
-                    val source = File(
-                        root,
-                        "app/src/main/kotlin/app/linkpoint/viewer/${name.removePrefix(".")}.kt",
-                    )
+                    val source =
+                        File(
+                            root,
+                            "app/src/main/kotlin/app/linkpoint/viewer/${name.removePrefix(".")}.kt",
+                        )
                     assertTrue("manifest component $name has no source file", source.isFile)
                 }
             }
@@ -146,12 +159,16 @@ class BuildManifestIntegrityTest {
                 definedRes += "$type/${file.name.substringBefore(".")}"
             }
         }
-        val referencedRes = Regex("""@(\w+)/([\w.]+)""").findAll(manifest)
-            .map { "${it.groupValues[1]}/${it.groupValues[2]}" }.toSet()
+        val referencedRes =
+            Regex("""@(\w+)/([\w.]+)""")
+                .findAll(manifest)
+                .map { "${it.groupValues[1]}/${it.groupValues[2]}" }
+                .toSet()
         assertTrue("manifest must reference resources", referencedRes.isNotEmpty())
         assertEquals(
             "manifest resource references that do not resolve in res/",
-            emptySet<String>(), referencedRes - definedRes,
+            emptySet<String>(),
+            referencedRes - definedRes,
         )
     }
 
@@ -173,21 +190,26 @@ class BuildManifestIntegrityTest {
         val skipDirs = setOf(".git", "build", ".gradle")
         val stray = mutableListOf<String>()
         val seenInSourceSet = mutableSetOf<String>()
-        root.walkTopDown()
+        root
+            .walkTopDown()
             .onEnter { it.name !in skipDirs }
             .filter { it.isFile && (it.extension == "kt" || it.extension == "java") }
             .forEach { file ->
                 val rel = file.relativeTo(root).path.replace(File.separatorChar, '/')
-                val inSourceSet = Regex("""^[\w-]+/src/(main|test|testFixtures)/(kotlin|java)/""")
-                    .containsMatchIn(rel)
+                val inSourceSet =
+                    Regex("""^[\w-]+/src/(main|test|testFixtures)/(kotlin|java)/""")
+                        .containsMatchIn(rel)
                 if (!inSourceSet) {
                     stray += rel
                 } else {
                     // Same package + same file name twice in one source set
                     // is the duplicate-ID shape: one of them shadows the
                     // other. Same name in different packages/modules is fine.
-                    val pkg = Regex("""(?m)^package\s+([\w.]+)""")
-                        .find(file.readText())?.groupValues?.get(1) ?: ""
+                    val pkg =
+                        Regex("""(?m)^package\s+([\w.]+)""")
+                            .find(file.readText())
+                            ?.groupValues
+                            ?.get(1) ?: ""
                     val sourceSet = rel.substringBefore("/kotlin/").substringBefore("/java/")
                     val key = "$sourceSet|$pkg|${file.name}"
                     assertTrue("duplicate source $key", seenInSourceSet.add(key))
@@ -257,15 +279,19 @@ class BuildManifestIntegrityTest {
         )
         assertTrue(
             "README must not pin a static release tag",
-            !Regex("""https://github\.com/Kaleaon/Linkpoint-Android/releases/tag/v2\.0\.0\.\d+""").containsMatchIn(readme),
+            !Regex(
+                """https://github\.com/Kaleaon/Linkpoint-Android/releases/tag/v2\.0\.0\.\d+""",
+            ).containsMatchIn(readme),
         )
         // No other static file pins a release number: the identity
         // fallback and the Stitch loop manifest carry the local-build
         // defaults, so they cannot go stale on the next publish (the
         // pre-452 2.0.0.27 / 1027 pins did, and screens displayed them).
-        val identity = File(
-            root, "core/src/main/kotlin/app/linkpoint/core/ViewerIdentity.kt",
-        ).readText()
+        val identity =
+            File(
+                root,
+                "core/src/main/kotlin/app/linkpoint/core/ViewerIdentity.kt",
+            ).readText()
         assertTrue("ViewerIdentity fallback version changed", identity.contains("const val VERSION = BASE_VERSION"))
         assertTrue("ViewerIdentity fallback run changed", identity.contains("const val BUILD_RUN = 0"))
         assertTrue("ViewerIdentity fallback code changed", identity.contains("const val VERSION_CODE = 1"))

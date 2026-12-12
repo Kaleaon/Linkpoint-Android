@@ -22,16 +22,17 @@ data class AppVersionInfo(
 object AppVersion {
     fun read(context: Context?): AppVersionInfo {
         if (context == null) return fallback()
-        val info = runCatching {
-            val pm = context.packageManager ?: return@runCatching null
-            val pkg = context.packageName ?: return@runCatching null
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getPackageInfo(pkg, 0)
-            }
-        }.getOrNull()
+        val info =
+            runCatching {
+                val pm = context.packageManager ?: return@runCatching null
+                val pkg = context.packageName ?: return@runCatching null
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(pkg, 0)
+                }
+            }.getOrNull()
         return fromPackageInfo(info)
     }
 
@@ -46,17 +47,17 @@ object AppVersion {
         return AppVersionInfo(name, code)
     }
 
-    private fun resolveVersionCode(info: PackageInfo): Int {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+    private fun resolveVersionCode(info: PackageInfo): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             info.longVersionCode.toInt()
         } else {
             @Suppress("DEPRECATION")
             info.versionCode
         }
-    }
 
-    private fun fallback(): AppVersionInfo = AppVersionInfo(
-        versionName = BuildConfig.VERSION_NAME,
-        versionCode = BuildConfig.VERSION_CODE,
-    )
+    private fun fallback(): AppVersionInfo =
+        AppVersionInfo(
+            versionName = BuildConfig.VERSION_NAME,
+            versionCode = BuildConfig.VERSION_CODE,
+        )
 }
