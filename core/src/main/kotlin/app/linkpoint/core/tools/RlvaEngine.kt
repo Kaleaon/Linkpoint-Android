@@ -608,13 +608,13 @@ class RlvaEngine(
             return children.joinToString(",") { it.name }
         }
         val selfMask = computeFolderWornMask(inv, target.id, wornItemIds)
-        val entries = ArrayList<String>(children.size + 1)
-        entries += "|$selfMask"
-        for (child in children) {
-            val childMask = computeFolderWornMask(inv, child.id, wornItemIds)
-            entries += "${child.name}|$childMask"
-        }
-        return entries.joinToString(",")
+        val childMasks = children.associate { it.name to computeFolderWornMask(inv, it.id, wornItemIds) }
+        return formatSharedFolderReply(
+            subFolderNames = children.map { it.name },
+            includeWornState = true,
+            selfWornMask = selfMask,
+            childWornMasks = childMasks,
+        )
     }
 
     /** Compute the 2-digit RLVa `@getinvworn` worn-state mask (`00`..`33`) for [folderId]. */
@@ -734,12 +734,17 @@ class RlvaEngine(
     }
 
     /** Format `#RLV` folder responses for `@getinv` and `@getinvworn`. */
-    fun formatSharedFolderReply(subFolderNames: List<String>, includeWornState: Boolean): String {
+    fun formatSharedFolderReply(
+        subFolderNames: List<String>,
+        includeWornState: Boolean,
+        selfWornMask: String = "00",
+        childWornMasks: Map<String, String> = emptyMap(),
+    ): String {
         val clean = subFolderNames.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith(".") }.sorted()
         return if (!includeWornState) {
             clean.joinToString(",")
         } else {
-            (listOf("|00") + clean.map { "$it|00" }).joinToString(",")
+            (listOf("|$selfWornMask") + clean.map { "$it|${childWornMasks[it] ?: "00"}" }).joinToString(",")
         }
     }
 

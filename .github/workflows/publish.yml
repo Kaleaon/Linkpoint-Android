@@ -51,8 +51,8 @@ jobs:
       - name: Check out main
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
-      # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
+      # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
+      # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
@@ -120,10 +120,11 @@ jobs:
           echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
 
       - name: Verify executable permissions on gradlew and material compiler
-        # AI Studio imports have stripped +x before; keep gradlew executable and require compile_materials.sh to be executable.
+        # AI Studio imports have stripped +x before; keep gradlew executable and require material tooling scripts to be executable.
         run: |
           chmod +x gradlew
           test -x tools/compile_materials.sh
+          test -x tools/ci/setup_filament_matc.sh
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
