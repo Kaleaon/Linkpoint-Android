@@ -1072,7 +1072,7 @@ class GroupAndOffersTest {
             s.declineOffer(offer)
 
             val moveCall = eventually { aisRequests.firstOrNull { it.second.contains(deliveredGiftFolder.toString()) } }
-            assertEquals("MOVE", moveCall.first)
+            assertEquals("PATCH", moveCall.first)
             eventually { s.inventory.value.folders[deliveredGiftFolder]?.parentId?.takeIf { it == trashFolder } }
             assertTrue("AISv3 folder move should not fall back to raw UDP MoveInventoryFolder", sim.movedFolders.isEmpty())
 

@@ -59,12 +59,12 @@ class PhototoolsAndEepStudioTest {
             world.contains("host.session.uploadTexture("),
         )
         assertTrue(
-            "WorldScreen must mount EepEditorDialog",
-            world.contains("EepEditorDialog("),
+            "WorldScreen must mount EepEditorDialog via ActiveWorldTool.EEP_EDITOR",
+            world.contains("ActiveWorldTool.EEP_EDITOR -> EepEditorDialog("),
         )
         assertTrue(
-            "WorldScreen must reset showEepEditor when zenMode activates",
-            world.contains("showEepEditor = false"),
+            "WorldScreen must dismiss active tools (including EEP editor) when zenMode activates",
+            world.contains("activeTool = ActiveWorldTool.NONE"),
         )
     }
 

@@ -8,6 +8,7 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.cache.DiskSpacePolicy
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeReason
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
@@ -534,7 +535,10 @@ class CacheAndCredentialsTest {
     @Test
     fun deferredIndexingSkipsConstructorScanAndMergesStartupWrites() = runBlocking {
         val root = File(tempRoot, "deferred-startup")
-        val texturesDir = File(root, CacheBucket.TEXTURES.dirName).apply { mkdirs() }
+        val texturesDir = File(
+            File(File(root, AssetCacheManager.GRIDS_DIR_NAME), GridCacheKey.DEFAULT),
+            CacheBucket.TEXTURES.dirName,
+        ).apply { mkdirs() }
         val fileCount = 1_000
         val fileSize = 512
         for (i in 0 until fileCount) {
