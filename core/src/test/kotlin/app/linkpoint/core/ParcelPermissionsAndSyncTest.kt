@@ -20,7 +20,6 @@ import org.junit.Test
 import java.util.UUID
 
 class ParcelPermissionsAndSyncTest {
-
     private val selfId = UUID.fromString("11111111-1111-1111-1111-111111111111")
     private val otherId = UUID.fromString("22222222-2222-2222-2222-222222222222")
     private val groupId = UUID.fromString("33333333-3333-3333-3333-333333333333")
@@ -60,32 +59,36 @@ class ParcelPermissionsAndSyncTest {
 
     @Test
     fun canManageParcelChecksGroupPowersForGroupDeededLand() {
-        val groupParcel = sampleParcel(
-            localId = 5,
-            name = "Group HQ",
-            ownerId = groupId,
-            groupId = groupId,
-        )
+        val groupParcel =
+            sampleParcel(
+                localId = 5,
+                name = "Group HQ",
+                ownerId = groupId,
+                groupId = groupId,
+            )
 
         val memberWithoutPowers = GroupInfo(id = groupId, name = "Builders", acceptNotices = true, powers = 0L)
-        val officerWithChangeIdentity = GroupInfo(
-            id = groupId,
-            name = "Builders",
-            acceptNotices = true,
-            powers = ParcelGroupPowers.LAND_CHANGE_IDENTITY,
-        )
-        val officerWithReturnObjects = GroupInfo(
-            id = groupId,
-            name = "Builders",
-            acceptNotices = true,
-            powers = ParcelGroupPowers.LAND_RETURN_GROUP_OWNED,
-        )
-        val unrelatedGroupOfficer = GroupInfo(
-            id = UUID.randomUUID(),
-            name = "Other Group",
-            acceptNotices = true,
-            powers = ParcelGroupPowers.MANAGE_PARCEL_MASK,
-        )
+        val officerWithChangeIdentity =
+            GroupInfo(
+                id = groupId,
+                name = "Builders",
+                acceptNotices = true,
+                powers = ParcelGroupPowers.LAND_CHANGE_IDENTITY,
+            )
+        val officerWithReturnObjects =
+            GroupInfo(
+                id = groupId,
+                name = "Builders",
+                acceptNotices = true,
+                powers = ParcelGroupPowers.LAND_RETURN_GROUP_OWNED,
+            )
+        val unrelatedGroupOfficer =
+            GroupInfo(
+                id = UUID.randomUUID(),
+                name = "Other Group",
+                acceptNotices = true,
+                powers = ParcelGroupPowers.MANAGE_PARCEL_MASK,
+            )
 
         assertFalse(canManageParcel(groupParcel, selfId, emptyList()))
         assertFalse(canManageParcel(groupParcel, selfId, listOf(memberWithoutPowers)))
@@ -106,16 +109,18 @@ class ParcelPermissionsAndSyncTest {
     @Test
     fun agentGroupDataUpdateDecodesGroupPowers() {
         val expectedPowers = ParcelGroupPowers.LAND_CHANGE_IDENTITY or ParcelGroupPowers.LAND_RETURN_GROUP_OWNED
-        val body = WireWriter().apply {
-            uuid(selfId)
-            u8(1)
-            uuid(groupId)
-            u64(expectedPowers)
-            bool(true)
-            uuid(zeroId)
-            s32(42)
-            str1("Parcel Officers")
-        }.toByteArray()
+        val body =
+            WireWriter()
+                .apply {
+                    uuid(selfId)
+                    u8(1)
+                    uuid(groupId)
+                    u64(expectedPowers)
+                    bool(true)
+                    uuid(zeroId)
+                    s32(42)
+                    str1("Parcel Officers")
+                }.toByteArray()
 
         val decoded = Messages.parse(Msg.AgentGroupDataUpdate, body) as Incoming.AgentGroupData
         assertEquals(selfId, decoded.agentId)

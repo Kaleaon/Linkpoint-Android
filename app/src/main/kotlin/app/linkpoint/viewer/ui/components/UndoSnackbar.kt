@@ -40,33 +40,36 @@ suspend fun showUndoSnackbar(
     undoLabel: String = "Undo",
     timeoutMs: Long = UNDO_SNACKBAR_TIMEOUT_MS,
     onUndo: () -> Unit,
-): Boolean = coroutineScope {
-    hostState.currentSnackbarData?.dismiss()
-    val dismissJob = launch {
-        delay(timeoutMs)
+): Boolean =
+    coroutineScope {
         hostState.currentSnackbarData?.dismiss()
-    }
-    try {
-        val result = hostState.showSnackbar(
-            message = message,
-            actionLabel = undoLabel,
-            withDismissAction = false,
-            duration = SnackbarDuration.Indefinite,
-        )
-        dismissJob.cancel()
-        if (result == SnackbarResult.ActionPerformed) {
-            onUndo()
-            true
-        } else {
-            false
+        val dismissJob =
+            launch {
+                delay(timeoutMs)
+                hostState.currentSnackbarData?.dismiss()
+            }
+        try {
+            val result =
+                hostState.showSnackbar(
+                    message = message,
+                    actionLabel = undoLabel,
+                    withDismissAction = false,
+                    duration = SnackbarDuration.Indefinite,
+                )
+            dismissJob.cancel()
+            if (result == SnackbarResult.ActionPerformed) {
+                onUndo()
+                true
+            } else {
+                false
+            }
+        } catch (e: CancellationException) {
+            dismissJob.cancel()
+            throw e
+        } finally {
+            dismissJob.cancel()
         }
-    } catch (e: CancellationException) {
-        dismissJob.cancel()
-        throw e
-    } finally {
-        dismissJob.cancel()
     }
-}
 
 /**
  * Linkpoint [SnackbarHost] whose action button enforces a minimum 48dp touch height
@@ -84,23 +87,25 @@ fun LinkpointSnackbarHost(
         val actionLabel = data.visuals.actionLabel
         Snackbar(
             modifier = Modifier.padding(12.dp),
-            action = if (actionLabel != null) {
-                {
-                    TextButton(
-                        onClick = { data.performAction() },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("undo_snackbar_action"),
-                    ) {
-                        Text(
-                            text = actionLabel,
-                            color = MaterialTheme.colorScheme.inversePrimary,
-                        )
+            action =
+                if (actionLabel != null) {
+                    {
+                        TextButton(
+                            onClick = { data.performAction() },
+                            modifier =
+                                Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("undo_snackbar_action"),
+                        ) {
+                            Text(
+                                text = actionLabel,
+                                color = MaterialTheme.colorScheme.inversePrimary,
+                            )
+                        }
                     }
-                }
-            } else {
-                null
-            },
+                } else {
+                    null
+                },
         ) {
             Text(data.visuals.message)
         }
