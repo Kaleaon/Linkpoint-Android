@@ -1696,6 +1696,46 @@ object Messages {
         false,
     )
 
+    /**
+     * Submit an in-world abuse/complaint report over UDP (`UserReport`, Low 133, NotTrusted,
+     * Zerocoded in `message_template.msg`). Used when `SendUserReportWithScreenshot` is absent or
+     * when no screenshot is attached.
+     */
+    fun userReport(
+        agentId: UUID,
+        sessionId: UUID,
+        reportType: Int,
+        category: Int,
+        position: Vec3,
+        checkFlags: Int = 0,
+        screenshotId: UUID = NULL_UUID,
+        objectId: UUID = NULL_UUID,
+        abuserId: UUID = NULL_UUID,
+        abuseRegionName: String = "",
+        abuseRegionId: UUID = NULL_UUID,
+        summary: String,
+        details: String = "",
+        versionString: String = "",
+    ): Outgoing = Outgoing(
+        Msg.UserReport,
+        agentData(agentId, sessionId)
+            .u8(reportType and 0xFF)
+            .u8(category and 0xFF)
+            .vec3(position.x, position.y, position.z)
+            .u8(checkFlags and 0xFF)
+            .uuid(screenshotId)
+            .uuid(objectId)
+            .uuid(abuserId)
+            .str1(truncateUtf8Bytes(abuseRegionName, 254))
+            .uuid(abuseRegionId)
+            .str1(truncateUtf8Bytes(summary, 254))
+            .str2(truncateUtf8Bytes(details, 65534))
+            .str1(truncateUtf8Bytes(versionString, 254))
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = true,
+    )
+
     // ---- Grid Directory Search (Dir*Query Low 33..42) ----
 
     fun dirPlacesQuery(
