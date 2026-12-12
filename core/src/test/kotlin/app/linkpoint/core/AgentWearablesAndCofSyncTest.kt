@@ -10,7 +10,9 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
@@ -215,6 +217,19 @@ class AgentWearablesAndCofSyncTest {
         throw AssertionError("Timed out waiting for condition")
     }
 
+    private fun simAgentWearablesUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Long,
+        wearables: List<WornWearable>,
+    ): Outgoing {
+        val w = WireWriter().uuid(agentId).uuid(sessionId).u32(serialNum).u8(wearables.size)
+        for (entry in wearables) {
+            w.uuid(entry.itemId).uuid(entry.assetId).u8(entry.wearableType.code and 0xFF)
+        }
+        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
+    }
+
     @Test
     fun inboundAgentWearablesUpdatePopulatesWornWearablesAndIgnoresNullSlots() = runBlocking {
         FakeSim().use { sim ->
@@ -226,7 +241,7 @@ class AgentWearablesAndCofSyncTest {
                 eventually { sim.received.firstOrNull { it == Msg.AgentWearablesRequest } }
 
                 sim.inject(
-                    Messages.agentWearablesUpdate(
+                    simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 7L,
@@ -266,7 +281,7 @@ class AgentWearablesAndCofSyncTest {
 
                 // Seed base mandatory body parts from simulator
                 sim.inject(
-                    Messages.agentWearablesUpdate(
+                    simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 5L,
@@ -361,7 +376,7 @@ class AgentWearablesAndCofSyncTest {
 
                 // Seed initial wearables: 4 mandatory body parts + an old shirt
                 sim.inject(
-                    Messages.agentWearablesUpdate(
+                    simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 2L,
@@ -431,6 +446,15 @@ class AgentWearablesAndCofSyncTest {
             try {
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId)),
+                    ),
+                )
+                eventually { session.wornWearables.value.takeIf { it.size == 1 } }
 
                 val jacket = InventoryItem(
                     id = jacketItemId,

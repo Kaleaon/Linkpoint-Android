@@ -454,6 +454,8 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 10))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                sim.inject(Messages.agentWearablesUpdate(sim.agent, UUID.randomUUID(), 1L, listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID()))))
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(receivedFolderId)
 
@@ -558,6 +560,8 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 20))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                sim.inject(Messages.agentWearablesUpdate(sim.agent, UUID.randomUUID(), 1L, listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID()))))
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 val pants = InventoryItem(pantsItemId, clothingFolderId, "Pants", 5, 18, "", pantsAssetId, flags = WearableType.PANTS.code)
@@ -908,6 +912,8 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 14))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                sim.inject(Messages.agentWearablesUpdate(sim.agent, UUID.randomUUID(), 1L, listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID()))))
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "UDP Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 assertTrue(session.wearItem(shirt))
