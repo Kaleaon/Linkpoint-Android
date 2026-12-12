@@ -223,14 +223,30 @@ if rsc
   workflow_job_names = []
   %w[ci.yml opensim-live.yml].each do |wf_name|
     wf = YAML.safe_load(File.read(File.join(repo_root, ".github", "workflows", wf_name)), permitted_classes: [Symbol], aliases: true)
-    (wf["jobs"] || {}).each_value do |job|
-      workflow_job_names << job["name"] if job.is_a?(Hash) && job["name"]
+    (wf["jobs"] || {}).each do |job_id, job|
+      next unless job.is_a?(Hash)
+
+      if job["uses"].is_a?(String) && job["uses"].start_with?("./.github/workflows/")
+        caller_label = job["name"] || job_id
+        callee_path = File.join(repo_root, job["uses"].delete_prefix("./"))
+        if File.exist?(callee_path)
+          callee = YAML.safe_load(File.read(callee_path), permitted_classes: [Symbol], aliases: true)
+          (callee["jobs"] || {}).each_value do |callee_job|
+            workflow_job_names << "#{caller_label} / #{callee_job["name"]}" if callee_job.is_a?(Hash) && callee_job["name"]
+          end
+        else
+          errors << "#{wf_name}: reusable workflow #{job["uses"].inspect} does not exist"
+        end
+      elsif job["name"]
+        workflow_job_names << job["name"]
+      end
     end
   end
 
   expected_contexts = [
-    "Core & MockGrid JVM Tests",
-    "Android App Unit Tests, Lint & Debug APK",
+    "verify / Core & MockGrid JVM Tests",
+    "verify / Android App Unit Tests & Lint",
+    "verify / Android App Debug & Release APKs",
     "OpenSim Live Gate"
   ]
   actual_contexts = (params["required_status_checks"] || []).map { |c| c["context"] }
@@ -239,7 +255,7 @@ if rsc
   end
   actual_contexts.each do |ctx|
     unless workflow_job_names.include?(ctx)
-      errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/opensim-live.yml"
+      errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/opensim-live.yml"
     end
   end
 end

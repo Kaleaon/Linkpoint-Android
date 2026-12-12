@@ -35,11 +35,15 @@
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           {
-            "context": "Core & MockGrid JVM Tests",
+            "context": "verify / Core & MockGrid JVM Tests",
             "integration_id": 15368
           },
           {
-            "context": "Android App Unit Tests, Lint & Debug APK",
+            "context": "verify / Android App Unit Tests & Lint",
+            "integration_id": 15368
+          },
+          {
+            "context": "verify / Android App Debug & Release APKs",
             "integration_id": 15368
           },
           {
