@@ -86,6 +86,7 @@ data class InventoryFolder(
     val name: String,
     val typeDefault: Int,
     val version: Int,
+    val descendents: Int = -1,
 ) {
     /** System root and default-typed folders (`typeDefault != -1`) except user outfits (`FT_OUTFIT = 47`) cannot be renamed, moved, or deleted. */
     val isProtectedDefault: Boolean get() = typeDefault != -1 && typeDefault != 47
@@ -158,12 +159,18 @@ data class InventoryItem(
     /** True when this entry is an inventory link (`AT_LINK = 24` or `AT_LINK_FOLDER = 25`). */
     val isLink: Boolean get() = assetType == 24 || assetType == 25
 
+    /** True when the owner permission mask grants transfer (`PERM_TRANSFER = 0x2000L`). */
+    val canTransfer: Boolean get() = (ownerMask and PERM_TRANSFER) != 0L
+
     val canOwnerCopy: Boolean get() = (ownerMask and InventoryPermissions.PERM_COPY) != 0L
     val canOwnerModify: Boolean get() = (ownerMask and InventoryPermissions.PERM_MODIFY) != 0L
     val canOwnerTransfer: Boolean get() = (ownerMask and InventoryPermissions.PERM_TRANSFER) != 0L
 
     /** True when the current owner has modify permission (`PERM_MODIFY = 0x4000`) on this item. */
     val canModify: Boolean get() = (ownerMask and PERM_MODIFY) != 0L
+
+    /** True when the owner permission mask grants copy (`PERM_COPY = 0x8000L`). */
+    val canCopy: Boolean get() = (ownerMask and PERM_COPY) != 0L
 
     val canBaseCopy: Boolean get() = (baseMask and InventoryPermissions.PERM_COPY) != 0L
     val canBaseModify: Boolean get() = (baseMask and InventoryPermissions.PERM_MODIFY) != 0L
@@ -224,9 +231,6 @@ data class InventoryItem(
             saleType = saleType,
             creationDate = creationDate,
         )
-
-    val canCopy: Boolean get() = (ownerMask and PERM_COPY) != 0L
-    val canTransfer: Boolean get() = (ownerMask and PERM_TRANSFER) != 0L
 
     companion object {
         /** Official Second Life inventory permission bits (`llpermissionsflags.h`). */
@@ -410,6 +414,39 @@ data class WornWearable(
 
     /** True when this wearable occupies one of the four mandatory base body-part slots (`SHAPE`, `SKIN`, `HAIR`, `EYES`). */
     val isMandatoryBodyPart: Boolean get() = wearableType.isMandatoryBodyPart
+}
+
+/** Typed outcome for outfit, wearable, attachment, rez, and outfit-folder actions. */
+sealed interface OutfitActionResult {
+    val isSuccess: Boolean get() = this is Success
+
+    data class Success(
+        val itemCount: Int = 1,
+        val detail: String? = null,
+    ) : OutfitActionResult
+
+    data object NotConnected : OutfitActionResult
+
+    data class BlockedByRlva(
+        val reason: String? = null,
+    ) : OutfitActionResult
+
+    data class MandatoryBodyPart(
+        val wearableType: WearableType? = null,
+    ) : OutfitActionResult
+
+    data class UnsupportedItem(
+        val assetType: Int? = null,
+        val detail: String? = null,
+    ) : OutfitActionResult
+
+    data class NotWorn(
+        val detail: String? = null,
+    ) : OutfitActionResult
+
+    data class Failed(
+        val reason: String,
+    ) : OutfitActionResult
 }
 
 /** The resident's inventory as far as it has been fetched: the folder tree from login plus folder contents on demand. */
@@ -717,6 +754,55 @@ data class InventoryState(
             .sortedBy { it.name.lowercase() }
     }
 
+    /** Count of known folders in the skeleton whose contents have not yet been loaded. */
+    val unloadedFolderCount: Int
+        get() = folders.keys.count { it !in loaded }
+
+    /** Filters [source] by [assetTypes] (using effective asset types for links) and sorts by [sortOrder]. */
+    fun filterAndSortItems(
+        source: List<InventoryItem>,
+        assetTypes: Set<Int> = emptySet(),
+        sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
+    ): List<InventoryItem> {
+        val filtered = if (assetTypes.isEmpty()) {
+            source
+        } else {
+            source.filter { effectiveAssetType(it) in assetTypes }
+        }
+        return sortItems(filtered, sortOrder)
+    }
+
+    /**
+     * Returns loaded non-trashed items created at or after [minCreationDateSec] (Unix epoch seconds),
+     * optionally filtered by [assetTypes] and [query], and ordered by [sortOrder].
+     */
+    fun recentItems(
+        minCreationDateSec: Int = 0,
+        assetTypes: Set<Int> = emptySet(),
+        query: String = "",
+        sortOrder: InventorySortOrder = InventorySortOrder.NEWEST_FIRST,
+    ): List<InventoryItem> {
+        val q = query.trim()
+        val seen = HashSet<UUID>()
+        val matches = ArrayList<InventoryItem>()
+        for (folderItems in items.values) {
+            for (item in folderItems) {
+                if (!seen.add(item.id)) continue
+                if (isItemInTrash(item)) continue
+                if (minCreationDateSec > 0 && item.creationDate < minCreationDateSec) continue
+                if (assetTypes.isNotEmpty() && effectiveAssetType(item) !in assetTypes) continue
+                if (q.isNotEmpty() &&
+                    !item.name.contains(q, ignoreCase = true) &&
+                    !item.description.contains(q, ignoreCase = true)
+                ) {
+                    continue
+                }
+                matches.add(item)
+            }
+        }
+        return sortItems(matches, sortOrder)
+    }
+
     /**
      * Searches across all loaded items in all loaded folders matching [query] by name or description.
      * Excludes items inside Trash unless [includeTrash] is true, and optionally filters by [assetTypes]
@@ -726,6 +812,7 @@ data class InventoryState(
         query: String,
         assetTypes: Set<Int>? = null,
         includeTrash: Boolean = false,
+        sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
     ): List<InventoryItem> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
@@ -741,7 +828,17 @@ data class InventoryState(
                 }
             }
         }
-        return matches.sortedBy { it.name.lowercase() }
+        return sortItems(matches, sortOrder)
+    }
+
+    private fun sortItems(
+        source: List<InventoryItem>,
+        sortOrder: InventorySortOrder,
+    ): List<InventoryItem> = when (sortOrder) {
+        InventorySortOrder.NAME_ASC -> source.sortedBy { it.name.lowercase() }
+        InventorySortOrder.NEWEST_FIRST -> source.sortedWith(
+            compareByDescending<InventoryItem> { it.creationDate }.thenBy { it.name.lowercase() },
+        )
     }
 
     /**
@@ -761,6 +858,12 @@ data class InventoryState(
                     .thenBy { folderBreadcrumb(it.id).lowercase() },
             )
     }
+}
+
+/** Sort order for displaying inventory items. */
+enum class InventorySortOrder {
+    NAME_ASC,
+    NEWEST_FIRST,
 }
 
 /** Official Second Life group power bitmasks (`roles_constants.h`). */
@@ -1380,6 +1483,41 @@ data class ScriptPermissionPrompt(
 
         /** Caution bitmask: financial debit (`0x0002`) and elevated transfer (`0x80000`). */
         const val CAUTION_PERMISSIONS = PERM_DEBIT or PERM_PRIVILEGED_DEBIT
+    }
+}
+
+/**
+ * Active script control capture state updated from simulator `ScriptControlChange` (Low 193) packets.
+ *
+ * [capturedMask] records all `AgentControl` bit flags currently held by scripts. [passOnMask] is the
+ * subset of [capturedMask] where `PassToAgent` is true (normal avatar movement still applies alongside
+ * script control events); controls in [blockedMask] have normal local locomotion suppressed.
+ */
+data class ScriptControlState(
+    val capturedMask: Long = 0L,
+    val passOnMask: Long = 0L,
+) {
+    /** True when one or more scripts currently hold any avatar controls. */
+    val hasCapturedControls: Boolean get() = capturedMask != 0L
+
+    /** Bitmask of captured controls whose normal avatar locomotion is suppressed (`PassToAgent = false`). */
+    val blockedMask: Long get() = capturedMask and passOnMask.inv()
+
+    /** True when all captured controls pass through to the agent (or when no controls are captured). */
+    val passOn: Boolean get() = blockedMask == 0L
+
+    /** True when any primary-fire / mouse button control (`LBUTTON` or `ML_LBUTTON`) is captured. */
+    val hasButtonCapture: Boolean get() = (capturedMask and BUTTON_CAPTURE_MASK) != 0L
+
+    /** True when [controlBit] is captured by a script with `PassToAgent = false`. */
+    fun isBlocked(controlBit: Long): Boolean = (blockedMask and controlBit) != 0L
+
+    companion object {
+        val NONE = ScriptControlState()
+
+        /** Bitmask covering `LBUTTON_DOWN`, `LBUTTON_UP`, `ML_LBUTTON_DOWN`, and `ML_LBUTTON_UP` (bits 28–31). */
+        const val BUTTON_CAPTURE_MASK: Long =
+            0x10000000L or 0x20000000L or 0x40000000L or 0x80000000L
     }
 }
 

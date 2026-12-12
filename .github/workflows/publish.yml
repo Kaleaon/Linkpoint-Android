@@ -23,8 +23,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-main
-  cancel-in-progress: false
+  group: publish-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
@@ -134,6 +134,22 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
+      - name: Run Spotless, tests, mockgrid compilation, AAR metadata checks, and lint
+        run: >-
+          ./gradlew
+          spotlessCheck
+          :core:test
+          :app:testDebugUnitTest
+          :mockgrid:classes
+          :app:checkDebugAarMetadata
+          :app:checkReleaseAarMetadata
+          :app:lintDebug
+          --dependency-verification=strict
+          --continue
+          --build-cache
+          --no-daemon
+          --stacktrace
+
       - name: Decode release signing keystore
         id: release-keystore
         env:
@@ -151,24 +167,17 @@ jobs:
           test -s "${KEYSTORE_PATH}"
           echo "path=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
 
-      - name: Run Spotless, tests, AAR metadata checks, lint, and build release APK
+      - name: Build release APK
         env:
           VERSION_CODE: ${{ steps.version.outputs.code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
-          BUG_REPORT_KEY: ${{ secrets.BUG_REPORT_KEY }}
+          BUG_REPORT_KEY: ${{ github.ref == 'refs/heads/main' && secrets.BUG_REPORT_KEY || '' }}
           RELEASE_KEYSTORE_PATH: ${{ steps.release-keystore.outputs.path }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: >-
           ./gradlew
-          spotlessCheck
-          :core:test
-          :app:testDebugUnitTest
-          :mockgrid:classes
-          :app:checkDebugAarMetadata
-          :app:checkReleaseAarMetadata
-          :app:lintDebug
           :app:assembleRelease
           --dependency-verification=strict
           --continue
@@ -264,6 +273,7 @@ jobs:
   release:
     name: Attest & Publish GitHub Release
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -271,13 +281,61 @@ jobs:
       attestations: write
       id-token: write
     steps:
+      - name: Check release tag and monotonic version
+        id: release-guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          TAG="v2.0.0.${RUN_NUMBER}"
+          if VIEW_ERR=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" 2>&1 >/dev/null); then
+            echo "Release ${TAG} already exists; skipping publish."
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+            echo "is_latest=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          VIEW_ERR_LOWER="${VIEW_ERR,,}"
+          if [[ "$VIEW_ERR_LOWER" != *"not found"* && "$VIEW_ERR_LOWER" != *"404"* && "$VIEW_ERR_LOWER" != *"no release"* ]]; then
+            echo "Unexpected error querying release ${TAG}: ${VIEW_ERR}" >&2
+            exit 1
+          fi
+
+          LATEST_TAG=""
+          if LATEST_OUT=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName' 2>&1); then
+            LATEST_TAG="$LATEST_OUT"
+          else
+            LATEST_ERR_LOWER="${LATEST_OUT,,}"
+            if [[ "$LATEST_ERR_LOWER" != *"not found"* && "$LATEST_ERR_LOWER" != *"404"* && "$LATEST_ERR_LOWER" != *"no release"* ]]; then
+              echo "Unexpected error querying latest release: ${LATEST_OUT}" >&2
+              exit 1
+            fi
+          fi
+
+          LATEST_RUN=0
+          if [[ "$LATEST_TAG" =~ \.([0-9]+)$ ]]; then
+            LATEST_RUN="${BASH_REMATCH[1]}"
+          fi
+
+          if (( 10#$RUN_NUMBER > 10#$LATEST_RUN )); then
+            IS_LATEST="true"
+          else
+            IS_LATEST="false"
+          fi
+
+          echo "Release ${TAG} does not exist yet (latest tag: ${LATEST_TAG:-none}, latest run: ${LATEST_RUN}); should_publish=true, is_latest=${IS_LATEST}"
+          echo "should_publish=true" >> "$GITHUB_OUTPUT"
+          echo "is_latest=${IS_LATEST}" >> "$GITHUB_OUTPUT"
+
       - name: Download release APK artifact
+        if: steps.release-guard.outputs.should_publish == 'true'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: linkpoint-release-apk-${{ github.run_number }}
           path: release-assets
 
       - name: Verify APK checksum
+        if: steps.release-guard.outputs.should_publish == 'true'
         env:
           SHA256_FILENAME: ${{ needs.build.outputs.sha256_filename }}
         run: |
@@ -285,11 +343,13 @@ jobs:
           sha256sum -c "$SHA256_FILENAME"
 
       - name: Attest APK build provenance
+        if: steps.release-guard.outputs.should_publish == 'true'
         uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
         with:
           subject-path: release-assets/${{ needs.build.outputs.apk_filename }}
 
       - name: Publish GitHub Release
+        if: steps.release-guard.outputs.should_publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -300,6 +360,7 @@ jobs:
           APK_FILENAME: ${{ needs.build.outputs.apk_filename }}
           SHA256_FILENAME: ${{ needs.build.outputs.sha256_filename }}
           APK_SHA256: ${{ needs.build.outputs.apk_sha256 }}
+          IS_LATEST: ${{ steps.release-guard.outputs.is_latest }}
         run: |
           set -euo pipefail
           APK_PATH="release-assets/${APK_FILENAME}"
@@ -327,4 +388,4 @@ jobs:
             --title "$RELEASE_TITLE" \
             --notes-file "$NOTES_FILE" \
             --generate-notes \
-            --latest
+            --latest="${IS_LATEST}"

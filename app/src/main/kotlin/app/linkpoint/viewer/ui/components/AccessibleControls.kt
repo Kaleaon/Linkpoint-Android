@@ -11,6 +11,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,8 +29,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -37,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -49,11 +56,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -71,8 +80,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -551,6 +563,32 @@ object AccessibleControlsDefaults {
     }
 
     /**
+     * Formats one or more newly arrived [GroupChatEntry] messages coalesced within a single
+     * throttle window (WCAG 2.2 SC 4.1.3 / Technique ARIA23).
+     */
+    fun formatCoalescedGroupChatAnnouncement(
+        entries: List<GroupChatEntry>,
+        groupNames: Map<UUID, String> = emptyMap(),
+    ): String {
+        if (entries.isEmpty()) return ""
+        val latest = entries.last()
+        val sender = latest.fromName.ifBlank { "Unknown" }
+        val groupLabel = groupNames[latest.groupId]?.takeIf { it.isNotBlank() }
+        if (entries.size == 1) {
+            return if (groupLabel != null) {
+                "Incoming in $groupLabel from $sender: ${latest.text}"
+            } else {
+                "Incoming group message from $sender: ${latest.text}"
+            }
+        }
+        return if (groupLabel != null) {
+            "${entries.size} new group messages. Latest in $groupLabel from $sender: ${latest.text}"
+        } else {
+            "${entries.size} new group messages. Latest from $sender: ${latest.text}"
+        }
+    }
+
+    /**
      * Pure reduced-motion gate combining Android's [Settings.Global.ANIMATOR_DURATION_SCALE]
      * with the in-app `"Reduce motion"` preference (WCAG 2.2 SC 2.2.2 / SC 2.3.3).
      */
@@ -676,26 +714,43 @@ fun <T, K> rememberFrozenOrderList(
 
 /**
  * Pure state machine that suppresses historical chat scrollback on mount, filters outgoing and
- * muted messages, and coalesces bursts of newly arrived chat/IM messages into rate-limited
- * polite announcements (`throttleMs`, default 1.5s).
+ * muted messages, and coalesces bursts of newly arrived chat/IM or group-chat messages into
+ * rate-limited polite announcements (`throttleMs`, default 1.5s).
  */
 class ChatAnnouncementCoalescer(
     val throttleMs: Long = AccessibleControlsDefaults.CHAT_ANNOUNCE_THROTTLE_MS,
 ) {
+    private sealed class PendingItem {
+        data class Chat(val entry: ChatEntry) : PendingItem()
+        data class Group(val entry: GroupChatEntry, val groupName: String?) : PendingItem()
+    }
+
     private var initialized = false
     private var lastSeenId: Long = Long.MIN_VALUE
+    private var initializedGroup = false
+    private val lastSeenGroupIds = HashMap<UUID, Long>()
     private var lastEmitMs: Long = Long.MIN_VALUE
-    private val pending = ArrayList<ChatEntry>()
+    private val pending = ArrayList<PendingItem>()
 
     val hasPending: Boolean
         get() = pending.isNotEmpty()
 
+    /** Clears any queued announcements without resetting the high-water marks. */
+    fun discardPending() {
+        pending.clear()
+    }
+
     /**
      * Ingests the current transcript snapshot. On the first call, establishes the baseline high-water
-     * mark so existing scrollback is not re-announced. Returns `true` when new announceable entries
-     * were queued.
+     * mark so existing scrollback is not re-announced. When [suppress] is `true`, advances the
+     * high-water mark and discards pending entries so suppressed messages are never replayed later.
+     * Returns `true` when new announceable entries were queued.
      */
-    fun ingest(entries: List<ChatEntry>, mutedIds: Set<UUID> = emptySet()): Boolean {
+    fun ingest(
+        entries: List<ChatEntry>,
+        mutedIds: Set<UUID> = emptySet(),
+        suppress: Boolean = false,
+    ): Boolean {
         if (!initialized) {
             initialized = true
             lastSeenId = entries.maxOfOrNull { it.id } ?: Long.MIN_VALUE
@@ -705,11 +760,53 @@ class ChatAnnouncementCoalescer(
         for (entry in entries) {
             if (entry.id <= lastSeenId) continue
             lastSeenId = entry.id
+            if (suppress) continue
             if (entry.outgoing) continue
             if (entry.fromId != null && entry.fromId in mutedIds) continue
             if (entry.text.isBlank()) continue
-            pending += entry
+            pending += PendingItem.Chat(entry)
             added = true
+        }
+        if (suppress) {
+            pending.clear()
+            return false
+        }
+        return added
+    }
+
+    /**
+     * Ingests a group-chat transcript snapshot ([GroupChatEntry] list). On the first call,
+     * establishes per-group high-water marks so scrollback is not re-announced.
+     */
+    fun ingestGroupChat(
+        entries: List<GroupChatEntry>,
+        groupNames: Map<UUID, String> = emptyMap(),
+        mutedIds: Set<UUID> = emptySet(),
+        suppress: Boolean = false,
+    ): Boolean {
+        if (!initializedGroup) {
+            initializedGroup = true
+            for (entry in entries) {
+                val prev = lastSeenGroupIds[entry.groupId] ?: Long.MIN_VALUE
+                if (entry.id > prev) lastSeenGroupIds[entry.groupId] = entry.id
+            }
+            return false
+        }
+        var added = false
+        for (entry in entries) {
+            val prev = lastSeenGroupIds[entry.groupId] ?: Long.MIN_VALUE
+            if (entry.id <= prev) continue
+            lastSeenGroupIds[entry.groupId] = entry.id
+            if (suppress) continue
+            if (entry.outgoing) continue
+            if (entry.fromId != null && entry.fromId in mutedIds) continue
+            if (entry.text.isBlank()) continue
+            pending += PendingItem.Group(entry, groupNames[entry.groupId])
+            added = true
+        }
+        if (suppress) {
+            pending.clear()
+            return false
         }
         return added
     }
@@ -736,7 +833,147 @@ class ChatAnnouncementCoalescer(
         val snapshot = pending.toList()
         pending.clear()
         lastEmitMs = nowMs
-        return AccessibleControlsDefaults.formatCoalescedChatAnnouncement(snapshot)
+        if (snapshot.all { it is PendingItem.Chat }) {
+            val chatEntries = snapshot.map { (it as PendingItem.Chat).entry }
+            return AccessibleControlsDefaults.formatCoalescedChatAnnouncement(chatEntries)
+        }
+        if (snapshot.all { it is PendingItem.Group }) {
+            val groupEntries = snapshot.map { (it as PendingItem.Group).entry }
+            val names = buildMap {
+                for (item in snapshot) {
+                    val g = item as PendingItem.Group
+                    if (!g.groupName.isNullOrBlank()) put(g.entry.groupId, g.groupName)
+                }
+            }
+            return AccessibleControlsDefaults.formatCoalescedGroupChatAnnouncement(groupEntries, names)
+        }
+        return when (val latest = snapshot.last()) {
+            is PendingItem.Chat -> {
+                val sender = latest.entry.fromName.ifBlank { "Unknown" }
+                val body = AccessibleControlsDefaults.formatChatBodyText(latest.entry)
+                "${snapshot.size} new messages. Latest from $sender: $body"
+            }
+            is PendingItem.Group -> {
+                val sender = latest.entry.fromName.ifBlank { "Unknown" }
+                "${snapshot.size} new messages. Latest from $sender: ${latest.entry.text}"
+            }
+        }
+    }
+}
+
+/**
+ * Pure transition-key and announcement helpers for Auto-Pilot and Mini-Map waypoint strips so
+ * 10 Hz `distanceMeters` updates never re-trigger TalkBack speech (WCAG 2.2 SC 4.1.3).
+ */
+object AutoPilotAnnouncementHelper {
+    data class TransitionSnapshot(
+        val key: String,
+        val active: Boolean,
+        val activeAnnouncement: String?,
+        val stoppedAnnouncement: String,
+    )
+
+    fun snapshotForAutoPilot(state: AutoPilotState): TransitionSnapshot = when (state) {
+        AutoPilotState.Idle -> TransitionSnapshot(
+            key = "autopilot:idle",
+            active = false,
+            activeAnnouncement = null,
+            stoppedAnnouncement = "Auto-Pilot stopped",
+        )
+        is AutoPilotState.Following -> TransitionSnapshot(
+            key = "autopilot:following:${state.targetId}",
+            active = true,
+            activeAnnouncement = "Following ${state.targetName}",
+            stoppedAnnouncement = "Auto-Pilot stopped",
+        )
+        is AutoPilotState.WalkingTo -> TransitionSnapshot(
+            key = "autopilot:walking:${state.label}:${state.targetX.roundToInt()}:${state.targetY.roundToInt()}",
+            active = true,
+            activeAnnouncement = "Walking to ${state.label}",
+            stoppedAnnouncement = "Arrived at ${state.label}",
+        )
+    }
+
+    fun snapshotForWaypoint(
+        waypoint: WaypointTarget?,
+        autoPilotState: AutoPilotState,
+    ): TransitionSnapshot {
+        if (waypoint != null) {
+            val destLabel = waypoint.label?.takeIf { it.isNotBlank() }
+                ?: "(${waypoint.x.roundToInt()}, ${waypoint.y.roundToInt()})"
+            return TransitionSnapshot(
+                key = "waypoint:$destLabel:${waypoint.x.roundToInt()}:${waypoint.y.roundToInt()}",
+                active = true,
+                activeAnnouncement = "Walking to waypoint $destLabel",
+                stoppedAnnouncement = "Waypoint navigation ended",
+            )
+        }
+        return snapshotForAutoPilot(autoPilotState)
+    }
+}
+
+/**
+ * Pure transition-keyed state machine that emits polite speech only when navigation transitions
+ * between discrete states (start, target change, arrival/stop), ignoring 10 Hz distance ticks.
+ */
+class AutoPilotAnnouncementTracker {
+    private var lastKey: String? = null
+    private var wasActive: Boolean = false
+    private var lastStoppedMessage: String = "Auto-Pilot stopped"
+
+    fun onTransition(snapshot: AutoPilotAnnouncementHelper.TransitionSnapshot): String? {
+        if (snapshot.key == lastKey) return null
+        val prevWasActive = wasActive
+        lastKey = snapshot.key
+        wasActive = snapshot.active
+        return if (snapshot.active) {
+            lastStoppedMessage = snapshot.stoppedAnnouncement
+            snapshot.activeAnnouncement
+        } else if (prevWasActive) {
+            lastStoppedMessage
+        } else {
+            null
+        }
+    }
+}
+
+/**
+ * Shared transition-keyed polite announcer composable for discrete navigation or status changes.
+ * Only renders/updates its polite live-region node when [announcement] is non-blank.
+ */
+@Composable
+fun TransitionPoliteAnnouncer(
+    announcement: String,
+    modifier: Modifier = Modifier,
+) {
+    if (announcement.isNotBlank()) {
+        Box(
+            modifier = modifier
+                .size(1.dp)
+                .linkpointPoliteStatus(announcement),
+        )
+    }
+}
+
+/**
+ * Transfers keyboard/TalkBack focus into a non-modal panel header when mounted or when [focusKey]
+ * changes, and restores focus to [restoreFocusRequester] when disposed (WCAG 2.2 SC 2.4.3, G59).
+ */
+@Composable
+fun NonModalPanelFocusEffect(
+    panelFocusRequester: FocusRequester,
+    restoreFocusRequester: FocusRequester? = null,
+    focusKey: Any? = Unit,
+) {
+    LaunchedEffect(focusKey) {
+        val _ = runCatching { panelFocusRequester.requestFocus() }
+    }
+    DisposableEffect(restoreFocusRequester) {
+        onDispose {
+            restoreFocusRequester?.let { requester ->
+                val _ = runCatching { requester.requestFocus() }
+            }
+        }
     }
 }
 
@@ -1092,6 +1329,7 @@ fun ThemedRadioRow(
         leadingPreview?.invoke()
         Column(modifier = Modifier.weight(1f)) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -1100,8 +1338,9 @@ fun ThemedRadioRow(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 titleAccessory?.invoke()
             }
@@ -1110,12 +1349,125 @@ fun ThemedRadioRow(
                     text = summary,
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
     }
+}
+
+/**
+ * Single menu entry rendered inside [ThemedOverflowActionMenu] with guaranteed `48.dp` height,
+ * semantic coloring for destructive actions, and preserved [testTag] for UI automation.
+ */
+data class OverflowMenuAction(
+    val label: String,
+    val onClick: () -> Unit,
+    val icon: ImageVector? = null,
+    val enabled: Boolean = true,
+    val destructive: Boolean = false,
+    val testTag: String? = null,
+)
+
+/**
+ * Shared progressive-disclosure overflow menu (`48.dp` trigger + themed [DropdownMenu]) so
+ * headers and resident rows stay unclipped on `320.dp` viewports and at `200%` text scale
+ * (WCAG 2.2 SC 1.4.4 / SC 1.4.10, Technique C31).
+ */
+@Composable
+fun ThemedOverflowActionMenu(
+    actions: List<OverflowMenuAction>,
+    modifier: Modifier = Modifier,
+    contentDescription: String = "More actions",
+    icon: ImageVector = Icons.Filled.MoreVert,
+    iconTint: Color = LocalContentColor.current,
+    triggerTestTag: String? = null,
+    menuTestTag: String? = null,
+) {
+    if (actions.isEmpty()) return
+    val cs = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .minimumInteractiveComponentSize()
+                .then(if (triggerTestTag != null) Modifier.testTag(triggerTestTag) else Modifier),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = if (menuTestTag != null) Modifier.testTag(menuTestTag) else Modifier,
+        ) {
+            for (action in actions) {
+                val fg = when {
+                    !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+                    action.destructive -> cs.error
+                    else -> cs.onSurface
+                }
+                val iconFg = when {
+                    !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+                    action.destructive -> cs.error
+                    else -> cs.onSurfaceVariant
+                }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = action.label,
+                            color = fg,
+                        )
+                    },
+                    leadingIcon = action.icon?.let { vec ->
+                        {
+                            Icon(
+                                imageVector = vec,
+                                contentDescription = null,
+                                tint = iconFg,
+                            )
+                        }
+                    },
+                    enabled = action.enabled,
+                    onClick = {
+                        expanded = false
+                        action.onClick()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .then(if (action.testTag != null) Modifier.testTag(action.testTag) else Modifier),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Shared wrapping action/chip container built on [FlowRow] so button bars and filter strips
+ * reflow cleanly onto multiple lines at `320.dp` width and `200%` text scale (Technique C31).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ThemedFlowActionRow(
+    modifier: Modifier = Modifier,
+    horizontalSpacing: Dp = 8.dp,
+    verticalSpacing: Dp = 6.dp,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(horizontalSpacing),
+    content: @Composable FlowRowScope.() -> Unit,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = horizontalArrangement,
+        verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+        content = content,
+    )
 }
 
 /**

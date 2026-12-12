@@ -517,6 +517,7 @@ class RlvaSharedFolderAndVisionTest {
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-fail-test"),
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.udpFolderFetchTimeoutMs = 200L
                 session.connect(login)
                 session.setRlvaEnabled(true)
 
