@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.ui
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Behavioral unit tests for [MoreRouteStack] and contract tests guarding tool consolidation
@@ -105,13 +105,14 @@ class MoreNavigationAndConsolidationTest {
 
     @Test
     fun outfitsInventoryAndAreaSearchConsolidateDuplicateToolsAndRemoveDeadScreens() {
+        val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
         val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
         val infoSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt")
         val areaSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt")
         val moreSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
 
-        assertTrue("OutfitsAppearanceScreen must keep Outfits tab", outfitsSrc.contains("outfits_tab_outfits"))
-        assertTrue("OutfitsAppearanceScreen must keep Body Shape tab", outfitsSrc.contains("outfits_tab_shape"))
+        assertTrue("Unified shell must keep Outfits tab tag", rootSrc.contains("outfits_tab_outfits"))
+        assertTrue("Unified shell must keep Body Shape tab tag", rootSrc.contains("outfits_tab_shape"))
         assertFalse("OutfitsAppearanceScreen must remove Wear & Rez tab", outfitsSrc.contains("outfits_tab_wear"))
         assertFalse("OutfitsAppearanceScreen must remove Upload tab", outfitsSrc.contains("outfits_tab_upload"))
         assertFalse("OutfitsAppearanceScreen must remove InventoryWearAndRezTab", outfitsSrc.contains("InventoryWearAndRezTab"))
