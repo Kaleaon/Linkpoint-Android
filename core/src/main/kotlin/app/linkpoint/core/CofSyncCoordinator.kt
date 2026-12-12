@@ -311,7 +311,7 @@ internal class CofSyncCoordinator(
             } catch (e: IllegalArgumentException) {
                 throw IllegalStateException("Inventory service returned invalid COF link UUID: '$trimmed'", e)
             }
-        if (parsed == Messages.NULL_UUID || parsed == targetId) return null
+        if (parsed == Messages.NULL_UUID || parsed == targetId || parsed == folderId) return null
         return parsed
     }
 
@@ -325,8 +325,7 @@ internal class CofSyncCoordinator(
         val deletableIds =
             uniqueIds.filter { linkId ->
                 val entry = cofById[linkId] ?: return@filter false
-                (entry.assetType == ViewerSession.AT_LINK || entry.assetType == ViewerSession.AT_LINK_FOLDER) &&
-                    entry.id != entry.assetId
+                entry.isLink && entry.assetId != null && entry.id != entry.assetId
             }
         val nonLinkLocalRemoveIds = uniqueIds - deletableIds.toSet()
         val deletedIds = HashSet<UUID>(deletableIds.size)

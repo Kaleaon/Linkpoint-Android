@@ -18,12 +18,15 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventSeat
@@ -34,10 +37,13 @@ import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -114,6 +120,25 @@ internal fun objectGeometryKindLabel(obj: SimObject): String = when {
     obj.pcode == PCode.PRIM -> "Prim"
     else -> "Object (pcode ${obj.pcode})"
 }
+
+/** True when [obj] is a non-avatar world object that the local resident can attach directly. */
+internal fun canAttachWorldObject(
+    obj: SimObject,
+    attachRoot: SimObject?,
+    ownerId: UUID?,
+    selfId: UUID?,
+): Boolean {
+    if (obj.isAvatar || attachRoot != null) return false
+    if (selfId == null) return false
+    val resolvedOwner = ownerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+    return resolvedOwner == null || resolvedOwner == selfId
+}
+
+/** True when [attachRoot] is currently worn by the local avatar. */
+internal fun isLocalWornAttachment(
+    attachRoot: SimObject?,
+    selfAvatarLocalId: Long?,
+): Boolean = attachRoot != null && selfAvatarLocalId != null && attachRoot.parentId == selfAvatarLocalId
 
 /**
  * Compact contextual 3D object/avatar sheet shown when the resident taps a target in the 3D
@@ -197,6 +222,7 @@ fun WorldActionSheet(
 
     var showDetails by remember(hit) { mutableStateOf(false) }
     var showBuyConfirm by remember(hit) { mutableStateOf(false) }
+    var showDeleteConfirm by remember(hit) { mutableStateOf(false) }
     var showEdit by remember(hit) { mutableStateOf(false) }
     var editName by remember(hit, props?.name) { mutableStateOf(props?.name?.ifBlank { displayName } ?: displayName) }
     var editDesc by remember(hit, props?.description) { mutableStateOf(props?.description.orEmpty()) }
@@ -473,6 +499,7 @@ fun WorldActionSheet(
                         showDetails = !showDetails
                         if (showDetails) {
                             showBuyConfirm = false
+                            showDeleteConfirm = false
                             showEdit = false
                             session.requestObjectProperties(obj.localId, targetId, force = props == null)
                         }
@@ -513,6 +540,7 @@ fun WorldActionSheet(
                         onClick = {
                             showDetails = false
                             showBuyConfirm = false
+                            showDeleteConfirm = false
                             showEdit = false
                             host.openPaymentModal(
                                 PaymentTarget.InWorldObject(
@@ -534,6 +562,7 @@ fun WorldActionSheet(
                         showEdit = !showEdit
                         showDetails = false
                         showBuyConfirm = false
+                        showDeleteConfirm = false
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_edit"),
                 )
@@ -549,6 +578,43 @@ fun WorldActionSheet(
                     onClick = { onOpenBuildStudio(hit, BuildStudioTab.CONTENTS) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_contents"),
                 )
+                val attachRoot = session.scene.attachmentRoot(obj)
+                val selfAvatarLocalId = session.selfId?.let { session.scene.findByFullId(it)?.localId }
+                if (isLocalWornAttachment(attachRoot, selfAvatarLocalId)) {
+                    ThemedHudChip(
+                        label = "Detach",
+                        icon = Icons.Filled.RemoveCircleOutline,
+                        accent = cs.secondary,
+                        onClick = {
+                            val ok = session.detachSceneObject(attachRoot!!.localId)
+                            if (ok) {
+                                onDismiss()
+                            } else {
+                                statusMsg = "Detach blocked by RLVa"
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_detach"),
+                    )
+                } else if (canAttachWorldObject(obj, attachRoot, ownerId, session.selfId)) {
+                    ThemedHudChip(
+                        label = "Attach",
+                        icon = Icons.Filled.Checkroom,
+                        onClick = {
+                            val ok = session.attachWorldObject(obj.localId, attachmentPt = 0, add = true)
+                            statusMsg = if (ok) "Attached $displayName" else "Attach blocked by RLVa"
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_attach"),
+                    )
+                }
+                ThemedHudChip(
+                    label = "Unpack",
+                    icon = Icons.Filled.Unarchive,
+                    onClick = {
+                        host.unpackRezzedObject(obj, displayName)
+                        statusMsg = "Unpacking contents of $displayName to Inventory…"
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_unpack"),
+                )
                 ThemedHudChip(
                     label = "Take",
                     icon = Icons.Filled.Inventory2,
@@ -559,12 +625,35 @@ fun WorldActionSheet(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take"),
                 )
                 ThemedHudChip(
+                    label = "Take Copy",
+                    icon = Icons.Filled.ContentCopy,
+                    onClick = {
+                        session.takeCopyObject(obj.localId)
+                        statusMsg = "Take Copy request sent"
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take_copy"),
+                )
+                ThemedHudChip(
+                    label = "Return",
+                    icon = Icons.AutoMirrored.Filled.Undo,
+                    onClick = {
+                        session.returnObject(obj.localId)
+                        statusMsg = "Return request sent"
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_return"),
+                )
+                ThemedHudChip(
                     label = "Delete",
                     icon = Icons.Filled.Delete,
+                    checked = showDeleteConfirm,
                     accent = cs.error,
                     onClick = {
-                        session.deleteObject(obj.localId)
-                        onDismiss()
+                        showDeleteConfirm = !showDeleteConfirm
+                        if (showDeleteConfirm) {
+                            showDetails = false
+                            showBuyConfirm = false
+                            showEdit = false
+                        }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_delete"),
                 )
@@ -602,6 +691,63 @@ fun WorldActionSheet(
                     showBuyConfirm = false
                 },
             )
+        }
+
+        // Inline Delete confirmation drawer
+        if (showDeleteConfirm && !hit.isAvatar) {
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            Surface(
+                color = cs.errorContainer.copy(alpha = 0.6f),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth().testTag("world_delete_confirm_drawer"),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.world_world_action_delete_title, displayName),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onErrorContainer,
+                    )
+                    Text(
+                        stringResource(R.string.world_world_action_delete_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onErrorContainer,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                showDeleteConfirm = false
+                                session.trashObject(obj.localId)
+                                statusMsg = "Move to Trash request sent"
+                                onDismiss()
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_delete_move_to_trash"),
+                        ) { Text(stringResource(R.string.world_world_action_move_to_trash)) }
+                        ThemedButton(
+                            onClick = {
+                                showDeleteConfirm = false
+                                session.deleteObject(obj.localId)
+                                onDismiss()
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = cs.error,
+                                contentColor = cs.onError,
+                            ),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_delete_permanently"),
+                        ) { Text(stringResource(R.string.world_world_action_delete_permanently)) }
+                        ThemedButton(
+                            onClick = { showDeleteConfirm = false },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_delete_cancel"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) { Text(stringResource(R.string.world_world_action_cancel)) }
+                    }
+                }
+            }
         }
 
         // Inline Object Details inspection section
