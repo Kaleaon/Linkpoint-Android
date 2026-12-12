@@ -2,6 +2,7 @@ package app.linkpoint.core.scene
 
 import app.linkpoint.core.net.Received
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.exp
 
 /**
  * The objects of the current region as the simulator described them. Pure state: it neither
@@ -9,7 +10,19 @@ import java.util.concurrent.ConcurrentHashMap
  * [structuralVersion] changes only on topology, appearance, media, override, or texture-bearing
  * updates (not texture-free motion updates).
  */
-class SceneStore {
+class SceneStore(
+    private val clockNanos: () -> Long = System::nanoTime,
+) {
+    /** Immutable per-object dead-reckoning error-smoothing state, updated on packet arrival. */
+    private data class MotionState(
+        val timestampNanos: Long,
+        val posError: Vec3,
+        val rotError: Quat,
+        val hasPosError: Boolean,
+        val hasRotError: Boolean,
+    ) {
+        val hasError: Boolean get() = hasPosError || hasRotError
+    }
     enum class MotionConsumer {
         FILAMENT,
         GLES,
@@ -75,6 +88,7 @@ class SceneStore {
 
     private val objects = ConcurrentHashMap<Long, SimObject>()
     private val fullIdToLocalId = ConcurrentHashMap<java.util.UUID, Long>()
+    private val attachItemIdToLocalId = ConcurrentHashMap<java.util.UUID, Long>()
     private val avatarIds = ConcurrentHashMap.newKeySet<Long>()
     private val lightIds = ConcurrentHashMap.newKeySet<Long>()
     private val particleIds = ConcurrentHashMap.newKeySet<Long>()
@@ -85,6 +99,8 @@ class SceneStore {
     private val dirtyMediaLocalIds = ConcurrentHashMap.newKeySet<Long>()
     private val dirtyWaterLocalIds = ConcurrentHashMap.newKeySet<Long>()
     private val killedFullIds = ConcurrentHashMap.newKeySet<java.util.UUID>()
+    private val motionStates = ConcurrentHashMap<Long, MotionState>()
+    private val activeMovingIds = ConcurrentHashMap.newKeySet<Long>()
     private val motionQueues = Array(MotionConsumer.entries.size) { BoundedMotionQueue(MAX_DIRTY_MOTION_IDS) }
     @Volatile var version: Long = 0; private set
     @Volatile var structuralVersion: Long = 0; private set
@@ -110,6 +126,12 @@ class SceneStore {
     fun findByFullId(id: java.util.UUID): SimObject? {
         val localId = fullIdToLocalId[id] ?: return null
         return objects[localId]?.takeIf { it.fullId == id }
+    }
+
+    /** The attached object carrying this inventory [itemId] (`NameValue` `AttachItemID`), in O(1). */
+    fun findByAttachItemId(itemId: java.util.UUID): SimObject? {
+        val localId = attachItemIdToLocalId[itemId] ?: return null
+        return objects[localId]?.takeIf { it.attachItemId == itemId }
     }
 
     /** Live avatars in the current region ($O(\text{avatars})$). */
@@ -259,6 +281,7 @@ class SceneStore {
     fun clear() {
         objects.clear()
         fullIdToLocalId.clear()
+        attachItemIdToLocalId.clear()
         avatarIds.clear()
         lightIds.clear()
         particleIds.clear()
@@ -269,6 +292,8 @@ class SceneStore {
         dirtyMediaLocalIds.clear()
         dirtyWaterLocalIds.clear()
         killedFullIds.clear()
+        motionStates.clear()
+        activeMovingIds.clear()
         for (q in motionQueues) q.clear()
         overrides.clear()
         pendingMedia.clear()
@@ -279,9 +304,12 @@ class SceneStore {
 
     /** Test helper: insert or replace [obj] directly and update spatial/type indices. */
     fun putForTest(obj: SimObject) {
-        val prev = objects.put(obj.localId, obj)
-        onObjectReplaced(prev, obj)
-        recordMediaAndWaterDirty(prev, obj)
+        val now = clockNanos()
+        val stamped = if (obj.motionTimestampNanos == 0L) obj.copy(motionTimestampNanos = now) else obj
+        val prev = objects.put(stamped.localId, stamped)
+        recordMotionState(prev, stamped, stamped.motionTimestampNanos)
+        onObjectReplaced(prev, stamped)
+        recordMediaAndWaterDirty(prev, stamped)
         structuralVersion++
         version++
     }
@@ -434,18 +462,31 @@ class SceneStore {
     /** Apply a raw simulator message. Returns local ids the viewer should request in full. */
     fun process(rx: Received): List<Long> {
         if (rx.id !in ObjectDecoder.MESSAGE_IDS) return emptyList()
+        val now = clockNanos()
         val need = ArrayList<Long>()
         var structuralChanged = false
         for (c in ObjectDecoder.decode(rx.id, rx.body)) {
             when (c) {
                 is ObjectChange.Full -> {
                     structuralChanged = true
-                    val prev = objects.put(c.obj.localId, c.obj)
-                    onObjectReplaced(prev, c.obj)
-                    recordMediaAndWaterDirty(prev, c.obj)
-                    if (c.obj.isAvatar && c.obj.fullId != null && c.obj.textures != null) {
-                        val id = c.obj.fullId
-                        val te = c.obj.textures
+                    val prev = objects[c.obj.localId]
+                    val incoming = if (
+                        c.obj.attachItemId == null &&
+                        prev?.attachItemId != null &&
+                        prev.parentId == c.obj.parentId &&
+                        prev.attachmentPoint == c.obj.attachmentPoint
+                    ) {
+                        c.obj.copy(attachItemId = prev.attachItemId, motionTimestampNanos = now)
+                    } else {
+                        c.obj.copy(motionTimestampNanos = now)
+                    }
+                    objects[incoming.localId] = incoming
+                    recordMotionState(prev, incoming, now)
+                    onObjectReplaced(prev, incoming)
+                    recordMediaAndWaterDirty(prev, incoming)
+                    if (incoming.isAvatar && incoming.fullId != null && incoming.textures != null) {
+                        val id = incoming.fullId
+                        val te = incoming.textures
                         avatarStates.compute(id) { _, prevState ->
                             val merged = AvatarAppearanceResolver.mergeTextureEntries(
                                 previous = prevState?.textures,
@@ -457,19 +498,30 @@ class SceneStore {
                     }
                     // A cap response that arrived before the object did: apply it
                     // only when its version matches the one the Full update carries.
-                    pendingMedia.remove(c.obj.fullId)?.let { pending ->
-                        if (pending.version == c.obj.mediaVersion) applyMediaTo(c.obj, pending.entries, pending.version)
+                    pendingMedia.remove(incoming.fullId)?.let { pending ->
+                        if (pending.version == incoming.mediaVersion) applyMediaTo(incoming, pending.entries, pending.version)
                     }
                 }
                 is ObjectChange.Motion -> {
                     if (c.textures != null) structuralChanged = true
+                    var prevObj: SimObject? = null
                     val updatedObj = objects.computeIfPresent(c.localId) { _, o ->
+                        prevObj = o
                         val mergedObjTe = if (o.isAvatar && c.textures != null) {
                             AvatarAppearanceResolver.mergeTextureEntries(o.textures, c.textures, authoritative = false)
                         } else {
                             c.textures ?: o.textures
                         }
-                        val updated = o.copy(position = c.position, rotation = c.rotation, textures = mergedObjTe)
+                        val updated = o.copy(
+                            position = c.position,
+                            rotation = c.rotation,
+                            velocity = c.velocity,
+                            acceleration = c.acceleration,
+                            angularVelocity = c.angularVelocity,
+                            collisionPlane = if (c.isAvatar) (c.collisionPlane ?: o.collisionPlane) else o.collisionPlane,
+                            motionTimestampNanos = now,
+                            textures = mergedObjTe,
+                        )
                         if (updated.isAvatar && updated.fullId != null && c.textures != null) {
                             val id = updated.fullId
                             avatarStates.compute(id) { _, prev ->
@@ -484,6 +536,7 @@ class SceneStore {
                         updated
                     }
                     if (updatedObj != null) {
+                        recordMotionState(prevObj, updatedObj, now)
                         val movedIds = ArrayList<Long>(4)
                         updateSpatialSubtree(updatedObj, movedIds)
                         for (q in motionQueues) q.addAll(movedIds)
@@ -493,6 +546,8 @@ class SceneStore {
                 }
                 is ObjectChange.Killed -> {
                     val removed = objects.remove(c.localId)
+                    motionStates.remove(c.localId)
+                    activeMovingIds.remove(c.localId)
                     if (removed != null) {
                         structuralChanged = true
                         onObjectRemoved(removed)
@@ -510,6 +565,155 @@ class SceneStore {
         if (structuralChanged) structuralVersion++
         version++
         return need
+    }
+
+    /**
+     * Region-space position and rotation of [o] at [nowNanos], using bounded dead-reckoning
+     * (`p + v*dt + 0.5*a*dt^2`, angular velocity integration, clamped to [MAX_EXTRAPOLATION_SECONDS])
+     * and exponential correction-error decay, composed up the linkset parent chain.
+     * Returns null if a parent is unknown.
+     */
+    fun interpolatedWorldTransform(o: SimObject, nowNanos: Long = clockNanos()): Pair<Vec3, Quat>? {
+        var (pos, rot) = interpolatedLocalTransform(o, nowNanos)
+        var cur = o
+        var depth = 0
+        while (cur.parentId != 0L) {
+            val p = objects[cur.parentId] ?: return null
+            val (pPos, pRot) = interpolatedLocalTransform(p, nowNanos)
+            pos = pPos + pRot.rotate(pos)
+            rot = (pRot * rot).normalized()
+            cur = p
+            if (++depth > 8) return null
+        }
+        return pos to rot
+    }
+
+    /** Number of objects currently tracked in the active-mover set (moving or settling error). */
+    fun activeMovingCount(): Int = activeMovingIds.size
+
+    /**
+     * Active moving object local IDs (plus their linkset descendants up to depth 8) that need
+     * per-frame transform updates at [nowNanos]. Prunes settled zero-kinematic entries so static
+     * objects stay out of the active set.
+     */
+    fun activeMovingLocalIds(nowNanos: Long = clockNanos()): LongArray {
+        if (activeMovingIds.isEmpty()) return EMPTY_LONG_ARRAY
+        val out = LinkedHashSet<Long>(activeMovingIds.size * 2)
+        val it = activeMovingIds.iterator()
+        while (it.hasNext()) {
+            val id = it.next()
+            val obj = objects[id]
+            if (obj == null) {
+                it.remove()
+                motionStates.remove(id)
+                continue
+            }
+            if (!obj.hasNonZeroKinematics()) {
+                val st = motionStates[id]
+                val elapsedSec = if (st != null) ((nowNanos - st.timestampNanos) * 1e-9).toFloat() else Float.MAX_VALUE
+                if (st == null || !st.hasError || elapsedSec >= ERROR_SETTLE_SECONDS) {
+                    it.remove()
+                    motionStates.remove(id)
+                    // Include one final frame so renderers land on exact authoritative rest pose.
+                    addWithDescendants(id, out)
+                    continue
+                }
+            }
+            addWithDescendants(id, out)
+        }
+        if (out.isEmpty()) return EMPTY_LONG_ARRAY
+        val arr = LongArray(out.size)
+        var idx = 0
+        for (id in out) arr[idx++] = id
+        return arr
+    }
+
+    private fun addWithDescendants(rootId: Long, out: MutableSet<Long>) {
+        if (!out.add(rootId)) return
+        val direct = childrenByParent[rootId] ?: return
+        if (direct.isEmpty()) return
+        var frontier = direct.toList()
+        var depth = 0
+        while (frontier.isNotEmpty() && depth++ < 8) {
+            var next: ArrayList<Long>? = null
+            for (cid in frontier) {
+                if (!out.add(cid)) continue
+                val grand = childrenByParent[cid]
+                if (grand != null && grand.isNotEmpty()) {
+                    val n = next ?: ArrayList<Long>().also { next = it }
+                    n.addAll(grand)
+                }
+            }
+            frontier = next ?: break
+        }
+    }
+
+    private fun interpolatedLocalTransform(o: SimObject, nowNanos: Long): Pair<Vec3, Quat> {
+        val st = motionStates[o.localId]
+        val hasKinematics = o.hasNonZeroKinematics()
+        if (!hasKinematics && (st == null || !st.hasError)) {
+            return o.position to o.rotation
+        }
+        val ts = st?.timestampNanos ?: o.motionTimestampNanos
+        val rawDt = if (ts > 0L) ((nowNanos - ts) * 1e-9).toFloat().coerceAtLeast(0f) else 0f
+        val dt = rawDt.coerceAtMost(MAX_EXTRAPOLATION_SECONDS)
+        val extrapPos = if (hasKinematics && dt > 0f) {
+            o.position + o.velocity * dt + o.acceleration * (0.5f * dt * dt)
+        } else {
+            o.position
+        }
+        val extrapRot = if (hasKinematics && dt > 0f && o.angularVelocity.dot(o.angularVelocity) > 1e-6f) {
+            o.rotation.stepAngularVelocity(o.angularVelocity, dt)
+        } else {
+            o.rotation
+        }
+        if (st == null || !st.hasError || rawDt >= ERROR_SETTLE_SECONDS) {
+            return extrapPos to extrapRot
+        }
+        val decay = exp((-rawDt / ERROR_DECAY_TAU_SECONDS).toDouble()).toFloat()
+        val finalPos = if (st.hasPosError) extrapPos + st.posError * decay else extrapPos
+        val finalRot = if (st.hasRotError) {
+            (Quat.slerp(Quat.IDENTITY, st.rotError, decay) * extrapRot).normalized()
+        } else {
+            extrapRot
+        }
+        return finalPos to finalRot
+    }
+
+    private fun recordMotionState(prev: SimObject?, next: SimObject, nowNanos: Long) {
+        val hasKinematics = next.hasNonZeroKinematics()
+        if (prev == null || prev.parentId != next.parentId) {
+            motionStates.remove(next.localId)
+            if (hasKinematics) activeMovingIds.add(next.localId) else activeMovingIds.remove(next.localId)
+            return
+        }
+        val (predPos, predRot) = interpolatedLocalTransform(prev, nowNanos)
+        val posDiff = predPos - next.position
+        val posErrLen = posDiff.length()
+        if (!posErrLen.isFinite() || posErrLen > MAX_SMOOTH_ERROR_METERS) {
+            motionStates.remove(next.localId)
+            if (hasKinematics) activeMovingIds.add(next.localId) else activeMovingIds.remove(next.localId)
+            return
+        }
+        var rotDiff = (predRot * next.rotation.inverse()).normalized()
+        if (rotDiff.w < 0f) {
+            rotDiff = Quat(-rotDiff.x, -rotDiff.y, -rotDiff.z, -rotDiff.w)
+        }
+        val hasPosError = posErrLen > POS_ERROR_EPS
+        val hasRotError = (1f - rotDiff.w) > ROT_ERROR_EPS
+        if (hasPosError || hasRotError) {
+            motionStates[next.localId] = MotionState(
+                timestampNanos = nowNanos,
+                posError = if (hasPosError) posDiff else Vec3.ZERO,
+                rotError = if (hasRotError) rotDiff else Quat.IDENTITY,
+                hasPosError = hasPosError,
+                hasRotError = hasRotError,
+            )
+            activeMovingIds.add(next.localId)
+        } else {
+            motionStates.remove(next.localId)
+            if (hasKinematics) activeMovingIds.add(next.localId) else activeMovingIds.remove(next.localId)
+        }
     }
 
     /** Region-space position and rotation of an object, composing a linkset's parents. Null if a parent is unknown. */
@@ -626,11 +830,15 @@ class SceneStore {
             prev.fullId?.let { oldUuid ->
                 if (next.fullId != oldUuid) fullIdToLocalId.remove(oldUuid, prev.localId)
             }
+            prev.attachItemId?.let { oldAttachId ->
+                if (next.attachItemId != oldAttachId) attachItemIdToLocalId.remove(oldAttachId, prev.localId)
+            }
             if (prev.parentId != 0L && prev.parentId != next.parentId) {
                 childrenByParent[prev.parentId]?.remove(prev.localId)
             }
         }
         next.fullId?.let { fullIdToLocalId[it] = next.localId }
+        next.attachItemId?.let { attachItemIdToLocalId[it] = next.localId }
         if (next.parentId != 0L) {
             childrenByParent.computeIfAbsent(next.parentId) { ConcurrentHashMap.newKeySet() }.add(next.localId)
         }
@@ -643,6 +851,7 @@ class SceneStore {
 
     private fun onObjectRemoved(removed: SimObject) {
         removed.fullId?.let { fullIdToLocalId.remove(it, removed.localId) }
+        removed.attachItemId?.let { attachItemIdToLocalId.remove(it, removed.localId) }
         avatarIds.remove(removed.localId)
         lightIds.remove(removed.localId)
         particleIds.remove(removed.localId)
@@ -783,5 +992,12 @@ class SceneStore {
 
     companion object {
         const val MAX_DIRTY_MOTION_IDS = 2_048
+        const val MAX_EXTRAPOLATION_SECONDS = 0.5f
+        const val ERROR_DECAY_TAU_SECONDS = 0.10f
+        const val ERROR_SETTLE_SECONDS = 0.8f
+        const val MAX_SMOOTH_ERROR_METERS = 5.0f
+        private const val POS_ERROR_EPS = 1e-4f
+        private const val ROT_ERROR_EPS = 1e-6f
+        private val EMPTY_LONG_ARRAY = LongArray(0)
     }
 }

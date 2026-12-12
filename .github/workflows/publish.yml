@@ -75,14 +75,14 @@ jobs:
       # asks sdkmanager for the long-removed legacy "tools" package and
       # fails the job (first publish run, 2026-12-01). Cache the SDK 37
       # platform and build-tools packages and use sdkmanager directly.
-      - name: Cache Android SDK platform 37.2 and build-tools 37.0.0
+      - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
         id: cache-android-sdk
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
-            ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.2
+            ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.0
             ${{ steps.android-sdk.outputs.dir }}/build-tools/37.0.0
-          key: android-sdk-linux-37.2-37.0.0
+          key: android-sdk-linux-37.0-37.0.0
 
       - name: Accept Android SDK licenses and install SDK 37 packages
         env:
@@ -93,10 +93,10 @@ jobs:
           echo "sdkmanager: $SDKMANAGER"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -d "$SDK_DIR/platforms/android-37.2" ] || [ ! -d "$SDK_DIR/build-tools/37.0.0" ]; then
-            "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0"
+          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -d "$SDK_DIR/platforms/android-37.0" ] || [ ! -d "$SDK_DIR/build-tools/37.0.0" ]; then
+            "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
           else
-            echo "Using cached Android SDK platform 37.2 and build-tools 37.0.0"
+            echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
           fi
 
       - name: Compute version for this publish
