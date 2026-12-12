@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -11,6 +12,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.AttachMoney
@@ -21,6 +23,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FlightTakeoff
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Star
@@ -44,6 +48,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarClassifiedSummary
+import app.linkpoint.core.model.AvatarGroupEntry
 import app.linkpoint.core.model.AvatarPickDetail
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
@@ -64,11 +69,12 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedTextField
 
-private enum class ProfileTab(val label: String) {
-    ABOUT("About"),
-    PICKS("Picks"),
-    CLASSIFIEDS("Classifieds"),
-    NOTES("Notes"),
+private enum class ProfileTab(@StringRes val labelRes: Int) {
+    ABOUT(R.string.social_profile_tab_about),
+    GROUPS(R.string.social_profile_tab_groups),
+    PICKS(R.string.social_profile_tab_picks),
+    CLASSIFIEDS(R.string.social_profile_tab_classifieds),
+    NOTES(R.string.social_profile_tab_notes),
 }
 
 /**
@@ -110,6 +116,10 @@ fun ProfileExtrasDialog(
     var editFlImageId by remember(id) { mutableStateOf("") }
     var editAllowPublish by remember(id) { mutableStateOf(true) }
     var editMaturePublish by remember(id) { mutableStateOf(false) }
+    var showAdvancedUuidFields by remember(id) { mutableStateOf(false) }
+    var activeTexturePickerSlot by remember(id) { mutableStateOf<ProfilePortraitSlot?>(null) }
+    var showEditDisplayName by remember(id) { mutableStateOf(false) }
+    var inspectedGroup by remember(id) { mutableStateOf<AvatarGroupEntry?>(null) }
 
     var picks by remember(id) { mutableStateOf<List<AvatarPickSummary>>(emptyList()) }
     var picksLoaded by remember(id) { mutableStateOf(false) }
@@ -146,11 +156,15 @@ fun ProfileExtrasDialog(
     var statusIsError by remember(id) { mutableStateOf(false) }
 
     val knownNames by host.session.knownNames.collectAsState()
+    val avatarNames by host.session.avatarNames.collectAsState()
+    val avatarGroupsMap by host.session.avatarGroups.collectAsState()
     val friends by host.session.friends.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
     val currentRegion by host.session.region.collectAsState()
     val isFriend = remember(friends, id) { friends.any { it.id == id } }
     val isBlocked = remember(mutedIds, id) { id in mutedIds }
+    val avatarNameEntry = avatarNames[id]
+    val publicGroups = avatarGroupsMap[id].orEmpty()
 
     fun setStatus(message: String, isError: Boolean = false) {
         statusIsError = isError
@@ -199,7 +213,7 @@ fun ProfileExtrasDialog(
                 notesLoaded = true
                 notesLoading = false
             }
-            ProfileTab.ABOUT -> Unit
+            ProfileTab.ABOUT, ProfileTab.GROUPS -> Unit
         }
     }
 
@@ -207,7 +221,22 @@ fun ProfileExtrasDialog(
         onDispose { host.worldInput.textInputFocused = false }
     }
 
-    val resolvedTitle = name.ifBlank { knownNames[id] ?: "Resident Profile" }
+    val residentFallback = stringResource(R.string.social_profile_resident_profile)
+    val yourProfileLabel = stringResource(R.string.social_profile_your_resident_profile)
+    val resolvedTitle = avatarNameEntry?.displayName?.takeIf { it.isNotBlank() }
+        ?: name.ifBlank { knownNames[id] ?: residentFallback }
+    val resolvedSubtitle = buildString {
+        val usernamePart = avatarNameEntry?.canonicalUsername?.takeIf { it.isNotBlank() }
+            ?: avatarNameEntry?.legacyFullName?.takeIf { it.isNotBlank() && !it.equals(resolvedTitle, ignoreCase = true) }
+        if (usernamePart != null) {
+            append(usernamePart)
+            append(" · ")
+        }
+        append(if (isOwnProfile) yourProfileLabel else residentFallback)
+        val onlineFlag = profile?.let { (it.flags and ProfileFlagBits.ONLINE) != 0L } == true
+        if (!isOwnProfile && onlineFlag) append(" · Online")
+        if (!isOwnProfile && isBlocked) append(" · Blocked")
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -222,14 +251,32 @@ fun ProfileExtrasDialog(
         ) {
             ThemedToolPanel(
                 title = resolvedTitle,
-                subtitle = buildString {
-                    append(if (isOwnProfile) "Your Resident Profile" else "Resident Profile")
-                    val onlineFlag = profile?.let { (it.flags and ProfileFlagBits.ONLINE) != 0L } == true
-                    if (!isOwnProfile && onlineFlag) append(" · Online")
-                    if (!isOwnProfile && isBlocked) append(" · Blocked")
-                },
+                subtitle = resolvedSubtitle,
                 accentColor = cs.primary,
                 onClose = onDismiss,
+                headerActions = if (isOwnProfile && host.session.canSetDisplayName) {
+                    {
+                        ThemedButton(
+                            onClick = { showEditDisplayName = true },
+                            variant = ThemedButtonVariant.TONAL,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("profile_edit_display_name_btn"),
+                        ) {
+                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.social_profile_edit_display_name),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 540.dp)
@@ -245,7 +292,7 @@ fun ProfileExtrasDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ThemedHudChip(
-                        label = ProfileTab.ABOUT.label,
+                        label = stringResource(ProfileTab.ABOUT.labelRes),
                         icon = Icons.Filled.Person,
                         selected = tab == ProfileTab.ABOUT,
                         role = Role.Tab,
@@ -253,7 +300,15 @@ fun ProfileExtrasDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_about"),
                     )
                     ThemedHudChip(
-                        label = ProfileTab.PICKS.label,
+                        label = stringResource(ProfileTab.GROUPS.labelRes),
+                        icon = Icons.Filled.Groups,
+                        selected = tab == ProfileTab.GROUPS,
+                        role = Role.Tab,
+                        onClick = { tab = ProfileTab.GROUPS; statusText = null },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_groups"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(ProfileTab.PICKS.labelRes),
                         icon = Icons.Filled.Star,
                         selected = tab == ProfileTab.PICKS,
                         role = Role.Tab,
@@ -261,7 +316,7 @@ fun ProfileExtrasDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_picks"),
                     )
                     ThemedHudChip(
-                        label = ProfileTab.CLASSIFIEDS.label,
+                        label = stringResource(ProfileTab.CLASSIFIEDS.labelRes),
                         icon = Icons.Filled.Campaign,
                         selected = tab == ProfileTab.CLASSIFIEDS,
                         role = Role.Tab,
@@ -269,7 +324,7 @@ fun ProfileExtrasDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_classifieds"),
                     )
                     ThemedHudChip(
-                        label = ProfileTab.NOTES.label,
+                        label = stringResource(ProfileTab.NOTES.labelRes),
                         icon = Icons.Filled.EditNote,
                         selected = tab == ProfileTab.NOTES,
                         role = Role.Tab,
@@ -437,6 +492,96 @@ fun ProfileExtrasDialog(
                                             }
                                         }
                                         if (isOwnProfile) {
+                                            Surface(
+                                                shape = MaterialTheme.shapes.medium,
+                                                color = cs.surfaceContainerLow,
+                                                border = BorderStroke(1.dp, cs.outlineVariant),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("profile_portraits_card"),
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(12.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        Text(
+                                                            text = stringResource(R.string.social_profile_portraits_title),
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                        )
+                                                        ThemedButton(
+                                                            onClick = {
+                                                                editAbout = p?.about ?: editAbout
+                                                                editFlAbout = p?.flAbout ?: editFlAbout
+                                                                editUrl = p?.profileUrl ?: editUrl
+                                                                editImageId = p?.imageId?.toString().orEmpty()
+                                                                editFlImageId = p?.flImageId?.toString().orEmpty()
+                                                                if (p != null) {
+                                                                    editAllowPublish = (p.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
+                                                                    editMaturePublish = (p.flags and ProfileFlagBits.MATURE_PUBLISH) != 0L
+                                                                }
+                                                                editingBio = true
+                                                                activeTexturePickerSlot = ProfilePortraitSlot.SECOND_LIFE
+                                                            },
+                                                            variant = ThemedButtonVariant.TONAL,
+                                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                            modifier = Modifier
+                                                                .defaultMinSize(minHeight = 48.dp)
+                                                                .testTag("profile_portraits_quick_pick_btn"),
+                                                        ) {
+                                                            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                            Spacer(Modifier.width(6.dp))
+                                                            Text(stringResource(R.string.social_profile_portrait_pick_from_inventory))
+                                                        }
+                                                    }
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                    ) {
+                                                        Column(
+                                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                        ) {
+                                                            ProfileTexturePreview(
+                                                                host = host,
+                                                                textureId = p?.imageId,
+                                                                contentDescription = stringResource(R.string.social_profile_portrait_second_life),
+                                                                isAvatarPortrait = true,
+                                                                modifier = Modifier.size(64.dp),
+                                                            )
+                                                            Text(
+                                                                text = stringResource(R.string.social_profile_portrait_second_life),
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = cs.onSurfaceVariant,
+                                                            )
+                                                        }
+                                                        Column(
+                                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                        ) {
+                                                            ProfileTexturePreview(
+                                                                host = host,
+                                                                textureId = p?.flImageId,
+                                                                contentDescription = stringResource(R.string.social_profile_portrait_first_life),
+                                                                isAvatarPortrait = true,
+                                                                modifier = Modifier.size(64.dp),
+                                                            )
+                                                            Text(
+                                                                text = stringResource(R.string.social_profile_portrait_first_life),
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = cs.onSurfaceVariant,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
                                             ThemedButton(
                                                 onClick = {
                                                     editAbout = p?.about ?: editAbout
@@ -493,26 +638,66 @@ fun ProfileExtrasDialog(
                                                 .worldTextInputFocus(host.worldInput)
                                                 .testTag("profile_url_input"),
                                         )
-                                        ThemedTextField(
-                                            value = editImageId,
-                                            onValueChange = { editImageId = it.trim() },
-                                            label = { Text(stringResource(R.string.social_profile_extras_second_life_portrait_uuid_optional)) },
-                                            singleLine = true,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .worldTextInputFocus(host.worldInput)
-                                                .testTag("profile_image_uuid_input"),
+                                        ThemedSectionTitle(stringResource(R.string.social_profile_portraits_title))
+                                        val editSlPreviewId = remember(editImageId) { parseOptionalUuid(editImageId).getOrNull() }
+                                        val editFlPreviewId = remember(editFlImageId) { parseOptionalUuid(editFlImageId).getOrNull() }
+                                        ProfilePortraitEditCard(
+                                            host = host,
+                                            title = stringResource(R.string.social_profile_portrait_second_life),
+                                            textureId = editSlPreviewId,
+                                            pickTag = "profile_pick_sl_portrait_btn",
+                                            clearTag = "profile_clear_sl_portrait_btn",
+                                            onPick = { activeTexturePickerSlot = ProfilePortraitSlot.SECOND_LIFE },
+                                            onClear = { editImageId = "" },
                                         )
-                                        ThemedTextField(
-                                            value = editFlImageId,
-                                            onValueChange = { editFlImageId = it.trim() },
-                                            label = { Text(stringResource(R.string.social_profile_extras_first_life_photo_uuid_optional)) },
-                                            singleLine = true,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .worldTextInputFocus(host.worldInput)
-                                                .testTag("profile_fl_image_uuid_input"),
+                                        ProfilePortraitEditCard(
+                                            host = host,
+                                            title = stringResource(R.string.social_profile_portrait_first_life),
+                                            textureId = editFlPreviewId,
+                                            pickTag = "profile_pick_fl_portrait_btn",
+                                            clearTag = "profile_clear_fl_portrait_btn",
+                                            onPick = { activeTexturePickerSlot = ProfilePortraitSlot.FIRST_LIFE },
+                                            onClear = { editFlImageId = "" },
                                         )
+                                        ThemedButton(
+                                            onClick = { showAdvancedUuidFields = !showAdvancedUuidFields },
+                                            variant = ThemedButtonVariant.TEXT,
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("profile_advanced_uuid_toggle"),
+                                        ) {
+                                            Text(
+                                                stringResource(
+                                                    if (showAdvancedUuidFields) {
+                                                        R.string.social_profile_portrait_advanced_uuid_hide
+                                                    } else {
+                                                        R.string.social_profile_portrait_advanced_uuid_show
+                                                    },
+                                                ),
+                                            )
+                                        }
+                                        if (showAdvancedUuidFields) {
+                                            ThemedTextField(
+                                                value = editImageId,
+                                                onValueChange = { editImageId = it.trim() },
+                                                label = { Text(stringResource(R.string.social_profile_extras_second_life_portrait_uuid_optional)) },
+                                                singleLine = true,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .worldTextInputFocus(host.worldInput)
+                                                    .testTag("profile_image_uuid_input"),
+                                            )
+                                            ThemedTextField(
+                                                value = editFlImageId,
+                                                onValueChange = { editFlImageId = it.trim() },
+                                                label = { Text(stringResource(R.string.social_profile_extras_first_life_photo_uuid_optional)) },
+                                                singleLine = true,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .worldTextInputFocus(host.worldInput)
+                                                    .testTag("profile_fl_image_uuid_input"),
+                                            )
+                                        }
                                         ThemedSwitchRow(
                                             title = "Show profile in grid search",
                                             checked = editAllowPublish,
@@ -572,6 +757,77 @@ fun ProfileExtrasDialog(
                                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                                 variant = ThemedButtonVariant.TEXT,
                                             ) { Text(stringResource(R.string.social_info_cancel)) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        ProfileTab.GROUPS -> {
+                            ThemedSectionTitle(stringResource(R.string.social_profile_groups_header, publicGroups.size))
+                            when {
+                                profileLoading && publicGroups.isEmpty() -> LinkpointLoadingState(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    layout = LinkpointLoadingLayout.Block,
+                                    label = loadingLabel,
+                                )
+                                publicGroups.isEmpty() -> Text(
+                                    text = stringResource(R.string.social_profile_groups_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.testTag("profile_groups_empty"),
+                                )
+                                else -> {
+                                    for (group in publicGroups) {
+                                        Surface(
+                                            shape = MaterialTheme.shapes.small,
+                                            color = cs.surfaceContainerLow,
+                                            border = BorderStroke(1.dp, cs.outlineVariant),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 56.dp)
+                                                .clickable(role = Role.Button) {
+                                                    inspectedGroup = group
+                                                }
+                                                .testTag("profile_group_item_${group.groupId}"),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                ProfileTexturePreview(
+                                                    host = host,
+                                                    textureId = group.insigniaId,
+                                                    contentDescription = group.groupName,
+                                                    isAvatarPortrait = false,
+                                                    modifier = Modifier.size(44.dp),
+                                                )
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                ) {
+                                                    Text(
+                                                        text = group.groupName,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        text = stringResource(R.string.social_profile_groups_tap_to_inspect),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = cs.onSurfaceVariant,
+                                                    )
+                                                }
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                    contentDescription = null,
+                                                    tint = cs.onSurfaceVariant,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1297,6 +1553,127 @@ fun ProfileExtrasDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_close_btn"),
                         variant = ThemedButtonVariant.TEXT,
                     ) { Text(stringResource(R.string.social_info_close)) }
+                }
+            }
+        }
+    }
+
+    if (showEditDisplayName) {
+        EditDisplayNameDialog(
+            host = host,
+            currentAvatarName = avatarNameEntry,
+            onUpdated = { updatedName ->
+                showEditDisplayName = false
+                setStatus(context.getString(R.string.social_profile_display_name_updated, updatedName))
+            },
+            onDismiss = { showEditDisplayName = false },
+        )
+    }
+
+    activeTexturePickerSlot?.let { slot ->
+        InventoryTexturePickerDialog(
+            host = host,
+            slot = slot,
+            onSelectTexture = { selectedUuid ->
+                val value = selectedUuid?.toString().orEmpty()
+                if (slot == ProfilePortraitSlot.SECOND_LIFE) {
+                    editImageId = value
+                } else {
+                    editFlImageId = value
+                }
+                activeTexturePickerSlot = null
+            },
+            onDismiss = { activeTexturePickerSlot = null },
+        )
+    }
+
+    inspectedGroup?.let { group ->
+        ProfileGroupInspectorDialog(
+            host = host,
+            group = group,
+            onDismiss = { inspectedGroup = null },
+        )
+    }
+}
+
+@Composable
+private fun ProfilePortraitEditCard(
+    host: ViewerHost,
+    title: String,
+    textureId: UUID?,
+    pickTag: String,
+    clearTag: String,
+    onPick: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProfileTexturePreview(
+                host = host,
+                textureId = textureId,
+                contentDescription = title,
+                isAvatarPortrait = true,
+                modifier = Modifier.size(64.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                )
+                if (textureId == null) {
+                    Text(
+                        text = stringResource(R.string.social_profile_portrait_not_set),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedButton(
+                        onClick = onPick,
+                        variant = ThemedButtonVariant.TONAL,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag(pickTag),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.social_profile_portrait_change),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    if (textureId != null) {
+                        ThemedButton(
+                            onClick = onClear,
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag(clearTag),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.social_profile_portrait_clear),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
                 }
             }
         }
