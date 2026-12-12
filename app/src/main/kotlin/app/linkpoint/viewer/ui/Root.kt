@@ -397,6 +397,9 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     if (showFavoritesBar) {
                         FavoritesBar(host = host)
                     }
+                    if (!isZen) {
+                        LovenseConsentBanner(host)
+                    }
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val availWidth = maxWidth
                         val canSplit = availWidth >= 840.dp
@@ -447,8 +450,8 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                     Tab.MORE -> MoreScreen(
                                         host = host,
                                         returnTab = returnTab,
-                                        onReturnTab = {
-                                            returnTab?.let { tab = it }
+                                        onReturnToTab = { target ->
+                                            tab = target
                                             returnTab = null
                                         },
                                     )
@@ -760,6 +763,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                                     host.groupTarget.value = profile.groupId to profile.name
                                     host.dismissGroupInspector()
                                 },
+                                variant = ThemedButtonVariant.PRIMARY,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("uri_group_inspector_chat"),
@@ -769,6 +773,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         } else if (profile.openEnrollment) {
                             ThemedButton(
                                 enabled = !joining,
+                                variant = ThemedButtonVariant.PRIMARY,
                                 onClick = {
                                     scope.launch {
                                         joining = true
@@ -796,8 +801,8 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         } else {
                             ThemedButton(
                                 onClick = {},
-                                variant = ThemedButtonVariant.OUTLINED,
                                 enabled = false,
+                                variant = ThemedButtonVariant.OUTLINED,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             ) {
                                 Text(stringResource(R.string.uri_group_inspector_invite_only))
@@ -920,6 +925,7 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                                     host.dismissParcelInspector()
                                     host.pendingTeleportPrompt.value = dest
                                 },
+                                variant = ThemedButtonVariant.PRIMARY,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("uri_parcel_inspector_teleport"),
