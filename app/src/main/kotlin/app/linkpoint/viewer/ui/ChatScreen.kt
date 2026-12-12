@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.notifications.ActiveChatView
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
@@ -65,8 +66,8 @@ import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
@@ -74,24 +75,25 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.DateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import java.util.UUID
+
+private val chatTimeFmt: DateTimeFormatter =
+    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(host: ViewerHost) {
     val chat by host.session.chat.collectAsState()
-    val mutedIds by host.session.mutedIds.collectAsState()
     val chatUnread by host.session.chatUnreadState.collectAsState()
-    val unreadLocal = chatUnread.localCount
-    val unreadNotices by host.session.unreadNoticeCount.collectAsState()
-    val unreadImTotal = chatUnread.imTotal
-    val unreadGroupTotal = chatUnread.groupTotal + unreadNotices
+    val mutedIds by host.session.mutedIds.collectAsState()
     val target by host.imTarget.collectAsState()
     val groupTarget by host.groupTarget.collectAsState()
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
-    val chatEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_CHAT) }
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CHAT] ?: "local"
     val chatTabTarget by host.chatTabTarget.collectAsState()
     val coalescer = remember { ChatAnnouncementCoalescer() }
@@ -122,6 +124,7 @@ fun ChatScreen(host: ViewerHost) {
     }
     LaunchedEffect(activeSubView) {
         if (activeSubView == "local") {
+            host.session.markLocalChatRead()
             host.backgroundNotifications.clearLocalChat()
             host.setActiveChatView(ActiveChatView.LocalChat)
         }
@@ -129,8 +132,8 @@ fun ChatScreen(host: ViewerHost) {
     DisposableEffect(host) {
         onDispose { host.setActiveChatView(ActiveChatView.None) }
     }
-    LaunchedEffect(activeSubView, unreadLocal) {
-        if (activeSubView == "local" && unreadLocal > 0) {
+    LaunchedEffect(activeSubView, chatUnread.localCount) {
+        if (activeSubView == "local" && chatUnread.localCount > 0) {
             host.session.markLocalChatRead()
         }
     }
@@ -248,42 +251,6 @@ fun ChatScreen(host: ViewerHost) {
                     )
                 }
             }
-            ThemedSegmentedSubViewBar(
-                entries = chatEntries,
-                selectedId = activeSubView,
-                onSelect = {
-                    host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, it)
-                    if (it == "local") host.session.markLocalChatRead()
-                },
-                labelProvider = { entry ->
-                    when (entry.id) {
-                        "local" -> stringResource(R.string.social_chat_local)
-                        "im" -> stringResource(R.string.social_chat_messages)
-                        else -> stringResource(R.string.social_chat_groups)
-                    }
-                },
-                badgeCountProvider = { entry ->
-                    when (entry.id) {
-                        "local" -> unreadLocal
-                        "im" -> unreadImTotal
-                        else -> unreadGroupTotal
-                    }
-                },
-                badgeTagProvider = { entry ->
-                    when (entry.id) {
-                        "local" -> "chat_tab_local_badge"
-                        "im" -> "chat_tab_messages_badge"
-                        else -> "chat_tab_groups_badge"
-                    }
-                },
-                testTagProvider = { entry ->
-                    when (entry.id) {
-                        "local" -> "chat_tab_local"
-                        "im" -> "chat_tab_messages"
-                        else -> "chat_tab_groups"
-                    }
-                },
-            )
             when (activeSubView) {
                 "local" -> LocalChat(host, chat.filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM })
                 "im" -> Messages(host, chat.filter { it.kind == ChatKind.IM }, target)
@@ -492,10 +459,11 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
     }
 
     val id = openId
+    val look = LocalLinkpointLook.current
     BackHandler(enabled = id != null) { openId = null }
 
     Column(Modifier.fillMaxSize()) {
-        if (threads.isNotEmpty()) {
+        if (look.look.chips && threads.isNotEmpty()) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
@@ -539,48 +507,63 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
                 }
                 return
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                items(threads, key = { it.peerId }) { thread ->
-                    val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
-                    val threadEntries = ims.filter { it.sessionId == sessionKey }
-                    val displayName = resolveImThreadTitle(
-                        threadEntries = threadEntries,
-                        otherId = thread.peerId,
-                        knownNames = knownNames,
-                        friends = friends,
-                    ).takeUnless { it == "—" } ?: thread.peerName
-                    val unreadCount = unreadIms[sessionKey] ?: 0
-                    val blocked = thread.peerId in mutedIds
-                    SafeListItem(
-                        headlineContent = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = if (blocked) "$displayName · Blocked" else displayName,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                LinkpointBadge(count = unreadCount)
-                            }
-                        },
-                        supportingContent = {
-                            Text(
-                                text = thread.preview.ifBlank { "Tap to open conversation" },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                        .fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(look.listSpacing),
+                ) {
+                    items(threads, key = { it.peerId }) { thread ->
+                        val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
+                        val threadEntries = ims.filter { it.sessionId == sessionKey }
+                        val displayName = resolveImThreadTitle(
+                            threadEntries = threadEntries,
+                            otherId = thread.peerId,
+                            knownNames = knownNames,
+                            friends = friends,
+                        ).takeUnless { it == "—" } ?: thread.peerName
+                        val unreadCount = unreadIms[sessionKey] ?: 0
+                        val blocked = thread.peerId in mutedIds
+                        ThemedCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                host.session.markImSessionRead(sessionKey)
+                                openId = thread.peerId
+                                openName = displayName
+                            },
+                        ) {
+                            SafeListItem(
+                                containerColor = Color.Transparent,
+                                headlineContent = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = if (blocked) "$displayName · Blocked" else displayName,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        LinkpointBadge(count = unreadCount)
+                                    }
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = thread.preview.ifBlank { "Tap to open conversation" },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                             )
-                        },
-                        modifier = Modifier.clickable(role = Role.Button) {
-                            host.session.markImSessionRead(sessionKey)
-                            openId = thread.peerId
-                            openName = displayName
-                        },
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        }
+                    }
                 }
             }
             return
@@ -842,6 +825,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
     }
 
     val gid = openGroupId
+    val look = LocalLinkpointLook.current
     BackHandler(enabled = gid != null) { openGroupId = null }
 
     Column(Modifier.fillMaxSize()) {
@@ -853,7 +837,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                     .testTag("group_chat_live_region"),
             )
         }
-        if (allGroups.isNotEmpty()) {
+        if (look.look.chips && allGroups.isNotEmpty()) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
@@ -894,89 +878,106 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                 return
             }
 
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("group_conversations_list")) {
-                items(allGroups, key = { it.id }) { g ->
-                    val messages = groupChat[g.id].orEmpty()
-                    val last = messages.lastOrNull()
-                    val isActive = g.id in activeSessions
-                    val noticeCount = groupNotices.count { it.groupId == g.id }
-                    val groupUnread = (unreadGroups[g.id] ?: 0) + (unreadGroupNotices[g.id] ?: 0)
-                    val preview = when {
-                        last != null -> "${last.fromName}: ${last.text}"
-                        isActive -> stringResource(R.string.chat_group_session_active_preview)
-                        else -> stringResource(R.string.chat_group_tap_to_join_preview)
-                    }
-                    SafeListItem(
-                        leadingContent = {
-                            Icon(
-                                Icons.Filled.Groups,
-                                contentDescription = null,
-                                tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        headlineContent = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = g.name.ifBlank { "—" },
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                LinkpointBadge(count = groupUnread)
-                            }
-                        },
-                        supportingContent = {
-                            Text(preview, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        },
-                        trailingContent = if (noticeCount > 0 || isActive) {
-                            {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    if (noticeCount > 0) {
-                                        Surface(
-                                            shape = MaterialTheme.shapes.extraSmall,
-                                            color = MaterialTheme.colorScheme.secondaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        ) {
-                                            Text(
-                                                text = pluralStringResource(R.plurals.chat_group_notice_count, noticeCount, noticeCount),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            )
-                                        }
-                                    }
-                                    if (isActive) {
-                                        Surface(
-                                            shape = MaterialTheme.shapes.extraSmall,
-                                            color = MaterialTheme.colorScheme.primaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.social_chat_live),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        modifier = Modifier
-                            .clickable(role = Role.Button) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                        .fillMaxSize()
+                        .testTag("group_conversations_list"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(look.listSpacing),
+                ) {
+                    items(allGroups, key = { it.id }) { g ->
+                        val messages = groupChat[g.id].orEmpty()
+                        val last = messages.lastOrNull()
+                        val isActive = g.id in activeSessions
+                        val noticeCount = groupNotices.count { it.groupId == g.id }
+                        val groupUnread = (unreadGroups[g.id] ?: 0) + (unreadGroupNotices[g.id] ?: 0)
+                        val preview = when {
+                            last != null -> "${last.fromName}: ${last.text}"
+                            isActive -> stringResource(R.string.chat_group_session_active_preview)
+                            else -> stringResource(R.string.chat_group_tap_to_join_preview)
+                        }
+                        ThemedCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("group_chat_item_${g.id}"),
+                            onClick = {
                                 openGroupId = g.id
                                 openGroupName = g.name
-                            }
-                            .testTag("group_chat_item_${g.id}"),
-                    )
+                            },
+                        ) {
+                            SafeListItem(
+                                containerColor = Color.Transparent,
+                                leadingContent = {
+                                    Icon(
+                                        Icons.Filled.Groups,
+                                        contentDescription = null,
+                                        tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                                headlineContent = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = g.name.ifBlank { "—" },
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        LinkpointBadge(count = groupUnread)
+                                    }
+                                },
+                                supportingContent = {
+                                    Text(preview, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                trailingContent = if (noticeCount > 0 || isActive) {
+                                    {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            if (noticeCount > 0) {
+                                                Surface(
+                                                    shape = MaterialTheme.shapes.extraSmall,
+                                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                ) {
+                                                    Text(
+                                                        text = pluralStringResource(R.plurals.chat_group_notice_count, noticeCount, noticeCount),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    )
+                                                }
+                                            }
+                                            if (isActive) {
+                                                Surface(
+                                                    shape = MaterialTheme.shapes.extraSmall,
+                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(R.string.social_chat_live),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                    }
                 }
             }
             return
@@ -1320,7 +1321,10 @@ private fun GroupTranscript(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(lines, key = { it.id }) { e ->
-            val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(e.timestampMs))
+            val time =
+                Instant.ofEpochMilli(e.timestampMs)
+                    .atZone(ZoneId.systemDefault())
+                    .format(chatTimeFmt.withLocale(Locale.getDefault()))
             val sender = e.fromName.trim()
             val header = if (e.outgoing) "You" else sender.ifEmpty { "Incoming" }
             val speakerId = e.fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
@@ -1460,7 +1464,10 @@ private fun Transcript(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(lines, key = { it.id }) { e ->
-            val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(e.timestampMs))
+            val time =
+                Instant.ofEpochMilli(e.timestampMs)
+                    .atZone(ZoneId.systemDefault())
+                    .format(chatTimeFmt.withLocale(Locale.getDefault()))
             val senderId = e.fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
             val canBlock = onToggleBlock != null && !e.outgoing && e.kind != ChatKind.SYSTEM && senderId != null && senderId != selfId
             val isMuted = senderId != null && senderId in mutedIds
