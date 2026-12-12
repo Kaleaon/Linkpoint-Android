@@ -171,17 +171,12 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
-        // androidx.lifecycle 2.9.1 bundles a lint.jar referencing removed Kotlin UAST APIs under AGP 9.5.3.
+        // androidx.lifecycle:lifecycle-runtime 2.9.1 ships a lint.jar referencing a Kotlin PSI
+        // API removed in AGP 9.5.3; disable / treat third-party obsolete custom lint checks as informational.
         disable += "ObsoleteLintCustomCheck"
         informational += "LintBaseline"
-        // androidx.lifecycle:lifecycle-runtime 2.9.1 ships a lint.jar referencing a Kotlin PSI
-        // API removed in AGP 9.5.3; treat third-party obsolete custom lint checks as informational.
         informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
-        // AGP 9.5.3 updated Kotlin UAST APIs that androidx.lifecycle:lifecycle-runtime:2.9.1's
-        // bundled lint.jar still references (KtLightModifierList#getKotlinOrigin), emitting
-        // ObsoleteLintCustomCheck as a warning (promoted to error by warningsAsErrors = true).
-        disable += "ObsoleteLintCustomCheck"
         baseline = file("lint-baseline.xml")
     }
 }
