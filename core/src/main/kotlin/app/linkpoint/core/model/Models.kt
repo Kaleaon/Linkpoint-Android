@@ -158,12 +158,18 @@ data class InventoryItem(
     /** True when this entry is an inventory link (`AT_LINK = 24` or `AT_LINK_FOLDER = 25`). */
     val isLink: Boolean get() = assetType == 24 || assetType == 25
 
+    /** True when the owner permission mask grants transfer (`PERM_TRANSFER = 0x2000L`). */
+    val canTransfer: Boolean get() = (ownerMask and PERM_TRANSFER) != 0L
+
     val canOwnerCopy: Boolean get() = (ownerMask and InventoryPermissions.PERM_COPY) != 0L
     val canOwnerModify: Boolean get() = (ownerMask and InventoryPermissions.PERM_MODIFY) != 0L
     val canOwnerTransfer: Boolean get() = (ownerMask and InventoryPermissions.PERM_TRANSFER) != 0L
 
     /** True when the current owner has modify permission (`PERM_MODIFY = 0x4000`) on this item. */
     val canModify: Boolean get() = (ownerMask and PERM_MODIFY) != 0L
+
+    /** True when the owner permission mask grants copy (`PERM_COPY = 0x8000L`). */
+    val canCopy: Boolean get() = (ownerMask and PERM_COPY) != 0L
 
     val canBaseCopy: Boolean get() = (baseMask and InventoryPermissions.PERM_COPY) != 0L
     val canBaseModify: Boolean get() = (baseMask and InventoryPermissions.PERM_MODIFY) != 0L
@@ -226,11 +232,13 @@ data class InventoryItem(
         )
 
     companion object {
+        /** Official Second Life inventory permission bits (`llpermissionsflags.h`). */
         const val PERM_TRANSFER = 0x00002000L
         const val PERM_MODIFY = 0x00004000L
         const val PERM_COPY = 0x00008000L
         const val PERM_MOVE = 0x00080000L
         const val PERM_ALL = 0x7FFFFFFFL
+
         private const val SALE_TYPE_CRC_MULTIPLIER = 0x07073096L
 
         private fun uuidCrc32(id: UUID): Long {
@@ -366,6 +374,31 @@ enum class WearableType(
 
         fun fromCode(code: Int): WearableType? = entries.firstOrNull { it.code == code }
     }
+}
+
+/** Live status of shape upload and server-side or legacy avatar appearance baking. */
+sealed class AppearanceSyncState {
+    /** No upload or bake is currently active. */
+    data object Idle : AppearanceSyncState()
+
+    /** Serialized Shape wearable asset is being uploaded to the grid. */
+    data class Uploading(val message: String = "Uploading Shape wearable…") : AppearanceSyncState()
+
+    /** Simulator bake (`UpdateAvatarAppearance` or legacy `AgentSetAppearance`) is in progress. */
+    data class Baking(val message: String = "Requesting grid bake…") : AppearanceSyncState()
+
+    /** Upload and/or bake completed and was accepted by the simulator. */
+    data class Succeeded(val message: String = "Appearance synced to grid") : AppearanceSyncState()
+
+    /** Upload or bake failed, or the worn Shape requires saving as a new editable copy. */
+    data class Failed(
+        val message: String,
+        val requiresSaveAsNew: Boolean = false,
+        val retryable: Boolean = true,
+    ) : AppearanceSyncState()
+
+    /** True while an upload or bake operation is actively running. */
+    val isActive: Boolean get() = this is Uploading || this is Baking
 }
 
 /** A wearable slot currently active on the local avatar (from `AgentWearablesUpdate` or local wear actions). */
@@ -534,11 +567,17 @@ data class InventoryState(
     /** Resolve the [WearableType] for [item], inspecting loaded link targets when available. */
     fun resolveWearableType(item: InventoryItem): WearableType? {
         val resolved = resolveItem(item)
-        resolved.wearableType?.let { return it }
-        if (resolved.assetType == 24 && resolved.invType == 18) {
-            return WearableType.fromCode(resolved.flags and 0xFF)
+        return when (resolved.assetType) {
+            13 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { it.isBodyPart } ?: WearableType.SHAPE
+            5 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { !it.isBodyPart } ?: WearableType.SHIRT
+            24 -> if (resolved.invType == 18) {
+                val code = resolved.flags and 0xFF
+                if (code in 0..16) WearableType.fromCode(code) else null
+            } else {
+                null
+            }
+            else -> null
         }
-        return null
     }
 
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
@@ -681,6 +720,55 @@ data class InventoryState(
             .sortedBy { it.name.lowercase() }
     }
 
+    /** Count of known folders in the skeleton whose contents have not yet been loaded. */
+    val unloadedFolderCount: Int
+        get() = folders.keys.count { it !in loaded }
+
+    /** Filters [source] by [assetTypes] (using effective asset types for links) and sorts by [sortOrder]. */
+    fun filterAndSortItems(
+        source: List<InventoryItem>,
+        assetTypes: Set<Int> = emptySet(),
+        sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
+    ): List<InventoryItem> {
+        val filtered = if (assetTypes.isEmpty()) {
+            source
+        } else {
+            source.filter { effectiveAssetType(it) in assetTypes }
+        }
+        return sortItems(filtered, sortOrder)
+    }
+
+    /**
+     * Returns loaded non-trashed items created at or after [minCreationDateSec] (Unix epoch seconds),
+     * optionally filtered by [assetTypes] and [query], and ordered by [sortOrder].
+     */
+    fun recentItems(
+        minCreationDateSec: Int = 0,
+        assetTypes: Set<Int> = emptySet(),
+        query: String = "",
+        sortOrder: InventorySortOrder = InventorySortOrder.NEWEST_FIRST,
+    ): List<InventoryItem> {
+        val q = query.trim()
+        val seen = HashSet<UUID>()
+        val matches = ArrayList<InventoryItem>()
+        for (folderItems in items.values) {
+            for (item in folderItems) {
+                if (!seen.add(item.id)) continue
+                if (isItemInTrash(item)) continue
+                if (minCreationDateSec > 0 && item.creationDate < minCreationDateSec) continue
+                if (assetTypes.isNotEmpty() && effectiveAssetType(item) !in assetTypes) continue
+                if (q.isNotEmpty() &&
+                    !item.name.contains(q, ignoreCase = true) &&
+                    !item.description.contains(q, ignoreCase = true)
+                ) {
+                    continue
+                }
+                matches.add(item)
+            }
+        }
+        return sortItems(matches, sortOrder)
+    }
+
     /**
      * Searches across all loaded items in all loaded folders matching [query] by name or description.
      * Excludes items inside Trash unless [includeTrash] is true, and optionally filters by [assetTypes]
@@ -690,6 +778,7 @@ data class InventoryState(
         query: String,
         assetTypes: Set<Int>? = null,
         includeTrash: Boolean = false,
+        sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
     ): List<InventoryItem> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
@@ -705,7 +794,17 @@ data class InventoryState(
                 }
             }
         }
-        return matches.sortedBy { it.name.lowercase() }
+        return sortItems(matches, sortOrder)
+    }
+
+    private fun sortItems(
+        source: List<InventoryItem>,
+        sortOrder: InventorySortOrder,
+    ): List<InventoryItem> = when (sortOrder) {
+        InventorySortOrder.NAME_ASC -> source.sortedBy { it.name.lowercase() }
+        InventorySortOrder.NEWEST_FIRST -> source.sortedWith(
+            compareByDescending<InventoryItem> { it.creationDate }.thenBy { it.name.lowercase() },
+        )
     }
 
     /**
@@ -725,6 +824,12 @@ data class InventoryState(
                     .thenBy { folderBreadcrumb(it.id).lowercase() },
             )
     }
+}
+
+/** Sort order for displaying inventory items. */
+enum class InventorySortOrder {
+    NAME_ASC,
+    NEWEST_FIRST,
 }
 
 /** Official Second Life group power bitmasks (`roles_constants.h`). */

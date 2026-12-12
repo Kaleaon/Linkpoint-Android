@@ -211,6 +211,95 @@ class InventoryRepositoryTest {
     }
 
     @Test
+    fun testDeleteItemsRunsWithBoundedConcurrencyAndFallsBackSequentiallyToUdp() = runBlocking {
+        val active = java.util.concurrent.atomic.AtomicInteger(0)
+        val peak = java.util.concurrent.atomic.AtomicInteger(0)
+        val deleted = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val concurrentAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean {
+                val now = active.incrementAndGet()
+                peak.accumulateAndGet(now) { prev, next -> maxOf(prev, next) }
+                kotlinx.coroutines.delay(25)
+                deleted += itemId
+                active.decrementAndGet()
+                return true
+            }
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+
+        val itemIds = (1..18).map { "item-$it" }
+        val repo = InventoryRepository(concurrentAis, udpDataSource)
+        val results = repo.deleteItems(itemIds, maxConcurrency = 6)
+
+        assertEquals(List(18) { true }, results)
+        assertEquals(itemIds.toSet(), deleted.toSet())
+        assertTrue("Expected concurrent AIS deletes (peak=${peak.get()})", peak.get() > 1)
+        assertTrue("Expected peak concurrency <= 6 (peak=${peak.get()})", peak.get() <= 6)
+        assertTrue(udpDataSource.operationLog.isEmpty())
+
+        // HTTP 405 fallback must invoke UdpInventoryDataSource.deleteItem sequentially in order
+        val failingAis = object : AisOperations by concurrentAis {
+            override suspend fun deleteItem(itemId: String): Boolean {
+                throw AisCapabilityUnavailableException(405, "Method Not Allowed")
+            }
+        }
+        val fallbackRepo = InventoryRepository(failingAis, udpDataSource)
+        val fallbackIds = listOf("u-1", "u-2", "u-3", "u-4")
+        assertEquals(List(4) { true }, fallbackRepo.deleteItems(fallbackIds, maxConcurrency = 6))
+        assertEquals(
+            fallbackIds.map { "UDP:RemoveInventoryItem(itemId=$it)" },
+            udpDataSource.operationLog,
+        )
+    }
+
+    @Test
+    fun testCreateLinksBatchesOnAisAndFallsBackSequentiallyToUdp() = runBlocking {
+        var aisBatchCalls = 0
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+            override suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> {
+                aisBatchCalls++
+                return links.map { "ais-link-${it.targetId}" }
+            }
+        }
+
+        val requests = listOf(
+            AisLinkRequest(targetId = "t-1", assetType = 24, invType = 18, name = "Jacket"),
+            AisLinkRequest(targetId = "t-2", assetType = 24, invType = 6, name = "Boots"),
+            AisLinkRequest(targetId = "t-3", assetType = 25, invType = 8, name = "Outfit"),
+        )
+        val repo = InventoryRepository(ais, udpDataSource)
+        assertEquals(listOf("ais-link-t-1", "ais-link-t-2", "ais-link-t-3"), repo.createLinks("cof-1", requests))
+        assertEquals(1, aisBatchCalls)
+        assertTrue(udpDataSource.operationLog.isEmpty())
+
+        // Default AisOperations.createLinks throws 501 -> falls back sequentially to UDP linkItem (returning null without sender)
+        val defaultAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+        val fallbackRepo = InventoryRepository(defaultAis, udpDataSource)
+        assertEquals(listOf<String?>(null, null, null), fallbackRepo.createLinks("cof-1", requests))
+        assertEquals(3, udpDataSource.operationLog.size)
+        assertTrue(udpDataSource.operationLog[0].contains("targetId=t-1"))
+        assertTrue(udpDataSource.operationLog[1].contains("targetId=t-2"))
+        assertTrue(udpDataSource.operationLog[2].contains("targetId=t-3"))
+    }
+
+    @Test
     fun testFallbackToUdpOnHttp400And415() = runBlocking {
         for (status in listOf(400, 415)) {
             val localUdp = UdpInventoryDataSource()

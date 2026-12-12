@@ -56,18 +56,18 @@ class AndroidNotificationPoster(
     override fun postConversation(spec: ConversationNotificationSpec) {
         if (!canPostNotifications()) return
         val nm = notificationManager ?: return
-        runCatching { nm.notify(spec.notificationId, buildConversationNotification(spec)) }
+        val _ = runCatching { nm.notify(spec.notificationId, buildConversationNotification(spec)) }
     }
 
     override fun postSummary(spec: SummaryNotificationSpec) {
         if (!canPostNotifications()) return
         val nm = notificationManager ?: return
-        runCatching { nm.notify(spec.notificationId, buildSummaryNotification(spec)) }
+        val _ = runCatching { nm.notify(spec.notificationId, buildSummaryNotification(spec)) }
     }
 
     override fun cancel(notificationId: Int) {
         val nm = notificationManager ?: return
-        runCatching { nm.cancel(notificationId) }
+        val _ = runCatching { nm.cancel(notificationId) }
     }
 
     private fun buildConversationNotification(spec: ConversationNotificationSpec): Notification {

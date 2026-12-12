@@ -15,6 +15,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,23 +36,27 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,8 +89,15 @@ import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -154,6 +167,7 @@ fun CrashDetectedDialog(
             subtitle = "${report.severity.label} · ${formatReportTime(report.timestampMs)}",
             accentColor = cs.error,
             onClose = { host.bugReporter.dismissCrashPrompt(report.id) },
+            scrollableBody = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
@@ -194,9 +208,7 @@ fun CrashDetectedDialog(
                     color = cs.surfaceContainerLowest,
                     border = BorderStroke(1.dp, cs.outlineVariant),
                     shape = MaterialTheme.shapes.small,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 160.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = report.stackTrace.ifBlank { report.message },
@@ -205,9 +217,7 @@ fun CrashDetectedDialog(
                             fontSize = 10.sp,
                         ),
                         color = cs.onSurface,
-                        modifier = Modifier
-                            .verticalScroll(rememberScrollState())
-                            .padding(8.dp),
+                        modifier = Modifier.padding(8.dp),
                     )
                 }
             }
@@ -347,9 +357,10 @@ fun CrashDetectedDialog(
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.shell_bug_report_share))
             }
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp,
             ) {
                 ThemedButton(
                     onClick = {
@@ -442,10 +453,10 @@ fun PostCrashLoginBanner(
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
-        Row(
+        ThemedFlowActionRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 8.dp,
         ) {
             ThemedButton(
                 onClick = { host.bugReporter.sendBugReportToGitHub(ctx, crashReport) },
@@ -454,7 +465,6 @@ fun PostCrashLoginBanner(
                     contentColor = cs.onError,
                 ),
                 modifier = Modifier
-                    .weight(1f)
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics { contentDescription = "Send bug report to GitHub" }
@@ -571,7 +581,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
     var severityFilter by remember { mutableStateOf<BugReportSeverity?>(null) }
     var expandedReportId by remember { mutableStateOf<String?>(null) }
     var statusNotice by remember { mutableStateOf<String?>(null) }
-    var cacheBytes by remember { mutableStateOf(MobileMaterialCompiler.cacheSizeBytes(ctx)) }
+    var cacheBytes by remember { mutableLongStateOf(MobileMaterialCompiler.cacheSizeBytes(ctx)) }
     var pendingSafExport by remember { mutableStateOf<BugReportSaveResult.NeedsDocumentPicker?>(null) }
     val createDocLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(BugReportExporter.MARKDOWN_MIME_TYPE),
@@ -667,17 +677,32 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                             color = cs.onSurfaceVariant,
                         )
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             for (rec in materialRecords) {
+                                val hasError = rec.error != null
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .semantics(
+                                            mergeDescendants = true,
+                                            properties = AccessibleControlsDefaults.buildStatusSemantics(
+                                                label = rec.name,
+                                                state = if (hasError) "Error: ${rec.error}" else "Compiled OK",
+                                            ),
+                                        ),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    ThemedStatusBadge(
+                                        label = if (hasError) "Error" else "OK",
+                                        icon = if (hasError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
+                                        tone = if (hasError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
+                                        stateDescriptionText = if (hasError) "Shader error" else "Compiled OK",
+                                    )
                                     Text(
                                         text = rec.name,
                                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                                        color = if (rec.error != null) cs.error else cs.onSurface,
+                                        color = if (hasError) cs.error else cs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
@@ -685,7 +710,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                     Text(
                                         text = "${rec.source} · ${rec.sizeBytes / 1024} KB · ${rec.compileMs}ms",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (rec.error != null) cs.error else cs.onSurfaceVariant,
+                                        color = if (hasError) cs.error else cs.onSurfaceVariant,
                                     )
                                 }
                             }
@@ -1359,6 +1384,30 @@ private fun BugReportCard(
     }
     val hasScene = report.sceneReportMarkdown.isNotBlank()
     val hasSnapshot = !report.snapshotFileName.isNullOrBlank() || !report.snapshotThumbnailDataUri.isNullOrBlank()
+    var inspectedDetail by remember(report.id) { mutableStateOf<Pair<String, String>?>(null) }
+
+    inspectedDetail?.let { (detailTitle, detailBody) ->
+        Dialog(onDismissRequest = { inspectedDetail = null }) {
+            ThemedToolPanel(
+                title = detailTitle,
+                subtitle = report.title,
+                accentColor = accent,
+                onClose = { inspectedDetail = null },
+                scrollableBody = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp),
+            ) {
+                Text(
+                    text = detailBody,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                    ),
+                    color = cs.onSurface,
+                )
+            }
+        }
+    }
 
     ThemedToolPanel(
         title = report.title,
@@ -1439,7 +1488,7 @@ private fun BugReportCard(
                     color = cs.surfaceContainerLowest,
                     border = BorderStroke(1.dp, cs.outlineVariant),
                     shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = report.stackTrace.take(4000),
@@ -1447,8 +1496,19 @@ private fun BugReportCard(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                         ),
-                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(8.dp),
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(8.dp),
                     )
+                }
+                ThemedButton(
+                    onClick = { inspectedDetail = "Stack Trace" to report.stackTrace },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.shell_bug_report_inspect_full_stack_trace))
                 }
             }
             if (hasScene) {
@@ -1463,7 +1523,6 @@ private fun BugReportCard(
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 220.dp)
                         .testTag("bug_card_scene_preview_${report.fingerprint}"),
                 ) {
                     Text(
@@ -1472,13 +1531,25 @@ private fun BugReportCard(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                         ),
-                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(8.dp),
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(8.dp),
                     )
+                }
+                ThemedButton(
+                    onClick = { inspectedDetail = "3D Scene Report" to report.sceneReportMarkdown },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.shell_bug_report_inspect_full_3d_scene_report))
                 }
             }
             if (report.breadcrumbs.isNotEmpty()) {
+                val breadcrumbsHeader = stringResource(R.string.shell_bug_report_recent_breadcrumbs)
                 Text(
-                    text = "Recent Breadcrumbs:\n" + report.breadcrumbs.takeLast(8).joinToString("\n") {
+                    text = breadcrumbsHeader + "\n" + report.breadcrumbs.takeLast(8).joinToString("\n") {
                         "• [${it.category}] ${it.message}"
                     },
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
@@ -1519,39 +1590,43 @@ private fun BugReportCard(
                 Text(if (uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint")
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ThemedFlowActionRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalSpacing = 4.dp,
+            verticalSpacing = 4.dp,
         ) {
-            ThemedButton(
+            ThemedEntityActionButton(
+                actionLabel = if (expanded) "Hide Details" else "Details",
+                entityName = report.title,
                 onClick = onToggleExpand,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                variant = ThemedButtonVariant.TEXT,
-            ) {
-                Text(if (expanded) "Hide Details" else "Details")
-            }
-            IconButton(
+                style = EntityActionButtonStyle.TEXT,
+            )
+            ThemedEntityIconButton(
+                icon = Icons.Filled.Download,
+                actionLabel = "Save report to Downloads",
+                entityName = report.title,
                 onClick = onSaveToDownloads,
-                modifier = Modifier
-                    .defaultMinSize(48.dp, 48.dp)
-                    .testTag("bug_card_save_downloads_${report.fingerprint}"),
-            ) {
-                Icon(Icons.Filled.Download, contentDescription = "Save report to Downloads")
-            }
-            IconButton(onClick = onCopy, modifier = Modifier.defaultMinSize(48.dp, 48.dp)) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = "Copy report")
-            }
-            IconButton(onClick = onShare, modifier = Modifier.defaultMinSize(48.dp, 48.dp)) {
-                Icon(Icons.Filled.Share, contentDescription = "Share report")
-            }
-            IconButton(onClick = onDelete, modifier = Modifier.defaultMinSize(48.dp, 48.dp)) {
-                Icon(Icons.Filled.Delete, contentDescription = "Delete report", tint = cs.error)
-            }
+                modifier = Modifier.testTag("bug_card_save_downloads_${report.fingerprint}"),
+            )
+            ThemedEntityIconButton(
+                icon = Icons.Filled.ContentCopy,
+                actionLabel = "Copy report",
+                entityName = report.title,
+                onClick = onCopy,
+            )
+            ThemedEntityIconButton(
+                icon = Icons.Filled.Share,
+                actionLabel = "Share report",
+                entityName = report.title,
+                onClick = onShare,
+            )
+            ThemedEntityIconButton(
+                icon = Icons.Filled.Delete,
+                actionLabel = "Delete report",
+                entityName = report.title,
+                onClick = onDelete,
+                tint = cs.error,
+            )
         }
     }
 }
@@ -1834,27 +1909,49 @@ private fun MeshAssetReportRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = report.name,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (report.isHealthy) cs.onSurface else cs.error,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics(
+                            mergeDescendants = true,
+                            properties = AccessibleControlsDefaults.buildStatusSemantics(
+                                label = report.name,
+                                state = if (report.isHealthy) "Healthy" else "Flagged",
+                            ),
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ThemedStatusBadge(
+                            label = if (report.isHealthy) "Healthy" else "Flagged",
+                            icon = if (report.isHealthy) Icons.Filled.Check else Icons.Filled.Warning,
+                            tone = if (report.isHealthy) StatusBadgeTone.POSITIVE else StatusBadgeTone.ERROR,
+                            stateDescriptionText = if (report.isHealthy) "Healthy" else "Flagged",
+                        )
+                        Text(
+                            text = report.name,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (report.isHealthy) cs.onSurface else cs.error,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.shell_bug_report_lod_face_s_v_t, report.sourceKind.label, report.lod, report.faceReports.size, report.totalVertices, report.totalTriangles),
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         color = cs.onSurfaceVariant,
                     )
                 }
-                ThemedButton(
+                ThemedEntityActionButton(
+                    actionLabel = if (expanded) "Hide" else "Metadata",
+                    entityName = report.name,
                     onClick = onToggleExpand,
-                    modifier = Modifier.heightIn(min = 48.dp).defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(if (expanded) "Hide" else "Metadata")
-                }
+                    style = EntityActionButtonStyle.TEXT,
+                )
             }
             Text(
                 text = report.summaryMessage,
@@ -1881,8 +1978,10 @@ private fun MeshAssetReportRow(
                     color = cs.onSurface,
                 )
                 for (f in report.faceReports) {
+                    val faceFlagged = f.hasReversedNormals || f.hasInvertedUvs
                     Text(
-                        text = "Face ${f.faceIndex}: ${f.vertexCount}v/${f.triangleCount}t (degen=${f.degenerateTriangleCount}) · " +
+                        text = (if (faceFlagged) "[Flagged] " else "[OK] ") +
+                            "Face ${f.faceIndex}: ${f.vertexCount}v/${f.triangleCount}t (degen=${f.degenerateTriangleCount}) · " +
                             "revNormals=${String.format(java.util.Locale.US, "%.1f%%", f.reversedNormalRatio * 100f)} " +
                             "(mismatch=${f.windingMismatchTriangleCount}, inward=${f.inwardCentroidTriangleCount}) · " +
                             "invUVs=${String.format(java.util.Locale.US, "%.1f%%", f.invertedUvRatio * 100f)} (${f.invertedUvTriangleCount} tris) · " +
@@ -1892,7 +1991,7 @@ private fun MeshAssetReportRow(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                         ),
-                        color = if (f.hasReversedNormals || f.hasInvertedUvs) cs.error else cs.onSurfaceVariant,
+                        color = if (faceFlagged) cs.error else cs.onSurfaceVariant,
                     )
                 }
             }

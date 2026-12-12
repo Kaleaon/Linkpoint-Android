@@ -85,7 +85,11 @@ fun buildLinkpointColorScheme(
 
     val rawBg = if (forceVoid) Color(0xFF000000) else palette.color("bg")
     val rawSurf = if (forceVoid) Color(0xFF0E0E14) else palette.color("surf")
-    val rawSurf2 = if (forceVoid) Color(0xFF1A1A24) else palette.color("surf2")
+    val rawSurf2 = if (forceVoid) {
+        Color(0xFF1A1A24)
+    } else {
+        palette.surfaceContainerHigh?.let(::Color) ?: palette.color("surf2")
+    }
 
     val rawInk = if (forceVoid && palette.light) Color(0xFFF4F6FA) else palette.color("ink")
     val rawInk2 = if (forceVoid && palette.light) Color(0xFFC2C9D6) else palette.color("ink2")
@@ -144,11 +148,31 @@ fun buildLinkpointColorScheme(
     }
     val outv = ColorContrast.ensureMinContrastAgainstAll(rawOutv, panelSurfaces, panelChromeFloor)
 
-    val surfLowest = if (effectiveLight) Color.White else rawBg
-    val surfLow = ColorContrast.blend(rawBg, rawSurf, 0.55f)
-    val surfDefault = rawSurf
-    val surfHigh = rawSurf2
-    val surfHighest = if (effectiveLight) {
+    val surfLowest = if (!forceVoid && palette.surfaceContainerLowest != null) {
+        Color(palette.surfaceContainerLowest)
+    } else if (effectiveLight) {
+        Color.White
+    } else {
+        rawBg
+    }
+    val surfLow = if (!forceVoid && palette.surfaceContainerLow != null) {
+        Color(palette.surfaceContainerLow)
+    } else {
+        ColorContrast.blend(rawBg, rawSurf, 0.55f)
+    }
+    val surfDefault = if (!forceVoid && palette.surfaceContainer != null) {
+        Color(palette.surfaceContainer)
+    } else {
+        rawSurf
+    }
+    val surfHigh = if (!forceVoid && palette.surfaceContainerHigh != null) {
+        Color(palette.surfaceContainerHigh)
+    } else {
+        rawSurf2
+    }
+    val surfHighest = if (!forceVoid && palette.surfaceContainerHighest != null) {
+        Color(palette.surfaceContainerHighest)
+    } else if (effectiveLight) {
         ColorContrast.blend(rawSurf2, ink, 0.08f)
     } else {
         ColorContrast.blend(rawSurf2, ink, 0.10f)
@@ -160,8 +184,20 @@ fun buildLinkpointColorScheme(
     } else {
         ColorContrast.blend(rawBg, rawSurf, 0.45f)
     }
-    val surfDim = if (effectiveLight) ColorContrast.blend(rawBg, ink, 0.06f) else rawBg
-    val surfBright = if (effectiveLight) Color.White else surfHighest
+    val surfDim = if (!forceVoid && palette.surfaceDim != null) {
+        Color(palette.surfaceDim)
+    } else if (effectiveLight) {
+        ColorContrast.blend(rawBg, ink, 0.06f)
+    } else {
+        rawBg
+    }
+    val surfBright = if (!forceVoid && palette.surfaceBright != null) {
+        Color(palette.surfaceBright)
+    } else if (effectiveLight) {
+        Color.White
+    } else {
+        surfHighest
+    }
 
     val inverseSurface = ink
     val inverseOnSurface = ColorContrast.bestOnColor(inverseSurface, rawBg, rawSurf, ColorContrast.WCAG_AA_TEXT)
@@ -222,7 +258,11 @@ fun buildLinkpointExtraColors(
     // The elevated panel container (== the scheme's surfaceContainerHigh): status tokens
     // are drawn as text and accents on tool-panel containers, not only on bg/surf, so they
     // must hold chrome contrast against this third surface too.
-    val surf2 = if (forceVoid) Color(0xFF1A1A24) else palette.color("surf2")
+    val surf2 = if (forceVoid) {
+        Color(0xFF1A1A24)
+    } else {
+        palette.surfaceContainerHigh?.let(::Color) ?: palette.color("surf2")
+    }
     val ink = ColorContrast.ensureMinContrastAgainstBoth(
         if (forceVoid && palette.light) Color(0xFFF4F6FA) else palette.color("ink"),
         bg,
