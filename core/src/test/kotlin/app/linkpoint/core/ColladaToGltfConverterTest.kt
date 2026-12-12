@@ -4,21 +4,21 @@ import app.linkpoint.core.scene.ColladaToGltfConverter
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshUploadEncoder
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.util.Base64
-import kotlin.math.abs
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.float
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Base64
+import kotlin.math.abs
 
 class ColladaToGltfConverterTest {
 
@@ -175,9 +175,15 @@ class ColladaToGltfConverterTest {
     @Test
     fun meshUploadEncoderParsesEmbeddedGltfJson() {
         val posBuf = ByteBuffer.allocate(3 * 3 * 4).order(ByteOrder.LITTLE_ENDIAN).apply {
-            putFloat(0f); putFloat(0f); putFloat(0f)
-            putFloat(1f); putFloat(0f); putFloat(0f)
-            putFloat(0f); putFloat(1f); putFloat(0f)
+            putFloat(0f)
+            putFloat(0f)
+            putFloat(0f)
+            putFloat(1f)
+            putFloat(0f)
+            putFloat(0f)
+            putFloat(0f)
+            putFloat(1f)
+            putFloat(0f)
         }.array()
         val b64 = Base64.getEncoder().encodeToString(posBuf)
         val gltfJson = """
@@ -342,6 +348,108 @@ class ColladaToGltfConverterTest {
             assertEquals(1f, submesh.uvs[5], 1e-4f)
             assertEquals(0f, submesh.uvs[6], 1e-4f)
             assertEquals(1f, submesh.uvs[7], 1e-4f)
+        }
+    }
+
+    @Test
+    fun primitiveLevelTexcoordOverridesVerticesTexcoordForBothParsers() {
+        val dae = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+              <asset>
+                <up_axis>Y_UP</up_axis>
+              </asset>
+              <library_geometries>
+                <geometry id="UvOverride-mesh" name="UvOverride">
+                  <mesh>
+                    <source id="pos-src">
+                      <float_array id="pos-arr" count="9">0 0 0  1 0 0  0 1 0</float_array>
+                      <technique_common><accessor source="#pos-arr" count="3" stride="3"/></technique_common>
+                    </source>
+                    <source id="vert-uv-src">
+                      <float_array id="vert-uv-arr" count="6">0.1 0.1  0.2 0.2  0.3 0.3</float_array>
+                      <technique_common><accessor source="#vert-uv-arr" count="3" stride="2"/></technique_common>
+                    </source>
+                    <source id="prim-uv-src">
+                      <float_array id="prim-uv-arr" count="6">0.25 0.75  0.5 0.5  0.9 0.1</float_array>
+                      <technique_common><accessor source="#prim-uv-arr" count="3" stride="2"/></technique_common>
+                    </source>
+                    <source id="prim-uv2-src">
+                      <float_array id="prim-uv2-arr" count="6">0.99 0.99  0.88 0.88  0.77 0.77</float_array>
+                      <technique_common><accessor source="#prim-uv2-arr" count="3" stride="2"/></technique_common>
+                    </source>
+                    <vertices id="verts">
+                      <input semantic="POSITION" source="#pos-src"/>
+                      <input semantic="TEXCOORD" source="#vert-uv-src"/>
+                    </vertices>
+                    <triangles count="1">
+                      <input semantic="VERTEX" source="#verts" offset="0"/>
+                      <input semantic="TEXCOORD" source="#prim-uv-src" offset="1" set="0"/>
+                      <input semantic="TEXCOORD" source="#prim-uv2-src" offset="2" set="1"/>
+                      <p>0 0 0  1 1 1  2 2 2</p>
+                    </triangles>
+                  </mesh>
+                </geometry>
+              </library_geometries>
+            </COLLADA>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val encoderSubmesh = MeshUploadEncoder.parseCollada(dae, "uv_override.dae").submeshes.single()
+        val converterSubmesh = ColladaToGltfConverter.convert(
+            daeBytes = dae,
+            fileName = "uv_override.dae",
+            options = ColladaToGltfOptions(convertToYUp = false, applyUnitScale = false),
+        ).parsedModel.submeshes.single()
+
+        for (submesh in listOf(encoderSubmesh, converterSubmesh)) {
+            assertEquals(0.25f, submesh.uvs[0], 1e-4f)
+            assertEquals(0.75f, submesh.uvs[1], 1e-4f)
+            assertEquals(0.5f, submesh.uvs[2], 1e-4f)
+            assertEquals(0.5f, submesh.uvs[3], 1e-4f)
+            assertEquals(0.9f, submesh.uvs[4], 1e-4f)
+            assertEquals(0.1f, submesh.uvs[5], 1e-4f)
+        }
+    }
+
+    @Test
+    fun negativeVcountInPolylistStopsCleanlyForBothParsers() {
+        val dae = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+              <asset>
+                <up_axis>Y_UP</up_axis>
+              </asset>
+              <library_geometries>
+                <geometry id="NegVcount-mesh" name="NegVcount">
+                  <mesh>
+                    <source id="pos-src">
+                      <float_array id="pos-arr" count="12">0 0 0  1 0 0  0 1 0  1 1 0</float_array>
+                      <technique_common><accessor source="#pos-arr" count="4" stride="3"/></technique_common>
+                    </source>
+                    <vertices id="verts">
+                      <input semantic="POSITION" source="#pos-src"/>
+                    </vertices>
+                    <polylist count="3">
+                      <input semantic="VERTEX" source="#verts" offset="0"/>
+                      <vcount>3 -2 3</vcount>
+                      <p>0 1 2  1 2 3</p>
+                    </polylist>
+                  </mesh>
+                </geometry>
+              </library_geometries>
+            </COLLADA>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val encoderSubmesh = MeshUploadEncoder.parseCollada(dae, "neg_vcount.dae").submeshes.single()
+        val converterSubmesh = ColladaToGltfConverter.convert(
+            daeBytes = dae,
+            fileName = "neg_vcount.dae",
+            options = ColladaToGltfOptions(convertToYUp = false, applyUnitScale = false),
+        ).parsedModel.submeshes.single()
+
+        for (submesh in listOf(encoderSubmesh, converterSubmesh)) {
+            assertEquals(3, submesh.positions.size / 3)
+            assertEquals(3, submesh.indices.size)
         }
     }
 }

@@ -25,8 +25,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.abs
@@ -89,9 +90,11 @@ object SnapshotCapture {
 
     private const val MAX_ENDPOINT_THUMBNAIL_RAW_BYTES = 28 * 1024
     private const val ASPECT_EPSILON = 1e-3
+    private val snapshotTimestampFmt: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.US)
 
     /** Default inventory/file name for a newly captured snapshot (`Linkpoint Snapshot yyyyMMdd_HHmmss`). */
-    fun defaultSnapshotName(now: Date = Date()): String = "Linkpoint Snapshot ${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(now)}"
+    fun defaultSnapshotName(now: Instant = Instant.now()): String = "Linkpoint Snapshot ${now.atZone(ZoneId.systemDefault()).format(snapshotTimestampFmt)}"
 
     /** Resolve the pixel dimensions for [resolution] given a source viewport size. */
     fun computeTargetDimensions(
@@ -735,5 +738,5 @@ object SnapshotCapture {
         return fileName
     }
 
-    private fun timestamp(): String = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    private fun timestamp(): String = Instant.now().atZone(ZoneId.systemDefault()).format(snapshotTimestampFmt)
 }
