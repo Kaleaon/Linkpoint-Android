@@ -169,6 +169,136 @@ class PresenceAndAoTest {
     }
 
     @Test
+    fun `AoCodec round-trips FALL and CROUCH_WALK slots without bumping storage version`() {
+        val fallAnim = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Skydiver Fall")
+        val crouchWalkAnim = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stealth Walk")
+        val set = AoSet(
+            id = "stealth",
+            name = "Stealth",
+            slots = mapOf(
+                AoSlot.FALL to listOf(fallAnim),
+                AoSlot.CROUCH_WALK to listOf(crouchWalkAnim),
+            ),
+        )
+        val profile = AoProfile(enabled = true, activeSetId = "stealth", sets = listOf(set))
+
+        val encoded = AoCodec.encode(profile)
+        assertTrue(encoded.startsWith("v=1"))
+        val decoded = AoCodec.decode(encoded)
+        val decodedSet = decoded.sets.first { it.id == "stealth" }
+        assertEquals(listOf(fallAnim), decodedSet.animationsFor(AoSlot.FALL))
+        assertEquals(listOf(crouchWalkAnim), decodedSet.animationsFor(AoSlot.CROUCH_WALK))
+        assertEquals(AoSlot.FALL, AoSlot.fromKey("FALL"))
+        assertEquals(AoSlot.CROUCH_WALK, AoSlot.fromKey("CROUCH_WALK"))
+    }
+
+    @Test
+    fun `AoLocomotionState detectSlot prioritizes FALL, JUMP, CROUCH_WALK, and CROUCH accurately`() {
+        // Priority: GROUND_SIT > SIT > FLY > FALL > JUMP > CROUCH_WALK > CROUCH > RUN/WALK > TURN > STAND
+        assertEquals(
+            AoSlot.GROUND_SIT,
+            AoLocomotionState(isGroundSitting = true, isSeated = true, isFlying = true, isFalling = true).detectSlot(),
+        )
+        assertEquals(
+            AoSlot.SIT,
+            AoLocomotionState(isSeated = true, isFlying = true, isFalling = true).detectSlot(),
+        )
+        assertEquals(
+            AoSlot.HOVER,
+            AoLocomotionState(isFlying = true, isFalling = true, isJumping = true).detectSlot(),
+        )
+        assertEquals(
+            AoSlot.FALL,
+            AoLocomotionState(isFalling = true, isJumping = true, up = 1, isCrouchWalking = true).detectSlot(),
+        )
+        assertEquals(AoSlot.JUMP, AoLocomotionState(isJumping = true).detectSlot())
+        assertEquals(AoSlot.JUMP, AoLocomotionState(up = 1).detectSlot())
+        assertEquals(AoSlot.JUMP, AoLocomotionState(isJumping = true, isCrouchWalking = true).detectSlot())
+        assertEquals(AoSlot.CROUCH_WALK, AoLocomotionState(isCrouchWalking = true).detectSlot())
+        assertEquals(AoSlot.CROUCH_WALK, AoLocomotionState(isCrouching = true, forward = 1).detectSlot())
+        assertEquals(AoSlot.CROUCH_WALK, AoLocomotionState(up = -1, strafe = -1).detectSlot())
+        assertEquals(AoSlot.CROUCH, AoLocomotionState(isCrouching = true).detectSlot())
+        assertEquals(AoSlot.CROUCH, AoLocomotionState(up = -1).detectSlot())
+        assertEquals(AoSlot.RUN, AoLocomotionState(forward = 1, isRunning = true).detectSlot())
+        assertEquals(AoSlot.WALK, AoLocomotionState(strafe = 1).detectSlot())
+        assertEquals(AoSlot.TURN_LEFT, AoLocomotionState(turn = 1).detectSlot())
+        assertEquals(AoSlot.TURN_RIGHT, AoLocomotionState(turn = -1).detectSlot())
+        assertEquals(AoSlot.STAND, AoLocomotionState().detectSlot())
+    }
+
+    @Test
+    fun `ClientAoController falls back from empty CROUCH_WALK to CROUCH and stops override on empty FALL`() {
+        val stand = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stand 1")
+        val walk = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Walk 1")
+        val crouch = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Crouch 1")
+        val crouchWalk = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Crouch Walk 1")
+        val fall = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Fall 1")
+
+        val baseSet = AoSet(
+            id = "s1",
+            name = "Base",
+            slots = mapOf(
+                AoSlot.STAND to listOf(stand),
+                AoSlot.WALK to listOf(walk),
+                AoSlot.CROUCH to listOf(crouch),
+            ),
+        )
+        val profile = AoProfile(enabled = true, activeSetId = "s1", sets = listOf(baseSet))
+        val controller = ClientAoController(random = Random(11))
+
+        // Start standing
+        val (uStand, rStand) = controller.evaluate(profile, AoLocomotionState(), nowMs = 1_000L)
+        assertEquals(listOf(stand.assetId to true), uStand)
+        assertEquals(stand.assetId, rStand.playingAssetId)
+
+        // Empty CROUCH_WALK falls back to CROUCH instead of standing up
+        val (uCrouchWalk, rCrouchWalk) = controller.evaluate(
+            profile,
+            AoLocomotionState(forward = 1, isCrouching = true),
+            nowMs = 2_000L,
+        )
+        assertEquals(AoSlot.CROUCH_WALK, rCrouchWalk.detectedSlot)
+        assertEquals(listOf(stand.assetId to false, crouch.assetId to true), uCrouchWalk)
+        assertEquals(crouch.assetId, rCrouchWalk.playingAssetId)
+
+        // Walk then enter empty FALL: must stop WALK override so simulator fall animation plays
+        val (uWalk, _) = controller.evaluate(profile, AoLocomotionState(forward = 1), nowMs = 3_000L)
+        assertEquals(listOf(crouch.assetId to false, walk.assetId to true), uWalk)
+
+        val (uEmptyFall, rEmptyFall) = controller.evaluate(
+            profile,
+            AoLocomotionState(isFalling = true),
+            nowMs = 4_000L,
+        )
+        assertEquals(AoSlot.FALL, rEmptyFall.detectedSlot)
+        assertEquals(listOf(walk.assetId to false), uEmptyFall)
+        assertNull(rEmptyFall.playingAssetId)
+
+        // When FALL and CROUCH_WALK are assigned, direct overrides play
+        val fullProfile = profile.copy(
+            sets = listOf(
+                baseSet.copy(
+                    slots = baseSet.slots + mapOf(
+                        AoSlot.FALL to listOf(fall),
+                        AoSlot.CROUCH_WALK to listOf(crouchWalk),
+                    ),
+                ),
+            ),
+        )
+        val (uFall, rFall) = controller.evaluate(fullProfile, AoLocomotionState(isFalling = true), nowMs = 5_000L)
+        assertEquals(listOf(fall.assetId to true), uFall)
+        assertEquals(fall.assetId, rFall.playingAssetId)
+
+        val (uDirectCw, rDirectCw) = controller.evaluate(
+            fullProfile,
+            AoLocomotionState(isCrouchWalking = true),
+            nowMs = 6_000L,
+        )
+        assertEquals(listOf(fall.assetId to false, crouchWalk.assetId to true), uDirectCw)
+        assertEquals(crouchWalk.assetId, rDirectCw.playingAssetId)
+    }
+
+    @Test
     fun `NotecardParser encodes and decodes Linden text round-trip with UTF-8`() {
         val body = "Welcome to Linkpoint!\nLine 2 — café & 3D worlds ✨\nsecondlife://Ahern/128/128/25"
         val encoded = NotecardParser.encodeLindenNotecard(body)
