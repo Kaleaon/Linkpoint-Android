@@ -384,6 +384,11 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     host.openSettingsRequested.value = true
                     destination = NavDestination.MORE
                 },
+                onOpenMoreDestination = { moreScreen ->
+                    returnTab = Tab.WORLD
+                    host.requestAppNavigation(moreScreen = moreScreen)
+                    destination = NavDestination.MORE
+                },
                 isSplitCockpitDocked = isSplitCockpitDocked,
                 onOpenDockedPane = { pane ->
                     zenMode = false
