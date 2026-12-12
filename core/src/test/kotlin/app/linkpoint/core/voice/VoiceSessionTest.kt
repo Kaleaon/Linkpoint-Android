@@ -24,7 +24,7 @@ class VoiceSessionTest {
         override var listener: VoiceDataChannelListener? = null
         override var isOpen: Boolean = false
         val sent = CopyOnWriteArrayList<String>()
-        var closed = false
+        @Volatile var closed = false
         override fun send(text: String): Boolean {
             if (!isOpen) return false
             sent += text
@@ -50,7 +50,7 @@ class VoiceSessionTest {
         var updatedIceServers: List<IceServerConfig>? = null
         var micEnabled: Boolean? = null
         var micCaptureAttached: Boolean = true
-        var closed = false
+        @Volatile var closed = false
         var restartIceCount = 0
         /** Hook fired inside createOffer, to gather ICE before the answer exists. */
         var duringOffer: (() -> Unit)? = null

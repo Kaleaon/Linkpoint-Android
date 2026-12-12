@@ -75,13 +75,14 @@ internal fun WinampClassicShell(
                     color = cs.primary,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                 )
-                Tab.entries.forEach { t ->
-                    val active = state.selectedTab == t
+                NavDestination.ALL_ITEMS.forEach { dest ->
+                    val active = state.selectedDestination == dest
                     WinampTransportTabButton(
-                        tab = t,
+                        destination = dest,
                         active = active,
-                        badgeCount = state.badgeCount(t),
-                        onClick = { state.onSelectTab(t) },
+                        badgeCount = state.badgeCount(dest),
+                        onClick = { state.onSelectDestination(dest) },
+                        useRailLabel = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -186,12 +187,12 @@ internal fun WinampClassicShell(
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        Tab.entries.forEach { t ->
+                        NavDestination.COMPACT_ITEMS.forEach { dest ->
                             WinampTransportTabButton(
-                                tab = t,
-                                active = state.selectedTab == t,
-                                badgeCount = state.badgeCount(t),
-                                onClick = { state.onSelectTab(t) },
+                                destination = dest,
+                                active = state.selectedDestination.compactSelection() == dest,
+                                badgeCount = state.badgeCount(dest),
+                                onClick = { state.onSelectDestination(dest) },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -218,11 +219,12 @@ private fun WinampGripLines(
 
 @Composable
 private fun WinampTransportTabButton(
-    tab: Tab,
+    destination: NavDestination,
     active: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     badgeCount: Int = 0,
+    useRailLabel: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -233,7 +235,7 @@ private fun WinampTransportTabButton(
             .bevel3DFrame(sunken = active, doubleBevel = false)
             .selectable(selected = active, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 2.dp, vertical = 5.dp)
-            .testTag("nav_tab_${tab.name.lowercase()}"),
+            .testTag("nav_tab_${destination.testTagKey}"),
         contentAlignment = Alignment.Center,
     ) {
         // Miniature Winamp LED power pip at top-left
@@ -249,14 +251,14 @@ private fun WinampTransportTabButton(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             ShellBadgedTabIcon(
-                tab = tab,
+                destination = destination,
                 badgeCount = badgeCount,
                 tint = if (active) cs.primary else cs.onSurfaceVariant,
                 iconSize = 16.dp,
                 active = active,
             )
             Text(
-                text = localizedTabLabel(tab, ShellTabLabelCasing.UPPERCASE),
+                text = localizedTabLabel(destination, ShellTabLabelCasing.UPPERCASE, useRailLabel = useRailLabel),
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
@@ -296,29 +298,29 @@ internal fun Win95ClassicShell(
                 contentPadding = PaddingValues(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Tab.entries.forEach { t ->
-                    val active = state.selectedTab == t
+                NavDestination.ALL_ITEMS.forEach { dest ->
+                    val active = state.selectedDestination == dest
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .background(if (active) cs.surfaceContainerHigh else cs.surface)
                             .bevel3DFrame(sunken = active)
-                            .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectTab(t) })
+                            .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
                             .padding(horizontal = 6.dp, vertical = 6.dp)
-                            .testTag("nav_tab_${t.name.lowercase()}"),
+                            .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         ShellBadgedTabIcon(
-                            tab = t,
-                            badgeCount = state.badgeCount(t),
+                            destination = dest,
+                            badgeCount = state.badgeCount(dest),
                             tint = if (active) cs.primary else cs.onSurface,
                             iconSize = 16.dp,
                             active = active,
                         )
                         Text(
-                            text = localizedTabLabel(t),
+                            text = localizedTabLabel(dest, useRailLabel = true),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                             color = cs.onSurface,
@@ -363,7 +365,7 @@ internal fun Win95ClassicShell(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = state.selectedTab.icon,
+                                imageVector = state.selectedDestination.icon,
                                 contentDescription = null,
                                 tint = cs.primary,
                                 modifier = Modifier.size(12.dp),
@@ -429,8 +431,8 @@ internal fun Win95ClassicShell(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .background(cs.surface)
-                                .bevel3DFrame(sunken = state.selectedTab == Tab.MORE)
-                                .clickable(role = Role.Button) { state.onSelectTab(Tab.MORE) }
+                                .bevel3DFrame(sunken = state.selectedDestination == NavDestination.MORE)
+                                .clickable(role = Role.Button) { state.onSelectDestination(NavDestination.MORE) }
                                 .padding(horizontal = 6.dp, vertical = 4.dp)
                                 .testTag("win95_start_button"),
                             verticalAlignment = Alignment.CenterVertically,
@@ -450,29 +452,29 @@ internal fun Win95ClassicShell(
                                 maxLines = 1,
                             )
                         }
-                        Tab.entries.forEach { t ->
-                            val active = state.selectedTab == t
+                        NavDestination.COMPACT_ITEMS.forEach { dest ->
+                            val active = state.selectedDestination.compactSelection() == dest
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
                                     .background(if (active) cs.surfaceContainerHigh else cs.surface)
                                     .bevel3DFrame(sunken = active, doubleBevel = false)
-                                    .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectTab(t) })
+                                    .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
                                     .padding(horizontal = 2.dp, vertical = 4.dp)
-                                    .testTag("nav_tab_${t.name.lowercase()}"),
+                                    .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
                                 ShellBadgedTabIcon(
-                                    tab = t,
-                                    badgeCount = state.badgeCount(t),
+                                    destination = dest,
+                                    badgeCount = state.badgeCount(dest),
                                     tint = if (active) cs.primary else cs.onSurface,
                                     iconSize = 16.dp,
                                     active = active,
                                 )
                                 Text(
-                                    text = localizedTabLabel(t),
+                                    text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 9.sp,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
@@ -534,8 +536,8 @@ internal fun FrutigerAeroShell(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Tab.entries.forEach { t ->
-                        val active = state.selectedTab == t
+                    NavDestination.ALL_ITEMS.forEach { dest ->
+                        val active = state.selectedDestination == dest
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -554,20 +556,20 @@ internal fun FrutigerAeroShell(
                                         Modifier
                                     },
                                 )
-                                .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectTab(t) })
+                                .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
                                 .padding(vertical = 6.dp, horizontal = 4.dp)
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             ShellBadgedTabIcon(
-                                tab = t,
-                                badgeCount = state.badgeCount(t),
+                                destination = dest,
+                                badgeCount = state.badgeCount(dest),
                                 tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 iconSize = 20.dp,
                                 active = active,
                             )
                             Text(
-                                text = localizedTabLabel(t),
+                                text = localizedTabLabel(dest, useRailLabel = true),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
@@ -606,7 +608,7 @@ internal fun FrutigerAeroShell(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    imageVector = state.selectedTab.icon,
+                                    imageVector = state.selectedDestination.icon,
                                     contentDescription = null,
                                     tint = cs.onPrimary,
                                     modifier = Modifier.size(14.dp),
@@ -649,8 +651,8 @@ internal fun FrutigerAeroShell(
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Tab.entries.forEach { t ->
-                            val active = state.selectedTab == t
+                        NavDestination.COMPACT_ITEMS.forEach { dest ->
+                            val active = state.selectedDestination.compactSelection() == dest
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -669,21 +671,21 @@ internal fun FrutigerAeroShell(
                                             Modifier
                                         },
                                     )
-                                    .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectTab(t) })
+                                    .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
                                     .padding(vertical = 5.dp, horizontal = 2.dp)
-                                    .testTag("nav_tab_${t.name.lowercase()}"),
+                                    .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 ShellBadgedTabIcon(
-                                    tab = t,
-                                    badgeCount = state.badgeCount(t),
+                                    destination = dest,
+                                    badgeCount = state.badgeCount(dest),
                                     tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
                                 Text(
-                                    text = localizedTabLabel(t),
+                                    text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 10.sp,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
@@ -740,28 +742,28 @@ internal fun PspXmbShell(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Tab.entries.forEach { t ->
-                        val active = state.selectedTab == t
+                    NavDestination.ALL_ITEMS.forEach { dest ->
+                        val active = state.selectedDestination == dest
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
-                                .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectTab(t) })
+                                .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
                                 .padding(vertical = 4.dp)
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             ShellBadgedTabIcon(
-                                tab = t,
-                                badgeCount = maxOf(state.badgeCount(t), LocalTabBadges.current[t] ?: 0),
+                                destination = dest,
+                                badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
                                 tint = if (active) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.72f),
                                 iconSize = if (active) 24.dp else 19.dp,
                                 active = active,
                             )
                             if (active) {
                                 Text(
-                                    text = localizedTabLabel(t),
+                                    text = localizedTabLabel(dest, useRailLabel = true),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Medium,
                                     color = cs.onBackground,
@@ -811,15 +813,15 @@ internal fun PspXmbShell(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Tab.entries.forEach { t ->
-                                val active = state.selectedTab == t
+                            NavDestination.COMPACT_ITEMS.forEach { dest ->
+                                val active = state.selectedDestination.compactSelection() == dest
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 52.dp)
-                                        .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectTab(t) })
+                                        .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
                                         .padding(vertical = 3.dp)
-                                        .testTag("nav_tab_${t.name.lowercase()}"),
+                                        .testTag("nav_tab_${dest.testTagKey}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
@@ -831,15 +833,15 @@ internal fun PspXmbShell(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         ShellBadgedTabIcon(
-                                            tab = t,
-                                            badgeCount = state.badgeCount(t),
+                                            destination = dest,
+                                            badgeCount = state.badgeCount(dest),
                                             tint = if (active) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.72f),
                                             iconSize = if (active) 22.dp else 18.dp,
                                             active = active,
                                         )
                                     }
                                     Text(
-                                        text = localizedTabLabel(t),
+                                        text = localizedTabLabel(dest),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontSize = 10.sp,
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Light,
@@ -895,8 +897,8 @@ internal fun MacAquaShell(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Tab.entries.forEach { t ->
-                        val active = state.selectedTab == t
+                    NavDestination.ALL_ITEMS.forEach { dest ->
+                        val active = state.selectedDestination == dest
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -909,21 +911,21 @@ internal fun MacAquaShell(
                                         Modifier
                                     },
                                 )
-                                .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectTab(t) })
+                                .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
                                 .padding(vertical = 5.dp, horizontal = 4.dp)
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             ShellBadgedTabIcon(
-                                tab = t,
-                                badgeCount = state.badgeCount(t),
+                                destination = dest,
+                                badgeCount = state.badgeCount(dest),
                                 tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 iconSize = 20.dp,
                                 active = active,
                             )
                             Text(
-                                text = localizedTabLabel(t),
+                                text = localizedTabLabel(dest, useRailLabel = true),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 maxLines = 1,
@@ -982,8 +984,8 @@ internal fun MacAquaShell(
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Tab.entries.forEach { t ->
-                            val active = state.selectedTab == t
+                        NavDestination.COMPACT_ITEMS.forEach { dest ->
+                            val active = state.selectedDestination.compactSelection() == dest
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -1000,21 +1002,21 @@ internal fun MacAquaShell(
                                             Modifier
                                         },
                                     )
-                                    .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectTab(t) })
+                                    .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
                                     .padding(vertical = 4.dp, horizontal = 2.dp)
-                                    .testTag("nav_tab_${t.name.lowercase()}"),
+                                    .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 ShellBadgedTabIcon(
-                                    tab = t,
-                                    badgeCount = state.badgeCount(t),
+                                    destination = dest,
+                                    badgeCount = state.badgeCount(dest),
                                     tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                     iconSize = 19.dp,
                                     active = active,
                                 )
                                 Text(
-                                    text = localizedTabLabel(t),
+                                    text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 10.sp,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,

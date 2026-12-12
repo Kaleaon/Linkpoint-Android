@@ -48,6 +48,8 @@ enum class WorldAction(
     ORBIT_RIGHT("Orbit Camera Right", ActionCategory.CAMERA, isHold = true),
 
     INTERACT_RETICLE("Touch / Interact Target", ActionCategory.INTERACTION),
+    PRIMARY_FIRE("Primary Fire / Trigger", ActionCategory.INTERACTION, isHold = true),
+    RELEASE_CONTROLS("Release Script Controls", ActionCategory.INTERACTION),
     SIT_OR_STAND("Sit / Stand", ActionCategory.INTERACTION),
     SIT_ON_GROUND("Sit on Ground", ActionCategory.INTERACTION),
     TOGGLE_VOICE_MUTE("Toggle Voice Mic", ActionCategory.INTERACTION),
@@ -402,7 +404,9 @@ data class InputConfig(
             WorldAction.ORBIT_DOWN to listOf(KeyChord(KeyEvent.KEYCODE_DPAD_DOWN, alt = true)),
             WorldAction.ORBIT_LEFT to listOf(KeyChord(KeyEvent.KEYCODE_DPAD_LEFT, alt = true)),
             WorldAction.ORBIT_RIGHT to listOf(KeyChord(KeyEvent.KEYCODE_DPAD_RIGHT, alt = true)),
-            WorldAction.INTERACT_RETICLE to listOf(KeyChord(KeyEvent.KEYCODE_SPACE)),
+            WorldAction.INTERACT_RETICLE to listOf(KeyChord(KeyEvent.KEYCODE_T)),
+            WorldAction.PRIMARY_FIRE to listOf(KeyChord(KeyEvent.KEYCODE_SPACE)),
+            WorldAction.RELEASE_CONTROLS to listOf(KeyChord(KeyEvent.KEYCODE_ESCAPE, shift = true)),
             WorldAction.SIT_OR_STAND to listOf(KeyChord(KeyEvent.KEYCODE_S, shift = true, ctrl = true)),
             WorldAction.SIT_ON_GROUND to listOf(KeyChord(KeyEvent.KEYCODE_S, shift = true, alt = true)),
             WorldAction.TOGGLE_VOICE_MUTE to listOf(KeyChord(KeyEvent.KEYCODE_V, alt = true)),
@@ -575,6 +579,8 @@ data class InputAxesState(
     val lookYaw: Float = 0f,
     val lookPitch: Float = 0f,
     val zoomDelta: Float = 0f,
+    val primaryFire: Boolean = false,
+    val rightTriggerPressed: Boolean = false,
     val hardwareActive: Boolean = false,
 )
 
@@ -1267,6 +1273,8 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             lookYaw = lookYaw.coerceIn(-3f, 3f),
             lookPitch = lookPitch.coerceIn(-3f, 3f),
             zoomDelta = zoom.coerceIn(-1f, 1f),
+            primaryFire = WorldAction.PRIMARY_FIRE in heldActions,
+            rightTriggerPressed = r2AxisHeld || KeyEvent.KEYCODE_BUTTON_R2 in digitalHeldPadButtons || rightTrigger >= 0.55f,
             hardwareActive = isHardwareActive,
         )
     }

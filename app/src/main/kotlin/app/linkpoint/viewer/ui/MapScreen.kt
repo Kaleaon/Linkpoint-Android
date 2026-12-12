@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 
 import android.content.ClipData
 import android.graphics.Bitmap
@@ -969,7 +970,7 @@ fun MapScreen(host: ViewerHost) {
                         Text(
                             text = headerTitle,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
@@ -1189,10 +1190,10 @@ fun MapScreen(host: ViewerHost) {
                 }
 
                 // Teleport History (Back / Fwd) + Teleport Home
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
                 ) {
                     ThemedButton(
                         enabled = teleportHistory.canGoBack,
@@ -1224,7 +1225,6 @@ fun MapScreen(host: ViewerHost) {
                         onClick = { host.session.teleportHome() },
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_home_button"),
                         variant = ThemedButtonVariant.OUTLINED,
@@ -1236,10 +1236,10 @@ fun MapScreen(host: ViewerHost) {
                 }
 
                 // World Anchor Actions: Set Home & Bookmark (Create Landmark)
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
                 ) {
                     ThemedButton(
                         onClick = {
@@ -1250,7 +1250,6 @@ fun MapScreen(host: ViewerHost) {
                         },
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_set_home_button"),
                         variant = ThemedButtonVariant.TONAL,
@@ -1277,7 +1276,6 @@ fun MapScreen(host: ViewerHost) {
                         },
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_create_landmark_button"),
                         variant = ThemedButtonVariant.TONAL,

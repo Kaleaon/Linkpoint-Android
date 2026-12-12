@@ -78,6 +78,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
@@ -1457,10 +1459,14 @@ fun LoginScreen(host: ViewerHost) {
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("login_submit_button"),
                     ) {
-                        CrystalLoader(modifier = Modifier.size(18.dp), variant = CrystalLoaderVariant.Inline)
-                        Spacer(Modifier.width(8.dp))
                         val connectingLabel = stringResource(R.string.shell_login_connecting)
-                        Text(if (layout.uppercaseHeaders) connectingLabel.uppercase() else connectingLabel)
+                        LinkpointLoadingState(
+                            layout = LinkpointLoadingLayout.Inline,
+                            size = 18.dp,
+                            label = if (layout.uppercaseHeaders) connectingLabel.uppercase() else connectingLabel,
+                            contentPadding = PaddingValues(0.dp),
+                            labelColor = LocalContentColor.current,
+                        )
                     }
                     ThemedButton(
                         onClick = { host.cancelLogin() },
