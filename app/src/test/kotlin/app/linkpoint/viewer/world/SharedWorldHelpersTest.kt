@@ -13,8 +13,6 @@ import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.SharedWornHudTracker
-import java.io.File
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +24,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.UUID
 
 class SharedWorldHelpersTest {
 
@@ -510,11 +510,14 @@ class SharedWorldHelpersTest {
     fun `both renderers delegate all seven helpers to shared modules without picking drift`() {
         val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val hudControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedHudControlCoordinator.kt")
         val pickingSupport = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedWorldPickingSupport.kt")
+
+        assertTrue("SharedHudControlCoordinator must use SharedWornHudTracker", hudControls.contains("SharedWornHudTracker("))
 
         for ((name, src) in listOf("WorldRenderer" to filament, "GlesWorldRenderer" to gles)) {
             assertTrue("$name must use SharedWorldPickingSupport", src.contains("SharedWorldPickingSupport("))
-            assertTrue("$name must use SharedWornHudTracker", src.contains("SharedWornHudTracker("))
+            assertTrue("$name must use SharedHudControlCoordinator", src.contains("SharedHudControlCoordinator("))
             assertTrue("$name must use SharedSurfaceFrameRateApplier", src.contains("SharedSurfaceFrameRateApplier("))
             assertTrue("$name must use SharedPredictivePreloadCoordinator", src.contains("SharedPredictivePreloadCoordinator("))
             assertTrue("$name must delegate isRiggedMeshObject", src.contains("= pickingSupport.isRiggedMeshObject(o)"))

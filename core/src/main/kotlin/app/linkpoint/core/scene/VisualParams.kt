@@ -217,13 +217,10 @@ private class CompiledActiveParam(
 private class CompiledShapeTable(
     val categories: List<String>,
     val sliders: List<ShapeSliderSpec>,
-    val skinSliders: List<ShapeSliderSpec>,
-    val hairSliders: List<ShapeSliderSpec>,
-    val eyesSliders: List<ShapeSliderSpec>,
-    val clothingSliders: List<ShapeSliderSpec>,
     val defaultBytes: ByteArray,
     val transmittedParamIds: IntArray,
     val wireIndexById: Map<Int, Int>,
+    val wireParamById: Map<Int, WireParamJson>,
     val maleParam: WireParamJson?,
     val activeParams: Array<CompiledActiveParam>,
     val skeletonByParamId: Map<Int, CompiledSkeletonMorph>,
@@ -286,98 +283,115 @@ object VisualParams {
 
     private val table: CompiledShapeTable by lazy { loadTable() }
 
-    private val RAW_SKIN_SLIDERS: List<ShapeSliderSpec> = listOf(
-        ShapeSliderSpec(110, 70, "Skin Color", "Skin Pigment", 0.42f, WearableType.SKIN),
-        ShapeSliderSpec(111, 71, "Rosy Complexion", "Skin Pigment", 0.28f, WearableType.SKIN),
-        ShapeSliderSpec(112, 72, "Body Freckles", "Skin Pigment", 0.15f, WearableType.SKIN),
-        ShapeSliderSpec(108, 68, "Skin Tone Hue", "Skin Pigment", 0.50f, WearableType.SKIN),
-        ShapeSliderSpec(116, 74, "Wrinkles", "Facial Detail", 0.00f, WearableType.SKIN),
-        ShapeSliderSpec(117, 75, "Lipstick", "Facial Detail", 0.00f, WearableType.SKIN),
-        ShapeSliderSpec(118, 76, "Lipgloss", "Facial Detail", 0.00f, WearableType.SKIN),
-        ShapeSliderSpec(119, 77, "Eyeliner", "Facial Detail", 0.00f, WearableType.SKIN),
-        ShapeSliderSpec(120, 78, "Blush", "Facial Detail", 0.00f, WearableType.SKIN),
-    )
-
-    private val RAW_HAIR_SLIDERS: List<ShapeSliderSpec> = listOf(
-        ShapeSliderSpec(113, 80, "Blonde Hair", "Hair Color", 0.25f, WearableType.HAIR),
-        ShapeSliderSpec(114, 81, "Red Hair", "Hair Color", 0.15f, WearableType.HAIR),
-        ShapeSliderSpec(115, 82, "White Hair", "Hair Color", 0.00f, WearableType.HAIR),
-        ShapeSliderSpec(130, 84, "Hair Volume", "Hair Style", 0.50f, WearableType.HAIR),
-        ShapeSliderSpec(131, 85, "Hair Front Length", "Hair Style", 0.50f, WearableType.HAIR),
-        ShapeSliderSpec(132, 86, "Hair Back Length", "Hair Style", 0.50f, WearableType.HAIR),
-        ShapeSliderSpec(133, 87, "Hair Thickness", "Hair Style", 0.50f, WearableType.HAIR),
-        ShapeSliderSpec(134, 88, "Eyebrow Density", "Eyebrows", 0.50f, WearableType.HAIR),
-    )
-
-    private val RAW_EYES_SLIDERS: List<ShapeSliderSpec> = listOf(
-        ShapeSliderSpec(98, 62, "Eye Color", "Eye Pigment", 0.50f, WearableType.EYES),
-        ShapeSliderSpec(99, 63, "Eye Lightness", "Eye Pigment", 0.50f, WearableType.EYES),
-    )
-
-    private val RAW_CLOTHING_SLIDERS: List<ShapeSliderSpec> = listOf(
-        // Shirt
-        ShapeSliderSpec(600, 120, "Sleeve Length", "Shirt Fit", 0.50f, WearableType.SHIRT),
-        ShapeSliderSpec(601, 121, "Bottom Length", "Shirt Fit", 0.50f, WearableType.SHIRT),
-        ShapeSliderSpec(602, 122, "Collar Front", "Shirt Fit", 0.20f, WearableType.SHIRT),
-        ShapeSliderSpec(603, 123, "Collar Back", "Shirt Fit", 0.15f, WearableType.SHIRT),
-        ShapeSliderSpec(800, 124, "Tint Red", "Color Tint", 1.00f, WearableType.SHIRT),
-        ShapeSliderSpec(801, 125, "Tint Green", "Color Tint", 1.00f, WearableType.SHIRT),
-        ShapeSliderSpec(802, 126, "Tint Blue", "Color Tint", 1.00f, WearableType.SHIRT),
-        // Pants
-        ShapeSliderSpec(615, 128, "Pants Length", "Pants Fit", 0.85f, WearableType.PANTS),
-        ShapeSliderSpec(616, 129, "Waist Height", "Pants Fit", 0.50f, WearableType.PANTS),
-        ShapeSliderSpec(617, 130, "Loose Fit", "Pants Fit", 0.25f, WearableType.PANTS),
-        // Shoes
-        ShapeSliderSpec(654, 132, "Shoe Height", "Shoes Fit", 0.30f, WearableType.SHOES),
-        ShapeSliderSpec(198, 133, "Heel Height", "Shoes Fit", 0.00f, WearableType.SHOES),
-        ShapeSliderSpec(503, 134, "Platform Height", "Shoes Fit", 0.00f, WearableType.SHOES),
-        // Socks
-        ShapeSliderSpec(656, 136, "Socks Length", "Socks Fit", 0.40f, WearableType.SOCKS),
-        // Jacket
-        ShapeSliderSpec(678, 138, "Jacket Length", "Jacket Fit", 0.65f, WearableType.JACKET),
-        ShapeSliderSpec(674, 139, "Sleeve Length", "Jacket Fit", 0.85f, WearableType.JACKET),
-        ShapeSliderSpec(675, 140, "Collar Front", "Jacket Fit", 0.25f, WearableType.JACKET),
-        ShapeSliderSpec(676, 141, "Collar Back", "Jacket Fit", 0.20f, WearableType.JACKET),
-        // Gloves
-        ShapeSliderSpec(667, 143, "Glove Length", "Gloves Fit", 0.50f, WearableType.GLOVES),
-        ShapeSliderSpec(668, 144, "Finger Length", "Gloves Fit", 1.00f, WearableType.GLOVES),
-        // Undershirt
-        ShapeSliderSpec(604, 146, "Sleeve Length", "Undershirt Fit", 0.35f, WearableType.UNDERSHIRT),
-        ShapeSliderSpec(605, 147, "Bottom Length", "Undershirt Fit", 0.50f, WearableType.UNDERSHIRT),
-        ShapeSliderSpec(606, 148, "Collar Front", "Undershirt Fit", 0.25f, WearableType.UNDERSHIRT),
-        // Underpants
-        ShapeSliderSpec(619, 150, "Underpants Length", "Underpants Fit", 0.30f, WearableType.UNDERPANTS),
-        ShapeSliderSpec(620, 151, "Waist Height", "Underpants Fit", 0.45f, WearableType.UNDERPANTS),
-        // Skirt
-        ShapeSliderSpec(843, 153, "Skirt Length", "Skirt Fit", 0.55f, WearableType.SKIRT),
-        ShapeSliderSpec(844, 154, "Slit Front", "Skirt Fit", 0.00f, WearableType.SKIRT),
-        ShapeSliderSpec(845, 155, "Slit Back", "Skirt Fit", 0.00f, WearableType.SKIRT),
-        ShapeSliderSpec(848, 156, "Poofiness", "Skirt Fit", 0.20f, WearableType.SKIRT),
-        // Tattoo
-        ShapeSliderSpec(1071, 160, "Tint Red", "Tattoo Tint", 1.00f, WearableType.TATTOO),
-        ShapeSliderSpec(1072, 161, "Tint Green", "Tattoo Tint", 1.00f, WearableType.TATTOO),
-        ShapeSliderSpec(1073, 162, "Tint Blue", "Tattoo Tint", 1.00f, WearableType.TATTOO),
-        // Universal BoM
-        ShapeSliderSpec(1200, 166, "Tint Red", "Universal Tint", 1.00f, WearableType.UNIVERSAL),
-        ShapeSliderSpec(1201, 167, "Tint Green", "Universal Tint", 1.00f, WearableType.UNIVERSAL),
-        ShapeSliderSpec(1202, 168, "Tint Blue", "Universal Tint", 1.00f, WearableType.UNIVERSAL),
-        // Physics
-        ShapeSliderSpec(1055, 170, "Breast Buoyancy", "Physics", 0.50f, WearableType.PHYSICS),
-        ShapeSliderSpec(1056, 171, "Breast Bounce", "Physics", 0.35f, WearableType.PHYSICS),
-        ShapeSliderSpec(1059, 172, "Butt Bounce", "Physics", 0.30f, WearableType.PHYSICS),
-    )
+    private fun nonShapeSlider(
+        id: Int,
+        label: String,
+        category: String,
+        defaultNormalized: Float,
+        wearableType: WearableType,
+    ): ShapeSliderSpec {
+        val wp = table.wireParamById[id]
+        return ShapeSliderSpec(
+            id = id,
+            paramIndex = wp?.wireIndex ?: -1,
+            label = label,
+            category = category,
+            defaultNormalized = defaultNormalized,
+            wearableType = wearableType,
+            sex = wp?.sex,
+            wearableParamId = id,
+            valueMin = wp?.min ?: 0f,
+            valueMax = wp?.max ?: 1f,
+        )
+    }
 
     /** Curated Skin wearable sliders (`avatar_lad.xml` Skin Pigment & Facial Detail params). */
-    val SKIN_SLIDERS: List<ShapeSliderSpec> get() = table.skinSliders
+    val SKIN_SLIDERS: List<ShapeSliderSpec> by lazy {
+        listOf(
+            nonShapeSlider(110, "Skin Color", "Skin Pigment", 0.42f, WearableType.SKIN),
+            nonShapeSlider(111, "Rosy Complexion", "Skin Pigment", 0.28f, WearableType.SKIN),
+            nonShapeSlider(112, "Body Freckles", "Skin Pigment", 0.15f, WearableType.SKIN),
+            nonShapeSlider(108, "Skin Tone Hue", "Skin Pigment", 0.50f, WearableType.SKIN),
+            nonShapeSlider(116, "Wrinkles", "Facial Detail", 0.00f, WearableType.SKIN),
+            nonShapeSlider(117, "Lipstick", "Facial Detail", 0.00f, WearableType.SKIN),
+            nonShapeSlider(118, "Lipgloss", "Facial Detail", 0.00f, WearableType.SKIN),
+            nonShapeSlider(119, "Eyeliner", "Facial Detail", 0.00f, WearableType.SKIN),
+            nonShapeSlider(120, "Blush", "Facial Detail", 0.00f, WearableType.SKIN),
+        )
+    }
 
     /** Curated Hair wearable sliders (`avatar_lad.xml` Hair Color & Style params). */
-    val HAIR_SLIDERS: List<ShapeSliderSpec> get() = table.hairSliders
+    val HAIR_SLIDERS: List<ShapeSliderSpec> by lazy {
+        listOf(
+            nonShapeSlider(113, "Blonde Hair", "Hair Color", 0.25f, WearableType.HAIR),
+            nonShapeSlider(114, "Red Hair", "Hair Color", 0.15f, WearableType.HAIR),
+            nonShapeSlider(115, "White Hair", "Hair Color", 0.00f, WearableType.HAIR),
+            nonShapeSlider(130, "Hair Volume", "Hair Style", 0.50f, WearableType.HAIR),
+            nonShapeSlider(131, "Hair Front Length", "Hair Style", 0.50f, WearableType.HAIR),
+            nonShapeSlider(132, "Hair Back Length", "Hair Style", 0.50f, WearableType.HAIR),
+            nonShapeSlider(133, "Hair Thickness", "Hair Style", 0.50f, WearableType.HAIR),
+            nonShapeSlider(134, "Eyebrow Density", "Eyebrows", 0.50f, WearableType.HAIR),
+        )
+    }
 
     /** Curated Eyes wearable sliders (`avatar_lad.xml` Eye Color & Lightness params). */
-    val EYES_SLIDERS: List<ShapeSliderSpec> get() = table.eyesSliders
+    val EYES_SLIDERS: List<ShapeSliderSpec> by lazy {
+        listOf(
+            nonShapeSlider(98, "Eye Color", "Eye Pigment", 0.50f, WearableType.EYES),
+            nonShapeSlider(99, "Eye Lightness", "Eye Pigment", 0.50f, WearableType.EYES),
+        )
+    }
 
     /** Curated Clothing & BoM layer sliders grouped by wearable type. */
-    val CLOTHING_SLIDERS: List<ShapeSliderSpec> get() = table.clothingSliders
+    val CLOTHING_SLIDERS: List<ShapeSliderSpec> by lazy {
+        listOf(
+            // Shirt
+            nonShapeSlider(600, "Sleeve Length", "Shirt Fit", 0.50f, WearableType.SHIRT),
+            nonShapeSlider(601, "Bottom Length", "Shirt Fit", 0.50f, WearableType.SHIRT),
+            nonShapeSlider(602, "Collar Front", "Shirt Fit", 0.20f, WearableType.SHIRT),
+            nonShapeSlider(603, "Collar Back", "Shirt Fit", 0.15f, WearableType.SHIRT),
+            nonShapeSlider(800, "Tint Red", "Color Tint", 1.00f, WearableType.SHIRT),
+            nonShapeSlider(801, "Tint Green", "Color Tint", 1.00f, WearableType.SHIRT),
+            nonShapeSlider(802, "Tint Blue", "Color Tint", 1.00f, WearableType.SHIRT),
+            // Pants
+            nonShapeSlider(615, "Pants Length", "Pants Fit", 0.85f, WearableType.PANTS),
+            nonShapeSlider(616, "Waist Height", "Pants Fit", 0.50f, WearableType.PANTS),
+            nonShapeSlider(617, "Loose Fit", "Pants Fit", 0.25f, WearableType.PANTS),
+            // Shoes
+            nonShapeSlider(654, "Shoe Height", "Shoes Fit", 0.30f, WearableType.SHOES),
+            nonShapeSlider(198, "Heel Height", "Shoes Fit", 0.00f, WearableType.SHOES),
+            nonShapeSlider(503, "Platform Height", "Shoes Fit", 0.00f, WearableType.SHOES),
+            // Jacket
+            nonShapeSlider(674, "Sleeve Length", "Jacket Fit", 0.85f, WearableType.JACKET),
+            // Gloves
+            nonShapeSlider(667, "Glove Length", "Gloves Fit", 0.50f, WearableType.GLOVES),
+            nonShapeSlider(668, "Finger Length", "Gloves Fit", 1.00f, WearableType.GLOVES),
+            // Undershirt
+            nonShapeSlider(604, "Sleeve Length", "Undershirt Fit", 0.35f, WearableType.UNDERSHIRT),
+            nonShapeSlider(605, "Bottom Length", "Undershirt Fit", 0.50f, WearableType.UNDERSHIRT),
+            nonShapeSlider(606, "Collar Front", "Undershirt Fit", 0.25f, WearableType.UNDERSHIRT),
+            // Underpants
+            nonShapeSlider(619, "Underpants Length", "Underpants Fit", 0.30f, WearableType.UNDERPANTS),
+            nonShapeSlider(620, "Waist Height", "Underpants Fit", 0.45f, WearableType.UNDERPANTS),
+            // Skirt
+            nonShapeSlider(843, "Skirt Length", "Skirt Fit", 0.55f, WearableType.SKIRT),
+            nonShapeSlider(844, "Slit Front", "Skirt Fit", 0.00f, WearableType.SKIRT),
+            nonShapeSlider(845, "Slit Back", "Skirt Fit", 0.00f, WearableType.SKIRT),
+            nonShapeSlider(848, "Poofiness", "Skirt Fit", 0.20f, WearableType.SKIRT),
+            // Tattoo
+            nonShapeSlider(1071, "Tint Red", "Tattoo Tint", 1.00f, WearableType.TATTOO),
+            nonShapeSlider(1072, "Tint Green", "Tattoo Tint", 1.00f, WearableType.TATTOO),
+            nonShapeSlider(1073, "Tint Blue", "Tattoo Tint", 1.00f, WearableType.TATTOO),
+            // Universal BoM
+            nonShapeSlider(1200, "Tint Red", "Universal Tint", 1.00f, WearableType.UNIVERSAL),
+            nonShapeSlider(1201, "Tint Green", "Universal Tint", 1.00f, WearableType.UNIVERSAL),
+            nonShapeSlider(1202, "Tint Blue", "Universal Tint", 1.00f, WearableType.UNIVERSAL),
+            // Physics
+            nonShapeSlider(1055, "Breast Buoyancy", "Physics", 0.50f, WearableType.PHYSICS),
+            nonShapeSlider(1056, "Breast Bounce", "Physics", 0.35f, WearableType.PHYSICS),
+            nonShapeSlider(1059, "Butt Bounce", "Physics", 0.30f, WearableType.PHYSICS),
+        )
+    }
 
     /** Combined catalog of all curated sliders across every supported wearable type. */
     val ALL_SLIDERS: List<ShapeSliderSpec> by lazy {
@@ -386,7 +400,7 @@ object VisualParams {
 
     /** Lookup table from `avatar_lad.xml` visual parameter ID to its [ShapeSliderSpec] (shape sliders take precedence on shared IDs). */
     val SLIDER_BY_ID: Map<Int, ShapeSliderSpec> by lazy {
-        LinkedHashMap<Int, ShapeSliderSpec>(ALL_SLIDERS.size).apply {
+        buildMap(ALL_SLIDERS.size) {
             for (spec in ALL_SLIDERS) {
                 putIfAbsent(spec.id, spec)
             }
@@ -397,12 +411,9 @@ object VisualParams {
         ALL_SLIDERS.groupBy { it.wearableType }
     }
 
-    private val SLIDERS_BY_TYPE_AND_ID: Map<WearableType, Map<Int, ShapeSliderSpec>> by lazy {
-        SLIDERS_BY_WEARABLE.mapValues { (_, list) -> list.associateBy { it.id } }
+    private val SLIDERS_BY_WEARABLE_AND_ID: Map<WearableType, Map<Int, ShapeSliderSpec>> by lazy {
+        SLIDERS_BY_WEARABLE.mapValues { (_, specs) -> specs.associateBy { it.id } }
     }
-
-    /** Look up the [ShapeSliderSpec] for [paramId], preferring [wearableType] when supplied. */
-    fun sliderById(paramId: Int, wearableType: WearableType? = null): ShapeSliderSpec? = wearableType?.let { SLIDERS_BY_TYPE_AND_ID[it]?.get(paramId) } ?: SLIDER_BY_ID[paramId]
 
     /** Editable texture entry slots for each wearable type (`LLAvatarAppearanceDefines` TE indices). */
     val TEXTURE_SLOTS_BY_WEARABLE: Map<WearableType, List<WearableTextureSlotSpec>> = mapOf(
@@ -474,6 +485,9 @@ object VisualParams {
 
     /** Return all curated sliders for [wearableType]. */
     fun slidersFor(wearableType: WearableType): List<ShapeSliderSpec> = SLIDERS_BY_WEARABLE[wearableType].orEmpty()
+
+    /** Return the curated slider for [wearableType] matching [paramId], or null if absent. */
+    fun sliderFor(wearableType: WearableType, paramId: Int): ShapeSliderSpec? = SLIDERS_BY_WEARABLE_AND_ID[wearableType]?.get(paramId)
 
     /** Return all curated sliders for [wearableType], grouped by display category in declaration order. */
     fun slidersByCategory(wearableType: WearableType): Map<String, List<ShapeSliderSpec>> = slidersFor(wearableType).groupBy { it.category }
@@ -676,7 +690,9 @@ object VisualParams {
                 visualParams.copyInto(it, endIndex = minOf(visualParams.size, it.size))
             }
         }
-        base[spec.paramIndex] = (normalized.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
+        if (spec.paramIndex in base.indices) {
+            base[spec.paramIndex] = (normalized.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
+        }
         return base
     }
 
@@ -787,14 +803,6 @@ object VisualParams {
                 valueMax = wp?.max ?: 1f,
             )
         }
-        fun hydrateBounds(specs: List<ShapeSliderSpec>): List<ShapeSliderSpec> = specs.map { spec ->
-            val wp = wireById[spec.id]
-            if (wp != null) spec.copy(valueMin = wp.min, valueMax = wp.max) else spec
-        }
-        val skinSliders = hydrateBounds(RAW_SKIN_SLIDERS)
-        val hairSliders = hydrateBounds(RAW_HAIR_SLIDERS)
-        val eyesSliders = hydrateBounds(RAW_EYES_SLIDERS)
-        val clothingSliders = hydrateBounds(RAW_CLOTHING_SLIDERS)
 
         val skelMap = HashMap<Int, CompiledSkeletonMorph>(parsed.skeletonMorphs.size)
         for (sm in parsed.skeletonMorphs) {
@@ -855,13 +863,10 @@ object VisualParams {
         return CompiledShapeTable(
             categories = parsed.categories,
             sliders = sliders,
-            skinSliders = skinSliders,
-            hairSliders = hairSliders,
-            eyesSliders = eyesSliders,
-            clothingSliders = clothingSliders,
             defaultBytes = defaultBytes,
             transmittedParamIds = transmittedParamIds,
             wireIndexById = wireIndexById,
+            wireParamById = wireById,
             maleParam = maleParam,
             activeParams = activeList.toTypedArray(),
             skeletonByParamId = skelMap,

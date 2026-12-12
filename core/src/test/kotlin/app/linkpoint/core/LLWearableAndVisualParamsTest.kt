@@ -318,4 +318,32 @@ class LLWearableAndVisualParamsTest {
             assertEquals("Wearable float mismatch for ${spec.label}", readBack, normBack, 0.005f)
         }
     }
+
+    @Test
+    fun llWearableApplyToVisualParamsNormalizesAlignedBoundsAndPreservesNonWireSliders() {
+        val skinColorSpec = VisualParams.sliderFor(WearableType.SKIN, 110)!!
+        val lipglossSpec = VisualParams.sliderFor(WearableType.SKIN, 118)!!
+        assertEquals(37, skinColorSpec.paramIndex)
+        assertEquals(-1, lipglossSpec.paramIndex)
+        assertEquals(0.1f, skinColorSpec.valueMax, 1e-6f)
+
+        val skin = app.linkpoint.core.scene.LLWearable.createDefault(WearableType.SKIN, "Tone Skin")
+            .withSliderNormalized(skinColorSpec, 0.5f)
+            .withSliderNormalized(lipglossSpec, 0.75f)
+        assertEquals(0.05f, skin.parameters[110]!!, 1e-5f)
+        assertEquals(0.75f, skin.parameters[118]!!, 1e-5f)
+        assertEquals(0.5f, skin.readSliderNormalized(skinColorSpec), 1e-4f)
+        assertEquals(0.75f, skin.readSliderNormalized(lipglossSpec), 1e-4f)
+
+        val base = VisualParams.defaultParams()
+        val applied = skin.applyToVisualParams(base)
+        assertEquals((0.5f * 255f).toInt(), applied[skinColorSpec.paramIndex].toInt() and 0xFF)
+        assertEquals(base[VisualParams.IDX_HEIGHT], applied[VisualParams.IDX_HEIGHT])
+        assertEquals(base[VisualParams.IDX_HAND_SIZE], applied[VisualParams.IDX_HAND_SIZE])
+        assertEquals(base[VisualParams.IDX_LOVE_HANDLES], applied[VisualParams.IDX_LOVE_HANDLES])
+
+        // Non-wire slider must be a safe no-op in writeSlider while remaining serializable in LLWearable.
+        val afterNonWire = VisualParams.writeSlider(applied, lipglossSpec, 1.0f)
+        assertTrue(applied.contentEquals(afterNonWire))
+    }
 }

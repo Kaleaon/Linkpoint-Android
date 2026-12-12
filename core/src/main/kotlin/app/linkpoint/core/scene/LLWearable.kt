@@ -114,9 +114,9 @@ data class LLWearable(
      */
     fun applyToVisualParams(base: ByteArray): ByteArray {
         val out = ensureStandardParamArray(base)
-        val type = wearableType
+        val type = wearableType ?: return out
         for ((paramId, rawValue) in parameters) {
-            val spec = VisualParams.sliderById(paramId, type) ?: continue
+            val spec = VisualParams.sliderFor(type, paramId) ?: continue
             val normalized = VisualParams.wearableFloatToNormalized(spec, rawValue)
             if (spec.paramIndex in out.indices) {
                 out[spec.paramIndex] = (normalized * 255f).toInt().coerceIn(0, 255).toByte()

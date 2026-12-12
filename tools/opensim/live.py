@@ -333,7 +333,7 @@ class OpenSim:
                 self._log_fp = None
 
 def gradle(*args, env=None):
-    return subprocess.call([os.path.join(ROOT, "gradlew"), "--no-daemon", *args], cwd=ROOT, env=dict(os.environ, **(env or {})))
+    return subprocess.call([os.path.join(ROOT, "gradlew"), "--no-daemon", "-Plinkpoint.jvmOnly=true", *args], cwd=ROOT, env=dict(os.environ, **(env or {})))
 
 def oar_asset_ids(path):
     """Ids of assets a .tgz/.oar actually contains (archives often omit assets they reference); cached next to the file."""
