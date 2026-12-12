@@ -277,7 +277,11 @@ class MaterialWriterTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val session = ViewerSession(http = http, scope = scope)
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
         try {
             val login = LoginResult(
                 agentId = sim.agent.toString(),
