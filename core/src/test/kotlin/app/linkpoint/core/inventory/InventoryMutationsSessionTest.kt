@@ -270,7 +270,7 @@ class InventoryMutationsSessionTest {
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, calls = calls)
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
@@ -378,7 +378,7 @@ class InventoryMutationsSessionTest {
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = false, calls = calls)
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
                 assertNull(session.capabilities.value["InventoryAPIv3"])
@@ -439,7 +439,7 @@ class InventoryMutationsSessionTest {
                     calls = CopyOnWriteArrayList(),
                     hiddenInventoryFolders = { hiddenFolders },
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
 
@@ -475,7 +475,7 @@ class InventoryMutationsSessionTest {
                     calls = calls,
                     aisCreatedFolderId = serverFolderId,
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
@@ -544,7 +544,7 @@ class InventoryMutationsSessionTest {
                         aisWebDavStatusOverride = status,
                         calls = calls,
                     )
-                    val session = ViewerSession(http, scope)
+                    val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                     session.connect(buildLogin(sim, "http://sim.test/seed"))
                     eventually { session.capabilities.value["InventoryAPIv3"] }
 
@@ -593,7 +593,7 @@ class InventoryMutationsSessionTest {
                     calls = calls,
                     aisCreatedFolderId = serverFolderId,
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 val loginWithoutCof = buildLogin(sim, "http://sim.test/seed").copy(
                     inventorySkeleton = skeletonFolders().filterNot { it.id == currentOutfitId },
                 )
@@ -641,7 +641,7 @@ class InventoryMutationsSessionTest {
                     calls = calls,
                     aisCreatedFolderId = outfitFolderId,
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
@@ -687,7 +687,7 @@ class InventoryMutationsSessionTest {
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 405, calls = calls)
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
@@ -708,7 +708,7 @@ class InventoryMutationsSessionTest {
                 try {
                     val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                     val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = status, calls = calls)
-                    val session = ViewerSession(http, scope)
+                    val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                     session.connect(buildLogin(sim, "http://sim.test/seed"))
                     eventually { session.capabilities.value["InventoryAPIv3"] }
 
@@ -729,7 +729,7 @@ class InventoryMutationsSessionTest {
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, calls = calls)
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
@@ -777,7 +777,7 @@ class InventoryMutationsSessionTest {
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, calls = calls)
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["ViewerAsset"] }
 
@@ -877,7 +877,7 @@ class InventoryMutationsSessionTest {
                         return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
                     }
                 }
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
@@ -908,7 +908,7 @@ class InventoryMutationsSessionTest {
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 405, calls = calls)
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
@@ -933,7 +933,7 @@ class InventoryMutationsSessionTest {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000ee")
                 val http = buildTestHttp(includeAis = true, calls = calls, aisCreatedFolderId = serverFolderId)
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
@@ -957,7 +957,7 @@ class InventoryMutationsSessionTest {
                 val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, calls = calls)
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 val login = buildLogin(sim, "http://sim.test/seed").copy(
                     inventorySkeleton = skeletonFolders() + InventoryFolder(
                         id = outfitFolderId,
@@ -996,7 +996,7 @@ class InventoryMutationsSessionTest {
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 500, calls = calls)
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
@@ -1037,7 +1037,7 @@ class InventoryMutationsSessionTest {
                             HttpResponse(404, ByteArray(0))
                         }
                 }
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 delay(150)
 
@@ -1098,7 +1098,7 @@ class InventoryMutationsSessionTest {
                             else -> HttpResponse(404, ByteArray(0))
                         }
                 }
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
 
@@ -1164,7 +1164,7 @@ class InventoryMutationsSessionTest {
                         return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
                     }
                 }
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
@@ -1193,7 +1193,7 @@ class InventoryMutationsSessionTest {
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 405, calls = calls)
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
@@ -1223,13 +1223,13 @@ class InventoryMutationsSessionTest {
                 udpPort = 0,
             ).use { server ->
                 server.start()
-                val http = app.linkpoint.core.net.UrlConnectionHttp()
+                val http = app.linkpoint.core.net.UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 val grid = app.linkpoint.core.login.Grid("local", "Local Region", server.endpoint.loginUrl)
                 val login = app.linkpoint.core.login.LoginClient.login(
                     http,
                     app.linkpoint.core.login.LoginRequest(grid, "Ada Resident", "local", deviceId = "test-device"),
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
 
@@ -1277,7 +1277,7 @@ class InventoryMutationsSessionTest {
                 val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, calls = calls)
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 val login = buildLogin(sim, "http://sim.test/seed").copy(
                     inventorySkeleton = skeletonFolders() + InventoryFolder(
                         id = outfitFolderId,
