@@ -71,9 +71,9 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 @Composable
 fun AreaSearchPanel(
     host: ViewerHost,
+    modifier: Modifier = Modifier,
     onFocusTarget: (Vec3) -> Unit = { host.focusCameraTarget.value = it },
     onClose: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     val session = host.session
     val activeBeacon by host.activeBeacon.collectAsState()
@@ -85,7 +85,7 @@ fun AreaSearchPanel(
 
     // Prefetch missing object names so rows resolve from placeholders to real names.
     LaunchedEffect(Unit) {
-        runCatching {
+        val _ = runCatching {
             session.prefetchMissingObjectNames { remaining -> resolvingCount = remaining }
         }
         resolvingCount = 0

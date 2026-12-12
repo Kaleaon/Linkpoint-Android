@@ -137,6 +137,7 @@ internal fun resolvePhototoolsBackendCapability(
 fun PhototoolsDrawer(
     host: ViewerHost,
     cameraRig: CameraRig?,
+    modifier: Modifier = Modifier,
     capturing: Boolean = false,
     captureStatus: String? = null,
     selectedFormat: SnapshotFormat = SnapshotFormat.JPEG,
@@ -150,7 +151,6 @@ fun PhototoolsDrawer(
     onHideHud: () -> Unit = {},
     onCameraChanged: () -> Unit = {},
     onClose: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     val bookmarks by host.cameraBookmarks.collectAsState()
     val auroraSettings by host.auroraSettings.collectAsState()
