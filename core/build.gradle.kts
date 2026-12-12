@@ -32,9 +32,11 @@ dependencies {
 
 tasks.test {
     useJUnit()
-    maxHeapSize = "2g"
-    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
-    timeout.set(Duration.ofMinutes(5))
+    maxHeapSize = "4g"
+    // Serial: OpenSim live tests share one simulator and avatar account;
+    // parallel forks log in concurrently and fail with LoginFailure.
+    maxParallelForks = 1
+    timeout.set(Duration.ofMinutes(20))
     testLogging {
         events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
         exceptionFormat = TestExceptionFormat.FULL
