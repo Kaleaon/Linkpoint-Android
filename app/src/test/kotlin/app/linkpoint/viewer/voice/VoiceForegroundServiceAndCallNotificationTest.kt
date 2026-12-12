@@ -216,4 +216,81 @@ class VoiceForegroundServiceAndCallNotificationTest {
         assertTrue("VoiceCallActionReceiver must be declared in AndroidManifest.xml", receiverFound)
         assertEquals("false", receiverExported)
     }
+
+    @Test
+    fun `incoming call Accept action uses Activity PendingIntent targeting MainActivity while Reject, Mute, and Hang Up remain broadcasts`() {
+        val notifSrc = File(
+            repoRoot(),
+            "app/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallNotifications.kt",
+        ).readText()
+        val serviceSrc = File(
+            repoRoot(),
+            "app/src/main/kotlin/app/linkpoint/viewer/ViewerService.kt",
+        ).readText()
+
+        val acceptFn = notifSrc.substringAfter("fun acceptIncomingCallPendingIntent(")
+            .substringBefore("fun actionBroadcastPendingIntent(")
+        assertTrue("Accept PendingIntent must target MainActivity", acceptFn.contains("Intent(context, MainActivity::class.java)"))
+        assertTrue("Accept PendingIntent must set ACTION_ACCEPT_INCOMING_CALL", acceptFn.contains("action = ACTION_ACCEPT_INCOMING_CALL"))
+        assertTrue("Accept PendingIntent must attach EXTRA_CALL_ID", acceptFn.contains("putExtra(EXTRA_CALL_ID, callId)"))
+        assertTrue(
+            "Accept PendingIntent must use SINGLE_TOP | CLEAR_TOP",
+            acceptFn.contains("Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP"),
+        )
+        assertTrue("Accept PendingIntent must use PendingIntent.getActivity", acceptFn.contains("PendingIntent.getActivity("))
+
+        val buildIncomingFn = notifSrc.substringAfter("fun buildIncomingCallNotification(")
+            .substringBefore("fun showIncomingCall(")
+        assertTrue("Incoming call Accept action must use acceptIncomingCallPendingIntent", buildIncomingFn.contains("acceptIncomingCallPendingIntent("))
+        assertTrue("Incoming call Reject action must remain on actionBroadcastPendingIntent", buildIncomingFn.contains("ACTION_REJECT_INCOMING_CALL"))
+        assertTrue("Active call Mute action must remain on actionBroadcastPendingIntent", serviceSrc.contains("actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_TOGGLE_MUTE)"))
+        assertTrue("Active call Hang Up action must remain on actionBroadcastPendingIntent", serviceSrc.contains("actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_HANG_UP)"))
+    }
+
+    @Test
+    fun `MainActivity voice call accept coordinator ensures foreground eligibility before accepting on cold and warm starts`() {
+        val events = mutableListOf<String>()
+        val tracker = app.linkpoint.viewer.SessionLifecycleTracker(
+            initialVisibleCount = 0,
+            onTransition = { visible -> events += "foreground:$visible" },
+        )
+        val coordinator = app.linkpoint.viewer.IncomingVoiceCallAcceptCoordinator(
+            dismissIncomingNotification = { events += "dismiss" },
+            openVoiceCallUi = { events += "open_ui" },
+            acceptIncomingVoiceCall = { callId ->
+                assertTrue("appInForeground must be true before accepting voice call", tracker.appInForeground.value)
+                events += "accept:$callId"
+            },
+        )
+
+        // Cold start: onCreate handles ACTION_ACCEPT_INCOMING_CALL before onStart.
+        coordinator.onAcceptIntent("call-cold")
+        assertEquals(listOf("dismiss", "open_ui"), events)
+
+        // onStart runs host.onActivityStarted() first, then coordinator.onActivityStarted().
+        tracker.onActivityStarted()
+        coordinator.onActivityStarted()
+        assertEquals(listOf("dismiss", "open_ui", "foreground:true", "accept:call-cold"), events)
+
+        // Warm start while already in foreground: onNewIntent accepts immediately.
+        events.clear()
+        coordinator.onAcceptIntent("call-warm")
+        assertEquals(listOf("dismiss", "open_ui", "accept:call-warm"), events)
+
+        // Backgrounded warm start: onStop -> onNewIntent before onStart -> onStart.
+        events.clear()
+        coordinator.onActivityStopped()
+        tracker.onActivityStopped()
+        coordinator.onAcceptIntent(null)
+        assertEquals(listOf("foreground:false", "dismiss", "open_ui"), events)
+
+        tracker.onActivityStarted()
+        coordinator.onActivityStarted()
+        assertEquals(listOf("foreground:false", "dismiss", "open_ui", "foreground:true", "accept:null"), events)
+
+        // Subsequent start must not replay already-consumed accept.
+        events.clear()
+        coordinator.onActivityStarted()
+        assertTrue(events.isEmpty())
+    }
 }
