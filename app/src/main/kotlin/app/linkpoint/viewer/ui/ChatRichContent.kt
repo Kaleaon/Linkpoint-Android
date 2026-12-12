@@ -59,6 +59,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import java.util.UUID
 
@@ -260,13 +261,10 @@ internal fun LandmarkCard(
     val cs = MaterialTheme.colorScheme
     var saved by remember(destination) { mutableStateOf(false) }
 
-    Surface(
+    ThemedCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_landmark_card"),
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerHigh,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
     ) {
         Column(
             modifier = Modifier
@@ -382,13 +380,11 @@ internal fun LureCard(
     val subtitle = embeddedDest?.toDisplayLabel()
         ?: stringResource(R.string.social_chat_lure_from, lure.fromName.ifBlank { "Resident" })
 
-    Surface(
+    ThemedCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_lure_card_${lure.id}"),
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.5.dp, cs.secondary),
+        accentBarColor = cs.secondary,
     ) {
         Column(
             modifier = Modifier
@@ -623,9 +619,13 @@ internal fun GroupRosterPanel(
             ) {
                 items(participants, key = { it.id }) { p ->
                     val statusParts = buildList {
-                        if (p.isSelf) add("You")
-                        else if (p.isNearby) add("Nearby")
-                        else if (p.isOnline) add("Online")
+                        if (p.isSelf) {
+                            add("You")
+                        } else if (p.isNearby) {
+                            add("Nearby")
+                        } else if (p.isOnline) {
+                            add("Online")
+                        }
                         if (p.isFriend) add("Friend")
                         if (p.isSavedContact && !p.isFriend) add("Contact")
                         if (p.isBlocked) add("Blocked")
