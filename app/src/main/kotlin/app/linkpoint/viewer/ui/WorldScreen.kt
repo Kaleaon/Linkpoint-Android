@@ -1116,7 +1116,7 @@ fun WorldScreen(
                             android.Manifest.permission.RECORD_AUDIO,
                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
-                            launch { runCatching { voice.rejoinActiveWithMicrophone() } }
+                            launch { val _ = runCatching { voice.rejoinActiveWithMicrophone() } }
                         } else {
                             activeTool = ActiveWorldTool.VOICE_MIXER
                         }

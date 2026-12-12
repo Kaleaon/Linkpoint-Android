@@ -924,30 +924,42 @@ object Messages {
         val description: String = "",
     )
 
-    /** Attach a single inventory object to an attachment point (RezSingleAttachmentFromInv, Low 395). */
+    /**
+     * Attach a single inventory object to an attachment point (`RezSingleAttachmentFromInv`, Low 395).
+     * When [append] is true (or [ATTACHMENT_ADD_FLAG] is already set in [attachmentPt]), bit `0x80`
+     * is set on `AttachmentPt` so the simulator appends without replacing existing attachments on that point.
+     */
     fun rezSingleAttachmentFromInv(
         agentId: UUID,
         sessionId: UUID,
         itemId: UUID,
         ownerId: UUID = agentId,
         attachmentPt: Int = 0,
+        append: Boolean = false,
+        itemFlags: Int = 0,
+        groupMask: Long = 0L,
+        everyoneMask: Long = 0L,
+        nextOwnerMask: Long = 0L,
         name: String = "",
         description: String = "",
-    ): Outgoing = Outgoing(
-        Msg.RezSingleAttachmentFromInv,
-        agentData(agentId, sessionId)
-            .uuid(itemId)
-            .uuid(ownerId)
-            .u8(attachmentPt and 0xFF)
-            .u32(0) // ItemFlags
-            .u32(0) // GroupMask
-            .u32(0) // EveryoneMask
-            .u32(0) // NextOwnerMask
-            .str1(truncateUtf8Bytes(name, 254))
-            .str1(truncateUtf8Bytes(description, 254))
-            .toByteArray(),
-        true,
-    )
+    ): Outgoing {
+        val wireAttachmentPt = (attachmentPt and 0xFF) or (if (append) 0x80 else 0)
+        return Outgoing(
+            Msg.RezSingleAttachmentFromInv,
+            agentData(agentId, sessionId)
+                .uuid(itemId)
+                .uuid(ownerId)
+                .u8(wireAttachmentPt)
+                .u32(itemFlags.toLong() and 0xFFFFFFFFL) // ItemFlags
+                .u32(groupMask and 0xFFFFFFFFL) // GroupMask
+                .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
+                .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
+                .str1(truncateUtf8Bytes(name, 254))
+                .str1(truncateUtf8Bytes(description, 254))
+                .toByteArray(),
+            true,
+        )
+    }
 
     /**
      * Attach multiple inventory objects in a single packet (`RezMultipleAttachmentsFromInv`, Low 396).
