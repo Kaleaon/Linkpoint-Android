@@ -31,6 +31,8 @@ class SharedAvatarPoseCoordinator(
         val animPlayer: AnimationPlayer = AnimationPlayer(),
         var cachedVisualParams: ByteArray? = null,
         var cachedParamsHash: Int = 0,
+        var cachedHoverZ: Float = 0f,
+        var cachedScaleZ: Float = 0f,
         var shapeMorph: AvatarShapeMorph = AvatarShapeMorph.IDENTITY,
         var complexity: AvatarComplexityReport? = null,
         var jellyDolled: Boolean = false,
@@ -353,11 +355,13 @@ class SharedAvatarPoseCoordinator(
             val overrides = avatarJointOverrides[o.localId].orEmpty()
             val indexedOverrides = IndexedJointPosOverrides.fromMap(overrides)
             val poser = if (isSelf) selfPoserOverrides else emptyMap()
+            val hoverZ = appState?.hoverHeight?.z ?: 0f
+            val scaleZ = o.scale.z
             val workspace = AvatarPoseWorkspace()
             val pose = AvatarRig.computePoseInto(
                 workspace = workspace,
-                avatarScaleZ = o.scale.z,
-                hoverZ = appState?.hoverHeight?.z ?: 0f,
+                avatarScaleZ = scaleZ,
+                hoverZ = hoverZ,
                 motion = motion,
                 phaseSeconds = 0f,
                 blendedPose = blended,
@@ -381,6 +385,8 @@ class SharedAvatarPoseCoordinator(
                 animPlayer = player,
                 cachedVisualParams = vpBytes,
                 cachedParamsHash = vpBytes.contentHashCode(),
+                cachedHoverZ = hoverZ,
+                cachedScaleZ = scaleZ,
                 shapeMorph = morph,
                 complexity = report,
                 jellyDolled = report.isJellyDoll,
@@ -460,6 +466,18 @@ class SharedAvatarPoseCoordinator(
                 }
             }
 
+            val hoverZ = appState?.hoverHeight?.z ?: 0f
+            val hoverChanged = abs(hoverZ - existing.cachedHoverZ) > 1e-4f
+            if (hoverChanged) {
+                existing.cachedHoverZ = hoverZ
+            }
+
+            val scaleZ = o.scale.z
+            val scaleChanged = abs(scaleZ - existing.cachedScaleZ) > 1e-4f
+            if (scaleChanged) {
+                existing.cachedScaleZ = scaleZ
+            }
+
             val activeAnimIds = appState?.animations.orEmpty()
             val rawMotion = AvatarAnimations.classify(activeAnimIds, existing.speedMps)
             val motion = resolveSeatedMotion(o, rawMotion)
@@ -489,7 +507,7 @@ class SharedAvatarPoseCoordinator(
                 else -> baseCadence
             }
 
-            if (motionChanged || morphChanged || planeChanged || existing.overridesDirty || nowNanos - existing.lastSkinNanos >= cadence) {
+            if (motionChanged || morphChanged || hoverChanged || scaleChanged || planeChanged || existing.overridesDirty || nowNanos - existing.lastSkinNanos >= cadence) {
                 existing.overridesDirty = false
                 val procedural = if (animFetcher != null && hasCustomAnims) {
                     AvatarRig.proceduralLocalRotations(motion, existing.phaseSeconds)
@@ -509,8 +527,8 @@ class SharedAvatarPoseCoordinator(
                 val poser = if (isSelf) selfPoserOverrides else emptyMap()
                 existing.pose = AvatarRig.computePoseInto(
                     workspace = existing.poseWorkspace,
-                    avatarScaleZ = o.scale.z,
-                    hoverZ = appState?.hoverHeight?.z ?: 0f,
+                    avatarScaleZ = scaleZ,
+                    hoverZ = hoverZ,
                     motion = motion,
                     phaseSeconds = existing.phaseSeconds,
                     blendedPose = blended,
