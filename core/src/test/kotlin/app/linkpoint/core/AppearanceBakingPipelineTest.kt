@@ -105,6 +105,15 @@ class AppearanceBakingPipelineTest {
                             zero = true,
                         )
                     }
+                    Msg.AgentWearablesRequest -> {
+                        send(
+                            Outgoing(
+                                Msg.AgentWearablesUpdate,
+                                WireWriter().uuid(agent).uuid(sessionId).u32(1L).u8(0).toByteArray(),
+                                true,
+                            ),
+                        )
+                    }
                     Msg.AgentWearablesUpdate -> {
                         wearablesUpdatesSentByClient += p.sequence
                     }
@@ -428,7 +437,7 @@ class AppearanceBakingPipelineTest {
 
         BakingFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(http, scope)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, cofVersion = 1))
                 injectCaps(
@@ -446,7 +455,7 @@ class AppearanceBakingPipelineTest {
 
                 // Wear a shirt -> AISv3 bumps COF version to 11 -> UpdateAvatarAppearance receives cof_version = 11
                 val shirt = InventoryItem(UUID.randomUUID(), rootId, "SSA Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
-                assertTrue(session.wearItem(shirt))
+                waitUntil { session.wearItem(shirt) }
                 waitUntil { ssaCalls.isNotEmpty() }
 
                 assertEquals(11, session.inventory.value.folders[cofId]?.version)
@@ -537,7 +546,7 @@ class AppearanceBakingPipelineTest {
             },
         ).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(http, scope)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
                 injectCaps(
@@ -552,10 +561,10 @@ class AppearanceBakingPipelineTest {
 
                 val skin = InventoryItem(UUID.randomUUID(), rootId, "Base Skin", 13, 18, "", skinAssetId, flags = WearableType.SKIN.code)
                 val shirt = InventoryItem(UUID.randomUUID(), rootId, "Red Legacy Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
-                assertTrue(session.wearItem(skin))
+                waitUntil { session.wearItem(skin) }
                 assertTrue(session.wearItem(shirt))
 
-                waitUntil(timeoutMs = 5_000) { sim.appearancePackets.isNotEmpty() }
+                waitUntil(timeoutMs = 5_000) { sim.appearancePackets.any { it.wearableData.isNotEmpty() } }
 
                 assertTrue("Legacy grid must send AgentCachedTexture", sim.cachedTextureQueries.isNotEmpty())
                 assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdatesSentByClient.isEmpty())

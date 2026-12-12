@@ -127,7 +127,7 @@ class HttpResponseCapTest {
             }
             server.start()
             val base = "http://127.0.0.1:${server.address.port}"
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
 
             // Within cap succeeds
             val okRes = http.get("$base/ok-fixed", maxResponseBytes = 40 * 1024)
@@ -160,7 +160,7 @@ class HttpResponseCapTest {
 
     @Test
     fun rawSocketRequestEnforcesBodyHeaderErrorAndChunkedCaps() = runBlocking {
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
 
         suspend fun withRawServer(rawResponse: ByteArray, block: suspend (String) -> Unit) {
             ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
@@ -301,7 +301,7 @@ class HttpResponseCapTest {
             try {
                 val capUrl = "http://127.0.0.1:${server.address.port}/asset"
                 val fetcher = SoundFetcher(
-                    http = UrlConnectionHttp(),
+                    http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL),
                     scope = scope,
                     capability = { capUrl },
                     maxBytesPerSound = 32 * 1024,

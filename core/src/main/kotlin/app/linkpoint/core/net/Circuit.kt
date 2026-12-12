@@ -2,7 +2,6 @@ package app.linkpoint.core.net
 
 import java.net.DatagramPacket
 import java.net.DatagramSocket
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -24,13 +23,20 @@ class Received(val id: Int, val body: ByteArray)
  * One UDP circuit to a simulator: sequence numbers, reliable delivery (acks and resends), ping
  * replies and duplicate suppression. Decoding of the messages themselves is left to the caller.
  */
-class Circuit(
+class Circuit @JvmOverloads constructor(
     private val scope: CoroutineScope,
     val remote: InetSocketAddress,
     private val resendIntervalMs: Long = 1_000,
     private val maxResends: Int = 5,
     private val ackIntervalMs: Long = 200,
+    endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
 ) {
+    init {
+        val addr = remote.address
+            ?: throw EndpointBlockedException("Unresolved UDP circuit address: ${remote.hostString}")
+        endpointPolicy.validateAddress(addr, remote.hostString)
+    }
+
     private val socketLock = Any()
     @Volatile private var socket = DatagramSocket().apply { soTimeout = 500 }
     private val sequence = AtomicInteger(0)
@@ -42,6 +48,16 @@ class Circuit(
     private val jobs = ArrayList<Job>()
     @Volatile private var closed = false
     @Volatile var lastReceivedAt: Long = System.currentTimeMillis(); private set
+
+    /**
+     * When a datagram last arrived on the *current* socket (0 = none yet). [rebind] resets
+     * this, and a datagram received on the pre-rebind socket never stamps it, so a handover
+     * probe can tell "the simulator answered on the new socket" apart from a stale
+     * pre-handover datagram that was only processed after the rebind. The stamp/reset pair
+     * is serialized on [socketLock] against the socket swap, so the distinction is exact
+     * rather than a wall-clock comparison against a baseline captured before the rebind.
+     */
+    @Volatile var lastReceivedOnCurrentSocketAt: Long = 0L; private set
 
     private val _messages = MutableSharedFlow<Received>(extraBufferCapacity = 512, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val messages: SharedFlow<Received> = _messages
@@ -72,6 +88,7 @@ class Circuit(
             val fresh = DatagramSocket().apply { soTimeout = 500 }
             old = socket
             socket = fresh
+            lastReceivedOnCurrentSocketAt = 0L
         }
         runCatching { old.close() }.getOrNull()
         val now = System.currentTimeMillis()
@@ -119,7 +136,13 @@ class Circuit(
             try { s.receive(dp) } catch (_: java.net.SocketTimeoutException) { continue } catch (_: java.io.IOException) { if (closed) return else continue }
             // Only accept datagrams from the simulator this circuit talks to.
             if (dp.address != remote.address || dp.port != remote.port) continue
-            lastReceivedAt = System.currentTimeMillis()
+            val receivedAt = System.currentTimeMillis()
+            lastReceivedAt = receivedAt
+            // Only a datagram that arrived on the socket still current now proves the
+            // post-rebind path works; one queued on the old socket must not stamp this.
+            synchronized(socketLock) {
+                if (socket === s) lastReceivedOnCurrentSocketAt = receivedAt
+            }
             val packet = try { PacketCodec.decode(buf, dp.length) } catch (_: IllegalArgumentException) { continue }
             handle(packet)
         }
@@ -184,6 +207,15 @@ class Circuit(
     }
 
     companion object {
-        fun to(scope: CoroutineScope, host: String, port: Int) = Circuit(scope, InetSocketAddress(InetAddress.getByName(host), port))
+        @JvmOverloads
+        fun to(
+            scope: CoroutineScope,
+            host: String,
+            port: Int,
+            endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+        ): Circuit {
+            val addr = endpointPolicy.resolveAndValidate(host).first()
+            return Circuit(scope, InetSocketAddress(addr, port), endpointPolicy = endpointPolicy)
+        }
     }
 }
