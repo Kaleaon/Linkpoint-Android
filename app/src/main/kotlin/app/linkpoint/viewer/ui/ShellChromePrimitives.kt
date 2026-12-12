@@ -69,8 +69,11 @@ internal data class ShellChromeState(
     val onOpenMyProfile: () -> Unit,
     val onOpenAppearance: () -> Unit,
     val onLogout: () -> Unit,
+    val selectedDestination: NavDestination = NavDestination.fromCompatTab(selectedTab),
+    val onSelectDestination: (NavDestination) -> Unit = { onSelectTab(it.toCompatTab()) },
 ) {
     fun badgeCount(tab: Tab): Int = (tabBadges[tab] ?: 0).coerceAtLeast(0)
+    fun badgeCount(destination: NavDestination): Int = destination.badgeCount(tabBadges).coerceAtLeast(0)
 }
 
 /**
@@ -193,6 +196,23 @@ internal fun localizedTabLabel(
 }
 
 /**
+ * Resolves a [NavDestination]'s localized label from `strings_shell.xml` and applies [casing].
+ */
+@Composable
+internal fun localizedTabLabel(
+    destination: NavDestination,
+    casing: ShellTabLabelCasing = ShellTabLabelCasing.DEFAULT,
+    useRailLabel: Boolean = false,
+): String {
+    val raw = stringResource(if (useRailLabel) destination.railLabelRes else destination.labelRes)
+    return when (casing) {
+        ShellTabLabelCasing.DEFAULT -> raw
+        ShellTabLabelCasing.UPPERCASE -> raw.uppercase()
+        ShellTabLabelCasing.LOWERCASE -> raw.lowercase()
+    }
+}
+
+/**
  * High-contrast unread count pill badge for primary navigation tabs across all 17 shells.
  * Uses [MaterialTheme.colorScheme] tokens exclusively and attaches localized unread count
  * semantics so TalkBack announces unread counts consistently with [NotificationBellButton].
@@ -201,6 +221,36 @@ internal fun localizedTabLabel(
 internal fun ShellTabBadge(
     count: Int,
     tab: Tab,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+) {
+    ShellTabBadgeImpl(
+        count = count,
+        testTagKey = tab.name.lowercase(),
+        modifier = modifier,
+        active = active,
+    )
+}
+
+@Composable
+internal fun ShellTabBadge(
+    count: Int,
+    destination: NavDestination,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+) {
+    ShellTabBadgeImpl(
+        count = count,
+        testTagKey = destination.testTagKey,
+        modifier = modifier,
+        active = active,
+    )
+}
+
+@Composable
+private fun ShellTabBadgeImpl(
+    count: Int,
+    testTagKey: String,
     modifier: Modifier = Modifier,
     active: Boolean = false,
 ) {
@@ -217,7 +267,7 @@ internal fun ShellTabBadge(
         modifier = modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
             .clearAndSetSemantics { contentDescription = unreadSemantics }
-            .testTag("nav_tab_badge_${tab.name.lowercase()}"),
+            .testTag("nav_tab_badge_$testTagKey"),
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -261,6 +311,38 @@ internal fun ShellBadgedTabIcon(
             ShellTabBadge(
                 count = badgeCount,
                 tab = tab,
+                active = active,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 8.dp, y = (-5).dp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ShellBadgedTabIcon(
+    destination: NavDestination,
+    badgeCount: Int,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 20.dp,
+    active: Boolean = false,
+) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = destination.icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(iconSize),
+        )
+        if (badgeCount > 0) {
+            ShellTabBadge(
+                count = badgeCount,
+                destination = destination,
                 active = active,
                 modifier = Modifier
                     .align(Alignment.TopEnd)

@@ -279,6 +279,9 @@ object VisualParams {
     private val JSON = Json { ignoreUnknownKeys = true }
     private val ONE = Vec3(1f, 1f, 1f)
 
+    /** Default avatar bounding-box size (width, depth, height in meters) when height param is unavailable. */
+    val DEFAULT_AVATAR_SIZE = Vec3(0.45f, 0.6f, 1.75f)
+
     private val table: CompiledShapeTable by lazy { loadTable() }
 
     /** Curated Skin wearable sliders (`avatar_lad.xml` Skin Pigment & Facial Detail params). */
@@ -488,6 +491,18 @@ object VisualParams {
 
     /** Build a neutral 249-byte visual-param array initialized to `avatar_lad.xml` default values. */
     fun defaultParams(): ByteArray = table.defaultBytes.copyOf()
+
+    /**
+     * Estimate avatar bounding-box `Size` (width, depth, height in meters) for `AgentSetAppearance`
+     * from [IDX_HEIGHT] (0..255 mapped to 1.10m..2.40m, neutral 0.50 -> 1.75m), falling back to
+     * [DEFAULT_AVATAR_SIZE] when [IDX_HEIGHT] is absent.
+     */
+    fun estimateAvatarSize(visualParams: ByteArray): Vec3 {
+        if (IDX_HEIGHT !in visualParams.indices) return DEFAULT_AVATAR_SIZE
+        val normalized = (visualParams[IDX_HEIGHT].toInt() and 0xFF) / 255f
+        val heightMeters = 1.10f + normalized * 1.30f
+        return Vec3(DEFAULT_AVATAR_SIZE.x, DEFAULT_AVATAR_SIZE.y, heightMeters)
+    }
 
     /** Decode a [visualParams] byte array of any length into an [AvatarShapeMorph]. */
     fun decode(visualParams: ByteArray): AvatarShapeMorph {

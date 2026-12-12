@@ -4195,7 +4195,12 @@ class ViewerHost(
      * Delivery into inventory is not confirmed by the accept itself, so the
      * summary says exactly that instead of claiming the item arrived.
      */
-    fun recordInventoryDelivery(itemName: String, source: String, itemCount: Int, confirmed: Boolean) {
+    fun recordInventoryDelivery(
+        itemName: String,
+        source: String,
+        itemCount: Int = 1,
+        confirmed: Boolean = true,
+    ) {
         val name = itemName.ifBlank { "Inventory item" }
         val from = source.ifBlank { "unknown sender" }
         unpackProgress.value = UnpackProgressState.Done(
@@ -4205,6 +4210,11 @@ class ViewerHost(
             } else {
                 "Accepted from $from ($itemCount item(s)); delivery not yet confirmed — check your inventory."
             },
+        )
+        val status = if (confirmed) "confirmed" else "pending"
+        bugReporter.recordBreadcrumb(
+            "inventory",
+            "Delivery ($status): $itemCount x $name from $from",
         )
     }
 }
