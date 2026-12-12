@@ -26,11 +26,12 @@ class AdaptiveSplitCockpitTest {
                 SplitCockpitPane.SEARCH,
                 SplitCockpitPane.OUTFITS,
                 SplitCockpitPane.VOICE,
+                SplitCockpitPane.SOUND,
             ),
             SplitCockpitPane.entries,
         )
         assertEquals(
-            listOf("Chat", "People", "Inventory", "Map", "Search", "Outfits", "Voice"),
+            listOf("Chat", "People", "Inventory", "Map", "Search", "Outfits", "Voice", "Sound"),
             SplitCockpitPane.entries.map { it.label },
         )
         assertEquals(
@@ -42,6 +43,7 @@ class AdaptiveSplitCockpitTest {
                 "split_pane_tab_search",
                 "split_pane_tab_outfits",
                 "split_pane_tab_voice",
+                "split_pane_tab_sound",
             ),
             SplitCockpitPane.entries.map { "split_pane_tab_${it.name.lowercase()}" },
         )

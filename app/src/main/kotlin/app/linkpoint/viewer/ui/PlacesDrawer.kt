@@ -25,7 +25,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
@@ -140,7 +141,7 @@ fun FavoritesBar(
                 if (favorites.isEmpty()) {
                     Surface(
                         onClick = host::openPlacesDrawer,
-                        shape = RoundedCornerShape(999.dp),
+                        shape = CircleShape,
                         color = cs.surfaceContainerHigh,
                         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
                         modifier = Modifier
@@ -178,7 +179,7 @@ fun FavoritesBar(
                                     }
                                 },
                                 enabled = resolvedAssetId != null,
-                                shape = RoundedCornerShape(999.dp),
+                                shape = CircleShape,
                                 color = cs.surfaceContainerHigh,
                                 border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
                                 modifier = Modifier
@@ -205,7 +206,7 @@ fun FavoritesBar(
                 // Trailing Places pill button matching Stitch design
                 Surface(
                     onClick = host::openPlacesDrawer,
-                    shape = RoundedCornerShape(999.dp),
+                    shape = CircleShape,
                     color = cs.surfaceContainerHigh,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
                     modifier = Modifier
@@ -299,7 +300,7 @@ fun PlacesDrawer(
         )
 
         Surface(
-            shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
+            shape = MaterialTheme.shapes.large.copy(topEnd = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
             color = cs.surfaceContainer,
             contentColor = cs.onSurface,
             border = BorderStroke(1.dp, cs.outlineVariant),
@@ -545,7 +546,7 @@ private fun PlacesTabChip(
     val cs = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.small,
         color = if (selected) cs.primaryContainer.copy(alpha = 0.22f) else cs.surfaceContainerHigh,
         border = BorderStroke(
             width = 1.dp,
@@ -581,7 +582,7 @@ private fun PlacesLandmarkRow(
     Surface(
         onClick = onTeleport,
         enabled = canTeleport,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.small,
         color = cs.surfaceContainerLow,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
         modifier = Modifier
@@ -646,7 +647,7 @@ private fun PlacesHistoryRow(
     val cs = MaterialTheme.colorScheme
     Surface(
         onClick = onTeleport,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.small,
         color = cs.surfaceContainerLow,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
         modifier = Modifier
