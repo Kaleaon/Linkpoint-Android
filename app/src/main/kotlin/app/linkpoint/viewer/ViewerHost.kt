@@ -452,8 +452,6 @@ class ViewerHost(
     val pendingMapRegionQuery = MutableStateFlow<String?>(null)
     /** Persistent toggle controlling whether the global Favorites bar is shown below the top header. */
     val showFavoritesBar = MutableStateFlow(prefs.showFavoritesBar)
-    /** Pending `LoadURL` / `IM_GOTO_URL` notification awaiting user host confirmation in `LoadUrlCautionModal`. */
-    val pendingWebLinkModal = MutableStateFlow<app.linkpoint.core.model.NotificationRecord?>(null)
 
     fun openNotificationDrawer() {
         notificationDrawerOpen.value = true
@@ -493,14 +491,6 @@ class ViewerHost(
             pendingMapRegionQuery.value = null
         }
         return current
-    }
-
-    fun openWebLinkCaution(record: app.linkpoint.core.model.NotificationRecord) {
-        pendingWebLinkModal.value = record
-    }
-
-    fun dismissWebLinkCaution() {
-        pendingWebLinkModal.value = null
     }
     val textures = TextureFetcher(
         http = http,
@@ -543,6 +533,37 @@ class ViewerHost(
     val parcelAudio = ParcelAudioPlayer(app, session, prefs, scope, audioSettings, streamingCache)
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
     val uiSounds = LocalUiSounds(scope, audioSettings)
+    /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
+    val notificationPresentation = NotificationPresentationCoordinator(
+        scope = scope,
+        isDoNotDisturb = { session.doNotDisturb.value },
+        onPlayAlertSound = { uiSounds.play(UiSoundEffect.ALERT) },
+        onMarkNotificationRead = { session.markNotificationRead(it) },
+    )
+    /** Active floating non-modal simulator alert toasts (capped at 2). */
+    val activeAlertToasts = notificationPresentation.activeAlertToasts
+    /** Queued modal simulator alerts (`modal = true` or `ImDialog.MESSAGE_BOX`). */
+    val pendingModalAlerts = notificationPresentation.pendingModalAlerts
+    /** Currently presented modal simulator alert awaiting explicit `OK` acknowledgment. */
+    val activeModalAlert = notificationPresentation.activeModalAlert
+    /** Pending `LoadURL` / `IM_GOTO_URL` notification awaiting user host confirmation in `LoadUrlCautionModal`. */
+    val pendingWebLinkModal = notificationPresentation.pendingWebLinkModal
+
+    fun dismissAlertToast(id: String) {
+        notificationPresentation.dismissAlertToast(id)
+    }
+
+    fun acknowledgeModalAlert(id: String) {
+        notificationPresentation.acknowledgeModalAlert(id)
+    }
+
+    fun openWebLinkCaution(record: app.linkpoint.core.model.NotificationRecord) {
+        notificationPresentation.openWebLinkCaution(record)
+    }
+
+    fun dismissWebLinkCaution(markRead: Boolean = true) {
+        notificationPresentation.dismissWebLinkCaution(markRead = markRead)
+    }
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
     /** Last unexpected disconnect reason preserved across the transition back to LoginScreen. */
     val lastDisconnectNotice = MutableStateFlow<DisconnectNotice?>(null)
@@ -1057,7 +1078,7 @@ class ViewerHost(
                     notificationDrawerOpen.value = false
                     placesDrawerOpen.value = false
                     pendingMapRegionQuery.value = null
-                    pendingWebLinkModal.value = null
+                    notificationPresentation.reset()
                     subViews.reset()
                     unpackProgress.value = UnpackProgressState.Idle
                     miniMapState.update { it.copy(activeWaypoint = null) }
@@ -1114,6 +1135,12 @@ class ViewerHost(
                 if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
                     evaluateAoNow()
                 }
+            }
+        }
+        // Route live incoming simulator alerts and LoadURL records to toasts, modal dialogs, and sound cues.
+        scope.launch {
+            session.liveNotifications.collect { record ->
+                notificationPresentation.onLiveNotification(record)
             }
         }
         // Play UI sound cues for unmuted incoming 1-to-1 IMs (respecting Do Not Disturb).
@@ -2142,7 +2169,7 @@ class ViewerHost(
             notificationDrawerOpen.value = false
             placesDrawerOpen.value = false
             pendingMapRegionQuery.value = null
-            pendingWebLinkModal.value = null
+            notificationPresentation.reset()
             subViews.reset()
             session.logout()
             stopSessionForegroundService()
@@ -3772,7 +3799,7 @@ class ViewerHost(
             notificationDrawerOpen.value = false
             placesDrawerOpen.value = false
             pendingMapRegionQuery.value = null
-            pendingWebLinkModal.value = null
+            notificationPresentation.reset()
             subViews.reset()
             pendingChatCommandPrompt.value = null
             groupInspectorJob?.cancel()

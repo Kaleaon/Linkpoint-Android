@@ -218,6 +218,7 @@
     <string name="shell_notification_center_this_link_will_open_in">This link will open in your device browser outside Linkpoint. Verify the host before continuing.</string>
     <string name="shell_notification_center_blocked_unsafe_link">Blocked unsafe link: %1$s</string>
     <string name="shell_notification_center_open_link">Open Link</string>
+    <string name="shell_notification_center_ok">OK</string>
     <string name="shell_notification_center_notifications">Notifications</string>
     <string name="shell_notification_center_mark_all_read">Mark All Read</string>
     <string name="shell_notification_center_clear_read">Clear Read</string>
