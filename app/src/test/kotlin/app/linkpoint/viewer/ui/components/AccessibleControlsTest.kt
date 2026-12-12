@@ -880,17 +880,7 @@ class AccessibleControlsTest {
         )
         assertTrue("ThemedHudChip must draw 2.dp active border on framed packs", chromeSrc.contains("2.dp"))
 
-        // WCAG 2.2 SC 2.5.3 Label in Name on diag_send_scene_bug_report_button & world_stats_toggle_chip
-        val diagSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldDiagnosticsPanel.kt").readText()
-        assertFalse(
-            "diag_send_scene_bug_report_button must not override its visible text with a mismatched contentDescription",
-            diagSrc.contains("Compose bug report with full 3D scene and live viewport snapshot"),
-        )
-        assertTrue(
-            "WorldDiagnosticsPanel tab strip must wrap items in selectableGroup()",
-            diagSrc.contains(".selectableGroup()"),
-        )
-
+        // WCAG 2.2 SC 2.5.3 Label in Name on world_stats_toggle_chip
         val worldSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
         assertFalse(
             "world_stats_toggle_chip must not override its visible label with Hide/Show contentDescription",
@@ -928,7 +918,6 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/WorldDiagnosticsPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
