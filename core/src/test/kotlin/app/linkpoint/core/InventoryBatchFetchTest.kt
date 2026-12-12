@@ -5,6 +5,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.mock.MockGrid
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.UrlConnectionHttp
@@ -81,14 +82,14 @@ class InventoryBatchFetchTest {
         }
 
         grid.start().use {
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-bfs-50"),
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 awaitCapabilities(session)
                 session.setRlvaEnabled(true)
@@ -146,14 +147,14 @@ class InventoryBatchFetchTest {
         }
 
         grid.start().use {
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "single-folder-fallback"),
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 awaitCapabilities(session)
                 grid.inventoryFetchBatchRequests.clear()
@@ -201,14 +202,14 @@ class InventoryBatchFetchTest {
         }
 
         grid.start().use {
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "wear-outfit-batch"),
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 awaitCapabilities(session)
                 grid.inventoryFetchBatchRequests.clear()
@@ -235,7 +236,7 @@ class InventoryBatchFetchTest {
     fun `LocalGridServer returns all requested folders in a single multi-folder POST`(): Unit = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-local-inv-batch").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val login = LoginClient.login(
@@ -264,7 +265,7 @@ class InventoryBatchFetchTest {
                 }
             }
 
-            val session = ViewerSession(countingHttp, scope)
+            val session = ViewerSession(countingHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.connect(login)
             awaitCapabilities(session)
 
@@ -304,7 +305,7 @@ class InventoryBatchFetchTest {
             )
         }
         grid.start().use {
-            val baseHttp = UrlConnectionHttp()
+            val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
@@ -348,7 +349,7 @@ class InventoryBatchFetchTest {
                         return baseHttp.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
                     }
                 }
-                val session = ViewerSession(interceptHttp, scope)
+                val session = ViewerSession(interceptHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 awaitCapabilities(session)
 

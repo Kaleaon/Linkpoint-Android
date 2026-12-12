@@ -33,7 +33,7 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     @Volatile var greetsOnUseCircuitCode = false
     /** When true, LogoutRequest is not answered with LogoutReply, simulating a slow/unresponsive simulator during logout. */
     @Volatile var suppressLogoutReply = false
-    /** When true, UUIDNameRequest is not automatically answered with a canned "Pal Friendly" reply. */
+    /** When true, UUIDNameRequest is not auto-answered with "Pal Friendly", for tests that inject their own UUIDNameReply. */
     @Volatile var suppressUuidNameReply = false
     /** The first N distinct viewer endpoints are ignored completely, like OpenSim dropping a first connection into a region with a stale presence. */
     @Volatile var ignoreFirstClients = 0
@@ -53,7 +53,11 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     /** Regions this sim answers map-name lookups with: name, grid x, grid y. */
     val knownRegions = java.util.concurrent.CopyOnWriteArrayList<Triple<String, Int, Int>>()
     @Volatile var running = true
-    private var seq = 0
+    // Atomic: send() runs on both the sim thread (auto-replies, acks) and the
+    // test thread (inject). A plain ++seq can hand both callers the same
+    // sequence, and the viewer's Circuit then drops the second reliable
+    // packet as a duplicate.
+    private val seq = java.util.concurrent.atomic.AtomicInteger(0)
     private var client: java.net.SocketAddress? = null
     /** Reliable datagrams awaiting the viewer's PacketAck, by sequence: a real simulator resends
      * these until acked, so `inject(..., reliable = true)` must too — otherwise one lost loopback
@@ -173,7 +177,7 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
 
     private fun send(m: Outgoing, zero: Boolean = false) {
         val c = client ?: return
-        val s = ++seq
+        val s = seq.incrementAndGet()
         val flags = if (m.reliable) PacketFlags.RELIABLE else 0
         val b = if (zero) PacketCodec.encodeZeroCoded(s, flags, m.id, m.body) else PacketCodec.encode(s, flags, m.id, m.body)
         if (m.reliable) unackedReliable[s] = Unacked(b, System.currentTimeMillis())
@@ -215,7 +219,7 @@ class SessionTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-            val s = ViewerSession(http, scope)
+            val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             assertEquals(ConnectionState.CONNECTED, s.state.value)
             assertEquals(Msg.UseCircuitCode, sim.received.first())
@@ -249,7 +253,7 @@ class SessionTest {
     @Test fun reliableMessagesAreResentUntilAcked() = runBlocking {
         val sock = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 3000 }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val c = Circuit(scope, java.net.InetSocketAddress("127.0.0.1", sock.localPort), resendIntervalMs = 100, maxResends = 3)
+        val c = Circuit(scope, java.net.InetSocketAddress("127.0.0.1", sock.localPort), resendIntervalMs = 100, maxResends = 3, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         c.start()
         c.send(Messages.useCircuitCode(1, UUID.randomUUID(), UUID.randomUUID()))
         val buf = ByteArray(2048)
@@ -267,7 +271,7 @@ class SessionTest {
         val sim = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
         val intruder = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val c = Circuit(scope, java.net.InetSocketAddress("127.0.0.1", sim.localPort))
+        val c = Circuit(scope, java.net.InetSocketAddress("127.0.0.1", sim.localPort), endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         c.start()
         val got = scope.async { withTimeoutOrNull(700) { c.messages.first() } }
         delay(100)
