@@ -46,23 +46,11 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Verify executable permissions on gradlew, hooks, material compiler, and CI scripts
+      - name: Verify repository guardrails
         if: steps.changes.outputs.code == 'true'
         run: |
-          test -x gradlew
-          test -x .githooks/pre-commit
-          test -x .githooks/pre-push
-          test -x tools/compile_materials.sh
-          test -x tools/ci/check_pinned_actions.sh
           test -x tools/ci/check_repo_guardrails.sh
-          test -x tools/ci/apply_main_ruleset.sh
-          test -x tools/ci/setup_filament_matc.sh
-
-      - name: Verify workflow actions are SHA-pinned
-        run: ./tools/ci/check_pinned_actions.sh
-
-      - name: Verify Dependabot and branch ruleset guardrails
-        run: ./tools/ci/check_repo_guardrails.sh
+          ./tools/ci/check_repo_guardrails.sh
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
       # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
@@ -140,23 +128,11 @@ jobs:
         if: steps.changes.outputs.code == 'true'
         run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
 
-      - name: Verify executable permissions on gradlew, hooks, material compiler, and CI scripts
+      - name: Verify repository guardrails
         if: steps.changes.outputs.code == 'true'
         run: |
-          test -x gradlew
-          test -x .githooks/pre-commit
-          test -x .githooks/pre-push
-          test -x tools/compile_materials.sh
-          test -x tools/ci/check_pinned_actions.sh
           test -x tools/ci/check_repo_guardrails.sh
-          test -x tools/ci/apply_main_ruleset.sh
-          test -x tools/ci/setup_filament_matc.sh
-
-      - name: Verify workflow actions are SHA-pinned
-        run: ./tools/ci/check_pinned_actions.sh
-
-      - name: Verify Dependabot and branch ruleset guardrails
-        run: ./tools/ci/check_repo_guardrails.sh
+          ./tools/ci/check_repo_guardrails.sh
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
       # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).

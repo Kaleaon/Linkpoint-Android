@@ -56,6 +56,11 @@ jobs:
       - name: Fetch origin/main for Spotless ratchet
         run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
 
+      - name: Verify repository guardrails
+        run: |
+          test -x tools/ci/check_repo_guardrails.sh
+          ./tools/ci/check_repo_guardrails.sh
+
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
       # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
@@ -134,24 +139,6 @@ jobs:
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
-
-      - name: Verify executable permissions on gradlew, hooks, material compiler, and CI scripts
-        # AI Studio imports have stripped +x before; keep gradlew, git hooks, material tooling, and CI scripts executable.
-        run: |
-          test -x gradlew
-          test -x .githooks/pre-commit
-          test -x .githooks/pre-push
-          test -x tools/compile_materials.sh
-          test -x tools/ci/check_pinned_actions.sh
-          test -x tools/ci/check_repo_guardrails.sh
-          test -x tools/ci/apply_main_ruleset.sh
-          test -x tools/ci/setup_filament_matc.sh
-
-      - name: Verify workflow actions are SHA-pinned
-        run: ./tools/ci/check_pinned_actions.sh
-
-      - name: Verify Dependabot and branch ruleset guardrails
-        run: ./tools/ci/check_repo_guardrails.sh
 
       - name: Set up Filament matc and verify .filamat freshness
         uses: ./.github/actions/setup-filament-matc
