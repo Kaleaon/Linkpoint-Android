@@ -100,6 +100,9 @@ data class InventoryItem(
     /** True when the owner permission mask grants transfer (`PERM_TRANSFER = 0x2000L`). */
     val canTransfer: Boolean get() = (ownerMask and PERM_TRANSFER) != 0L
 
+    /** True when the current owner has modify permission (`PERM_MODIFY = 0x4000`) on this item. */
+    val canModify: Boolean get() = (ownerMask and PERM_MODIFY) != 0L
+
     /** True when the owner permission mask grants copy (`PERM_COPY = 0x8000L`). */
     val canCopy: Boolean get() = (ownerMask and PERM_COPY) != 0L
 
@@ -134,8 +137,11 @@ data class InventoryItem(
     )
 
     companion object {
-        const val PERM_TRANSFER: Long = 0x2000L
-        const val PERM_COPY: Long = 0x8000L
+        const val PERM_TRANSFER = 0x00002000L
+        const val PERM_MODIFY = 0x00004000L
+        const val PERM_COPY = 0x00008000L
+        const val PERM_MOVE = 0x00080000L
+        const val PERM_ALL = 0x7FFFFFFFL
         private const val SALE_TYPE_CRC_MULTIPLIER = 0x07073096L
 
         private fun uuidCrc32(id: UUID): Long {
@@ -332,6 +338,13 @@ data class InventoryState(
         return cur.id
     }
 
+    /** Return the target folder UUID for an `AT_LINK_FOLDER` (`assetType == 25`) item when present in [folders]. */
+    fun resolveLinkedFolderId(item: InventoryItem): UUID? {
+        if (item.assetType != 25) return null
+        val targetId = item.assetId ?: return null
+        return targetId.takeIf { it in folders }
+    }
+
     /**
      * Determine the effective asset type of [item], resolving `AT_LINK` targets when loaded
      * and falling back to [InventoryItem.invType] when the target folder has not been fetched.
@@ -349,7 +362,7 @@ data class InventoryState(
             10 -> 10
             18 -> {
                 val wt = WearableType.fromCode(resolved.flags and 0xFF)
-                if (wt?.isBodyPart == true && (resolved.flags and 0xFF) != 0) 13 else 5
+                if (wt?.isBodyPart == true) 13 else 5
             }
             19 -> 20
             20 -> 21
@@ -365,8 +378,7 @@ data class InventoryState(
         val resolved = resolveItem(item)
         resolved.wearableType?.let { return it }
         if (resolved.assetType == 24 && resolved.invType == 18) {
-            val code = resolved.flags and 0xFF
-            if (code in 1..16) return WearableType.fromCode(code)
+            return WearableType.fromCode(resolved.flags and 0xFF)
         }
         return null
     }
@@ -692,6 +704,16 @@ data class AvatarProfile(
     val imageId: UUID? = null,
     val flAbout: String = "",
     val flImageId: UUID? = null,
+)
+
+/** A public group entry returned on a resident's profile via `AvatarGroupsReply` (Low 173). */
+data class AvatarGroupEntry(
+    val groupId: UUID,
+    val groupName: String,
+    val groupTitle: String = "",
+    val insigniaId: UUID? = null,
+    val groupPowers: Long = 0L,
+    val acceptNotices: Boolean = false,
 )
 
 data class AvatarPickSummary(
