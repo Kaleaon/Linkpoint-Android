@@ -621,8 +621,8 @@ class LindenPaymentTest {
             assertNull("Mesh quote must not hardcode expected_upload_cost = 10", quoteReqMap["expected_upload_cost"])
 
             // 2. Confirmed upload commits directly to the quoted uploaderUrl without re-quoting
-            val uploadedId = s.uploadMeshModel(name = "Sculpted Chair", llMeshBytes = meshBytes, quote = quote)
-            assertEquals(expectedAssetId, uploadedId)
+            val uploaded = s.uploadMeshModel(name = "Sculpted Chair", llMeshBytes = meshBytes, quote = quote)
+            assertEquals(expectedAssetId, uploaded.assetId)
             assertEquals(1, http.requests.count { it.first == "http://sim.test/cap/upload" })
             assertEquals(1, http.requests.count { it.first == "http://sim.test/cap/uploader/once" })
 

@@ -22,8 +22,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AssetUploadLogicTest {
-
-    private val minimalCollada = """
+    private val minimalCollada =
+        """
         <COLLADA version="1.4.1">
           <asset><up_axis>Z_UP</up_axis></asset>
           <library_geometries>
@@ -42,7 +42,7 @@ class AssetUploadLogicTest {
             </geometry>
           </library_geometries>
         </COLLADA>
-    """.trimIndent().toByteArray(Charsets.UTF_8)
+        """.trimIndent().toByteArray(Charsets.UTF_8)
 
     private fun sampleQuote(uploadPrice: Int = 18): AssetUploadQuote = AssetUploadQuote(
         assetType = "mesh",
@@ -62,16 +62,46 @@ class AssetUploadLogicTest {
 
     @Test
     fun detectsAssetKindsFromExtensionAndMagicBytes() {
-        assertEquals(UploadAssetKind.MESH, AssetUploadLogic.detectKind("chair.dae", minimalCollada, UploadAssetKind.IMAGE))
-        assertEquals(UploadAssetKind.MESH, AssetUploadLogic.detectKind("model.glb", byteArrayOf(0x67, 0x6C, 0x54, 0x46), UploadAssetKind.SOUND))
-        assertEquals(UploadAssetKind.IMAGE, AssetUploadLogic.detectKind("albedo.png", byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47), UploadAssetKind.MESH))
-        assertEquals(UploadAssetKind.ANIMATION, AssetUploadLogic.detectKind("dance.bvh", "HIERARCHY\nROOT Hips".toByteArray(), UploadAssetKind.MESH))
-        assertEquals(UploadAssetKind.SOUND, AssetUploadLogic.detectKind("chime.wav", "RIFF\u0000\u0000\u0000\u0000WAVE".toByteArray(), UploadAssetKind.MESH))
+        assertEquals(
+            UploadAssetKind.MESH,
+            AssetUploadLogic.detectKind("chair.dae", minimalCollada, UploadAssetKind.IMAGE),
+        )
+        assertEquals(
+            UploadAssetKind.MESH,
+            AssetUploadLogic.detectKind("model.glb", byteArrayOf(0x67, 0x6C, 0x54, 0x46), UploadAssetKind.SOUND),
+        )
+        assertEquals(
+            UploadAssetKind.IMAGE,
+            AssetUploadLogic.detectKind(
+                "albedo.png",
+                byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47),
+                UploadAssetKind.MESH,
+            ),
+        )
+        assertEquals(
+            UploadAssetKind.ANIMATION,
+            AssetUploadLogic.detectKind("dance.bvh", "HIERARCHY\nROOT Hips".toByteArray(), UploadAssetKind.MESH),
+        )
+        assertEquals(
+            UploadAssetKind.SOUND,
+            AssetUploadLogic.detectKind(
+                "chime.wav",
+                "RIFF\u0000\u0000\u0000\u0000WAVE".toByteArray(),
+                UploadAssetKind.MESH,
+            ),
+        )
         assertEquals(
             UploadAssetKind.MATERIAL,
-            AssetUploadLogic.detectKind("wood.gltf", """{"materials":[{"pbrMetallicRoughness":{}}]}""".toByteArray(), UploadAssetKind.MESH),
+            AssetUploadLogic.detectKind(
+                "wood.gltf",
+                """{"materials":[{"pbrMetallicRoughness":{}}]}""".toByteArray(),
+                UploadAssetKind.MESH,
+            ),
         )
-        assertEquals(UploadAssetKind.TEXT, AssetUploadLogic.detectKind("door.lsl", "default { state_entry() {} }".toByteArray(), UploadAssetKind.MESH))
+        assertEquals(
+            UploadAssetKind.TEXT,
+            AssetUploadLogic.detectKind("door.lsl", "default { state_entry() {} }".toByteArray(), UploadAssetKind.MESH),
+        )
         assertEquals(6, UploadAssetKind.MESH.defaultFolderType)
     }
 
@@ -274,21 +304,25 @@ class AssetUploadLogicTest {
     @Test
     fun inspectsWavPcmAndRequiresTranscodedVorbisBeforeQuote() {
         val dataSize = 88200
-        val wav = ByteBuffer.allocate(44 + dataSize).order(ByteOrder.LITTLE_ENDIAN).apply {
-            put("RIFF".toByteArray(Charsets.US_ASCII))
-            putInt(36 + dataSize)
-            put("WAVE".toByteArray(Charsets.US_ASCII))
-            put("fmt ".toByteArray(Charsets.US_ASCII))
-            putInt(16)
-            putShort(1) // PCM
-            putShort(1) // mono
-            putInt(44100)
-            putInt(88200) // byte rate
-            putShort(2) // block align
-            putShort(16) // bits per sample
-            put("data".toByteArray(Charsets.US_ASCII))
-            putInt(dataSize)
-        }.array()
+        val wav =
+            ByteBuffer
+                .allocate(44 + dataSize)
+                .order(ByteOrder.LITTLE_ENDIAN)
+                .apply {
+                    put("RIFF".toByteArray(Charsets.US_ASCII))
+                    putInt(36 + dataSize)
+                    put("WAVE".toByteArray(Charsets.US_ASCII))
+                    put("fmt ".toByteArray(Charsets.US_ASCII))
+                    putInt(16)
+                    putShort(1) // PCM
+                    putShort(1) // mono
+                    putInt(44100)
+                    putInt(88200) // byte rate
+                    putShort(2) // block align
+                    putShort(16) // bits per sample
+                    put("data".toByteArray(Charsets.US_ASCII))
+                    putInt(dataSize)
+                }.array()
 
         // Without Vorbis transcoding, WAV is NOT ready for quote
         val unencodedSound = AssetUploadLogic.inspectSound(wav, "beep.wav", transcoded = null)
@@ -297,6 +331,7 @@ class AssetUploadLogicTest {
         assertEquals(16, unencodedSound.bitsPerSample)
         assertEquals(1.0f, unencodedSound.durationSec)
         assertNull(unencodedSound.warning)
+        assertFalse(unencodedSound.isGridUploadable)
         assertFalse(
             AssetUploadLogic.isPayloadReadyForQuote(
                 kind = UploadAssetKind.SOUND,
@@ -320,6 +355,7 @@ class AssetUploadLogicTest {
             ),
         )
         assertTrue(encodedSound.wasTranscoded)
+        assertTrue(encodedSound.isGridUploadable)
         assertTrue(
             AssetUploadLogic.isPayloadReadyForQuote(
                 kind = UploadAssetKind.SOUND,
@@ -331,11 +367,116 @@ class AssetUploadLogicTest {
         )
     }
 
+    private fun buildSyntheticOgg(
+        sampleRate: Int,
+        totalSamples: Long,
+        channels: Int = 1,
+    ): ByteArray {
+        val bb = ByteBuffer.allocate(27 + 1 + 30).order(ByteOrder.LITTLE_ENDIAN)
+        bb.put("OggS".toByteArray(Charsets.US_ASCII))
+        bb.put(0) // version
+        bb.put(2) // BOS
+        bb.putLong(totalSamples)
+        bb.putInt(1) // serial
+        bb.putInt(0) // seq
+        bb.putInt(0) // crc
+        bb.put(1) // 1 segment
+        bb.put(30) // 30 bytes
+        bb.put(1) // Vorbis id packet
+        bb.put("vorbis".toByteArray(Charsets.ISO_8859_1))
+        bb.putInt(0) // version
+        bb.put(channels.toByte())
+        bb.putInt(sampleRate)
+        bb.putInt(0)
+        bb.putInt(128_000)
+        bb.putInt(0)
+        bb.put(0xB8.toByte())
+        bb.put(1)
+        return bb.array()
+    }
+
+    @Test
+    fun soundReadinessValidatesOggViaOggInfoAndRejectsInvalidOgg() {
+        val soundQuote = UploadQuoteState.Quoted(sampleQuote(uploadPrice = 10))
+        val validOgg = buildSyntheticOgg(sampleRate = 44_100, totalSamples = 44_100L * 5L)
+        val validInfo = AssetUploadLogic.inspectSound(validOgg, "chime.ogg")
+        assertTrue(validInfo.isGridUploadable)
+        assertNull(validInfo.warning)
+        assertEquals(44_100, validInfo.sampleRateHz)
+        assertEquals(5.0f, validInfo.durationSec)
+        assertTrue(
+            AssetUploadLogic.isReadyForGridUpload(
+                kind = UploadAssetKind.SOUND,
+                meshStage = MeshConversionStage.NO_FILE,
+                inspection = validInfo,
+                rawBytes = validOgg,
+                parseError = null,
+                quoteState = soundQuote,
+                balanceLinden = 100,
+            ),
+        )
+
+        val wrongRateOgg = buildSyntheticOgg(sampleRate = 48_000, totalSamples = 48_000L * 2L)
+        val wrongRateInfo = AssetUploadLogic.inspectSound(wrongRateOgg, "wrong_rate.ogg")
+        assertFalse(wrongRateInfo.isGridUploadable)
+        assertNotNull(wrongRateInfo.warning)
+        assertFalse(
+            AssetUploadLogic.isReadyForGridUpload(
+                kind = UploadAssetKind.SOUND,
+                meshStage = MeshConversionStage.NO_FILE,
+                inspection = wrongRateInfo,
+                rawBytes = wrongRateOgg,
+                parseError = null,
+                quoteState = soundQuote,
+                balanceLinden = 100,
+            ),
+        )
+
+        val tooLongOgg = buildSyntheticOgg(sampleRate = 44_100, totalSamples = 44_100L * 35L)
+        val tooLongInfo = AssetUploadLogic.inspectSound(tooLongOgg, "too_long.ogg")
+        assertFalse(tooLongInfo.isGridUploadable)
+        assertNotNull(tooLongInfo.warning)
+        assertFalse(
+            AssetUploadLogic.isReadyForGridUpload(
+                kind = UploadAssetKind.SOUND,
+                meshStage = MeshConversionStage.NO_FILE,
+                inspection = tooLongInfo,
+                rawBytes = tooLongOgg,
+                parseError = null,
+                quoteState = soundQuote,
+                balanceLinden = 100,
+            ),
+        )
+
+        val corruptOgg = "OggS-not-vorbis".toByteArray(Charsets.US_ASCII)
+        val corruptInfo = AssetUploadLogic.inspectSound(corruptOgg, "corrupt.ogg")
+        assertFalse(corruptInfo.isGridUploadable)
+        assertNotNull(corruptInfo.warning)
+        assertFalse(
+            AssetUploadLogic.isReadyForGridUpload(
+                kind = UploadAssetKind.SOUND,
+                meshStage = MeshConversionStage.NO_FILE,
+                inspection = corruptInfo,
+                rawBytes = corruptOgg,
+                parseError = null,
+                quoteState = soundQuote,
+                balanceLinden = 100,
+            ),
+        )
+    }
+
+    @Test
+    fun meshKindRoutesToObjectsSystemFolderType6() {
+        assertEquals(6, UploadAssetKind.MESH.defaultFolderType)
+        assertEquals("Objects", UploadAssetKind.MESH.defaultFolderLabel)
+    }
+
     @Test
     fun nextOwnerPermissionsMaskEnforcesCopyOrTransfer() {
         val fullPerm = AssetUploadLogic.nextOwnerPermissionsMask(modify = true, copy = true, transfer = true)
         assertEquals(
-            AssetUploadLogic.PERM_MOVE or AssetUploadLogic.PERM_MODIFY or AssetUploadLogic.PERM_COPY or AssetUploadLogic.PERM_TRANSFER,
+            AssetUploadLogic.PERM_MOVE or AssetUploadLogic.PERM_MODIFY or AssetUploadLogic.PERM_COPY or
+                AssetUploadLogic.PERM_TRANSFER,
             fullPerm,
         )
 
