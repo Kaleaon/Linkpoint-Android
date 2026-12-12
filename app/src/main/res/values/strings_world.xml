@@ -134,7 +134,7 @@
     <string name="world_build_studio_edit">Edit</string>
     <string name="world_build_studio_read">Read</string>
     <string name="world_build_studio_close">Close</string>
-    <string name="world_build_studio_copy_to_inventory">Copy to Inventory</string>
+    <string name="world_build_studio_copy_all_to_inventory">Copy All to Inventory</string>
     <string name="world_build_studio_copy_and_wear">Copy &amp; Wear</string>
     <string name="world_build_studio_remove_from_object_title">Remove from object?</string>
     <string name="world_build_studio_remove_from_object_body">Permanently remove \"%1$s\" from this object\'s contents?</string>
@@ -236,6 +236,13 @@
     <string name="world_sound_clear_sounds">Clear Sounds</string>
     <string name="world_sound_clear_streams">Clear Streams</string>
     <string name="world_sound_close_player">Close Player</string>
+    <string name="world_world_action_delete_title">Remove \"%1$s\"?</string>
+    <string name="world_world_action_delete_desc">Move to Trash keeps a recoverable copy in your Trash folder. Delete Permanently removes the object without sending it to Trash.</string>
+    <string name="world_world_action_move_to_trash">Move to Trash</string>
+    <string name="world_world_action_delete_permanently">Delete Permanently</string>
+    <string name="world_world_action_cancel">Cancel</string>
+    <string name="world_inventory_rez_in_world">Rez in World</string>
+    <string name="world_inventory_rez_in_world_desc">Place object in front of your avatar</string>
     <string name="world_world_action_owner_profile">Owner Profile</string>
     <string name="world_world_action_creator_profile">Creator Profile</string>
     <string name="world_world_action_object_name">Object Name</string>
@@ -298,6 +305,9 @@
     <string name="world_world_adjust_hud">Adjust HUD</string>
     <string name="world_world_up">Up</string>
     <string name="world_world_down">Down</string>
+    <string name="world_world_jump">Jump</string>
+    <string name="world_world_crouch">Crouch</string>
+    <string name="world_world_sit">Sit</string>
     <string name="world_world_cam">Cam</string>
     <string name="world_world_fly">Fly</string>
     <string name="world_hud_show_all">Show All</string>

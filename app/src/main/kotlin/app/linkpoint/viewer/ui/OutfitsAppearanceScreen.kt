@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.WearOutfitResult
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.FaceAppearance
@@ -95,13 +96,15 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 internal suspend fun executeOutfitWearAction(
     folderName: String,
     replace: Boolean,
-    action: suspend () -> Boolean,
+    action: suspend () -> Any,
 ): String = try {
-    val ok = action()
-    if (ok) {
-        if (replace) "Wearing $folderName" else "Added $folderName"
-    } else {
-        "Blocked by RLVa"
+    when (val res = action()) {
+        is WearOutfitResult.Applied -> if (replace) "Wearing $folderName" else "Added $folderName"
+        is WearOutfitResult.BlockedByRlva -> res.message
+        is WearOutfitResult.Failed -> res.message
+        true -> if (replace) "Wearing $folderName" else "Added $folderName"
+        false -> "Blocked by RLVa"
+        else -> if (replace) "Could not wear $folderName" else "Could not add $folderName"
     }
 } catch (e: CancellationException) {
     throw e
@@ -130,6 +133,7 @@ internal suspend fun executeInventoryFolderFetch(
  * **Outfits & Appearance Editor**:
  * - Tab 0: **Outfits & Worn** (`My Outfits` 1-tap Wear/Add + `Current Outfit` live Detach)
  * - Tab 1: **Appearance Editor** (Body Shape, Skin, Hair, Eyes, and worn Clothing/BoM layers)
+ * - Tab 2: **Body Shape Studio** (Reactive live-preview shape morphs + 3D world overlay)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -148,19 +152,22 @@ fun OutfitsAppearanceScreen(
             labelProvider = { entry ->
                 when (entry.id) {
                     "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
-                    else -> stringResource(R.string.settings_outfits_appearance_body_shape)
+                    "shape" -> stringResource(R.string.settings_outfits_appearance_body_shape)
+                    else -> stringResource(R.string.settings_outfits_appearance_body_shape_studio)
                 }
             },
             testTagProvider = { entry ->
                 when (entry.id) {
                     "outfits" -> "outfits_tab_outfits"
-                    else -> "outfits_tab_shape"
+                    "shape" -> "outfits_tab_shape"
+                    else -> "outfits_tab_shape_studio"
                 }
             },
         )
         when (activeSubView) {
             "outfits" -> OutfitsAndWornTab(host)
-            else -> AppearanceEditorTab(host)
+            "shape" -> AppearanceEditorTab(host)
+            else -> BodyShapeSlidersTab(host)
         }
     }
 }
@@ -204,7 +211,9 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
 
     val wornItems = cofId?.let { inv.items[it] }.orEmpty()
     val wornWearablesList = remember(wornWearables) {
-        wornWearables.values.sortedBy { it.wearableType.code }
+        wornWearables.entries
+            .sortedBy { it.key.code }
+            .flatMap { it.value }
     }
     val wornWearableItemIds = remember(wornWearablesList) {
         wornWearablesList.map { it.itemId }.toSet()
@@ -218,7 +227,8 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 targetId !in wornWearableItemIds &&
                 (item.assetId == null || item.assetId !in wornWearableItemIds) &&
                 effType != InventoryActionLogic.ASSET_CLOTHING &&
-                effType != InventoryActionLogic.ASSET_BODY_PART
+                effType != InventoryActionLogic.ASSET_BODY_PART &&
+                !host.session.isWearableItem(item, inv)
         }
     }
     val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size
@@ -351,7 +361,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             onClick = {
                                 scope.launch {
                                     status = executeOutfitWearAction(folder.name, replace = true) {
-                                        host.session.wearOutfitFolder(folder.id, replace = true)
+                                        host.session.wearOutfitFolderResult(folder.id, replace = true)
                                     }
                                 }
                             },
@@ -362,7 +372,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             onClick = {
                                 scope.launch {
                                     status = executeOutfitWearAction(folder.name, replace = false) {
-                                        host.session.wearOutfitFolder(folder.id, replace = false)
+                                        host.session.wearOutfitFolderResult(folder.id, replace = false)
                                     }
                                 }
                             },
@@ -430,10 +440,10 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         icon = Icons.Filled.RemoveCircleOutline,
                         enabled = !isRequiredBodyPart,
                         onClick = {
-                            val ok = host.session.takeOffWearable(worn.wearableType)
+                            val ok = host.session.takeOffWearableItem(worn.itemId)
                             status = if (ok) "Took off $label" else "Cannot remove ${worn.wearableType.label}"
                         },
-                        modifier = Modifier.testTag("worn_takeoff_${worn.wearableType.name.lowercase()}"),
+                        modifier = Modifier.testTag("worn_takeoff_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                     )
                 }
             }
@@ -507,13 +517,18 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             initialName = pendingRename.name,
             onDismiss = { renameTarget = null },
             onRename = { newName ->
-                try {
-                    host.session.renameInventoryFolder(pendingRename.id, newName)
-                    status = "Renamed outfit to \"$newName\""
-                } catch (e: Exception) {
-                    status = e.message?.takeIf { it.isNotBlank() } ?: "Rename failed"
-                }
+                val target = pendingRename
                 renameTarget = null
+                scope.launch {
+                    try {
+                        host.session.renameInventoryFolderAsync(target.id, newName)
+                        status = "Renamed outfit to \"$newName\""
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        status = e.message?.takeIf { it.isNotBlank() } ?: "Could not rename outfit"
+                    }
+                }
             },
         )
     }
@@ -527,14 +542,19 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             confirmButton = {
                 ThemedButton(
                     onClick = {
-                        try {
-                            host.session.purgeInventoryFolder(pendingDelete.id)
-                            host.session.removeInventoryFolder(pendingDelete.id)
-                            status = "Deleted outfit \"${pendingDelete.name}\""
-                        } catch (e: Exception) {
-                            status = e.message?.takeIf { it.isNotBlank() } ?: "Delete failed"
-                        }
+                        val target = pendingDelete
                         deleteTarget = null
+                        scope.launch {
+                            try {
+                                host.session.purgeInventoryFolderAsync(target.id)
+                                host.session.removeInventoryFolderAsync(target.id)
+                                status = "Deleted outfit \"${target.name}\""
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                status = e.message?.takeIf { it.isNotBlank() } ?: "Could not delete outfit \"${target.name}\""
+                            }
+                        }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("delete_outfit_confirm"),
                 ) { Text(stringResource(R.string.settings_outfits_appearance_delete_2)) }
@@ -544,6 +564,20 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             },
         )
     }
+}
+
+@Composable
+private fun BodyShapeSlidersTab(host: ViewerHost) {
+    BodyShapeStudioContent(
+        host = host,
+        onOpenLivePreview = {
+            host.requestAppNavigation(
+                tab = "WORLD",
+                worldTool = "BODY_SHAPE",
+                zenMode = false,
+            )
+        },
+    )
 }
 
 @Composable
@@ -610,7 +644,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
         }
     }
 
-    val wornEntry = wornWearables[selectedSlot]
+    val wornEntry = wornWearables[selectedSlot]?.firstOrNull()
     val wornAssetId = wornEntry?.assetId
 
     LaunchedEffect(selectedSlot, wornAssetId) {

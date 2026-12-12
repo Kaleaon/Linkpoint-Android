@@ -613,6 +613,65 @@ class FilamentSharedCoreTest {
     }
 
     @Test
+    fun sharedAvatarPoseCoordinatorReposesImmediatelyOnHoverHeightAndScaleZChanges() {
+        val coordinator = SharedAvatarPoseCoordinator(animFetcher = null)
+        val scene = SceneStore()
+        val selfId = UUID.fromString("12121212-3434-5656-7878-909090909090")
+        val avatar = SimObject(
+            localId = 70L,
+            fullId = selfId,
+            pcode = PCode.AVATAR,
+            position = Vec3(100f, 100f, 25f),
+            scale = Vec3(0.45f, 0.6f, 1.80f),
+        )
+        scene.putForTest(avatar)
+        scene.setAvatarHoverHeight(selfId, 0.0f)
+
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+        )
+        assertEquals(1L, coordinator.stateFor(70L)!!.poseRevision)
+        val basePelvisZ = coordinator.poseFor(70L)!!.jointPosition("mPelvis").z
+
+        // Change hoverHeight.z and step by only 1ms (well below idle cadence of 100ms).
+        scene.setAvatarHoverHeight(selfId, 0.25f)
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0f,
+            nowNanos = 1_001_000_000L,
+            ownAvatarId = selfId,
+        )
+        assertEquals("Hover height change must re-pose immediately", 2L, coordinator.stateFor(70L)!!.poseRevision)
+        val hoveredPelvisZ = coordinator.poseFor(70L)!!.jointPosition("mPelvis").z
+        assertTrue("Pelvis Z must reflect +0.25m hover height", hoveredPelvisZ > basePelvisZ + 0.20f)
+
+        // Change avatar scale.z and step by only 1ms (well below idle cadence).
+        scene.updateObjectLocal(70L) { it.copy(scale = Vec3(0.45f, 0.6f, 2.20f)) }
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0f,
+            nowNanos = 1_002_000_000L,
+            ownAvatarId = selfId,
+        )
+        assertEquals("Avatar scale.z change must re-pose immediately", 3L, coordinator.stateFor(70L)!!.poseRevision)
+        val scaledPelvisZ = coordinator.poseFor(70L)!!.jointPosition("mPelvis").z
+        assertNotEquals("Pelvis Z must update when scale.z changes", hoveredPelvisZ, scaledPelvisZ)
+    }
+
+    @Test
+    fun glesWorldRendererInvalidatesRetainedDrawCacheOnBomHiddenSlotChanges() {
+        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        assertTrue(
+            "GlesWorldRenderer must invalidate retainedDrawCache when refreshHiddenClassicSlots reports changes",
+            glesRenderer.contains("if (avatarTracker.refreshHiddenClassicSlots(session.scene, drawn.keys, pbrResolver = ::resolvePbrNoFetch).isNotEmpty())") &&
+                glesRenderer.contains("retainedDrawCache.invalidate()"),
+        )
+    }
+
+    @Test
     fun sharedAvatarPoseCoordinatorHidesClassicSlotsForReadyPbrBomAttachments() {
         val scene = SceneStore()
         val avatarId = UUID.randomUUID()

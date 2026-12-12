@@ -268,7 +268,7 @@ class LLWearableCodecAndUploadTest {
                     WornWearable(WearableType.SKIN, skinItemId, skinAssetId, "Locked Skin"),
                 ),
             )
-            assertTrue(waitUntil { session.wornWearables.value[WearableType.SHAPE]?.assetId == shapeAssetId })
+            assertTrue(waitUntil { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId == shapeAssetId })
             assertTrue(session.canModifyWearable(WearableType.SHAPE))
             assertTrue(session.canSaveWearableInPlace(WearableType.SHAPE))
 
@@ -293,7 +293,7 @@ class LLWearableCodecAndUploadTest {
             assertEquals(updatedShapeAssetId, invItem!!.assetId)
 
             // Worn wearables updated to new assetId.
-            assertEquals(updatedShapeAssetId, session.wornWearables.value[WearableType.SHAPE]?.assetId)
+            assertEquals(updatedShapeAssetId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
 
             // Outbound UDP packets include AgentIsNowWearing and AgentSetAppearance.
             assertTrue(waitUntil { sim.received.any { it == Msg.AgentIsNowWearing } })
@@ -336,7 +336,7 @@ class LLWearableCodecAndUploadTest {
                 sim,
                 listOf(WornWearable(WearableType.SKIN, skinItemId, skinAssetId, "Creator Skin")),
             )
-            assertTrue(waitUntil { session.wornWearables.value[WearableType.SKIN]?.itemId == skinItemId })
+            assertTrue(waitUntil { session.wornWearables.value[WearableType.SKIN]?.firstOrNull()?.itemId == skinItemId })
 
             // Skin item in mock inventory lacks PERM_MODIFY.
             assertFalse(session.canModifyWearable(WearableType.SKIN))
@@ -370,7 +370,7 @@ class LLWearableCodecAndUploadTest {
             assertEquals(copiedSkinItemId, newWorn.itemId)
             assertEquals(copiedSkinAssetId, newWorn.assetId)
             assertEquals("My Skin Variant", newWorn.name)
-            assertEquals(copiedSkinItemId, session.wornWearables.value[WearableType.SKIN]?.itemId)
+            assertEquals(copiedSkinItemId, session.wornWearables.value[WearableType.SKIN]?.firstOrNull()?.itemId)
 
             // Original no-modify skin remains untouched in inventory.
             val originalInInv = session.inventory.value.findItem(skinItemId)
@@ -618,14 +618,11 @@ class LLWearableCodecAndUploadTest {
     }
 
     private fun sendAgentWearablesUpdate(sim: FakeSim, wearables: List<WornWearable>) {
-        sim.inject(
-            Messages.agentWearablesUpdate(
-                agentId = sim.agent,
-                sessionId = UUID.randomUUID(),
-                serialNum = 1L,
-                wearables = wearables,
-            ),
-        )
+        val w = WireWriter().uuid(sim.agent).uuid(UUID.randomUUID()).u32(1L).u8(wearables.size)
+        for (entry in wearables) {
+            w.uuid(entry.itemId).uuid(entry.assetId).u8(entry.wearableType.code and 0xFF)
+        }
+        sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true))
     }
 
     private fun sendAvatarAppearance(
