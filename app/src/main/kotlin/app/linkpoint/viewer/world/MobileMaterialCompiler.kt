@@ -407,7 +407,7 @@ object MobileMaterialCompiler {
             val buildMs = (System.nanoTime() - buildStartNs) / 1_000_000L
             Log.e(TAG, "Failed to build Filament material '${payload.name}' from ${payload.source}", t)
             if (payload.source == SOURCE_MOBILE_CACHE && payload.cacheFilePath != null) {
-                runCatching { File(payload.cacheFilePath).delete() }
+                val _ = runCatching { File(payload.cacheFilePath).delete() }
             }
             upsertRecord(
                 MaterialCompileRecord(
@@ -475,7 +475,7 @@ object MobileMaterialCompiler {
     private fun cacheDirectory(context: Context): File = File(context.noBackupFilesDir, CACHE_DIR_NAME)
 
     private fun writeCacheAtomically(cacheDir: File, cacheFile: File, name: String, compiledBytes: ByteArray) {
-        runCatching {
+        val _ = runCatching {
             cacheDir.mkdirs()
             // Clean old hashes for this material name.
             cacheDir.listFiles { f -> f.name.startsWith("${name}_v") && f.name != cacheFile.name }

@@ -462,6 +462,14 @@ data class ResolvedPbr(
 }
 
 /**
+ * Zero-allocation lookup of the resolved `BASE_COLOR` texture UUID from a base [GltfMaterial]
+ * and optional [MaterialOverride], matching `ResolvedPbr.resolve(base, override).textures[TextureSlot.BASE_COLOR]`.
+ */
+fun resolveBaseColorTexture(base: GltfMaterial?, override: MaterialOverride?): UUID? =
+    override?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)
+        ?: base?.textures?.get(TextureSlot.BASE_COLOR)
+
+/**
  * The texture id a face actually samples (design §6, step 4; pinned official viewer
  * cf58687, llvovolume.cpp rebuildGeom + llfetchedgltfmaterial.cpp bind): the resolved
  * material's BASE_COLOR texture replaces the face (TextureEntry) texture for

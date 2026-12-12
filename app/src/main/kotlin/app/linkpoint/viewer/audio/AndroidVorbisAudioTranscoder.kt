@@ -152,8 +152,8 @@ class AndroidVorbisAudioTranscoder : AudioUploadTranscoder {
                 }
             }
         } finally {
-            runCatching { codec.stop() }
-            runCatching { codec.release() }
+            val _ = runCatching { codec.stop() }
+            val _ = runCatching { codec.release() }
         }
 
         // Resolve Vorbis header packets: [1] identification, [3] comment, [5] setup.
