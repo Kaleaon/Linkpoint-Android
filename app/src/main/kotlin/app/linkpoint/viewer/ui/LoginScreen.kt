@@ -2,12 +2,11 @@ package app.linkpoint.viewer.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +43,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -78,8 +78,11 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -94,9 +97,6 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedTextField
 
 private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
@@ -149,11 +149,9 @@ internal object LoginCredentialInputDefaults {
 internal object LoginMfaUiLogic {
     fun requiresTermsAcceptance(gridKey: String): Boolean = gridKey != Grid.LOCAL.key
 
-    fun shouldShowMfaField(ui: LoginUi, gridKey: String, currentMfaInput: String): Boolean =
-        ui is LoginUi.NeedsMfa || currentMfaInput.isNotEmpty()
+    fun shouldShowMfaField(ui: LoginUi, gridKey: String, currentMfaInput: String): Boolean = ui is LoginUi.NeedsMfa || currentMfaInput.isNotEmpty()
 
-    fun filterMfaInput(raw: String): String =
-        raw.filter { it.isLetterOrDigit() || it == ' ' || it == '-' }.take(32)
+    fun filterMfaInput(raw: String): String = raw.filter { it.isLetterOrDigit() || it == ' ' || it == '-' }.take(32)
 
     fun submitBlockerReason(
         ui: LoginUi,
@@ -168,18 +166,25 @@ internal object LoginMfaUiLogic {
         passwordOptional: Boolean = false,
     ): String? = when {
         ui is LoginUi.Working -> "Signing in…"
+
         name.isBlank() && !passwordOptional && password.isEmpty() -> "Enter your avatar name and password to log in."
+
         name.isBlank() -> "Enter your avatar name to log in."
+
         !passwordOptional && password.isEmpty() -> "Enter your password to log in."
+
         customStartMode && !hasSelectedDestination -> "Enter a valid region name or SLurl for your start location."
+
         ui is LoginUi.NeedsMfa && LoginClient.sanitizeMfaToken(mfaInput).isEmpty() ->
             "Enter the code from your authenticator app to verify and log in."
+
         requiresTos && !tosAccepted ->
             if (gridLabel.isNotBlank()) {
                 "Accept $gridLabel Terms of Service to log in."
             } else {
                 "Accept the grid Terms of Service to log in."
             }
+
         else -> null
     }
 
@@ -212,8 +217,7 @@ internal object LoginMfaUiLogic {
 internal object LoginRecoveryUiLogic {
     private val RESET_PASSWORD_FAILURE_CODES = setOf("bad_credentials", "login_failed")
 
-    fun sanitizedUrl(raw: String): String? =
-        LoginClient.sanitizeOptionalHttpUrl(raw).takeIf { it.isNotEmpty() }
+    fun sanitizedUrl(raw: String): String? = LoginClient.sanitizeOptionalHttpUrl(raw).takeIf { it.isNotEmpty() }
 
     fun registerUrl(grid: Grid): String? = sanitizedUrl(grid.registerUrl)
 
@@ -221,13 +225,11 @@ internal object LoginRecoveryUiLogic {
 
     fun helpUrl(grid: Grid): String? = sanitizedUrl(grid.helpUrl)
 
-    fun shouldShowResetPassword(ui: LoginUi, grid: Grid): Boolean =
-        ui is LoginUi.Failed &&
-            ui.code in RESET_PASSWORD_FAILURE_CODES &&
-            passwordUrl(grid) != null
+    fun shouldShowResetPassword(ui: LoginUi, grid: Grid): Boolean = ui is LoginUi.Failed &&
+        ui.code in RESET_PASSWORD_FAILURE_CODES &&
+        passwordUrl(grid) != null
 
-    fun shouldShowHelpInError(ui: LoginUi, grid: Grid): Boolean =
-        ui is LoginUi.Failed && helpUrl(grid) != null
+    fun shouldShowHelpInError(ui: LoginUi, grid: Grid): Boolean = ui is LoginUi.Failed && helpUrl(grid) != null
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -364,13 +366,16 @@ fun LoginScreen(host: ViewerHost) {
                         openedDiagnosticsDirectly = false
                         StartupOverlay.NONE
                     }
+
                     openedFromDeveloperSettings -> {
                         openedFromDeveloperSettings = false
                         StartupOverlay.DEVELOPER_SETTINGS
                     }
+
                     else -> StartupOverlay.SETTINGS
                 }
             }
+
             StartupOverlay.MCP_AGENT -> {
                 if (openedFromDeveloperSettings) {
                     openedFromDeveloperSettings = false
@@ -379,8 +384,11 @@ fun LoginScreen(host: ViewerHost) {
                     StartupOverlay.NONE
                 }
             }
+
             StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS -> StartupOverlay.SETTINGS
+
             StartupOverlay.SOUND, StartupOverlay.SETTINGS -> StartupOverlay.NONE
+
             StartupOverlay.NONE -> StartupOverlay.NONE
         }
     }
@@ -414,13 +422,16 @@ fun LoginScreen(host: ViewerHost) {
                                         openedDiagnosticsDirectly = false
                                         StartupOverlay.NONE
                                     }
+
                                     openedFromDeveloperSettings -> {
                                         openedFromDeveloperSettings = false
                                         StartupOverlay.DEVELOPER_SETTINGS
                                     }
+
                                     else -> StartupOverlay.SETTINGS
                                 }
                             }
+
                             StartupOverlay.MCP_AGENT -> {
                                 if (openedFromDeveloperSettings) {
                                     openedFromDeveloperSettings = false
@@ -429,7 +440,9 @@ fun LoginScreen(host: ViewerHost) {
                                     StartupOverlay.NONE
                                 }
                             }
+
                             StartupOverlay.SOUND, StartupOverlay.SETTINGS -> StartupOverlay.NONE
+
                             else -> StartupOverlay.SETTINGS
                         }
                     },
@@ -444,12 +457,15 @@ fun LoginScreen(host: ViewerHost) {
             HorizontalDivider(color = cs.outlineVariant)
             when (startupOverlay) {
                 StartupOverlay.SOUND -> SoundScreen(host)
+
                 StartupOverlay.SETTINGS -> SettingsScreen(
                     host = host,
                     onOpenControls = { startupOverlay = StartupOverlay.CONTROLS },
                     onOpenDeveloperSettings = { startupOverlay = StartupOverlay.DEVELOPER_SETTINGS },
                 )
+
                 StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
+
                 StartupOverlay.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
                     host = host,
                     onOpenBugReports = {
@@ -462,8 +478,11 @@ fun LoginScreen(host: ViewerHost) {
                         startupOverlay = StartupOverlay.MCP_AGENT
                     },
                 )
+
                 StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
+
                 StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
+
                 StartupOverlay.NONE -> Unit
             }
         }
@@ -498,12 +517,14 @@ fun LoginScreen(host: ViewerHost) {
                     }
                     Spacer(Modifier.height(8.dp))
                 }
+
                 NavChrome.BOTTOM_EDITORIAL -> {
                     HorizontalDivider(thickness = 2.dp, color = cs.onBackground)
                     Spacer(Modifier.height(2.dp))
                     HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
                     Spacer(Modifier.height(8.dp))
                 }
+
                 NavChrome.BOTTOM_TERMINAL -> {
                     Text(
                         text = stringResource(R.string.shell_login_grid_authentication_terminal),
@@ -511,6 +532,7 @@ fun LoginScreen(host: ViewerHost) {
                         color = cs.primary,
                     )
                 }
+
                 NavChrome.ORBITAL_HUD -> {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -529,6 +551,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.PIP_BOY -> {
                     Column(
                         modifier = Modifier
@@ -555,6 +578,7 @@ fun LoginScreen(host: ViewerHost) {
                         HorizontalDivider(thickness = 1.5.dp, color = cs.primary.copy(alpha = 0.72f))
                     }
                 }
+
                 NavChrome.STARGATE_COMMAND -> {
                     Column(
                         modifier = Modifier
@@ -574,8 +598,11 @@ fun LoginScreen(host: ViewerHost) {
                                         .height(if (idx == 3) 6.dp else 4.dp)
                                         .clip(RoundedCornerShape(1.dp))
                                         .background(
-                                            if (idx == 0 || idx == 3 || idx == 6) cs.primary
-                                            else cs.secondary.copy(alpha = 0.55f),
+                                            if (idx == 0 || idx == 3 || idx == 6) {
+                                                cs.primary
+                                            } else {
+                                                cs.secondary.copy(alpha = 0.55f)
+                                            },
                                         ),
                                 )
                             }
@@ -587,6 +614,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.LIQUID_GLASS -> {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -602,6 +630,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.M3_EXPRESSIVE -> {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -616,6 +645,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.WINAMP_CLASSIC -> {
                     Column(
                         modifier = Modifier
@@ -651,6 +681,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.WIN95_CLASSIC -> {
                     Row(
                         modifier = Modifier
@@ -668,6 +699,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.FRUTIGER_AERO -> {
                     Box(
                         modifier = Modifier
@@ -683,6 +715,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.PSP_XMB -> {
                     Row(
                         modifier = Modifier
@@ -704,6 +737,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 NavChrome.MAC_AQUA -> {
                     Row(
                         modifier = Modifier
@@ -723,6 +757,7 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+
                 else -> Unit
             }
 
@@ -755,10 +790,13 @@ fun LoginScreen(host: ViewerHost) {
                 val reconnectDetail = when (val st = autoReconnectState) {
                     is AutoReconnectState.WaitingForNetwork ->
                         stringResource(R.string.error_recovery_waiting_network)
+
                     is AutoReconnectState.Scheduled ->
                         stringResource(R.string.error_recovery_reconnecting_attempt, st.attempt, st.maxAttempts)
+
                     is AutoReconnectState.Attempting ->
                         stringResource(R.string.error_recovery_reconnecting_attempt, st.attempt, st.maxAttempts)
+
                     else -> stringResource(R.string.login_auto_reconnecting_title)
                 }
                 Surface(
@@ -1226,6 +1264,7 @@ fun LoginScreen(host: ViewerHost) {
                         when {
                             customStartError != null ->
                                 Text(customStartError)
+
                             selectedDest != null ->
                                 Text(stringResource(R.string.shell_login_destination, selectedDest!!.toDisplayLabel()))
                         }
@@ -1320,10 +1359,13 @@ fun LoginScreen(host: ViewerHost) {
                 val (localStatusText, localStatusIsError) = when (val st = localGridStatus) {
                     LocalGridStatus.Stopped ->
                         "Local simulator: Stopped — starts automatically when you tap Log in." to false
+
                     LocalGridStatus.Starting ->
                         "Local simulator: Starting…" to false
+
                     is LocalGridStatus.Hosting ->
                         (if (st.shareable) "Local simulator: Running (Wi-Fi/LAN)" else "Local simulator: Running (this device only)") to false
+
                     is LocalGridStatus.Failed ->
                         "Local simulator failed: ${st.message}" to true
                 }
@@ -1339,6 +1381,7 @@ fun LoginScreen(host: ViewerHost) {
                     when {
                         localGridStatus is LocalGridStatus.Starting ->
                             CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+
                         localStatusIsError ->
                             Icon(
                                 imageVector = Icons.Filled.Warning,
@@ -1346,6 +1389,7 @@ fun LoginScreen(host: ViewerHost) {
                                 tint = cs.error,
                                 modifier = Modifier.size(16.dp),
                             )
+
                         else ->
                             Icon(
                                 imageVector = Icons.Filled.Info,
@@ -1437,6 +1481,7 @@ fun LoginScreen(host: ViewerHost) {
                         }
                     }
                 }
+
                 else -> Unit
             }
             if (working) {
@@ -1584,6 +1629,7 @@ fun LoginScreen(host: ViewerHost) {
                     content = formContent,
                 )
             }
+
             look.look.card == CardStyle.RULE -> {
                 Row(modifier = containerMod.height(IntrinsicSize.Min)) {
                     Box(
@@ -1600,6 +1646,7 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
+
             layout.navChrome == NavChrome.LIQUID_GLASS -> {
                 Box(
                     modifier = containerMod.themedLiquidGlass(
@@ -1615,6 +1662,7 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
+
             else -> {
                 val decoratedMod = when (layout.navChrome) {
                     NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> containerMod.bevel3DFrame(raised = true, thickness = 2.dp)

@@ -219,7 +219,9 @@ fun VoiceCockpitPill(
                                     micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 }
                             }
+
                             moderatorMuted -> Unit
+
                             pttEnabled -> {
                                 if (pttToggleMode) {
                                     voice.toggleUserPttState()
@@ -227,6 +229,7 @@ fun VoiceCockpitPill(
                                     onOpenControls()
                                 }
                             }
+
                             else -> voice.setMicrophoneMuted(!micMuted)
                         }
                     }
@@ -745,7 +748,9 @@ fun VoiceControlsSheet(
                                     micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 }
                             }
+
                             moderatorMuted -> Unit
+
                             else -> voice.setMicrophoneMuted(!micMuted)
                         }
                     },

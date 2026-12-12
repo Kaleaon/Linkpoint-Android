@@ -14,19 +14,15 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Caps
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
-import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,6 +34,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class AppearanceBakeCoordinatorTest {
 
@@ -94,6 +96,13 @@ class AppearanceBakeCoordinatorTest {
             delay(15)
         }
         throw AssertionError("Timed out waiting for condition")
+    }
+
+    private suspend fun syncInitialWearables(sim: FakeSim) {
+        eventually { sim.received.firstOrNull { it == Msg.AgentWearablesRequest } }
+        val w = WireWriter().uuid(sim.agent).uuid(UUID.randomUUID()).u32(1L).u8(0)
+        sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true))
+        delay(50)
     }
 
     /** Minimal valid TextureEntry binary payload setting the default texture to [textureId]. */
@@ -156,7 +165,9 @@ class AppearanceBakeCoordinatorTest {
         // AppearanceHover block: count=1, HoverHeight (3x f32 LE)
         out.write(1)
         val hover = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
-        hover.putFloat(0f); hover.putFloat(0f); hover.putFloat(0f)
+        hover.putFloat(0f)
+        hover.putFloat(0f)
+        hover.putFloat(0f)
         out.write(hover.array())
         return Outgoing(Msg.AvatarAppearance, out.toByteArray(), reliable = false)
     }
@@ -169,8 +180,7 @@ class AppearanceBakeCoordinatorTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
 
                 override suspend fun post(
                     url: String,
@@ -201,6 +211,7 @@ class AppearanceBakeCoordinatorTest {
                             ),
                         ).toByteArray(),
                     )
+
                     "http://sim.test/caps/sim-features" -> HttpResponse(
                         200,
                         Llsd.toXml(
@@ -210,10 +221,11 @@ class AppearanceBakeCoordinatorTest {
                             ),
                         ).toByteArray(),
                     )
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim))
                 val config = eventually {
@@ -237,8 +249,7 @@ class AppearanceBakeCoordinatorTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
                 override suspend fun post(
                     url: String,
@@ -252,6 +263,7 @@ class AppearanceBakeCoordinatorTest {
                         200,
                         Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
                     )
+
                     "http://sim.test/inv" -> HttpResponse(
                         200,
                         Llsd.toXml(
@@ -267,10 +279,11 @@ class AppearanceBakeCoordinatorTest {
                             ),
                         ).toByteArray(),
                     )
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 1))
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
@@ -294,10 +307,12 @@ class AppearanceBakeCoordinatorTest {
                     200,
                     """{"_embedded":{"links":[{"item_id":"aaaa1111-0000-4000-8000-000000000001"}]},"_categories_versions":{"$cofStr":17}}""",
                 )
+
                 "DELETE" -> AisHttpResponse(
                     200,
                     """{"_categories_versions":{"$cofStr":18}}""",
                 )
+
                 else -> AisHttpResponse(404, "")
             }
         }
@@ -335,8 +350,7 @@ class AppearanceBakeCoordinatorTest {
             val cofVersionCounter = AtomicInteger(10)
             val events = CopyOnWriteArrayList<String>()
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
 
                 override suspend fun post(
                     url: String,
@@ -367,6 +381,7 @@ class AppearanceBakeCoordinatorTest {
                             ),
                         ).toByteArray(),
                     )
+
                     url == "http://sim.test/inv" -> {
                         val req = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap()!!
                         val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
@@ -383,6 +398,7 @@ class AppearanceBakeCoordinatorTest {
                                     "linked_id" to socksItemId,
                                 ),
                             )
+
                             outfitFolderId -> listOf(
                                 mapOf(
                                     "item_id" to jacketItemId,
@@ -395,6 +411,7 @@ class AppearanceBakeCoordinatorTest {
                                     "asset_id" to jacketAssetId,
                                 ),
                             )
+
                             receivedFolderId -> listOf(
                                 mapOf(
                                     "item_id" to pantsItemId,
@@ -407,6 +424,7 @@ class AppearanceBakeCoordinatorTest {
                                     "asset_id" to pantsAssetId,
                                 ),
                             )
+
                             else -> emptyList()
                         }
                         HttpResponse(
@@ -425,6 +443,7 @@ class AppearanceBakeCoordinatorTest {
                             ).toByteArray(),
                         )
                     }
+
                     url.startsWith("http://sim.test/ais/category/") && method == "POST" -> {
                         delay(40) // Deliberate latency so any race would fire UpdateAvatarAppearance prematurely
                         val nextVer = cofVersionCounter.incrementAndGet()
@@ -435,25 +454,29 @@ class AppearanceBakeCoordinatorTest {
                             """{"_embedded":{"links":[{"item_id":"$newLinkId"}]},"_categories_versions":{"$cofId":$nextVer}}""".toByteArray(),
                         )
                     }
+
                     url.startsWith("http://sim.test/ais/item/") && method == "DELETE" -> {
                         delay(40)
                         val nextVer = cofVersionCounter.incrementAndGet()
                         events += "AIS_DELETE:$nextVer"
                         HttpResponse(200, """{"_categories_versions":{"$cofId":$nextVer}}""".toByteArray())
                     }
+
                     url == "http://sim.test/caps/update-appearance" && method == "POST" -> {
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap()!!
                         val ver = (parsed["cof_version"] as Number).toInt()
                         events += "BAKE:$ver"
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to ver)).toByteArray())
                     }
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 30L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 30L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 10))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                syncInitialWearables(sim)
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(receivedFolderId)
 
@@ -505,8 +528,7 @@ class AppearanceBakeCoordinatorTest {
             val bakeVersions = CopyOnWriteArrayList<Int>()
             val aisCalls = AtomicInteger(0)
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
                 override suspend fun post(
                     url: String,
@@ -536,6 +558,7 @@ class AppearanceBakeCoordinatorTest {
                             ),
                         ).toByteArray(),
                     )
+
                     url.startsWith("http://sim.test/ais/category/") && method == "POST" -> {
                         delay(20)
                         aisCalls.incrementAndGet()
@@ -545,19 +568,22 @@ class AppearanceBakeCoordinatorTest {
                             """{"_embedded":{"links":[{"item_id":"${UUID.randomUUID()}"}]},"_categories_versions":{"$cofId":$nextVer}}""".toByteArray(),
                         )
                     }
+
                     url == "http://sim.test/caps/update-appearance" && method == "POST" -> {
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap()!!
                         val ver = (parsed["cof_version"] as Number).toInt()
                         bakeVersions += ver
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
                     }
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 120L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 120L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 20))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                syncInitialWearables(sim)
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 val pants = InventoryItem(pantsItemId, clothingFolderId, "Pants", 5, 18, "", pantsAssetId, flags = WearableType.PANTS.code)
@@ -587,8 +613,7 @@ class AppearanceBakeCoordinatorTest {
         val attemptCounter = AtomicInteger(0)
 
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -603,10 +628,12 @@ class AppearanceBakeCoordinatorTest {
                 postedVersions += ver
                 return when (attemptCounter.incrementAndGet()) {
                     1 -> HttpResponse(503, ByteArray(0))
+
                     2 -> HttpResponse(
                         200,
                         Llsd.toXml(mapOf("success" to false, "expected" to 8, "error" to "cof_version mismatch")).toByteArray(),
                     )
+
                     else -> HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to ver)).toByteArray())
                 }
             }
@@ -645,8 +672,7 @@ class AppearanceBakeCoordinatorTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val region1Posts = AtomicInteger(0)
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -716,8 +742,7 @@ class AppearanceBakeCoordinatorTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
                 override suspend fun post(
                     url: String,
@@ -731,10 +756,11 @@ class AppearanceBakeCoordinatorTest {
                         200,
                         Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
                     )
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
@@ -756,8 +782,7 @@ class AppearanceBakeCoordinatorTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val ssaPosts = AtomicInteger(0)
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
                 override suspend fun post(
                     url: String,
@@ -776,14 +801,16 @@ class AppearanceBakeCoordinatorTest {
                             ),
                         ).toByteArray(),
                     )
+
                     "http://sim.test/caps/update-appearance" -> {
                         ssaPosts.incrementAndGet()
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
                     }
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["UpdateAvatarAppearance"] }
@@ -804,8 +831,7 @@ class AppearanceBakeCoordinatorTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val ssaVersions = CopyOnWriteArrayList<Int>()
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
                 override suspend fun post(
                     url: String,
@@ -824,15 +850,17 @@ class AppearanceBakeCoordinatorTest {
                             ),
                         ).toByteArray(),
                     )
+
                     "http://sim.test/caps/update-appearance" -> {
                         val parsed = Llsd.parseXml(body).asLlsdMap()!!
                         ssaVersions += (parsed["cof_version"] as Number).toInt()
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
                     }
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 9))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
@@ -856,8 +884,7 @@ class AppearanceBakeCoordinatorTest {
             val invFetches = AtomicInteger(0)
             val ssaVersions = CopyOnWriteArrayList<Int>()
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
                 override suspend fun post(
                     url: String,
@@ -878,6 +905,7 @@ class AppearanceBakeCoordinatorTest {
                             ),
                         ).toByteArray(),
                     )
+
                     "http://sim.test/inv" -> {
                         invFetches.incrementAndGet()
                         HttpResponse(
@@ -896,18 +924,21 @@ class AppearanceBakeCoordinatorTest {
                             ).toByteArray(),
                         )
                     }
+
                     "http://sim.test/caps/update-appearance" -> {
                         val parsed = Llsd.parseXml(body).asLlsdMap()!!
                         ssaVersions += (parsed["cof_version"] as Number).toInt()
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
                     }
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 14))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                syncInitialWearables(sim)
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "UDP Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 assertTrue(session.wearItem(shirt))
@@ -942,8 +973,7 @@ class AppearanceBakeCoordinatorTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
                 override suspend fun post(
                     url: String,
@@ -954,7 +984,7 @@ class AppearanceBakeCoordinatorTest {
                     maxResponseBytes: Int,
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
-            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
                 val myId = session.selfId!!

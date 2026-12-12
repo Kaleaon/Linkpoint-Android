@@ -534,52 +534,52 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     Tab.PEOPLE to (unreadNotices + pendingOffers.size),
                 )
             }
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val isWide = maxWidth >= 680.dp
-            val onOpenBalancePill: () -> Unit = {
-                session.refreshBalance()
-                showBalanceDialog = true
-            }
-            val chromeState = ShellChromeState(
-                title = formattedTitle,
-                subtitle = residentSubtitle,
-                balance = balanceText,
-                selectedTab = tab,
-                isWide = isWide,
-                snack = snack,
-                host = host,
-                tabBadges = tabBadges,
-                onSelectTab = { tab = it },
-                onOpenBalance = onOpenBalancePill,
-                onOpenMyProfile = host::openOwnProfile,
-                onOpenAppearance = { showAppearanceSheet = true },
-                onLogout = host::logout,
-            )
-            val shellBody: @Composable () -> Unit = {
-                activeContent(tab, false) { zenMode = !zenMode }
-            }
-            CompositionLocalProvider(LocalTabBadges provides tabBadges) {
-                when (layout.navChrome) {
-                    NavChrome.LCARS_SPLIT_FRAME -> LcarsSplitFrameShell(state = chromeState, host = host, content = shellBody)
-                    NavChrome.TOP_PIVOT -> MetroPivotShell(state = chromeState, content = shellBody)
-                    NavChrome.LEFT_RAIL -> RuleAndRailShell(state = chromeState, content = shellBody)
-                    NavChrome.BOTTOM_TERMINAL -> TerminalWireframeShell(state = chromeState, content = shellBody)
-                    NavChrome.BOTTOM_EDITORIAL -> PressEditorialShell(state = chromeState, content = shellBody)
-                    NavChrome.BOTTOM_DOCK -> PolishedGlassShell(state = chromeState, content = shellBody)
-                    NavChrome.ORBITAL_HUD -> OrbitalHudShell(state = chromeState, content = shellBody)
-                    NavChrome.COMPACT_DOCK -> CompactDockShell(state = chromeState, content = shellBody)
-                    NavChrome.PIP_BOY -> PipBoyConsoleShell(state = chromeState, content = shellBody)
-                    NavChrome.STARGATE_COMMAND -> StargateCommandShell(state = chromeState, content = shellBody)
-                    NavChrome.LIQUID_GLASS -> LiquidGlassShell(state = chromeState, content = shellBody)
-                    NavChrome.M3_EXPRESSIVE -> M3ExpressiveShell(state = chromeState, content = shellBody)
-                    NavChrome.WINAMP_CLASSIC -> WinampClassicShell(state = chromeState, content = shellBody)
-                    NavChrome.WIN95_CLASSIC -> Win95ClassicShell(state = chromeState, content = shellBody)
-                    NavChrome.FRUTIGER_AERO -> FrutigerAeroShell(state = chromeState, content = shellBody)
-                    NavChrome.PSP_XMB -> PspXmbShell(state = chromeState, content = shellBody)
-                    NavChrome.MAC_AQUA -> MacAquaShell(state = chromeState, content = shellBody)
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val isWide = maxWidth >= 680.dp
+                val onOpenBalancePill: () -> Unit = {
+                    session.refreshBalance()
+                    showBalanceDialog = true
+                }
+                val chromeState = ShellChromeState(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    tabBadges = tabBadges,
+                    onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                )
+                val shellBody: @Composable () -> Unit = {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+                CompositionLocalProvider(LocalTabBadges provides tabBadges) {
+                    when (layout.navChrome) {
+                        NavChrome.LCARS_SPLIT_FRAME -> LcarsSplitFrameShell(state = chromeState, host = host, content = shellBody)
+                        NavChrome.TOP_PIVOT -> MetroPivotShell(state = chromeState, content = shellBody)
+                        NavChrome.LEFT_RAIL -> RuleAndRailShell(state = chromeState, content = shellBody)
+                        NavChrome.BOTTOM_TERMINAL -> TerminalWireframeShell(state = chromeState, content = shellBody)
+                        NavChrome.BOTTOM_EDITORIAL -> PressEditorialShell(state = chromeState, content = shellBody)
+                        NavChrome.BOTTOM_DOCK -> PolishedGlassShell(state = chromeState, content = shellBody)
+                        NavChrome.ORBITAL_HUD -> OrbitalHudShell(state = chromeState, content = shellBody)
+                        NavChrome.COMPACT_DOCK -> CompactDockShell(state = chromeState, content = shellBody)
+                        NavChrome.PIP_BOY -> PipBoyConsoleShell(state = chromeState, content = shellBody)
+                        NavChrome.STARGATE_COMMAND -> StargateCommandShell(state = chromeState, content = shellBody)
+                        NavChrome.LIQUID_GLASS -> LiquidGlassShell(state = chromeState, content = shellBody)
+                        NavChrome.M3_EXPRESSIVE -> M3ExpressiveShell(state = chromeState, content = shellBody)
+                        NavChrome.WINAMP_CLASSIC -> WinampClassicShell(state = chromeState, content = shellBody)
+                        NavChrome.WIN95_CLASSIC -> Win95ClassicShell(state = chromeState, content = shellBody)
+                        NavChrome.FRUTIGER_AERO -> FrutigerAeroShell(state = chromeState, content = shellBody)
+                        NavChrome.PSP_XMB -> PspXmbShell(state = chromeState, content = shellBody)
+                        NavChrome.MAC_AQUA -> MacAquaShell(state = chromeState, content = shellBody)
+                    }
                 }
             }
-        }
         }
         AlertToastHost(
             host = host,

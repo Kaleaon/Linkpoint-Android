@@ -422,7 +422,8 @@ class OutfitWearablesAndAttachmentTest {
                         .takeIf { it.isNotEmpty() }
                         ?.flatMap { (_, body) ->
                             val r = WireReader(body)
-                            r.uuid(); r.uuid() // AgentID, SessionID
+                            r.uuid()
+                            r.uuid() // AgentID, SessionID
                             r.uuid() // CompoundMsgID
                             r.u8() // TotalObjects
                             r.bool() // FirstDetachAll
@@ -431,8 +432,12 @@ class OutfitWearablesAndAttachmentTest {
                                 val itemId = r.uuid()
                                 r.uuid() // OwnerID
                                 val pt = r.u8()
-                                r.u32(); r.u32(); r.u32(); r.u32()
-                                r.str1(); r.str1()
+                                r.u32()
+                                r.u32()
+                                r.u32()
+                                r.u32()
+                                r.str1()
+                                r.str1()
                                 itemId to pt
                             }
                         }
