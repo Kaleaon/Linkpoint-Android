@@ -35,11 +35,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -58,6 +61,7 @@ import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.AppVersion
@@ -83,6 +87,8 @@ import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointAutofill
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -116,6 +122,26 @@ internal object LoginCrashPromptLogic {
         if (crash.status == BugReportStatus.DISMISSED || crash.status == BugReportStatus.SENT) return false
         return true
     }
+}
+
+internal object LoginCredentialInputDefaults {
+    val usernameKeyboardOptions: KeyboardOptions = KeyboardOptions(
+        keyboardType = KeyboardType.Text,
+        autoCorrectEnabled = false,
+        imeAction = ImeAction.Next,
+    )
+
+    fun passwordKeyboardOptions(hasMfaField: Boolean): KeyboardOptions = KeyboardOptions(
+        keyboardType = KeyboardType.Password,
+        autoCorrectEnabled = false,
+        imeAction = if (hasMfaField) ImeAction.Next else ImeAction.Done,
+    )
+
+    val mfaKeyboardOptions: KeyboardOptions = KeyboardOptions(
+        keyboardType = KeyboardType.NumberPassword,
+        autoCorrectEnabled = false,
+        imeAction = ImeAction.Done,
+    )
 }
 
 /**
@@ -213,6 +239,7 @@ fun LoginScreen(host: ViewerHost) {
     val ui by host.loginUi.collectAsState()
     val localGridStatus by LocalGridRuntime.status.collectAsState()
     val disconnectNotice by host.lastDisconnectNotice.collectAsState()
+    val autoReconnectState by host.autoReconnectState.collectAsState()
     val paletteKey by host.palette.collectAsState()
     val layoutKey by host.layout.collectAsState()
     val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsState()
@@ -289,6 +316,7 @@ fun LoginScreen(host: ViewerHost) {
     }
     var compactPane by rememberSaveable { mutableStateOf(CompactLoginPane.SIGN_IN) }
     val working = ui is LoginUi.Working
+    val focusManager = LocalFocusManager.current
 
     LaunchedEffect(pendingLoginDest, customGrids) {
         val dest = pendingLoginDest ?: return@LaunchedEffect
@@ -727,6 +755,59 @@ fun LoginScreen(host: ViewerHost) {
             val requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(grid.key)
             val effectiveTosAccepted = !requiresTos || tosAccepted
 
+            if (autoReconnectState.isActive) {
+                val reconnectDetail = when (val st = autoReconnectState) {
+                    is AutoReconnectState.WaitingForNetwork ->
+                        stringResource(R.string.error_recovery_waiting_network)
+                    is AutoReconnectState.Scheduled ->
+                        stringResource(R.string.error_recovery_reconnecting_attempt, st.attempt, st.maxAttempts)
+                    is AutoReconnectState.Attempting ->
+                        stringResource(R.string.error_recovery_reconnecting_attempt, st.attempt, st.maxAttempts)
+                    else -> stringResource(R.string.login_auto_reconnecting_title)
+                }
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = cs.secondaryContainer.copy(alpha = 0.6f),
+                    contentColor = cs.onSecondaryContainer,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("login_auto_reconnect_banner"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.login_auto_reconnecting_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        app.linkpoint.viewer.ui.components.LinkpointLoadingState(
+                            modifier = Modifier.fillMaxWidth(),
+                            layout = app.linkpoint.viewer.ui.components.LinkpointLoadingLayout.Inline,
+                            size = 16.dp,
+                            label = reconnectDetail,
+                            contentPadding = PaddingValues(0.dp),
+                            labelColor = cs.onSecondaryContainer,
+                            action = {
+                                ThemedButton(
+                                    onClick = { host.cancelLogin() },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("login_auto_reconnect_cancel"),
+                                    variant = ThemedButtonVariant.TEXT,
+                                ) {
+                                    Text(stringResource(R.string.login_auto_reconnecting_cancel))
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
             disconnectNotice?.let { notice ->
                 val canReconnect = !working && name.isNotBlank() && (password.isNotEmpty() || localHostingPasswordOptional) && effectiveTosAccepted
                 val reconnectLabel = if (!notice.regionName.isNullOrBlank()) {
@@ -950,38 +1031,6 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
-            ThemedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(stringResource(R.string.shell_login_avatar_name)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("login_name_input"),
-                enabled = !working,
-            )
-            ThemedTextField(
-                value = password,
-                onValueChange = {
-                    password = it
-                    passwordEditedManually = true
-                },
-                label = { Text(stringResource(R.string.shell_login_password)) },
-                singleLine = true,
-                enabled = !working,
-                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                trailingIcon = {
-                    IconButton(
-                        onClick = { passwordVisible = !passwordVisible },
-                        modifier = Modifier.testTag("login_password_visibility_button"),
-                    ) {
-                        Icon(
-                            imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().testTag("login_password_input"),
-            )
             val needsMfa = ui as? LoginUi.NeedsMfa
             val showMfaField = LoginMfaUiLogic.shouldShowMfaField(ui, grid.key, mfa)
             val submitBlocker = LoginMfaUiLogic.submitBlockerReason(
@@ -1000,6 +1049,54 @@ fun LoginScreen(host: ViewerHost) {
             val submitLogin = {
                 host.login(grid, name, password, rememberMe, start, mfa, savePassword, effectiveTosAccepted)
             }
+            ThemedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.shell_login_avatar_name)) },
+                singleLine = true,
+                keyboardOptions = LoginCredentialInputDefaults.usernameKeyboardOptions,
+                keyboardActions = KeyboardActions(
+                    onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .linkpointAutofill(ContentType.Username)
+                    .testTag("login_name_input"),
+                enabled = !working,
+            )
+            ThemedTextField(
+                value = password,
+                onValueChange = {
+                    password = it
+                    passwordEditedManually = true
+                },
+                label = { Text(stringResource(R.string.shell_login_password)) },
+                singleLine = true,
+                enabled = !working,
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = LoginCredentialInputDefaults.passwordKeyboardOptions(showMfaField),
+                keyboardActions = KeyboardActions(
+                    onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                    onDone = {
+                        if (canSubmit) submitLogin()
+                    },
+                ),
+                trailingIcon = {
+                    IconButton(
+                        onClick = { passwordVisible = !passwordVisible },
+                        modifier = Modifier.testTag("login_password_visibility_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .linkpointAutofill(ContentType.Password)
+                    .testTag("login_password_input"),
+            )
             if (needsMfa != null) {
                 Text(
                     text = needsMfa.message,
@@ -1011,6 +1108,11 @@ fun LoginScreen(host: ViewerHost) {
                 )
             }
             if (showMfaField) {
+                val mfaError = if (needsMfa?.rejectedCode == true && LoginClient.sanitizeMfaToken(mfa).isEmpty()) {
+                    "Wait for the next 6-digit code in your authenticator app and try again."
+                } else {
+                    null
+                }
                 ThemedTextField(
                     value = mfa,
                     onValueChange = { raw ->
@@ -1029,27 +1131,23 @@ fun LoginScreen(host: ViewerHost) {
                     placeholder = { Text(stringResource(R.string.shell_login_6_digit_code_from_authenticator)) },
                     supportingText = {
                         Text(
-                            if (needsMfa?.rejectedCode == true) {
-                                "Wait for the next 6-digit code in your authenticator app and try again."
-                            } else {
-                                "Leave blank if 2FA is not enabled on this account."
-                            },
+                            mfaError ?: "Leave blank if 2FA is not enabled on this account.",
                         )
                     },
                     singleLine = true,
                     enabled = !working,
-                    isError = needsMfa?.rejectedCode == true && LoginClient.sanitizeMfaToken(mfa).isEmpty(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        autoCorrectEnabled = false,
-                        imeAction = ImeAction.Done,
-                    ),
+                    isError = mfaError != null,
+                    keyboardOptions = LoginCredentialInputDefaults.mfaKeyboardOptions,
                     keyboardActions = KeyboardActions(
                         onDone = {
                             if (canSubmit) submitLogin()
                         },
                     ),
-                    modifier = Modifier.fillMaxWidth().testTag("login_mfa_input"),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointAutofill(ContentType.SmsOtpCode)
+                        .linkpointFieldError(mfaError)
+                        .testTag("login_mfa_input"),
                 )
             }
             val startLabel = when {
@@ -1107,6 +1205,11 @@ fun LoginScreen(host: ViewerHost) {
                 }
             }
             if (customStartMode) {
+                val customStartError = if (customStartInput.isNotBlank() && selectedDest == null) {
+                    stringResource(R.string.shell_login_enter_a_valid_region_name)
+                } else {
+                    null
+                }
                 ThemedTextField(
                     value = customStartInput,
                     onValueChange = { raw ->
@@ -1122,16 +1225,19 @@ fun LoginScreen(host: ViewerHost) {
                     placeholder = { Text(stringResource(R.string.shell_login_ahern_128_128_30_or)) },
                     singleLine = true,
                     enabled = !working,
-                    isError = customStartInput.isNotBlank() && selectedDest == null,
+                    isError = customStartError != null,
                     supportingText = {
                         when {
-                            customStartInput.isNotBlank() && selectedDest == null ->
-                                Text(stringResource(R.string.shell_login_enter_a_valid_region_name))
+                            customStartError != null ->
+                                Text(customStartError)
                             selectedDest != null ->
                                 Text(stringResource(R.string.shell_login_destination, selectedDest!!.toDisplayLabel()))
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().testTag("login_custom_start_input"),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointFieldError(customStartError)
+                        .testTag("login_custom_start_input"),
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1842,8 +1948,25 @@ private fun AddCustomGridDialog(
                     placeholder = { Text(stringResource(R.string.shell_login_http_grid_example_org_8002)) },
                     singleLine = true,
                     enabled = !probing,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    modifier = Modifier.fillMaxWidth().testTag("custom_grid_uri_input"),
+                    isError = errorMessage != null,
+                    supportingText = errorMessage?.let { msg ->
+                        {
+                            Text(
+                                text = msg,
+                                modifier = Modifier
+                                    .testTag("custom_grid_error")
+                                    .linkpointAssertiveAlert(),
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Next,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointFieldError(errorMessage)
+                        .testTag("custom_grid_uri_input"),
                 )
                 ThemedTextField(
                     value = nicknameText,
@@ -1862,16 +1985,6 @@ private fun AddCustomGridDialog(
                         CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
                         Text(stringResource(R.string.shell_login_checking_grid_info), style = MaterialTheme.typography.labelMedium)
                     }
-                }
-                errorMessage?.let { msg ->
-                    Text(
-                        msg,
-                        color = cs.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier
-                            .testTag("custom_grid_error")
-                            .linkpointAssertiveAlert(),
-                    )
                 }
             }
         },

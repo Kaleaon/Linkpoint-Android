@@ -6,7 +6,6 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AgentControl
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.tools.AoSlot
@@ -41,14 +40,14 @@ class GroundSitTest {
     @Test
     fun groundSitAnimationTrackingStandUpLatchAndRlvaGates() = runBlocking {
         MockGrid().start().use { grid ->
-            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "ground-sit-test"),
                 )
-                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 

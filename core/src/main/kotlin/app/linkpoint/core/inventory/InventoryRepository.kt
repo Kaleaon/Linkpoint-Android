@@ -1,29 +1,47 @@
 package app.linkpoint.core.inventory
 
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryItemPropertiesUpdate
+
 class InventoryRepository(
     private val aisClient: AisOperations?,
     private val udpDataSource: UdpInventoryDataSource,
     private val onUdpFolderMutated: ((folderId: String) -> Unit)? = null,
 ) {
-    suspend fun copyCategory(folderId: String, targetFolderId: String): String =
+    suspend fun copyCategory(
+        folderId: String,
+        targetFolderId: String,
+    ): String =
         withFallback(
             aisCall = { it.copyCategory(folderId, targetFolderId) },
             udpCall = { udpDataSource.copyFolder(folderId, targetFolderId).also { onUdpFolderMutated?.invoke(targetFolderId) } },
         )
 
-    suspend fun moveCategory(folderId: String, targetFolderId: String): String =
+    suspend fun moveCategory(
+        folderId: String,
+        targetFolderId: String,
+    ): String =
         withFallback(
             aisCall = { it.moveCategory(folderId, targetFolderId) },
             udpCall = { udpDataSource.moveFolder(folderId, targetFolderId).also { onUdpFolderMutated?.invoke(targetFolderId) } },
         )
 
-    suspend fun createFolder(parentId: String, name: String, folderType: Int = -1): String =
+    suspend fun createFolder(
+        parentId: String,
+        name: String,
+        folderType: Int = -1,
+    ): String =
         withFallback(
             aisCall = { it.createFolder(parentId, name, folderType) },
             udpCall = { udpDataSource.createFolder(parentId, name, folderType).also { onUdpFolderMutated?.invoke(parentId) } },
         )
 
-    suspend fun renameFolder(folderId: String, parentId: String, newName: String, folderType: Int = -1): String =
+    suspend fun renameFolder(
+        folderId: String,
+        parentId: String,
+        newName: String,
+        folderType: Int = -1,
+    ): String =
         withFallback(
             aisCall = { it.renameFolder(folderId, newName) },
             udpCall = { udpDataSource.renameFolder(folderId, parentId, newName, folderType).also { onUdpFolderMutated?.invoke(folderId) } },
@@ -41,22 +59,47 @@ class InventoryRepository(
             udpCall = { udpDataSource.purgeFolder(folderId).also { if (it) onUdpFolderMutated?.invoke(folderId) } },
         )
 
-    suspend fun moveItem(itemId: String, targetFolderId: String, newName: String = ""): String =
+    suspend fun moveItem(
+        itemId: String,
+        targetFolderId: String,
+        newName: String = "",
+    ): String =
         withFallback(
             aisCall = { it.moveItem(itemId, targetFolderId, newName) },
             udpCall = { udpDataSource.moveItem(itemId, targetFolderId, newName).also { onUdpFolderMutated?.invoke(targetFolderId) } },
         )
 
-    suspend fun copyItem(itemId: String, targetFolderId: String, newName: String = ""): String =
+    suspend fun copyItem(
+        itemId: String,
+        targetFolderId: String,
+        newName: String = "",
+    ): String =
         withFallback(
             aisCall = { it.copyItem(itemId, targetFolderId, newName) },
             udpCall = { udpDataSource.copyItem(itemId, targetFolderId, newName).also { onUdpFolderMutated?.invoke(targetFolderId) } },
         )
 
-    suspend fun renameItem(itemId: String, currentFolderId: String, newName: String): String =
+    suspend fun renameItem(
+        itemId: String,
+        currentFolderId: String,
+        newName: String,
+    ): String =
         withFallback(
             aisCall = { it.renameItem(itemId, newName) },
             udpCall = { udpDataSource.renameItem(itemId, currentFolderId, newName).also { onUdpFolderMutated?.invoke(currentFolderId) } },
+        )
+
+    suspend fun updateItemProperties(
+        updatedItem: InventoryItem,
+        update: InventoryItemPropertiesUpdate,
+    ): String =
+        withFallback(
+            aisCall = { it.updateItemProperties(updatedItem.id.toString(), update) },
+            udpCall = {
+                udpDataSource.updateItemProperties(updatedItem).also {
+                    onUdpFolderMutated?.invoke(updatedItem.parentId.toString())
+                }
+            },
         )
 
     suspend fun deleteItem(itemId: String, parentFolderId: String? = null): Boolean =
