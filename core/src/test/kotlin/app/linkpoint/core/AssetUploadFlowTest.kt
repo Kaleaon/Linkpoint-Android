@@ -11,11 +11,6 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshUploadEncoder
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +23,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class AssetUploadFlowTest {
 
@@ -55,8 +55,12 @@ class AssetUploadFlowTest {
                 val b = a + 1
                 val c = a + vertsPerSide
                 val d = c + 1
-                indices[cursor++] = a; indices[cursor++] = b; indices[cursor++] = d
-                indices[cursor++] = a; indices[cursor++] = d; indices[cursor++] = c
+                indices[cursor++] = a
+                indices[cursor++] = b
+                indices[cursor++] = d
+                indices[cursor++] = a
+                indices[cursor++] = d
+                indices[cursor++] = c
             }
         }
         return MeshUploadEncoder.ParsedModel(
@@ -163,6 +167,7 @@ class AssetUploadFlowTest {
                     200,
                     Llsd.toXml(mapOf("NewFileAgentInventory" to capUrl)).toByteArray(Charsets.UTF_8),
                 )
+
                 capUrl -> {
                     val map = Llsd.parseXml(body).asLlsdMap().orEmpty()
                     step1Requests += map
@@ -181,6 +186,7 @@ class AssetUploadFlowTest {
                         ).toByteArray(Charsets.UTF_8),
                     )
                 }
+
                 uploaderUrl -> {
                     step2Calls.incrementAndGet()
                     step2Payloads += body.copyOf()
@@ -195,6 +201,7 @@ class AssetUploadFlowTest {
                         ).toByteArray(Charsets.UTF_8),
                     )
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -285,6 +292,157 @@ class AssetUploadFlowTest {
                     "Confirmed upload must trigger refreshBalance() (MoneyBalanceRequest)",
                     sim.received.count { it == Msg.MoneyBalanceRequest } > balanceReqsBefore,
                 )
+            } finally {
+                try {
+                    session.logout()
+                } catch (_: Throwable) {
+                }
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun snapshotQuoteTargetsPhotoAlbumAndSendsSnapshotInventoryType() = runBlocking {
+        val rootFolderId = UUID.randomUUID()
+        val texturesFolderId = UUID.randomUUID()
+        val photoAlbumFolderId = UUID.randomUUID()
+        val mintedAssetId = UUID.randomUUID()
+        val mintedItemId = UUID.randomUUID()
+
+        val step1Requests = CopyOnWriteArrayList<Map<String, Any?>>()
+        val step2Payloads = CopyOnWriteArrayList<ByteArray>()
+        val step2Calls = AtomicInteger(0)
+
+        val seedUrl = "http://fake.grid/seed"
+        val capUrl = "http://fake.grid/cap/new_file"
+        val uploaderUrl = "http://fake.grid/cap/uploader/snapshot-1"
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                seedUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("NewFileAgentInventory" to capUrl)).toByteArray(Charsets.UTF_8),
+                )
+
+                capUrl -> {
+                    val map = Llsd.parseXml(body).asLlsdMap().orEmpty()
+                    step1Requests += map
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "state" to "upload",
+                                "uploader" to uploaderUrl,
+                                "upload_price" to 10,
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+                }
+
+                uploaderUrl -> {
+                    step2Calls.incrementAndGet()
+                    step2Payloads += body.copyOf()
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "state" to "complete",
+                                "new_asset" to mintedAssetId,
+                                "new_inventory_item" to mintedItemId,
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                val login = LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = UUID.randomUUID().toString(),
+                    secureSessionId = UUID.randomUUID().toString(),
+                    circuitCode = 43,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = seedUrl,
+                    firstName = "Photo",
+                    lastName = "Resident",
+                    regionX = 256000,
+                    regionY = 256256,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = rootFolderId.toString(),
+                    mfaHash = null,
+                    raw = emptyMap(),
+                    inventorySkeleton = listOf(
+                        app.linkpoint.core.model.InventoryFolder(rootFolderId, null, "My Inventory", 8, 1),
+                        app.linkpoint.core.model.InventoryFolder(texturesFolderId, rootFolderId, "Textures", 0, 1),
+                        app.linkpoint.core.model.InventoryFolder(photoAlbumFolderId, rootFolderId, "Photo Album", 15, 1),
+                    ),
+                )
+                session.connect(login)
+
+                var waited = 0
+                while (!session.hasUploadCapability() && waited < 40) {
+                    delay(50)
+                    waited++
+                }
+                assertTrue("NewFileAgentInventory capability should be loaded", session.hasUploadCapability())
+
+                // Step 1: Request snapshot quote ONLY — must not call step 2 uploader
+                val quote = session.requestSnapshotUploadQuote(
+                    name = "Sunset Harbor 2026",
+                    description = "Captured in Phototools",
+                )
+                assertEquals(10, quote.uploadPrice)
+                assertEquals("texture", quote.assetType)
+                assertEquals("snapshot", quote.inventoryType)
+                assertEquals(0, quote.assetTypeCode)
+                assertEquals(15, quote.invTypeCode)
+                assertEquals(photoAlbumFolderId, quote.folderId)
+                assertEquals(0, step2Calls.get())
+
+                val req1 = step1Requests.single()
+                assertEquals("texture", req1["asset_type"])
+                assertEquals("snapshot", req1["inventory_type"])
+                assertEquals(photoAlbumFolderId, req1["folder_id"])
+                assertEquals("Sunset Harbor 2026", req1["name"])
+                assertEquals("Captured in Phototools", req1["description"])
+
+                // Step 2: Confirm upload with J2K codestream payload
+                val j2cPayload = byteArrayOf(0xFF.toByte(), 0x4F, 0xFF.toByte(), 0x51, 0x00, 0x2F)
+                val result = session.confirmAssetUpload(quote, j2cPayload)
+                assertEquals(1, step2Calls.get())
+                assertArrayEquals(j2cPayload, step2Payloads.single())
+                assertEquals(mintedAssetId, result.assetId)
+                assertEquals(photoAlbumFolderId, result.folderId)
+
+                val photoAlbumItems = session.inventory.value.items[photoAlbumFolderId].orEmpty()
+                val added = photoAlbumItems.firstOrNull { it.id == mintedItemId }
+                assertNotNull("Confirmed snapshot must be inserted into Photo Album folder", added)
+                assertEquals(0, added!!.assetType)
+                assertEquals(15, added.invType)
+                assertEquals("Sunset Harbor 2026", added.name)
             } finally {
                 try {
                     session.logout()

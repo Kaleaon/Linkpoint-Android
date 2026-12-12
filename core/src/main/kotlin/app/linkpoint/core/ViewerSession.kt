@@ -11918,6 +11918,27 @@ class ViewerSession(
     )
 
     /**
+     * Request a server fee quote for a JPEG2000 (`.j2c`) snapshot upload targeting the resident's
+     * Photo Album folder (`typeDefault = 15`) with `inventory_type = "snapshot"` (`invTypeCode = 15`).
+     */
+    suspend fun requestSnapshotUploadQuote(
+        name: String,
+        description: String = "Snapshot from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): AssetUploadQuote = requestAssetUploadQuote(
+        assetType = "texture",
+        inventoryType = "snapshot",
+        assetTypeCode = 0,
+        invTypeCode = 15,
+        typeDefaultFolder = 15,
+        name = name,
+        description = description,
+        targetFolderId = targetFolderId,
+        nextOwnerMask = nextOwnerMask,
+    )
+
+    /**
      * Request a server fee quote and Land Impact calculation for a multi-LOD 3D mesh upload.
      * Sends `inventory_type = "object"`, Objects folder (`6`), and `asset_resources` per
      * Official Viewer `llmeshrepository.cpp`.

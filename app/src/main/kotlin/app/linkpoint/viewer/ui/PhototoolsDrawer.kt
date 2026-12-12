@@ -347,7 +347,7 @@ fun PhototoolsDrawer(
                     label =
                     stringResource(
                         if (capturing) {
-                            R.string.phototools_action_uploading
+                            R.string.snapshot_preview_capturing
                         } else {
                             R.string.phototools_action_upload_sl
                         },

@@ -9,10 +9,6 @@ import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.LlMesh
-import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.util.UUID
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +16,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
 
 class AssetUploadLogicTest {
     private val minimalCollada =
@@ -575,6 +575,10 @@ class AssetUploadLogicTest {
 
         val worldScreenSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
         assertTrue("WorldScreen must wire onUploadSnapshotToSl", worldScreenSrc.contains("onUploadSnapshotToSl = { triggerUploadSnapshotToSl() }"))
-        assertTrue("WorldScreen snapshot upload must open AssetUploadFee confirmation modal", worldScreenSrc.contains("PaymentTarget.AssetUploadFee("))
+        assertTrue("WorldScreen snapshot upload must open SnapshotPreviewSheet", worldScreenSrc.contains("SnapshotPreviewSheet("))
+
+        val snapshotSheetSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt").readText()
+        assertTrue("SnapshotPreviewSheet must request dynamic snapshot upload quote", snapshotSheetSrc.contains("requestSnapshotUploadQuote("))
+        assertTrue("SnapshotPreviewSheet must confirm upload only after explicit confirmation", snapshotSheetSrc.contains("confirmAssetUpload("))
     }
 }
