@@ -253,4 +253,8 @@
     <string name="shell_teleport_history_dropd_no_locations_match">No locations match \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_show_all">Show all (%1$s)</string>
     <string name="shell_more_return_to_tab">Return to %1$s</string>
+    <plurals name="shell_area_search_resolving_names">
+        <item quantity="one">Resolving %1$d object name…</item>
+        <item quantity="other">Resolving %1$d object names…</item>
+    </plurals>
 </resources>
