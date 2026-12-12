@@ -56,6 +56,11 @@ jobs:
       - name: Fetch origin/main for Spotless ratchet
         run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
 
+      - name: Verify repository guardrails
+        run: |
+          test -x tools/ci/check_repo_guardrails.sh
+          ./tools/ci/check_repo_guardrails.sh
+
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
       # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
@@ -69,8 +74,18 @@ jobs:
         run: |
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           if command -v sudo >/dev/null 2>&1; then
-            sudo mkdir -p "$SDK_DIR/platforms" "$SDK_DIR/build-tools" 2>/dev/null || true
-            sudo chown -R "$(id -u):$(id -g)" "$SDK_DIR/platforms" "$SDK_DIR/build-tools" 2>/dev/null || true
+            sudo mkdir -p \
+              "$SDK_DIR/platforms/android-37.0" \
+              "$SDK_DIR/build-tools/37.0.0" \
+              "$SDK_DIR/licenses" 2>/dev/null || true
+            sudo chown "$(id -u):$(id -g)" \
+              "$SDK_DIR" \
+              "$SDK_DIR/platforms" \
+              "$SDK_DIR/build-tools" \
+              "$SDK_DIR/platforms/android-37.0" \
+              "$SDK_DIR/build-tools/37.0.0" \
+              "$SDK_DIR/licenses" \
+              "$SDK_DIR/licenses"/* 2>/dev/null || true
           fi
           echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
 
@@ -98,7 +113,8 @@ jobs:
           echo "sdkmanager: $SDKMANAGER"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -d "$SDK_DIR/platforms/android-37.0" ] || [ ! -d "$SDK_DIR/build-tools/37.0.0" ]; then
+          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -f "$SDK_DIR/platforms/android-37.0/android.jar" ] || [ ! -f "$SDK_DIR/build-tools/37.0.0/aapt2" ]; then
+            rmdir "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
             "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
           else
             echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
@@ -123,18 +139,6 @@ jobs:
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
-
-      - name: Verify executable permissions on gradlew, git hooks, and material compiler
-        # AI Studio imports have stripped +x before; keep gradlew, git hooks, and material tooling scripts executable.
-        run: |
-          test -x gradlew
-          test -x .githooks/pre-commit
-          test -x .githooks/pre-push
-          test -x tools/compile_materials.sh
-          test -x tools/ci/setup_filament_matc.sh
-
-      - name: Verify workflow actions are SHA-pinned
-        run: ./tools/ci/check_pinned_actions.sh
 
       - name: Set up Filament matc and verify .filamat freshness
         uses: ./.github/actions/setup-filament-matc
@@ -177,8 +181,8 @@ jobs:
 
       - name: Build release APK and symbols
         env:
-          VERSION_CODE: ${{ steps.version.outputs.code }}
-          VERSION_NAME: ${{ steps.version.outputs.name }}
+          LINKPOINT_VERSION_CODE: ${{ steps.version.outputs.code }}
+          LINKPOINT_VERSION_NAME: ${{ steps.version.outputs.name }}
           BUG_REPORT_KEY: ${{ github.ref == 'refs/heads/main' && secrets.BUG_REPORT_KEY || '' }}
           RELEASE_KEYSTORE_PATH: ${{ steps.release-keystore.outputs.path }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -194,8 +198,6 @@ jobs:
           --no-daemon
           --stacktrace
           "-PrequireReleaseSigning=true"
-          "-PlinkpointVersionCode=${VERSION_CODE}"
-          "-PlinkpointVersionName=${VERSION_NAME}"
 
       - name: Shred and remove temporary release keystore
         if: always()
