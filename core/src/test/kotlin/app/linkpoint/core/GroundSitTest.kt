@@ -41,7 +41,7 @@ class GroundSitTest {
     @Test
     fun groundSitAnimationTrackingStandUpLatchAndRlvaGates() = runBlocking {
         MockGrid().start().use { grid ->
-            val http = UrlConnectionHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
