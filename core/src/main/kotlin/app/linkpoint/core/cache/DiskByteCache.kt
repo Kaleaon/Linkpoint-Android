@@ -320,7 +320,7 @@ class DiskByteCache(
 
         if (data != null) {
             if (shouldTouchDisk) {
-                runCatching { file.setLastModified(now) }.getOrNull()
+                val _ = runCatching { file.setLastModified(now) }
             }
             synchronized(lock) {
                 hits++
@@ -385,14 +385,14 @@ class DiskByteCache(
                 out.write(data)
                 out.flush()
             }
-            runCatching { tmp.setLastModified(timestampMs) }.getOrNull()
+            val _ = runCatching { tmp.setLastModified(timestampMs) }
             if (synchronized(lock) { dirGeneration != generation || !enabled }) {
-                runCatching { tmp.delete() }.getOrNull()
+                val _ = runCatching { tmp.delete() }
                 return
             }
             moveAtomically(tmp, target)
         } catch (_: Exception) {
-            runCatching { tmp.delete() }.getOrNull()
+            val _ = runCatching { tmp.delete() }
             false
         } finally {
             activeTmpFiles.remove(tmpName)
@@ -416,7 +416,7 @@ class DiskByteCache(
             }
         }
         if (deleteTargetOnAbort) {
-            runCatching { target.delete() }.getOrNull()
+            val _ = runCatching { target.delete() }
         }
         deleteFiles(victims)
         if (written) {
@@ -489,7 +489,7 @@ class DiskByteCache(
             val name = f.name
             if (name.endsWith(".tmp")) {
                 if (name !in activeTmpFiles) {
-                    runCatching { f.delete() }.getOrNull()
+                    val _ = runCatching { f.delete() }
                 }
                 continue
             }
@@ -522,7 +522,7 @@ class DiskByteCache(
 
     private fun deleteFiles(files: List<File>) {
         for (file in files) {
-            runCatching { file.delete() }.getOrNull()
+            val _ = runCatching { file.delete() }
         }
     }
 
@@ -541,12 +541,12 @@ class DiskByteCache(
                 true
             } catch (_: Exception) {
                 if (tmp.renameTo(target)) true else {
-                    runCatching { tmp.delete() }.getOrNull()
+                    val _ = runCatching { tmp.delete() }
                     false
                 }
             }
         } catch (_: Exception) {
-            runCatching { tmp.delete() }.getOrNull()
+            val _ = runCatching { tmp.delete() }
             false
         }
     }
@@ -571,7 +571,7 @@ class DiskByteCache(
                 if (child.isDirectory) {
                     child.deleteRecursively()
                 } else {
-                    runCatching { child.delete() }.getOrNull()
+                    val _ = runCatching { child.delete() }
                 }
             }
         }
@@ -767,7 +767,7 @@ class AssetCacheManager(
             gltfAssets.switchDirectory(File(nextGridRoot, CacheBucket.GLTF_ASSETS.dirName), clearPreviousDir = clearOldLocation)
             downloads.switchDirectory(File(nextGridRoot, CacheBucket.DOWNLOADS.dirName), clearPreviousDir = clearOldLocation)
             if (clearOldLocation) {
-                runCatching { oldBaseRoot.deleteRecursively() }.getOrNull()
+                val _ = runCatching { oldBaseRoot.deleteRecursively() }
             }
             recomputeLimitsLocked()
         }
@@ -807,7 +807,7 @@ class AssetCacheManager(
             } else {
                 val targetDir = gridDirectoryLocked(targetKey)
                 if (targetDir.exists()) {
-                    runCatching { targetDir.deleteRecursively() }.getOrNull()
+                    val _ = runCatching { targetDir.deleteRecursively() }
                 }
             }
         }
@@ -823,7 +823,7 @@ class AssetCacheManager(
             val gridsRoot = File(baseRootDir, GRIDS_DIR_NAME)
             gridsRoot.listFiles()?.forEach { child ->
                 if (child.isDirectory && child.name != activeGridKey) {
-                    runCatching { child.deleteRecursively() }.getOrNull()
+                    val _ = runCatching { child.deleteRecursively() }
                 }
             }
             cleanupLegacyUnnamespacedLocked()
@@ -1023,7 +1023,7 @@ class AssetCacheManager(
         for (name in LEGACY_UNNAMESPACED_DIRS) {
             val legacy = File(baseRootDir, name)
             if (legacy.exists()) {
-                runCatching { legacy.deleteRecursively() }.getOrNull()
+                val _ = runCatching { legacy.deleteRecursively() }
             }
         }
     }

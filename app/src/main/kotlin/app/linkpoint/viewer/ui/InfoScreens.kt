@@ -115,10 +115,13 @@ import app.linkpoint.core.tools.Ics
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -1948,9 +1951,12 @@ private fun FolderRow(
         },
         leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
         trailingContent = {
-            IconButton(onClick = onOpenActions) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Folder actions")
-            }
+            ThemedEntityIconButton(
+                icon = Icons.Filled.MoreVert,
+                actionLabel = "Folder actions",
+                entityName = folder.name,
+                onClick = onOpenActions,
+            )
         },
         modifier = Modifier
             .combinedClickable(
@@ -2043,9 +2049,12 @@ private fun ItemRow(
             null
         },
         trailingContent = {
-            IconButton(onClick = onOpenActions) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Item actions")
-            }
+            ThemedEntityIconButton(
+                icon = Icons.Filled.MoreVert,
+                actionLabel = "Item actions",
+                entityName = item.name,
+                onClick = onOpenActions,
+            )
         },
         modifier = Modifier
             .combinedClickable(
@@ -3175,7 +3184,7 @@ fun GroupsScreen(host: ViewerHost) {
 
         LaunchedEffect(current.id) {
             host.session.markGroupNoticesRead(current.id)
-            runCatching {
+            val _ = runCatching {
                 host.session.requestGroupProfile(current.id)
                 host.session.requestGroupTitles(current.id)
                 host.session.requestGroupNotices(current.id)
@@ -3184,7 +3193,7 @@ fun GroupsScreen(host: ViewerHost) {
 
         LaunchedEffect(current.id, activeTab) {
             if (activeTab == GroupDetailTab.MEMBERS) {
-                runCatching {
+                val _ = runCatching {
                     if (membersState.members.isEmpty() && !membersState.loading) {
                         host.session.requestGroupMembers(current.id)
                     }
@@ -3283,7 +3292,7 @@ fun GroupsScreen(host: ViewerHost) {
                                 canInvite = canInvite,
                                 onPostNotice = { showPostNoticeFor = current },
                                 onInviteMember = {
-                                    runCatching {
+                                    val _ = runCatching {
                                         if (groupRoles.isEmpty()) host.session.requestGroupRoles(current.id)
                                     }
                                     showInviteFor = current
@@ -3315,7 +3324,7 @@ fun GroupsScreen(host: ViewerHost) {
                                                 icon = Icons.Filled.Badge,
                                                 selected = roleTitle.selected,
                                                 onClick = {
-                                                    runCatching {
+                                                    val _ = runCatching {
                                                         host.session.updateGroupTitle(current.id, roleTitle.roleId)
                                                     }
                                                 },
@@ -3337,7 +3346,7 @@ fun GroupsScreen(host: ViewerHost) {
                                     description = stringResource(R.string.group_pref_receive_notices_desc),
                                     checked = current.acceptNotices,
                                     onCheckedChange = { enabled ->
-                                        runCatching {
+                                        val _ = runCatching {
                                             host.session.setGroupAcceptNotices(
                                                 groupId = current.id,
                                                 acceptNotices = enabled,
@@ -3353,7 +3362,7 @@ fun GroupsScreen(host: ViewerHost) {
                                     description = stringResource(R.string.group_pref_show_in_profile_desc),
                                     checked = current.listInProfile,
                                     onCheckedChange = { visible ->
-                                        runCatching {
+                                        val _ = runCatching {
                                             host.session.setGroupAcceptNotices(
                                                 groupId = current.id,
                                                 acceptNotices = current.acceptNotices,
@@ -4205,7 +4214,7 @@ private fun PostGroupNoticeDialog(
                     if (subject.trim().isEmpty()) {
                         validationError = emptySubjectMsg
                     } else {
-                        runCatching {
+                        val _ = runCatching {
                             host.session.sendGroupNotice(
                                 groupId = group.id,
                                 subject = subject,
@@ -4287,7 +4296,7 @@ private fun InviteGroupMemberDialog(
                     ThemedButton(
                         onClick = {
                             if (searchQuery.trim().length >= 2) {
-                                runCatching { host.session.searchPeople(searchQuery.trim()) }
+                                val _ = runCatching { host.session.searchPeople(searchQuery.trim()) }
                             }
                         },
                         variant = ThemedButtonVariant.TONAL,
@@ -4375,7 +4384,7 @@ private fun InviteGroupMemberDialog(
                 enabled = selectedInvitee != null,
                 onClick = {
                     val target = selectedInvitee ?: return@ThemedButton
-                    runCatching {
+                    val _ = runCatching {
                         host.session.inviteGroupMember(
                             groupId = group.id,
                             inviteeId = target.first,
@@ -4567,6 +4576,7 @@ internal fun GroupNoticeCard(
     }
 }
 
+/** Full tabbed resident profile dialog (About, Picks, Classifieds, Notes, IM, Pay L$). */
 @Composable
 fun ProfileDialog(host: ViewerHost, id: UUID, name: String, onDismiss: () -> Unit) {
     val canContactOther = host.session.selfId != id

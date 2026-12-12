@@ -117,7 +117,7 @@ class InventoryGiveAndFilterTest {
         fun send(msg: Outgoing) {
             val dest = client ?: return
             val encoded = PacketCodec.encode(++seq, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
-            runCatching { socket.send(DatagramPacket(encoded, encoded.size, dest)) }
+            val _ = runCatching { socket.send(DatagramPacket(encoded, encoded.size, dest)) }
         }
 
         fun injectUpdateCreateInventoryItem(
@@ -157,7 +157,7 @@ class InventoryGiveAndFilterTest {
 
         override fun close() {
             running = false
-            runCatching { socket.close() }
+            val _ = runCatching { socket.close() }
         }
     }
 

@@ -376,6 +376,31 @@ enum class WearableType(
     }
 }
 
+/** Live status of shape upload and server-side or legacy avatar appearance baking. */
+sealed class AppearanceSyncState {
+    /** No upload or bake is currently active. */
+    data object Idle : AppearanceSyncState()
+
+    /** Serialized Shape wearable asset is being uploaded to the grid. */
+    data class Uploading(val message: String = "Uploading Shape wearable…") : AppearanceSyncState()
+
+    /** Simulator bake (`UpdateAvatarAppearance` or legacy `AgentSetAppearance`) is in progress. */
+    data class Baking(val message: String = "Requesting grid bake…") : AppearanceSyncState()
+
+    /** Upload and/or bake completed and was accepted by the simulator. */
+    data class Succeeded(val message: String = "Appearance synced to grid") : AppearanceSyncState()
+
+    /** Upload or bake failed, or the worn Shape requires saving as a new editable copy. */
+    data class Failed(
+        val message: String,
+        val requiresSaveAsNew: Boolean = false,
+        val retryable: Boolean = true,
+    ) : AppearanceSyncState()
+
+    /** True while an upload or bake operation is actively running. */
+    val isActive: Boolean get() = this is Uploading || this is Baking
+}
+
 /** A wearable slot currently active on the local avatar (from `AgentWearablesUpdate` or local wear actions). */
 data class WornWearable(
     val wearableType: WearableType,
