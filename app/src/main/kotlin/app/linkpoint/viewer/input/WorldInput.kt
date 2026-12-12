@@ -776,7 +776,7 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         if (!cfg.keyboardEnabled) return false
         // Avoid hijacking unmodified typing inside text fields if the user rebounds a global action to a bare key.
         if (_textInputFocused && !alt && !ctrl) return false
-        val matched = resolveKeyboardAction(cfg, keyCode, shift, ctrl, alt)
+        val matched = resolveKeyboardBinding(cfg, keyCode, shift, ctrl, alt)?.first
         if (matched != targetAction) return false
         if (down && repeatCount == 0) {
             onTriggered()
