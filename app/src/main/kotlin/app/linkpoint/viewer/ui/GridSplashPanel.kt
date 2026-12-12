@@ -13,7 +13,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -43,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.net.toUri
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
@@ -536,7 +536,7 @@ private fun InfoLinkRow(
             .defaultMinSize(minHeight = 48.dp)
             .clip(MaterialTheme.shapes.small)
             .clickable(role = Role.Button) {
-                runCatching { uriHandler.openUri(safeUrl) }
+                val _ = runCatching { uriHandler.openUri(safeUrl) }
             }
             .padding(vertical = 6.dp),
         verticalArrangement = Arrangement.Center,
@@ -573,7 +573,7 @@ private fun SlurlWebView(
     DisposableEffect(reloadKey, url, retryCount) {
         onDispose {
             webViewRef?.let { wv ->
-                runCatching {
+                val _ = runCatching {
                     wv.stopLoading()
                     wv.onPause()
                     wv.loadUrl("about:blank")
@@ -619,7 +619,7 @@ private fun SlurlWebView(
                         onClick = {
                             browserLaunchError = null
                             linkCopied = false
-                            runCatching {
+                            val _ = runCatching {
                                 context.startActivity(
                                     Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                                 )
@@ -734,7 +734,7 @@ private fun SlurlWebView(
                         ): Boolean {
                             if (view != null) {
                                 (view.parent as? android.view.ViewGroup)?.removeView(view)
-                                runCatching { view.destroy() }
+                                val _ = runCatching { view.destroy() }
                             }
                             if (webViewRef === view) webViewRef = null
                             crashOrErrorMessage = "Web preview renderer closed — tap Reload or Open in Browser."

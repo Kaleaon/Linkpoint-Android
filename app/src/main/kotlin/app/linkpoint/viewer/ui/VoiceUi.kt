@@ -137,7 +137,7 @@ fun VoiceCockpitPill(
         val currentState = voice.state.value
         if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
             if (granted) {
-                scope.launch { runCatching { voice.rejoinActiveWithMicrophone() } }
+                scope.launch { val _ = runCatching { voice.rejoinActiveWithMicrophone() } }
             } else {
                 voice.setMicrophoneMuted(true)
             }
@@ -367,8 +367,8 @@ fun IncomingVoiceCallBanner(
 @Composable
 fun VoiceControlsSheet(
     host: ViewerHost,
-    onClose: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onClose: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
