@@ -43,9 +43,15 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
-import java.text.DateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import java.util.UUID
+
+private val cooldownDateFmt: DateTimeFormatter =
+    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 
 /** Portrait slot being edited in [ProfileExtrasDialog]. */
 internal enum class ProfilePortraitSlot {
@@ -338,7 +344,9 @@ internal fun EditDisplayNameDialog(
     val nextUpdateLabel = remember(currentAvatarName?.nextUpdateMs) {
         val ts = currentAvatarName?.nextUpdateMs ?: return@remember null
         if (ts > System.currentTimeMillis()) {
-            DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(ts))
+            Instant.ofEpochMilli(ts)
+                .atZone(ZoneId.systemDefault())
+                .format(cooldownDateFmt.withLocale(Locale.getDefault()))
         } else {
             null
         }

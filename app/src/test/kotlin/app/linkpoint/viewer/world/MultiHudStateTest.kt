@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.world
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class MultiHudStateTest {
 
@@ -135,6 +135,7 @@ class MultiHudStateTest {
         val worldScreen = File(appRoot, "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
         val worldRenderer = File(appRoot, "src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt").readText()
         val glesRenderer = File(appRoot, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt").readText()
+        val sharedControls = File(appRoot, "src/main/kotlin/app/linkpoint/viewer/world/shared/SharedHudControlCoordinator.kt").readText()
 
         assertTrue(worldScreen.contains("visibleHudIds = previous.visibleHudIds"))
         assertTrue(worldScreen.contains("layouts = previous.hudLayoutSnapshots()"))
@@ -146,11 +147,17 @@ class MultiHudStateTest {
         assertTrue(worldScreen.contains("renderer.startEditingHud(option.localId)"))
         assertTrue(worldScreen.contains("host.session.detachWornObject("))
 
+        assertTrue(sharedControls.contains("session.beginTouchObject("))
+        assertTrue(sharedControls.contains("session.updateTouchObject("))
+        assertTrue(sharedControls.contains("session.endTouchObject("))
+        assertTrue(sharedControls.contains("cancelActiveHudGrab()"))
+
         for (source in listOf(worldRenderer, glesRenderer)) {
-            assertTrue(source.contains("session.beginTouchObject("))
-            assertTrue(source.contains("session.updateTouchObject("))
-            assertTrue(source.contains("session.endTouchObject("))
-            assertTrue(source.contains("cancelActiveHudGrab()"))
+            assertTrue(source.contains("SharedHudControlCoordinator("))
+            assertTrue(source.contains("onHudGrabDown = hudControls::onHudGrabDown"))
+            assertTrue(source.contains("onHudGrabMove = hudControls::onHudGrabMove"))
+            assertTrue(source.contains("onHudGrabUp = hudControls::onHudGrabUp"))
+            assertTrue(source.contains("onHudGrabCancel = hudControls::onHudGrabCancel"))
         }
     }
 }
