@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
@@ -433,6 +434,193 @@ class InventoryActionLogicTest {
             "Network timeout",
             InventoryActionLogic.formatOutfitActionResult(OutfitActionResult.Failed("Network timeout")) { "ok" },
         )
+    }
+
+    @Test
+    fun recentViewFiltersByCutoffExcludesTrashAndSortsNewestFirst() {
+        val jacket = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000001"),
+            parentId = customFolderId,
+            name = "Cyberpunk Moto Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "Unpacked jacket",
+            assetId = UUID.randomUUID(),
+            creationDate = 1_765_010_000,
+        )
+        val boots = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000002"),
+            parentId = customFolderId,
+            name = "Alpha Boots",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "Older boots",
+            assetId = UUID.randomUUID(),
+            creationDate = 1_765_001_000,
+        )
+        val freshLandmark = landmarkItem.copy(creationDate = 1_765_015_000)
+        val freshTrashed = trashedItem.copy(creationDate = 1_765_099_999)
+        val base = sampleState()
+        val state = base.copy(
+            items = mapOf(
+                landmarksId to listOf(freshLandmark),
+                customFolderId to listOf(boots, jacket),
+                trashedSubfolderId to listOf(freshTrashed),
+            ),
+        )
+
+        val recentAll = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            viewMode = InventoryViewMode.RECENT,
+            minCreationDateSec = 1_765_005_000,
+            sortOrder = InventorySortOrder.NEWEST_FIRST,
+        )
+        assertTrue(recentAll.isRecentView)
+        assertFalse(recentAll.isGlobalSearch)
+        assertTrue(recentAll.folders.isEmpty())
+        assertEquals(listOf("clubhub Arrival", "Cyberpunk Moto Jacket"), recentAll.items.map { it.name })
+        assertTrue(recentAll.unloadedFolderCount > 0)
+
+        val recentClothingOnly = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            viewMode = InventoryViewMode.RECENT,
+            selectedAssetTypes = setOf(InventoryActionLogic.ASSET_CLOTHING),
+            minCreationDateSec = 1_765_000_000,
+            sortOrder = InventorySortOrder.NEWEST_FIRST,
+        )
+        assertEquals(listOf("Cyberpunk Moto Jacket", "Alpha Boots"), recentClothingOnly.items.map { it.name })
+
+        val recentClothingAlpha = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            viewMode = InventoryViewMode.RECENT,
+            selectedAssetTypes = setOf(InventoryActionLogic.ASSET_CLOTHING),
+            minCreationDateSec = 1_765_000_000,
+            sortOrder = InventorySortOrder.NAME_ASC,
+        )
+        assertEquals(listOf("Alpha Boots", "Cyberpunk Moto Jacket"), recentClothingAlpha.items.map { it.name })
+    }
+
+    @Test
+    fun assetTypeFilterChipsFilterFolderAndGlobalSearchAndClearingRestoresFullList() {
+        val folderLandmark = landmarkItem.copy(parentId = customFolderId, creationDate = 100)
+        val folderNotecard = notecardItem.copy(parentId = customFolderId, creationDate = 300)
+        val folderObject = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000010"),
+            parentId = customFolderId,
+            name = "A Boxed Outfit",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "Live venue prop",
+            assetId = UUID.randomUUID(),
+            creationDate = 200,
+        )
+        val base = sampleState()
+        val state = base.copy(
+            items = mapOf(
+                customFolderId to listOf(folderLandmark, folderNotecard, folderObject),
+            ),
+        )
+
+        // Single-type chip in current folder hides subfolders and filters to landmarks only
+        val landmarksOnly = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = customFolderId,
+            query = "",
+            selectedAssetTypes = setOf(InventoryActionLogic.ASSET_LANDMARK),
+        )
+        assertTrue(landmarksOnly.folders.isEmpty())
+        assertEquals(listOf("clubhub Arrival"), landmarksOnly.items.map { it.name })
+
+        // Multi-type chip with Newest sort
+        val landmarkOrNotecardNewest = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = customFolderId,
+            query = "",
+            selectedAssetTypes = setOf(InventoryActionLogic.ASSET_LANDMARK, InventoryActionLogic.ASSET_NOTECARD),
+            sortOrder = InventorySortOrder.NEWEST_FIRST,
+        )
+        assertEquals(listOf("Builder Notes", "clubhub Arrival"), landmarkOrNotecardNewest.items.map { it.name })
+
+        // Clearing chips restores subfolders and all items in A-Z order
+        val restored = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = customFolderId,
+            query = "",
+            selectedAssetTypes = emptySet(),
+            sortOrder = InventorySortOrder.NAME_ASC,
+        )
+        assertEquals(listOf("Skyboxes"), restored.folders.map { it.name })
+        assertEquals(listOf("A Boxed Outfit", "Builder Notes", "clubhub Arrival"), restored.items.map { it.name })
+
+        // Global search combined with type filter
+        val searchLiveObjects = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "live",
+            selectedAssetTypes = setOf(InventoryActionLogic.ASSET_OBJECT),
+        )
+        assertTrue(searchLiveObjects.isGlobalSearch)
+        assertTrue(searchLiveObjects.folders.isEmpty())
+        assertEquals(listOf("A Boxed Outfit"), searchLiveObjects.items.map { it.name })
+    }
+
+    @Test
+    fun capabilitiesForEnforcesTransferPermissionExcludesLinksAndTrashAndFlagsNoCopy() {
+        val state = sampleState()
+
+        val transferableCopyable = notecardItem.copy(
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
+        )
+        val capsFull = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(transferableCopyable))
+        assertTrue(capsFull.canGive)
+        assertFalse(capsFull.isNoCopy)
+
+        val transferableNoCopy = notecardItem.copy(ownerMask = InventoryItem.PERM_TRANSFER)
+        val capsNoCopy = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(transferableNoCopy))
+        assertTrue(capsNoCopy.canGive)
+        assertTrue(capsNoCopy.isNoCopy)
+
+        val noTransfer = notecardItem.copy(ownerMask = InventoryItem.PERM_COPY)
+        val capsNoTransfer = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(noTransfer))
+        assertFalse(capsNoTransfer.canGive)
+        assertFalse(capsNoTransfer.isNoCopy)
+
+        val linkItem = transferableCopyable.copy(
+            id = UUID.randomUUID(),
+            assetType = InventoryActionLogic.ASSET_LINK,
+        )
+        val capsLink = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(linkItem))
+        assertFalse(capsLink.canGive)
+
+        val trashedCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(trashedItem))
+        assertFalse(trashedCaps.canGive)
+
+        val folderCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders[customFolderId]!!))
+        assertFalse(folderCaps.canGive)
+        assertFalse(folderCaps.isNoCopy)
+    }
+
+    @Test
+    fun recentTimeWindowsAndRelativeAgeFormattingBehavePredictably() {
+        val now = 1_765_100_000L
+        val login = 1_765_090_000L
+        assertEquals(login.toInt(), RecentTimeWindow.SINCE_LOGIN.cutoffEpochSec(now, login))
+        assertEquals(0, RecentTimeWindow.SINCE_LOGIN.cutoffEpochSec(now, null))
+        assertEquals((now - 86_400L).toInt(), RecentTimeWindow.LAST_24H.cutoffEpochSec(now, login))
+        assertEquals((now - 7L * 86_400L).toInt(), RecentTimeWindow.LAST_7D.cutoffEpochSec(now, login))
+        assertEquals((now - 30L * 86_400L).toInt(), RecentTimeWindow.LAST_30D.cutoffEpochSec(now, login))
+
+        assertNull(InventoryActionLogic.formatRelativeAge(0, now))
+        assertEquals("Just now", InventoryActionLogic.formatRelativeAge((now - 30L).toInt(), now))
+        assertEquals("15m ago", InventoryActionLogic.formatRelativeAge((now - 900L).toInt(), now))
+        assertEquals("2h ago", InventoryActionLogic.formatRelativeAge((now - 7_200L).toInt(), now))
+        assertEquals("3d ago", InventoryActionLogic.formatRelativeAge((now - 3L * 86_400L).toInt(), now))
     }
 
     @Test
