@@ -2,12 +2,17 @@
 # Shared repository guardrail check for Linkpoint-Android:
 #   1. Verifies file existence, on-disk execute permissions, and Git index mode 100755
 #      for all required executable scripts/hooks (including .githooks/pre-push).
-#   2. Runs the GitHub Actions SHA-pinning check (tools/ci/check_pinned_actions.sh).
-#   3. Validates .github/dependabot.yml schema, no Gradle wildcard "*" catch-all group,
+#   2. Verifies Gradle wrapper distributionSha256Sum (gradle-wrapper.properties) and
+#      gradle-wrapper.jar SHA-256 checksums.
+#   3. Runs the GitHub Actions SHA-pinning check (tools/ci/check_pinned_actions.sh).
+#   4. Validates .github/dependabot.yml schema, no Gradle wildcard "*" catch-all group,
 #      minor/patch-only grouping, isolation of high-risk toolchain updates, and parity
 #      between `# dependabot-hold:` markers in gradle/libs.versions.toml and Gradle ignore rules.
-#   4. Validates .github/rulesets/main-protection.json schema, enforcement, no admin
+#   5. Validates .github/rulesets/main-protection.json schema, enforcement, no admin
 #      bypass, strict up-to-date checks, and exact match against CI job names.
+#   6. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
+#      its artifact name with github.run_attempt (directly or via a step output)
+#      or sets overwrite: true so workflow reruns do not fail with HTTP 409.
 
 set -euo pipefail
 
@@ -79,6 +84,53 @@ if [ "$violations" -gt 0 ]; then
 fi
 
 echo "[check_repo_guardrails] OK: all ${#REQUIRED_EXECUTABLES[@]} required files exist, are executable on disk, and have git index mode 100755."
+
+# Verify Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 before invoking ./gradlew.
+EXPECTED_DIST_SHA256="4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"
+EXPECTED_WRAPPER_JAR_SHA256="621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
+WRAPPER_PROPS="gradle/wrapper/gradle-wrapper.properties"
+WRAPPER_JAR="gradle/wrapper/gradle-wrapper.jar"
+
+if [ ! -f "$WRAPPER_PROPS" ]; then
+    echo "check_repo_guardrails error: required file '$WRAPPER_PROPS' is missing." >&2
+    exit 1
+fi
+
+ACTUAL_DIST_SHA256="$(sed -nE 's/^[[:space:]]*distributionSha256Sum[[:space:]]*=[[:space:]]*([0-9a-fA-F]+)[[:space:]]*$/\1/p' "$WRAPPER_PROPS" | tr -d '\r' | tail -n 1)"
+if [ -z "$ACTUAL_DIST_SHA256" ]; then
+    echo "check_repo_guardrails error: '$WRAPPER_PROPS' is missing distributionSha256Sum." >&2
+    echo "Expected: distributionSha256Sum=$EXPECTED_DIST_SHA256" >&2
+    exit 1
+fi
+if [ "$ACTUAL_DIST_SHA256" != "$EXPECTED_DIST_SHA256" ]; then
+    echo "check_repo_guardrails error: '$WRAPPER_PROPS' distributionSha256Sum mismatch." >&2
+    echo "  actual:   $ACTUAL_DIST_SHA256" >&2
+    echo "  expected: $EXPECTED_DIST_SHA256" >&2
+    exit 1
+fi
+
+if [ ! -f "$WRAPPER_JAR" ]; then
+    echo "check_repo_guardrails error: required file '$WRAPPER_JAR' is missing." >&2
+    exit 1
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+    ACTUAL_WRAPPER_JAR_SHA256="$(sha256sum "$WRAPPER_JAR" | awk '{print $1}')"
+elif command -v shasum >/dev/null 2>&1; then
+    ACTUAL_WRAPPER_JAR_SHA256="$(shasum -a 256 "$WRAPPER_JAR" | awk '{print $1}')"
+else
+    echo "check_repo_guardrails error: neither sha256sum nor shasum is available to verify '$WRAPPER_JAR'." >&2
+    exit 1
+fi
+
+if [ "$ACTUAL_WRAPPER_JAR_SHA256" != "$EXPECTED_WRAPPER_JAR_SHA256" ]; then
+    echo "check_repo_guardrails error: '$WRAPPER_JAR' SHA-256 mismatch." >&2
+    echo "  actual:   $ACTUAL_WRAPPER_JAR_SHA256" >&2
+    echo "  expected: $EXPECTED_WRAPPER_JAR_SHA256" >&2
+    exit 1
+fi
+
+echo "[check_repo_guardrails] OK: Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 verified."
 
 ./tools/ci/check_pinned_actions.sh
 
@@ -372,10 +424,72 @@ if rsc
   end
 end
 
+# 3. Validate every .github/workflows/*.yml actions/upload-artifact step is rerun-safe
+workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort
+errors << "workflows: no .github/workflows/*.yml files found" if workflow_paths.empty?
+
+step_output_encodes_run_attempt = lambda do |preceding_steps, step_id, output_key|
+  producer = preceding_steps.find { |s| s.is_a?(Hash) && s["id"].to_s == step_id }
+  next false unless producer
+
+  run_script = producer["run"].to_s
+  next false if run_script.empty?
+  next false unless run_script.match?(/\b#{Regexp.escape(output_key)}=/)
+
+  next true if run_script.include?("github.run_attempt")
+
+  env_vars = producer["env"]
+  next false unless env_vars.is_a?(Hash)
+
+  env_vars.any? do |env_key, env_val|
+    env_val.to_s.include?("github.run_attempt") &&
+      run_script.match?(/(?:\$\{#{Regexp.escape(env_key.to_s)}\}|\$#{Regexp.escape(env_key.to_s)}\b)/)
+  end
+end
+
+workflow_paths.each do |wf_path|
+  wf_name = File.basename(wf_path)
+  wf = YAML.safe_load(File.read(wf_path), permitted_classes: [Symbol], aliases: true)
+  unless wf.is_a?(Hash)
+    errors << "#{wf_name}: workflow YAML must parse to a mapping"
+    next
+  end
+
+  (wf["jobs"] || {}).each do |job_id, job|
+    next unless job.is_a?(Hash)
+
+    steps = job["steps"]
+    next unless steps.is_a?(Array)
+
+    steps.each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      uses = step["uses"].to_s
+      next unless uses.start_with?("actions/upload-artifact@")
+
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      overwrite = with_cfg["overwrite"]
+      next if overwrite == true || overwrite.to_s.strip.downcase == "true"
+
+      artifact_name = with_cfg["name"].to_s
+      next if artifact_name.include?("github.run_attempt")
+
+      preceding_steps = steps[0...idx]
+      encoded_in_output = artifact_name.scan(/\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)\s*\}\}/).any? do |step_id, output_key|
+        step_output_encodes_run_attempt.call(preceding_steps, step_id, output_key)
+      end
+      next if encoded_in_output
+
+      step_label = step["name"] || "step ##{idx + 1}"
+      errors << "#{wf_name} (job #{job_id}, #{step_label.inspect}): actions/upload-artifact must scope name with github.run_attempt (directly or via a step output) or set overwrite: true (got name=#{artifact_name.inspect})"
+    end
+  end
+end
+
 unless errors.empty?
   errors.each { |e| STDERR.puts "check_repo_guardrails error: #{e}" }
   exit 1
 end
 
-puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, and pre-push hook verified."
+puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow artifact rerun-safety, and pre-push hook verified."
 ' "$REPO_ROOT"
