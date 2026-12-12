@@ -474,6 +474,9 @@ class ViewerSession(
     @Volatile private var lastSentAlwaysRun = false
     private val _isSeated = MutableStateFlow(false)
     val isSeated: StateFlow<Boolean> = _isSeated
+    private val _isGroundSitting = MutableStateFlow(false)
+    /** True when the avatar is sitting on the ground (unparented with a ground-sit animation or pending ground sit). */
+    val isGroundSitting: StateFlow<Boolean> = _isGroundSitting
     private val _sitCamera = MutableStateFlow<SitCameraConfig?>(null)
     /** Active sit camera offsets and mouselook flag from the latest approved `AvatarSitResponse`, or null when standing. */
     val sitCamera: StateFlow<SitCameraConfig?> = _sitCamera
@@ -1375,8 +1378,9 @@ class ViewerSession(
         _activeGestures.value = emptyList(); _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList(); _parcelBannedList.value = emptyList()
         requestedObjectProps.clear()
-        pendingSitState = null; pendingSitUntilMs = 0L; standUpLatchUntilMs = 0L
+        pendingSitState = null; pendingSitUntilMs = 0L; standUpLatchUntilMs = 0L; sitOnGroundLatchUntilMs = 0L
         pendingSitRequest = null
+        _isSeated.value = false; _isGroundSitting.value = false
         _sitCamera.value = null
         _activeGroupId.value = null
         _groupProfiles.value = emptyMap(); _groupNoticeSummaries.value = emptyMap(); _receivedGroupNotices.value = emptyList()
@@ -3179,6 +3183,7 @@ class ViewerSession(
                 scene.applyAvatarAnimation(m.avatarId, m.animations)
                 if (m.avatarId == agentId) {
                     reconcileOwnAvatarAnimations(m.animations)
+                    followOwnAvatar()
                 }
             }
             is Incoming.AvatarSitResponse -> onAvatarSitResponse(m)
@@ -5784,9 +5789,14 @@ class ViewerSession(
         pendingSitRequest = null
         stopAutoPilot()
         standUpLatchUntilMs = 0L
+        sitOnGroundLatchUntilMs = 0L
         pendingSitState = true
         pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
+        _isGroundSitting.value = false
         clearFlightState(clearPending = true)
+        if (_locomotion.value.isGroundSitting) {
+            _locomotion.update { it.copy(isGroundSitting = false) }
+        }
         _sitCamera.value = if (response.cameraEyeOffset != Vec3.ZERO || response.cameraAtOffset != Vec3.ZERO || response.forceMouselook) {
             SitCameraConfig(
                 targetId = response.targetId,
@@ -5806,12 +5816,15 @@ class ViewerSession(
         lovense.onSafetyStop("Stand up")
         cancelPendingSit(stopWalkToSitAutoPilot = true)
         _sitCamera.value = null
+        val now = clock()
         pendingSitState = false
-        pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
-        standUpLatchUntilMs = clock() + STAND_UP_LATCH_MS
+        pendingSitUntilMs = now + SIT_TRANSITION_GRACE_MS
+        sitOnGroundLatchUntilMs = 0L
+        standUpLatchUntilMs = now + STAND_UP_LATCH_MS
         _isSeated.value = false
-        if (_locomotion.value.isSeated) {
-            _locomotion.update { it.copy(isSeated = false) }
+        _isGroundSitting.value = false
+        if (_locomotion.value.isSeated || _locomotion.value.isGroundSitting) {
+            _locomotion.update { it.copy(isSeated = false, isGroundSitting = false) }
         }
         sendAgentUpdate()
         agentUpdateWake.trySend(Unit)
@@ -5833,7 +5846,30 @@ class ViewerSession(
         return true
     }
 
-    /** Stand up from any sat-on object. Respects RLVa `@unsit=n`. */
+    /** Request to sit on the ground. Respects RLVa `@sit=n`. */
+    fun sitOnGround(): Boolean {
+        requireConnected()
+        if (!rlva.canSit()) {
+            _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
+            return false
+        }
+        cancelPendingSit(stopWalkToSitAutoPilot = true)
+        _sitCamera.value = null
+        val now = clock()
+        pendingSitState = true
+        pendingSitUntilMs = now + SIT_TRANSITION_GRACE_MS
+        standUpLatchUntilMs = 0L
+        sitOnGroundLatchUntilMs = now + SIT_ON_GROUND_LATCH_MS
+        _isSeated.value = true
+        _isGroundSitting.value = true
+        clearFlightState(clearPending = true)
+        _locomotion.update { it.copy(isSeated = true, isGroundSitting = true, isFlying = false) }
+        sendAgentUpdate()
+        agentUpdateWake.trySend(Unit)
+        return true
+    }
+
+    /** Stand up from any sat-on object or ground sit. Respects RLVa `@unsit=n`. */
     fun standUp(): Boolean {
         if (_state.value != ConnectionState.CONNECTED) return false
         if (!rlva.canUnsit()) {
@@ -12335,6 +12371,7 @@ class ViewerSession(
         pendingSitState = null
         pendingSitUntilMs = 0L
         standUpLatchUntilMs = 0L
+        sitOnGroundLatchUntilMs = 0L
         pendingSitRequest = null
         _sitCamera.value = null
         pendingFlyState = null
@@ -12377,6 +12414,7 @@ class ViewerSession(
         cachedTextureWaits.values.forEach { it.cancel() }; cachedTextureWaits.clear()
         lastBakedTextures.clear(); lastBakeCacheHashes.clear(); cachedTextureSerial.set(1)
         _isSeated.value = false
+        _isGroundSitting.value = false
         _isFlying.value = false
         _alwaysRun.value = false
         _parcelAllowsFly.value = true
@@ -12403,6 +12441,7 @@ class ViewerSession(
     @Volatile private var pendingSitState: Boolean? = null
     @Volatile private var pendingSitUntilMs = 0L
     @Volatile private var standUpLatchUntilMs = 0L
+    @Volatile private var sitOnGroundLatchUntilMs = 0L
     @Volatile private var pendingSitRequest: PendingSitRequest? = null
     private val agentUpdateWake = Channel<Unit>(Channel.CONFLATED)
     @Volatile private var pendingFlyState: Boolean? = null
@@ -12471,7 +12510,7 @@ class ViewerSession(
             isFlying = flying,
             isRunning = false,
             isSeated = _isSeated.value,
-            isGroundSitting = false,
+            isGroundSitting = _isGroundSitting.value,
         )
         if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
     }
@@ -12574,7 +12613,7 @@ class ViewerSession(
             isFlying = fly,
             isRunning = runActive,
             isSeated = _isSeated.value,
-            isGroundSitting = (f and AgentControl.SIT_ON_GROUND) != 0L,
+            isGroundSitting = _isGroundSitting.value,
         )
         if (_state.value == ConnectionState.CONNECTED) {
             syncSimulatorAlwaysRun()
@@ -12583,7 +12622,13 @@ class ViewerSession(
     }
 
     private fun effectiveControlFlags(): Long {
-        var effectiveFlags = if (clock() < standUpLatchUntilMs) controlFlags or AgentControl.STAND_UP else controlFlags
+        val now = clock()
+        var effectiveFlags = controlFlags
+        if (now < standUpLatchUntilMs) {
+            effectiveFlags = effectiveFlags or AgentControl.STAND_UP
+        } else if (now < sitOnGroundLatchUntilMs) {
+            effectiveFlags = effectiveFlags or AgentControl.SIT_ON_GROUND
+        }
         if (_presenceConfig.value.status == PresenceStatus.AWAY) {
             effectiveFlags = effectiveFlags or AgentControl.AWAY
         }
@@ -12640,40 +12685,56 @@ class ViewerSession(
         if (req != null && now >= req.deadlineMs) {
             cancelPendingSit(stopWalkToSitAutoPilot = true)
         }
-        val me = scene.findByFullId(agentId) ?: return
-        val parented = me.parentId != 0L
+        val me = scene.findByFullId(agentId)
+        val parented = me != null && me.parentId != 0L
+        val groundSitAnim = AvatarAnimations.isGroundSitting(scene.avatarAppearance(agentId)?.animations.orEmpty())
+        val simSeated = parented || groundSitAnim
+        val simGroundSitting = !parented && groundSitAnim
         val pending = pendingSitState
         if (pending != null) {
-            if (parented == pending) {
+            if (simSeated == pending) {
                 pendingSitState = null
-                if (!parented) {
+                if (!simSeated) {
                     standUpLatchUntilMs = 0L
+                }
+                if (!parented) {
                     _sitCamera.value = null
                 }
-                _isSeated.value = parented
+                if (simGroundSitting) {
+                    sitOnGroundLatchUntilMs = 0L
+                }
+                _isSeated.value = simSeated
+                _isGroundSitting.value = simGroundSitting
             } else if (now >= pendingSitUntilMs) {
                 pendingSitState = null
-                if (!parented) {
+                if (!simSeated) {
                     standUpLatchUntilMs = 0L
+                }
+                if (!parented) {
                     _sitCamera.value = null
                 }
-                _isSeated.value = parented
+                _isSeated.value = simSeated
+                _isGroundSitting.value = simGroundSitting
             }
         } else {
-            if (!parented) {
-                if (standUpLatchUntilMs != 0L) standUpLatchUntilMs = 0L
-                if (_sitCamera.value != null) _sitCamera.value = null
+            if (!simSeated && standUpLatchUntilMs != 0L) {
+                standUpLatchUntilMs = 0L
             }
-            _isSeated.value = parented
+            if (!parented && _sitCamera.value != null) {
+                _sitCamera.value = null
+            }
+            _isSeated.value = simSeated
+            _isGroundSitting.value = simGroundSitting
         }
         if (_isSeated.value) {
             if (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying) {
                 clearFlightState(clearPending = true)
             }
         }
-        if (_locomotion.value.isSeated != _isSeated.value) {
-            _locomotion.update { it.copy(isSeated = _isSeated.value) }
+        if (_locomotion.value.isSeated != _isSeated.value || _locomotion.value.isGroundSitting != _isGroundSitting.value) {
+            _locomotion.update { it.copy(isSeated = _isSeated.value, isGroundSitting = _isGroundSitting.value) }
         }
+        if (me == null) return
         val worldPos = scene.worldTransform(me)?.first ?: return
         val p = _agentPosition.value
         val x = worldPos.x; val y = worldPos.y; val z = worldPos.z
@@ -12752,6 +12813,7 @@ class ViewerSession(
         private const val SIT_AUTOPILOT_TIMEOUT_MS = 15_000L
         private const val FLY_TRANSITION_GRACE_MS = 3_000L
         private const val STAND_UP_LATCH_MS = 600L
+        private const val SIT_ON_GROUND_LATCH_MS = 600L
         private const val AGENT_UPDATE_ACTIVE_MS = 100L
         private const val AGENT_UPDATE_IDLE_MS = 1_000L
         private const val MAX_CAP_REFRESHES = 4
@@ -12767,12 +12829,19 @@ class ViewerSession(
         private const val MAX_LOCAL_INVENTORY_TX_IDS = 128
     }
 
-    internal fun agentUpdateDelayMs(): Long =
-        if (controlFlags != 0L || _autoPilot.value !is AutoPilotState.Idle || clock() < standUpLatchUntilMs) {
+    internal fun agentUpdateDelayMs(): Long {
+        val now = clock()
+        return if (
+            controlFlags != 0L ||
+            _autoPilot.value !is AutoPilotState.Idle ||
+            now < standUpLatchUntilMs ||
+            now < sitOnGroundLatchUntilMs
+        ) {
             AGENT_UPDATE_ACTIVE_MS
         } else {
             AGENT_UPDATE_IDLE_MS
         }
+    }
 
     private suspend fun agentUpdateLoop() {
         while (currentCoroutineContext().isActive) {
