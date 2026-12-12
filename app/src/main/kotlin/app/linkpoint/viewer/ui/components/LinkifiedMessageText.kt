@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Link
@@ -181,7 +180,7 @@ fun LinkifiedMessageText(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
             containerColor = cs.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.medium,
+            shape = MaterialTheme.shapes.small,
             border = BorderStroke(1.dp, cs.onSurface.copy(alpha = 0.1f)),
             modifier = Modifier.testTag("chat_link_copy_menu"),
         ) {
