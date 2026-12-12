@@ -622,6 +622,16 @@ class OutfitWearablesAndAttachmentTest {
                 session.fetchInventoryFolder(clothingFolderId)
                 assertEquals(1, cofFetchCount)
 
+                sim.inject(
+                    buildAgentWearablesUpdatePacket(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code)),
+                    ),
+                )
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
+
                 val jacket = session.inventory.value.items[clothingFolderId]!!.single()
                 assertTrue(session.wearItem(jacket))
 
@@ -760,6 +770,16 @@ class OutfitWearablesAndAttachmentTest {
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(clothingFolderId)
+
+                sim.inject(
+                    buildAgentWearablesUpdatePacket(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code)),
+                    ),
+                )
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
 
                 // Wear jacket while COF refresh fails: no fake targetId link is stored, so takeOff deletes nothing.
                 failCofRefresh = true

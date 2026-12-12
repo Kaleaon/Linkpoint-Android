@@ -19,6 +19,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import java.io.ByteArrayOutputStream
@@ -48,6 +49,8 @@ class AppearanceBakeCoordinatorTest {
     private val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000099")
     private val receivedFolderId = UUID.fromString("00000000-0000-4000-8000-000000000050")
 
+    private val shapeItemId = UUID.fromString("11111111-0000-4000-8000-000000000001")
+    private val shapeAssetId = UUID.fromString("22222222-0000-4000-8000-000000000001")
     private val shirtItemId = UUID.fromString("11111111-0000-4000-8000-000000000005")
     private val shirtAssetId = UUID.fromString("22222222-0000-4000-8000-000000000005")
     private val pantsItemId = UUID.fromString("11111111-0000-4000-8000-000000000006")
@@ -159,6 +162,21 @@ class AppearanceBakeCoordinatorTest {
         hover.putFloat(0f); hover.putFloat(0f); hover.putFloat(0f)
         out.write(hover.array())
         return Outgoing(Msg.AvatarAppearance, out.toByteArray(), reliable = false)
+    }
+
+    private fun buildAgentWearablesUpdatePacket(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Long,
+        wearables: List<Triple<UUID, UUID, Int>>,
+    ): Outgoing {
+        val w = WireWriter()
+        w.uuid(agentId).uuid(sessionId).u32(serialNum)
+        w.u8(wearables.size)
+        for ((itemId, assetId, wearableType) in wearables) {
+            w.uuid(itemId).uuid(assetId).u8(wearableType)
+        }
+        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), reliable = true)
     }
 
     @Test
@@ -457,6 +475,16 @@ class AppearanceBakeCoordinatorTest {
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(receivedFolderId)
 
+                sim.inject(
+                    buildAgentWearablesUpdatePacket(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(Triple(shapeItemId, shapeAssetId, WearableType.SHAPE.code)),
+                    ),
+                )
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
+
                 // 1. wearItem
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "SSA Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 assertTrue(session.wearItem(shirt))
@@ -558,6 +586,15 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 20))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                sim.inject(
+                    buildAgentWearablesUpdatePacket(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(Triple(shapeItemId, shapeAssetId, WearableType.SHAPE.code)),
+                    ),
+                )
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 val pants = InventoryItem(pantsItemId, clothingFolderId, "Pants", 5, 18, "", pantsAssetId, flags = WearableType.PANTS.code)
@@ -908,6 +945,15 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 14))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                sim.inject(
+                    buildAgentWearablesUpdatePacket(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(Triple(shapeItemId, shapeAssetId, WearableType.SHAPE.code)),
+                    ),
+                )
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "UDP Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 assertTrue(session.wearItem(shirt))
