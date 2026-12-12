@@ -390,7 +390,7 @@ fun SkinSwitchIndicator(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.White,
+                                    lp.specularHighlight,
                                     cs.surfaceContainerHigh,
                                 ),
                             ),
@@ -1048,7 +1048,7 @@ fun SkinSlider(
                             .clip(resolved.controlThumbShape)
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(Color.White, cs.surfaceContainerHigh),
+                                    listOf(lp.specularHighlight, cs.surfaceContainerHigh),
                                 ),
                             )
                             .border(1.25.dp, resolved.controlTrackOn, resolved.controlThumbShape),
@@ -1207,7 +1207,7 @@ fun SkinSlider(
                         )
                         // Soft top inner highlight rim for tactile depth
                         drawLine(
-                            color = Color.White.copy(alpha = 0.25f),
+                            color = lp.specularHighlight.copy(alpha = 0.25f),
                             start = Offset(h / 2f, centerY - h / 2f + strokePx),
                             end = Offset((size.width - h / 2f).coerceAtLeast(h / 2f), centerY - h / 2f + strokePx),
                             strokeWidth = strokePx,
