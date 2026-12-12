@@ -5,6 +5,7 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.PARAMS_RENDER_MATERIAL
@@ -63,9 +64,9 @@ class MaterialIdsOpenSimLiveTest {
 
     @Test fun renderMaterialParamEchoesFromOpenSim() = runBlocking {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val s = ViewerSession(http, scope)
+        val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val result = loginPatiently(http)
         val agentId = UUID.fromString(result.agentId)
         val sessionId = UUID.fromString(result.sessionId)

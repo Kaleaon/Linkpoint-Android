@@ -6,6 +6,7 @@ import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import kotlinx.coroutines.*
 import org.junit.Assert.*
@@ -54,9 +55,9 @@ class OpenSimLiveSessionTest {
     private class Live(val http: UrlConnectionHttp, val scope: CoroutineScope, val s: ViewerSession, val notices: MutableList<ViewerNotice>)
 
     private suspend fun connected(): Live {
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val s = ViewerSession(http, scope)
+        val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
         scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
         s.connect(loginPatiently(http))
@@ -71,7 +72,7 @@ class OpenSimLiveSessionTest {
 
     @Test fun wrongPasswordIsAStructuredLoginFailure() = runBlocking {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val failure = try { login(http, "not-the-password"); null } catch (e: LoginFailure) { e }
         assertNotNull("a wrong password must raise LoginFailure", failure)
         println("LIVE bad password -> code=${failure!!.code} reason=${failure.reason} message=${failure.message}")
