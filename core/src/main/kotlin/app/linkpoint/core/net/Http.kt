@@ -1,5 +1,6 @@
 package app.linkpoint.core.net
 
+import kotlinx.coroutines.Dispatchers
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -14,7 +15,6 @@ import java.net.URISyntaxException
 import java.net.URL
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
-import kotlinx.coroutines.Dispatchers
 
 /**
  * Computes the effective response body byte cap for an HTTP [status] and caller [maxResponseBytes].
@@ -28,8 +28,8 @@ fun effectiveResponseCap(status: Int, maxResponseBytes: Int): Int {
 
 /**
  * Reads at most [maxBytes] bytes from [stream] in 8 KiB chunks without pre-allocating untrusted
- * [declaredLength] buffers. Throws [IOException] if [declaredLength] or the streamed byte count
- * exceeds [maxBytes].
+ * [declaredLength] buffers. Throws [HttpResponseTooLargeException] if [declaredLength] or the
+ * streamed byte count exceeds [maxBytes].
  */
 fun readBoundedBytes(
     stream: InputStream,
@@ -38,7 +38,7 @@ fun readBoundedBytes(
 ): ByteArray {
     require(maxBytes >= 0) { "maxBytes must be non-negative: $maxBytes" }
     if (declaredLength > maxBytes.toLong()) {
-        throw IOException("HTTP response body length $declaredLength exceeds limit of $maxBytes bytes")
+        throw HttpResponseTooLargeException(maxBytes = maxBytes, declaredLength = declaredLength)
     }
     val initialCapacity = if (declaredLength > 0L) {
         minOf(declaredLength, 65_536L).toInt()
@@ -53,7 +53,7 @@ fun readBoundedBytes(
         if (read == -1) break
         total += read
         if (total > maxBytes.toLong()) {
-            throw IOException("HTTP response body exceeded limit of $maxBytes bytes")
+            throw HttpResponseTooLargeException(maxBytes = maxBytes)
         }
         out.write(buf, 0, read)
     }
@@ -69,8 +69,7 @@ class HttpResponse(
     val ok: Boolean get() = status in 200..299
 
     /** Case-insensitive header lookup. */
-    fun header(name: String): String? =
-        headers[name] ?: headers[name.lowercase()] ?: headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+    fun header(name: String): String? = headers[name] ?: headers[name.lowercase()] ?: headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
 }
 
 /** HTTP failure carrying the server status code so callers can distinguish permanent 4xx from transient errors. */
@@ -79,6 +78,21 @@ class HttpStatusException(val status: Int, message: String) : IOException(messag
     val isPermanentClientError: Boolean
         get() = status in 400..499 && status != 408 && status != 429
 }
+
+/**
+ * HTTP failure indicating the server's response body exceeded the caller's configured byte cap.
+ * Subclasses [IOException] so generic transport catchers remain compatible while callers such as
+ * login and capability fetchers can translate oversized replies into structured errors.
+ */
+class HttpResponseTooLargeException(
+    val maxBytes: Int,
+    val declaredLength: Long = -1L,
+    message: String = if (declaredLength > maxBytes.toLong()) {
+        "HTTP response body length $declaredLength exceeds limit of $maxBytes bytes"
+    } else {
+        "HTTP response body exceeded limit of $maxBytes bytes"
+    },
+) : IOException(message)
 
 /** Minimal HTTP surface the viewer needs; a fake is used in tests. */
 interface Http {
@@ -276,7 +290,7 @@ class UrlConnectionHttp @JvmOverloads constructor(
                     val effectiveCap = effectiveResponseCap(status, maxResponseBytes)
                     val declaredLength = conn.contentLengthLong
                     if (currentMethod != "HEAD" && declaredLength > effectiveCap.toLong()) {
-                        throw IOException("HTTP response body length $declaredLength exceeds limit of $effectiveCap bytes")
+                        throw HttpResponseTooLargeException(maxBytes = effectiveCap, declaredLength = declaredLength)
                     }
                     val stream = if (status >= 400) conn.errorStream else conn.inputStream
                     val respBytes = stream?.use { readBoundedBytes(it, declaredLength, effectiveCap) } ?: ByteArray(0)
@@ -334,7 +348,13 @@ class UrlConnectionHttp @JvmOverloads constructor(
         isActive: () -> Boolean = { true },
     ): HttpResponse {
         val isHttps = u.protocol.equals("https", ignoreCase = true)
-        val port = if (u.port != -1) u.port else if (isHttps) 443 else 80
+        val port = if (u.port != -1) {
+            u.port
+        } else if (isHttps) {
+            443
+        } else {
+            80
+        }
         val validatedAddress = endpointPolicy.resolveAndValidate(u.host).first()
         val pathAndQuery = buildString {
             append(u.path.ifEmpty { "/" })
@@ -397,8 +417,10 @@ class UrlConnectionHttp @JvmOverloads constructor(
                 val effectiveCap = effectiveResponseCap(status, maxResponseBytes)
                 val respBody = when {
                     method == "HEAD" || status == 204 || status == 304 -> ByteArray(0)
+
                     respHeaders["transfer-encoding"]?.contains("chunked", ignoreCase = true) == true ->
                         readChunkedBody(input, effectiveCap)
+
                     respHeaders["content-length"] != null -> {
                         val lenHeader = respHeaders["content-length"]!!.trim()
                         val len = lenHeader.toLongOrNull()
@@ -408,6 +430,7 @@ class UrlConnectionHttp @JvmOverloads constructor(
                         }
                         readBoundedFixedLength(input, len, effectiveCap)
                     }
+
                     else -> readBoundedBytes(input, declaredLength = -1L, maxBytes = effectiveCap)
                 }
                 return HttpResponse(status, respBody, respHeaders)
@@ -420,7 +443,7 @@ class UrlConnectionHttp @JvmOverloads constructor(
 
     private fun readBoundedFixedLength(input: InputStream, declaredLength: Long, maxBytes: Int): ByteArray {
         if (declaredLength > maxBytes.toLong()) {
-            throw IOException("HTTP response body length $declaredLength exceeds limit of $maxBytes bytes")
+            throw HttpResponseTooLargeException(maxBytes = maxBytes, declaredLength = declaredLength)
         }
         if (declaredLength == 0L) return ByteArray(0)
         val initialCapacity = minOf(declaredLength, 65_536L).toInt()
@@ -483,7 +506,10 @@ class UrlConnectionHttp @JvmOverloads constructor(
                 break
             }
             if (chunkSize > maxBytes.toLong() - totalRead) {
-                throw IOException("Chunked HTTP response exceeded limit of $maxBytes bytes")
+                throw HttpResponseTooLargeException(
+                    maxBytes = maxBytes,
+                    message = "Chunked HTTP response exceeded limit of $maxBytes bytes",
+                )
             }
             var remaining = chunkSize
             while (remaining > 0L) {
