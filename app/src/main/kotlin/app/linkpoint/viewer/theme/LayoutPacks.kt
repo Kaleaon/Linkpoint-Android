@@ -4,7 +4,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -50,6 +49,14 @@ enum class NavChrome {
     PSP_XMB,
     /** Classic Mac OS X Aqua brushed pinstripe chrome, left traffic-light gel controls, and floating glass dock. */
     MAC_AQUA,
+    /** International Typographic Style strict column grid on a left rail with hairline rules and 0dp corners. */
+    SWISS_GRID,
+    /** Raw web brutalism with hard 1dp sharp boxes, 0dp corners, and exposed monospace headers. */
+    BRUTALIST,
+    /** Pre-flat tactile mobile chrome with soft rounded panels and filled segmented controls. */
+    SKEUOMORPH,
+    /** High-tech cyberpunk HUD with chamfered cuts, wireframe borders, and left telemetry rail. */
+    CYBERPUNK,
 }
 
 /** True when this layout pack utilizes frosted backdrop blur, refractive AGSL shaders, or animated glass atmosphere. */
@@ -170,424 +177,63 @@ data class LayoutPack(
 }
 
 object LayoutPacks {
-    val POLISHED = LayoutPack(
-        key = "polished",
-        name = "Polished / Glass",
-        subtitle = "Rounded glass dock, soft surfaces, airy spacing",
-        navChrome = NavChrome.BOTTOM_DOCK,
-        cornerSmall = 10.dp,
-        cornerMedium = 16.dp,
-        cornerLarge = 22.dp,
-        borderWidth = 1.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = false,
-        displayFontFamily = FontFamily.SansSerif,
-        bodyFontFamily = FontFamily.SansSerif,
-        spacingUnit = 12.dp,
-        headerLetterSpacing = 0.25f,
-        look = LayoutLook(
-            head = HeadStyle.STACK,
-            card = CardStyle.SOFT,
-            seg = SegStyle.FILL,
-            chips = true,
-            gap = 12.dp,
-        ),
-    )
+    // Hand-maintained Android-only layout packs (8)
+    val POLISHED: LayoutPack = AndroidExtensionLayoutPacks.POLISHED
+    val ORBITAL: LayoutPack = AndroidExtensionLayoutPacks.ORBITAL
+    val COMPACT: LayoutPack = AndroidExtensionLayoutPacks.COMPACT
+    val STARGATE: LayoutPack = AndroidExtensionLayoutPacks.STARGATE
+    val WINAMP: LayoutPack = AndroidExtensionLayoutPacks.WINAMP
+    val WIN95: LayoutPack = AndroidExtensionLayoutPacks.WIN95
+    val PSP_XMB: LayoutPack = AndroidExtensionLayoutPacks.PSP_XMB
+    val MAC_AQUA: LayoutPack = AndroidExtensionLayoutPacks.MAC_AQUA
 
-    val TERMINAL = LayoutPack(
-        key = "terminal",
-        name = "Terminal",
-        subtitle = "Sharp 2dp wireframes, monospace telemetry, command bar",
-        navChrome = NavChrome.BOTTOM_TERMINAL,
-        cornerSmall = 2.dp,
-        cornerMedium = 2.dp,
-        cornerLarge = 4.dp,
-        borderWidth = 1.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = true,
-        displayFontFamily = FontFamily.Monospace,
-        bodyFontFamily = FontFamily.Monospace,
-        spacingUnit = 8.dp,
-        headerLetterSpacing = 1.2f,
-        look = LayoutLook(
-            head = HeadStyle.STACK,
-            card = CardStyle.BOX,
-            seg = SegStyle.FILL,
-            chips = true,
-            gap = 9.dp,
-        ),
-    )
+    // Build-time generated canonical layout packs from linkpoint-design (13)
+    val TERMINAL: LayoutPack = CanonicalLayoutPacks.TERMINAL
+    val PIP_BOY: LayoutPack = CanonicalLayoutPacks.PIP_BOY
+    val SWISS: LayoutPack = CanonicalLayoutPacks.SWISS
+    val BRUTALIST: LayoutPack = CanonicalLayoutPacks.BRUTALIST
+    val SKEUOMORPH: LayoutPack = CanonicalLayoutPacks.SKEUOMORPH
+    val LCARS: LayoutPack = CanonicalLayoutPacks.LCARS
+    val METRO: LayoutPack = CanonicalLayoutPacks.METRO
+    val FRUTIGER_AERO: LayoutPack = CanonicalLayoutPacks.FRUTIGER_AERO
+    val RULE_RAIL: LayoutPack = CanonicalLayoutPacks.RULE_RAIL
+    val PRESS: LayoutPack = CanonicalLayoutPacks.PRESS
+    val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS
+    val M3_EXPRESSIVE: LayoutPack = CanonicalLayoutPacks.M3_EXPRESSIVE
+    val CYBERPUNK: LayoutPack = CanonicalLayoutPacks.CYBERPUNK
 
-    val LCARS = LayoutPack(
-        key = "lcars",
-        name = "LCARS",
-        subtitle = "LCARS split-frame elbow rail on pure-black void",
-        navChrome = NavChrome.LCARS_SPLIT_FRAME,
-        cornerSmall = 12.dp,
-        cornerMedium = 20.dp,
-        cornerLarge = 28.dp,
-        borderWidth = 0.dp,
-        useVoidBackground = true,
-        uppercaseHeaders = true,
-        displayFontFamily = FontFamily.SansSerif,
-        bodyFontFamily = FontFamily.SansSerif,
-        spacingUnit = 8.dp,
-        headerLetterSpacing = 1.5f,
-        look = LayoutLook(
-            head = HeadStyle.SWEEP,
-            card = CardStyle.CAP,
-            seg = SegStyle.FILL,
-            chips = true,
-            gap = 6.dp,
-        ),
-    )
-
-    val METRO = LayoutPack(
-        key = "metro",
-        name = "Metro",
-        subtitle = "Flat 0dp tiles, oversized typography, top pivot strip",
-        navChrome = NavChrome.TOP_PIVOT,
-        cornerSmall = 0.dp,
-        cornerMedium = 0.dp,
-        cornerLarge = 0.dp,
-        borderWidth = 0.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = false,
-        displayFontFamily = FontFamily.SansSerif,
-        bodyFontFamily = FontFamily.SansSerif,
-        spacingUnit = 12.dp,
-        headerLetterSpacing = -0.25f,
-        look = LayoutLook(
-            head = HeadStyle.PIVOT,
-            card = CardStyle.FLAT,
-            seg = SegStyle.PIVOT,
-            chips = false,
-            gap = 2.dp,
-        ),
-    )
-
-    val RULE_RAIL = LayoutPack(
-        key = "rule_rail",
-        name = "Art Deco",
-        subtitle = "Architectural side rail, fine hairline rules, crisp corners",
-        navChrome = NavChrome.LEFT_RAIL,
-        cornerSmall = 4.dp,
-        cornerMedium = 6.dp,
-        cornerLarge = 8.dp,
-        borderWidth = 1.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = true,
-        displayFontFamily = FontFamily.SansSerif,
-        bodyFontFamily = FontFamily.SansSerif,
-        spacingUnit = 10.dp,
-        headerLetterSpacing = 1.4f,
-        look = LayoutLook(
-            head = HeadStyle.RULE,
-            card = CardStyle.RULE,
-            seg = SegStyle.TEXT,
-            chips = false,
-            gap = 0.dp,
-        ),
-    )
-
-    val PRESS = LayoutPack(
-        key = "press",
-        name = "Press",
-        subtitle = "Editorial serif masthead, ink hairlines, ruled index bar",
-        navChrome = NavChrome.BOTTOM_EDITORIAL,
-        cornerSmall = 0.dp,
-        cornerMedium = 2.dp,
-        cornerLarge = 4.dp,
-        borderWidth = 1.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = false,
-        displayFontFamily = FontFamily.Serif,
-        bodyFontFamily = FontFamily.SansSerif,
-        spacingUnit = 12.dp,
-        headerLetterSpacing = 0.4f,
-        look = LayoutLook(
-            head = HeadStyle.EDITORIAL,
-            card = CardStyle.QUIET,
-            seg = SegStyle.TEXT,
-            chips = false,
-            gap = 0.dp,
-            measure = 520.dp,
-        ),
-    )
-
-    val ORBITAL = LayoutPack(
-        key = "orbital",
-        name = "Orbital HUD",
-        subtitle = "Floating translucent canopy, capsule chips, wide 3D viewport",
-        navChrome = NavChrome.ORBITAL_HUD,
-        cornerSmall = 14.dp,
-        cornerMedium = 20.dp,
-        cornerLarge = 26.dp,
-        borderWidth = 1.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = true,
-        displayFontFamily = FontFamily.SansSerif,
-        bodyFontFamily = FontFamily.SansSerif,
-        spacingUnit = 10.dp,
-        headerLetterSpacing = 1.0f,
-        look = LayoutLook(
-            head = HeadStyle.STACK,
-            card = CardStyle.SOFT,
-            seg = SegStyle.FILL,
-            chips = true,
-            gap = 10.dp,
-        ),
-    )
-
-    val COMPACT = LayoutPack(
-        key = "compact",
-        name = "Compact Dock",
-        subtitle = "Ultra-slim spatial dock & rail, tight chrome, max world area",
-        navChrome = NavChrome.COMPACT_DOCK,
-        cornerSmall = 6.dp,
-        cornerMedium = 10.dp,
-        cornerLarge = 14.dp,
-        borderWidth = 0.75.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = false,
-        displayFontFamily = FontFamily.SansSerif,
-        bodyFontFamily = FontFamily.SansSerif,
-        spacingUnit = 8.dp,
-        headerLetterSpacing = 0.2f,
-        look = LayoutLook(
-            head = HeadStyle.STACK,
-            card = CardStyle.BOX,
-            seg = SegStyle.FILL,
-            chips = true,
-            gap = 8.dp,
-        ),
-    )
-
-    val PIP_BOY = LayoutPack(
-        key = "pipboy",
-        name = "Pip-Boy",
-        subtitle = "CRT wrist console, notched tabs, scanlines & telemetry bar",
-        navChrome = NavChrome.PIP_BOY,
-        cornerSmall = 2.dp,
-        cornerMedium = 3.dp,
-        cornerLarge = 4.dp,
-        borderWidth = 1.5.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = true,
-        displayFontFamily = FontFamily.Monospace,
-        bodyFontFamily = FontFamily.Monospace,
-        spacingUnit = 8.dp,
-        headerLetterSpacing = 1.3f,
-        look = LayoutLook(
-            head = HeadStyle.STACK,
-            card = CardStyle.BOX,
-            seg = SegStyle.FILL,
-            chips = true,
-            gap = 10.dp,
-        ),
-    )
-
-    val STARGATE = LayoutPack(
-        key = "stargate",
-        name = "Stargate Command",
-        subtitle = "7-chevron telemetry strip, angular frames & tactical dock",
-        navChrome = NavChrome.STARGATE_COMMAND,
-        cornerSmall = 4.dp,
-        cornerMedium = 6.dp,
-        cornerLarge = 10.dp,
-        borderWidth = 1.25.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = true,
-        displayFontFamily = FontFamily.SansSerif,
-        bodyFontFamily = FontFamily.SansSerif,
-        spacingUnit = 10.dp,
-        headerLetterSpacing = 1.4f,
-        look = LayoutLook(
-            head = HeadStyle.SWEEP,
-            card = CardStyle.CHAMFER,
-            seg = SegStyle.FILL,
-            chips = true,
-            gap = 8.dp,
-        ),
-    )
-
-    val LIQUID_GLASS = LayoutPack(
-        key = "liquid_glass",
-        name = "Liquid Glass",
-        subtitle = "Frosted refractive AGSL glass capsules, specular rims & HUD lenses",
-        navChrome = NavChrome.LIQUID_GLASS,
-        cornerSmall = 16.dp,
-        cornerMedium = 22.dp,
-        cornerLarge = 28.dp,
-        borderWidth = 1.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = false,
-        displayFontFamily = FontFamily.SansSerif,
-        bodyFontFamily = FontFamily.SansSerif,
-        spacingUnit = 12.dp,
-        headerLetterSpacing = 0.15f,
-        look = LayoutLook(
-            head = HeadStyle.STACK,
-            card = CardStyle.SOFT,
-            seg = SegStyle.FILL,
-            chips = true,
-            gap = 12.dp,
-        ),
-    )
-
-    val M3_EXPRESSIVE = LayoutPack(
-        key = "m3_expressive",
-        name = "Material 3 Expressive",
-        subtitle = "Bold pill indicators, expressive type & tactile M3 depth",
-        navChrome = NavChrome.M3_EXPRESSIVE,
-        cornerSmall = 12.dp,
-        cornerMedium = 20.dp,
-        cornerLarge = 28.dp,
-        borderWidth = 1.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = false,
-        displayFontFamily = FontFamily.SansSerif,
-        bodyFontFamily = FontFamily.SansSerif,
-        spacingUnit = 12.dp,
-        headerLetterSpacing = 0.1f,
-        look = LayoutLook(
-            head = HeadStyle.STACK,
-            card = CardStyle.TONAL,
-            seg = SegStyle.FILL,
-            chips = true,
-            gap = 10.dp,
-        ),
-    )
-
-    val WINAMP = LayoutPack(
-        key = "winamp",
-        name = "Winamp Classic",
-        subtitle = "3D beveled gunmetal chassis, LED spectrum EQ & transport dock",
-        navChrome = NavChrome.WINAMP_CLASSIC,
-        cornerSmall = 0.dp,
-        cornerMedium = 1.dp,
-        cornerLarge = 2.dp,
-        borderWidth = 1.5.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = true,
-        displayFontFamily = FontFamily.Monospace,
-        bodyFontFamily = FontFamily.Monospace,
-        spacingUnit = 8.dp,
-        headerLetterSpacing = 1.1f,
-        look = LayoutLook(
-            head = HeadStyle.STACK,
-            card = CardStyle.BOX,
-            seg = SegStyle.FILL,
-            chips = true,
-            gap = 8.dp,
-        ),
-    )
-
-    val WIN95 = LayoutPack(
-        key = "win95",
-        name = "Windows 95",
-        subtitle = "Chiseled 3D beveled frames, classic titlebars & Start taskbar",
-        navChrome = NavChrome.WIN95_CLASSIC,
-        cornerSmall = 0.dp,
-        cornerMedium = 0.dp,
-        cornerLarge = 0.dp,
-        borderWidth = 1.5.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = false,
-        displayFontFamily = FontFamily.SansSerif,
-        bodyFontFamily = FontFamily.SansSerif,
-        spacingUnit = 8.dp,
-        headerLetterSpacing = 0.0f,
-        look = LayoutLook(
-            head = HeadStyle.SWEEP,
-            card = CardStyle.BOX,
-            seg = SegStyle.FILL,
-            chips = false,
-            gap = 8.dp,
-        ),
-    )
-
-    val FRUTIGER_AERO = LayoutPack(
-        key = "frutiger_aero",
-        name = "Frutiger Aero",
-        subtitle = "Glossy wet-glass sheen, aurora glow & Vista/7 luminous dock",
-        navChrome = NavChrome.FRUTIGER_AERO,
-        cornerSmall = 10.dp,
-        cornerMedium = 14.dp,
-        cornerLarge = 18.dp,
-        borderWidth = 1.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = false,
-        displayFontFamily = FontFamily.SansSerif,
-        bodyFontFamily = FontFamily.SansSerif,
-        spacingUnit = 10.dp,
-        headerLetterSpacing = 0.2f,
-        look = LayoutLook(
-            head = HeadStyle.STACK,
-            card = CardStyle.SOFT,
-            seg = SegStyle.FILL,
-            chips = true,
-            gap = 11.dp,
-        ),
-    )
-
-    val PSP_XMB = LayoutPack(
-        key = "psp_xmb",
-        name = "PSP XMB",
-        subtitle = "Cross-Media icon bar floating over animated silk wave ribbons",
-        navChrome = NavChrome.PSP_XMB,
-        cornerSmall = 8.dp,
-        cornerMedium = 12.dp,
-        cornerLarge = 16.dp,
-        borderWidth = 0.75.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = false,
-        displayFontFamily = FontFamily.SansSerif,
-        bodyFontFamily = FontFamily.SansSerif,
-        spacingUnit = 10.dp,
-        headerLetterSpacing = 0.45f,
-        look = LayoutLook(
-            head = HeadStyle.PIVOT,
-            card = CardStyle.SOFT,
-            seg = SegStyle.TEXT,
-            chips = false,
-            gap = 10.dp,
-        ),
-    )
-
-    val MAC_AQUA = LayoutPack(
-        key = "mac_aqua",
-        name = "Mac OS Aqua",
-        subtitle = "Brushed pinstripe chrome, traffic-light gels & floating glass dock",
-        navChrome = NavChrome.MAC_AQUA,
-        cornerSmall = 8.dp,
-        cornerMedium = 12.dp,
-        cornerLarge = 16.dp,
-        borderWidth = 1.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = false,
-        displayFontFamily = FontFamily.SansSerif,
-        bodyFontFamily = FontFamily.SansSerif,
-        spacingUnit = 10.dp,
-        headerLetterSpacing = 0.15f,
-        look = LayoutLook(
-            head = HeadStyle.STACK,
-            card = CardStyle.SOFT,
-            seg = SegStyle.FILL,
-            chips = true,
-            gap = 10.dp,
-        ),
-    )
-
+    /** All 21 layout packs: 13 canonical packs from linkpoint-design + 8 Android extras. */
     val ALL: List<LayoutPack> = listOf(
         POLISHED, TERMINAL, LCARS, METRO, RULE_RAIL, PRESS, ORBITAL, COMPACT,
         PIP_BOY, STARGATE, LIQUID_GLASS, M3_EXPRESSIVE,
         WINAMP, WIN95, FRUTIGER_AERO, PSP_XMB, MAC_AQUA,
+        SWISS, BRUTALIST, SKEUOMORPH, CYBERPUNK,
     )
     val DEFAULT: LayoutPack = POLISHED
 
+    /** Canonical layout keys sourced from linkpoint-design. */
+    val CANONICAL_KEYS: Set<String> = CanonicalLayoutPacks.CANONICAL_KEYS
+
+    /** Canonical key aliases (e.g. `art_deco` -> `rule_rail`, `modern_glass` -> `liquid_glass`, `material3` -> `m3_expressive`). */
+    val ALIASES: Map<String, String> = CanonicalLayoutPacks.ALIASES
+
+    private val byKeyMap: Map<String, LayoutPack> = ALL.associateBy { it.key }
+
+    fun isCanonical(key: String?): Boolean {
+        val resolved = resolveKey(key) ?: return false
+        return resolved in CANONICAL_KEYS
+    }
+
+    /** Resolves a layout key or canonical alias to a registered Android layout key, or null if unknown. */
+    fun resolveKey(key: String?): String? {
+        val raw = key?.takeIf { it.isNotBlank() } ?: return null
+        val mapped = ALIASES[raw] ?: raw
+        return mapped.takeIf { byKeyMap.containsKey(it) }
+    }
+
     /** Curated signature combinations from linkpoint-design and classic app skins for one-tap selection. */
     val FEATURED_COMBOS: List<FeaturedDesignCombo> = listOf(
+        FeaturedDesignCombo("cyberpunk_vaporwave", "Cyberpunk", CYBERPUNK.key, "vaporwave"),
         FeaturedDesignCombo("liquid_glass_light", "Liquid Glass", LIQUID_GLASS.key, "liquid_glass"),
         FeaturedDesignCombo("pipboy_3000", "Pip-Boy 3000", PIP_BOY.key, "pipboy_green"),
         FeaturedDesignCombo("mojave_amber", "Mojave Amber", PIP_BOY.key, "pipboy_amber"),
@@ -602,7 +248,10 @@ object LayoutPacks {
         FeaturedDesignCombo("lcars_tng", "LCARS TNG", LCARS.key, "lcars_tng"),
     )
 
-    fun byKey(key: String?): LayoutPack = ALL.firstOrNull { it.key == key } ?: DEFAULT
+    fun byKey(key: String?): LayoutPack {
+        val resolved = resolveKey(key)
+        return (if (resolved != null) byKeyMap[resolved] else null) ?: DEFAULT
+    }
 
     fun shapesFor(pack: LayoutPack): Shapes = Shapes(
         extraSmall = RoundedCornerShape(pack.cornerSmall),
@@ -627,11 +276,15 @@ object LayoutPacks {
             NavChrome.M3_EXPRESSIVE,
             NavChrome.WINAMP_CLASSIC,
             NavChrome.WIN95_CLASSIC,
+            NavChrome.BRUTALIST,
+            NavChrome.CYBERPUNK,
             -> FontWeight.Bold
             NavChrome.BOTTOM_EDITORIAL,
             NavChrome.LIQUID_GLASS,
             NavChrome.FRUTIGER_AERO,
             NavChrome.MAC_AQUA,
+            NavChrome.SWISS_GRID,
+            NavChrome.SKEUOMORPH,
             -> FontWeight.SemiBold
             else -> FontWeight.SemiBold
         }
@@ -675,22 +328,10 @@ data class FeaturedDesignCombo(
 
 /**
  * Palette families per docs/NEW-VERSION-DESIGN.md §7, following the design
- * repo's explicit FAMILIES table (palettes.js) — D220 + 5 classic app palettes
- * (TERMINAL 17 / CONSOLE 13 / METAL 13 / DAYLIGHT 13 = 56). Light keys fall through
- * to DAYLIGHT; anything unlisted defaults to METAL & JEWEL.
+ * repo's explicit FAMILIES table (palettes.js) for all 43 canonical palettes
+ * plus Android's 19 extension palettes (TERMINAL 20 / CONSOLE 14 / METAL 13 / DAYLIGHT 15 = 62).
  */
-fun PaletteDef.family(): PaletteFamily = when {
-    light -> PaletteFamily.DAYLIGHT
-    key in setOf(
-        "ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor",
-        "metro_cyan", "metro_zune", "material_design_dark", "liquid_glass_dark",
-        "pipboy_green", "pipboy_blue", "pipboy_white", "synthwave", "cyber_ice",
-        "winamp_classic",
-    ) -> PaletteFamily.TERMINAL_NEON
-    key in setOf(
-        "lcars", "amber", "crimson", "obsidian_copper", "lcars_tng",
-        "stargate_atlantis", "stargate_sg1", "forest", "royalb",
-        "pipboy_amber", "lcars_picard", "stargate_destiny", "aero_aurora",
-    ) -> PaletteFamily.CONSOLE_AMBER
-    else -> PaletteFamily.METAL_JEWEL
-}
+fun PaletteDef.family(): PaletteFamily =
+    CanonicalPalettes.FAMILIES[key]
+        ?: AndroidExtensionPalettes.FAMILIES[key]
+        ?: if (light) PaletteFamily.DAYLIGHT else PaletteFamily.METAL_JEWEL
