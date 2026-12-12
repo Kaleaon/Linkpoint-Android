@@ -249,7 +249,11 @@ class ShapeSaveSessionTest {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(buildHttp(includeUpdateCap = true, calls = calls), scope)
+            val session = ViewerSession(
+                buildHttp(includeUpdateCap = true, calls = calls),
+                scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             try {
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["UpdateAgentInventory"] }
@@ -295,7 +299,11 @@ class ShapeSaveSessionTest {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(buildHttp(includeUpdateCap = false, calls = calls), scope)
+            val session = ViewerSession(
+                buildHttp(includeUpdateCap = false, calls = calls),
+                scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             try {
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["ViewerAsset"] }
@@ -339,6 +347,7 @@ class ShapeSaveSessionTest {
             val session = ViewerSession(
                 buildHttp(includeUpdateCap = true, shapeOwnerMask = noModMask, calls = calls),
                 scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             try {
                 session.connect(buildLogin(sim))
@@ -367,6 +376,7 @@ class ShapeSaveSessionTest {
             val session = ViewerSession(
                 buildHttp(includeUpdateCap = true, calls = calls, createdShapeItems = createdItems),
                 scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             try {
                 session.connect(buildLogin(sim))
@@ -422,7 +432,11 @@ class ShapeSaveSessionTest {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(buildHttp(includeUpdateCap = true, calls = calls), scope)
+            val session = ViewerSession(
+                buildHttp(includeUpdateCap = true, calls = calls),
+                scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             try {
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["UpdateAgentInventory"] }

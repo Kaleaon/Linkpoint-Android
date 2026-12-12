@@ -100,7 +100,7 @@ class TeleportEventQueueRecoveryTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val s = ViewerSession(http = http, scope = sc, teleportTimeoutMs = 5_000L)
+            val s = ViewerSession(http = http, scope = sc, teleportTimeoutMs = 5_000L, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = collectNotices(s, sc)
             try {
                 s.connect(login(clove, "http://caps.test/clove/seed"))
@@ -246,7 +246,7 @@ class TeleportEventQueueRecoveryTest {
                     }
                 }
 
-                val s = ViewerSession(http = http, scope = sc, teleportTimeoutMs = 5_000L)
+                val s = ViewerSession(http = http, scope = sc, teleportTimeoutMs = 5_000L, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 try {
                     s.connect(login(origin, "http://caps.test/origin/seed"))
                     eventually { s.region.value?.takeIf { it.name == "Clove" } }
@@ -322,7 +322,8 @@ class TeleportEventQueueRecoveryTest {
                     errorRecoveryManager = recovery,
                     eventQueueBaseBackoffMs = 5L,
                     teleportTimeoutMs = 5_000L,
-                )
+                
+    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
                 val notices = collectNotices(s, sc)
                 try {
                     // 1) Initial session disconnects due to expired capabilities.
@@ -460,7 +461,8 @@ class TeleportEventQueueRecoveryTest {
                         scope = sc,
                         networkMonitor = monitor,
                         errorRecoveryManager = recovery,
-                    )
+                    
+    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
                     try {
                         s.connect(login(origin, "http://caps.test/origin/seed"))
                         eventually { s.region.value?.takeIf { it.name == "Origin" } }
@@ -544,7 +546,8 @@ class TeleportEventQueueRecoveryTest {
                 networkMonitor = monitor,
                 errorRecoveryManager = recovery,
                 teleportTimeoutMs = 300L,
-            )
+            
+    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
             try {
                 s.connect(login(clove, "http://caps.test/seed"))
                 eventually { s.region.value?.takeIf { it.name == "Clove" } }

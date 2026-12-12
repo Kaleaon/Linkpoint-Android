@@ -1,9 +1,11 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.appearance.LegacyBakeHasher
 import app.linkpoint.core.appearance.WearableAssetParser
+import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.cache.DiskByteCache
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.ensureActive
@@ -45,6 +47,7 @@ import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAnimations
+import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.LLWearableAsset
@@ -185,7 +188,7 @@ data class ViewerTime(
 class ViewerSession(
     private val http: Http,
     private val scope: CoroutineScope,
-    private val circuitFactory: (CoroutineScope, String, Int) -> Circuit = { s, h, p -> Circuit.to(s, h, p) },
+    circuitFactory: ((CoroutineScope, String, Int) -> Circuit)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val handshakeTimeoutMs: Long = 30_000,
     private val silenceTimeoutMs: Long = 60_000,
@@ -206,10 +209,15 @@ class ViewerSession(
     private val teleportTimeoutMs: Long = 45_000L,
     private val reconnectProbeMs: Long = 3_000L,
     private val eventQueueBaseBackoffMs: Long = 1_000L,
+    private val appearanceBakeDebounceMs: Long = AppearanceBakeCoordinator.DEFAULT_DEBOUNCE_MS,
+    private val appearanceBakeRetryBaseDelayMs: Long = AppearanceBakeCoordinator.DEFAULT_RETRY_BASE_DELAY_MS,
     private val meanCollisionCooldownMs: Long = DEFAULT_MEAN_COLLISION_COOLDOWN_MS,
+    private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     initialDisplayNameFormat: DisplayNameFormat = DisplayNameFormat.DEFAULT,
     private val objectMetadataFlushWindowMs: Long = OBJECT_METADATA_FLUSH_WINDOW_MS,
 ) {
+    private val circuitFactory: (CoroutineScope, String, Int) -> Circuit =
+        circuitFactory ?: { s, h, p -> Circuit.to(s, h, p, endpointPolicy) }
     private val ids = AtomicLong(1)
     private val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
     @Volatile private var currentSeedCapability: String = ""
@@ -354,6 +362,7 @@ class ViewerSession(
     val wornWearables: StateFlow<Map<WearableType, WornWearable>> = _wornWearables
     private val wearableSerial = AtomicLong(1L)
     private val cofSyncMutex = kotlinx.coroutines.sync.Mutex()
+    private val lastAppliedSelfCofVersion = java.util.concurrent.atomic.AtomicInteger(Int.MIN_VALUE)
     private val wornAttachmentTracker = WornAttachmentTracker()
     private val cofCoordinator = CofSyncCoordinator(
         mutex = cofSyncMutex,
@@ -376,6 +385,25 @@ class ViewerSession(
     private val cachedTextureWaits = ConcurrentHashMap<Int, CompletableDeferred<Incoming.AgentCachedTextureResponse>>()
     private val lastBakedTextures = ConcurrentHashMap<Int, UUID>()
     private val lastBakeCacheHashes = ConcurrentHashMap<Int, UUID>()
+    val appearanceBakeCoordinator: AppearanceBakeCoordinator = AppearanceBakeCoordinator(
+        http = http,
+        scope = scope,
+        cofVersionProvider = { currentOutfitFolderId()?.let { _inventory.value.folders[it]?.version } },
+        refreshCof = {
+            val cofId = currentOutfitFolderId() ?: return@AppearanceBakeCoordinator null
+            fetchInventoryFolder(cofId)
+            _inventory.value.folders[cofId]?.version
+        },
+        sendLegacyAppearance = { isRebake -> scheduleLegacyBake(isRebake, emptySet()) },
+        isConnected = { _state.value == ConnectionState.CONNECTED && circuit != null },
+        debounceMs = appearanceBakeDebounceMs,
+        retryBaseDelayMs = appearanceBakeRetryBaseDelayMs,
+        onBakeEvent = { msg -> errorRecoveryManager?.logTelemetry("appearance", "SSA_BAKE", msg) },
+        fallbackSsaCapUrl = { _capabilities.value["UpdateAvatarAppearance"] },
+        onLegacyAppearanceWithIndices = { isRebake, forcedRebakeIndices ->
+            scheduleLegacyBake(isRebake, forcedRebakeIndices)
+        },
+    )
     @Volatile private var rlvaSharedEffectsChannel: Channel<RlvaEffect>? = null
     @Volatile private var wearablesSyncedFromServer = false
     private val _groups = MutableStateFlow<List<GroupInfo>>(emptyList())
@@ -1309,6 +1337,8 @@ class ViewerSession(
     suspend fun connect(result: LoginResult, grid: Grid? = null) {
         check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
         _state.value = ConnectionState.CONNECTING
+        lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
+        appearanceBakeCoordinator.onDisconnected()
         capsJob?.cancel()
         currentSeedCapability = ""
         seedCapabilityConsumed = false
@@ -1685,6 +1715,7 @@ class ViewerSession(
 
     private fun enableChild(ip: String, port: Int, circuitCode: Int = login!!.circuitCode) {
         if (_state.value == ConnectionState.DISCONNECTED) return
+        endpointPolicy.resolveAndValidate(ip)
         // Opening a child circuit while a teleport is under way makes OpenSim race our UseCircuitCode against the
         // teleport's agent update (it throws and the teleport fails); we will be told about the neighbours again on arrival.
         if (teleportInFlight) {
@@ -1760,11 +1791,13 @@ class ViewerSession(
         clearFlight: Boolean = true,
     ) = switchLock.withLock {
         val code = circuitCode
+        endpointPolicy.resolveAndValidate(ip)
         val previous = circuit
         val previousJobs = circuitJobs
         // Stop listening to the old simulator and forget its region *before* the new circuit starts: the new
         // simulator begins streaming terrain and objects as soon as it accepts us, and those must not be wiped.
         previousJobs.forEach { it.cancel() }
+        appearanceBakeCoordinator.onRegionChanging()
         // Release RLVa restrictions from non-attached scene objects before wiping the old region,
         // while preserving worn attachment restrictions across region crossings and teleports.
         var releasedRlvaOnRegionChange = false
@@ -1974,6 +2007,7 @@ class ViewerSession(
             environmentGeneration++
             regionEnvironment = RegionEnvironment.FALLBACK
             environmentBaseUrl = null
+            appearanceBakeCoordinator.onRegionChanging()
         }
         val initialCaps = if (reuseExistingCaps && _capabilities.value.isNotEmpty()) _capabilities.value else null
         if (seed.isBlank() && initialCaps == null) {
@@ -1993,7 +2027,7 @@ class ViewerSession(
                     val seedResult = if (reusedCaps != null) {
                         Caps.SeedResult(reusedCaps, null)
                     } else {
-                        Caps.fetchWithFeatures(http, seed, wantedCaps).also {
+                        Caps.fetchWithFeatures(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also {
                             seedCapabilityConsumed = true
                             seedGoneProbes = 0
                         }
@@ -2009,6 +2043,7 @@ class ViewerSession(
                             simulatorFeatures = seedResult.simulatorFeatures,
                             loginRaw = login?.raw,
                         ) ?: return@launch
+                        configureRegionAppearanceSsa(updatedProfile.capabilities, seedResult.simulatorFeatures)
                         _capabilities.value = updatedProfile.capabilities
                         _gridCapabilityProfile.value = updatedProfile
                         if (caps.containsKey("ObjectMedia")) {
@@ -2127,7 +2162,7 @@ class ViewerSession(
                                         startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
                                     } else {
                                         try {
-                                            val fetched = Caps.fetch(http, seed, wantedCaps).also { seedCapabilityConsumed = true }
+                                            val fetched = Caps.fetch(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also { seedCapabilityConsumed = true }
                                             val updated = capabilitySeparator.updateActiveCapabilities(
                                                 expectedGridKey = capGridKey,
                                                 expectedGeneration = capGen,
@@ -2248,7 +2283,7 @@ class ViewerSession(
                         ) {
                             if (currentSeedCapability == seed && !seedCapabilityConsumed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
                                 try {
-                                    val refreshedResult = Caps.fetchWithFeatures(http, seed, wantedCaps).also { seedCapabilityConsumed = true }
+                                    val refreshedResult = Caps.fetchWithFeatures(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also { seedCapabilityConsumed = true }
                                     val refreshed = refreshedResult.caps
                                     val updated = capabilitySeparator.updateActiveCapabilities(
                                         expectedGridKey = capGridKey,
@@ -2258,6 +2293,7 @@ class ViewerSession(
                                         simulatorFeatures = refreshedResult.simulatorFeatures,
                                         loginRaw = login?.raw,
                                     ) ?: return@enqueueRetryAsync
+                                    configureRegionAppearanceSsa(updated.capabilities, refreshedResult.simulatorFeatures)
                                     _capabilities.value = updated.capabilities
                                     _gridCapabilityProfile.value = updated
                                     if (refreshed.containsKey("ObjectMedia")) {
@@ -2861,23 +2897,7 @@ class ViewerSession(
                 knownNamesDirty.set(false)
                 _knownNames.value = names.toMap()
                 _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
-                _chat.update { list ->
-                    var changed = false
-                    val updated = list.map { e ->
-                        if (e.kind == ChatKind.IM && e.outgoing && e.peerName.isNullOrBlank()) {
-                            val resolved = e.fromId?.let { names[it] }
-                            if (!resolved.isNullOrBlank()) {
-                                changed = true
-                                e.copy(peerName = resolved)
-                            } else {
-                                e
-                            }
-                        } else {
-                            e
-                        }
-                    }
-                    if (changed) updated else list
-                }
+                backfillOutgoingImPeerNames()
                 _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
@@ -3110,24 +3130,35 @@ class ViewerSession(
                 }
             }
             is Incoming.AvatarAppearance -> {
-                val effectiveHover = if (m.avatarId == selfId && localHoverHeightOverride != null) {
-                    app.linkpoint.core.scene.Vec3(m.hoverHeight.x, m.hoverHeight.y, localHoverHeightOverride!!)
+                val isSelf = m.avatarId == selfId
+                if (isSelf && m.cofVersion < lastAppliedSelfCofVersion.get()) {
+                    // Drop stale out-of-order AvatarAppearance packet so local textures never roll back.
                 } else {
-                    m.hoverHeight
+                    val effectiveHover = if (isSelf && localHoverHeightOverride != null) {
+                        app.linkpoint.core.scene.Vec3(m.hoverHeight.x, m.hoverHeight.y, localHoverHeightOverride!!)
+                    } else {
+                        m.hoverHeight
+                    }
+                    val effectiveVisualParams = if (isSelf && _appearanceEditingDirty.value) {
+                        ByteArray(0)
+                    } else {
+                        m.visualParams
+                    }
+                    val applied = scene.applyAvatarAppearance(
+                        avatarId = m.avatarId,
+                        textureEntryBytes = m.textureEntry,
+                        visualParams = effectiveVisualParams,
+                        appearanceVersion = m.appearanceVersion,
+                        cofVersion = m.cofVersion,
+                        hoverHeight = effectiveHover,
+                        enforceMonotonicCofVersion = isSelf,
+                    )
+                    if (isSelf && applied) {
+                        lastAppliedSelfCofVersion.updateAndGet { prev ->
+                            if (m.cofVersion > prev) m.cofVersion else prev
+                        }
+                    }
                 }
-                val effectiveVisualParams = if (m.avatarId == selfId && _appearanceEditingDirty.value) {
-                    ByteArray(0)
-                } else {
-                    m.visualParams
-                }
-                scene.applyAvatarAppearance(
-                    avatarId = m.avatarId,
-                    textureEntryBytes = m.textureEntry,
-                    visualParams = effectiveVisualParams,
-                    appearanceVersion = m.appearanceVersion,
-                    cofVersion = m.cofVersion,
-                    hoverHeight = effectiveHover,
-                )
             }
             is Incoming.AvatarAnimation -> {
                 scene.applyAvatarAnimation(m.avatarId, m.animations)
@@ -3911,6 +3942,32 @@ class ViewerSession(
         rebuildFormattedKnownNames()
     }
 
+    /**
+     * Fill blank [ChatEntry.peerName] on outgoing IMs from the learned [names].
+     * Entries recorded with an explicit peer name keep it. Called from both name
+     * resolution paths (legacy `UUIDNameReply` and `GetDisplayNames` updates) so
+     * backfill does not depend on which transport resolved the name.
+     */
+    private fun backfillOutgoingImPeerNames() {
+        _chat.update { list ->
+            var changed = false
+            val updated = list.map { e ->
+                if (e.kind == ChatKind.IM && e.outgoing && e.peerName.isNullOrBlank()) {
+                    val resolved = e.fromId?.let { names[it] }
+                    if (!resolved.isNullOrBlank()) {
+                        changed = true
+                        e.copy(peerName = resolved)
+                    } else {
+                        e
+                    }
+                } else {
+                    e
+                }
+            }
+            if (changed) updated else list
+        }
+    }
+
     private fun applyAvatarNameUpdates(updated: Map<UUID, AvatarName>) {
         if (updated.isEmpty()) return
         val format = _displayNameFormat.value
@@ -3920,6 +3977,7 @@ class ViewerSession(
         _avatarNames.value = displayNameCache.snapshot()
         _knownNames.value = names.toMap()
         _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
+        backfillOutgoingImPeerNames()
         _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
         _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
         _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
@@ -4564,6 +4622,9 @@ class ViewerSession(
         _inventory.update { st ->
             val existing = st.folders[fid] ?: return@update st
             st.copy(folders = st.folders + (fid to existing.copy(version = existing.version + 1)))
+        }
+        if (fid == currentOutfitFolderId()) {
+            appearanceBakeCoordinator.markCofVersionStale()
         }
     }
 
@@ -6305,10 +6366,48 @@ class ViewerSession(
         circuit!!.send(Messages.agentWearablesRequest(agentId, sessionId))
     }
 
+    private fun configureRegionAppearanceSsa(
+        caps: Map<String, String>,
+        inlineFeatures: Map<String, Any?>?,
+    ) {
+        val updateUrl = caps["UpdateAvatarAppearance"]
+        val centralBakeVersion = (inlineFeatures?.get("CentralBakeVersion") as? Number)?.toInt()
+        val appearanceServiceUrl = inlineFeatures?.get("AppearanceServiceURL")?.toString()
+        val generation = appearanceBakeCoordinator.configureRegion(
+            updateAvatarAppearanceUrl = updateUrl,
+            centralBakeVersion = centralBakeVersion,
+            appearanceServiceUrl = appearanceServiceUrl,
+        )
+        val featuresCapUrl = caps["SimulatorFeatures"]
+        if (inlineFeatures == null && !featuresCapUrl.isNullOrBlank()) {
+            scope.launch {
+                val fetched = fetchSimulatorFeaturesMap(featuresCapUrl) ?: return@launch
+                appearanceBakeCoordinator.updateSimulatorFeatures(
+                    generation = generation,
+                    centralBakeVersion = (fetched["CentralBakeVersion"] as? Number)?.toInt(),
+                    appearanceServiceUrl = fetched["AppearanceServiceURL"]?.toString(),
+                )
+            }
+        }
+    }
+
+    private suspend fun fetchSimulatorFeaturesMap(featuresCapUrl: String): Map<String, Any?>? = runCatching {
+        val r = http.get(
+            featuresCapUrl,
+            mapOf("Accept" to "application/llsd+xml"),
+            30_000,
+            maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+        )
+        if (!r.ok) return@runCatching null
+        val root = Llsd.parseXml(r.body).asLlsdMap() ?: return@runCatching null
+        root["SimulatorFeatures"].asLlsdMap() ?: root
+    }.getOrNull()
+
     /**
      * Synchronize avatar appearance with the simulator:
-     * - On SSA-capable grids (`UpdateAvatarAppearance` advertised), posts the exact Current Outfit
-     *   Folder version (`cof_version`) without running client-side texture compositing.
+     * - On SSA-capable grids (`UpdateAvatarAppearance` advertised and `CentralBakeVersion != 0`),
+     *   posts the exact Current Outfit Folder version (`cof_version`) via [appearanceBakeCoordinator]
+     *   without running client-side texture compositing.
      * - On legacy non-SSA grids, runs the serialized off-UI-thread legacy baking pipeline
      *   (`AgentCachedTexture` -> `AgentCachedTextureResponse` -> layer compositing & J2K upload
      *   -> `AgentSetAppearance`).
@@ -6317,13 +6416,22 @@ class ViewerSession(
      */
     fun syncAppearanceToGrid(forcedRebakeIndices: Set<Int> = emptySet()) {
         if (_state.value != ConnectionState.CONNECTED || circuit == null) return
-        val ssaCap = _capabilities.value["UpdateAvatarAppearance"]?.takeIf { it.isNotBlank() }
+        appearanceBakeCoordinator.requestSync(
+            isRebake = false,
+            immediate = true,
+            forcedRebakeIndices = forcedRebakeIndices,
+        )
+    }
+
+    /** Schedule the off-UI-thread legacy UDP baking pipeline, cancelling any superseded in-flight bake job. */
+    private fun scheduleLegacyBake(isRebake: Boolean, forcedRebakeIndices: Set<Int>) {
+        if (_state.value != ConnectionState.CONNECTED) return
+        val c = circuit ?: return
+        if (isRebake) {
+            c.send(Messages.agentWearablesRequest(agentId, sessionId))
+        }
         val nextJob = scope.launch(Dispatchers.Default) {
-            if (ssaCap != null) {
-                requestServerSideBake()
-            } else {
-                performLegacyBake(forcedRebakeIndices)
-            }
+            performLegacyBake(forcedRebakeIndices)
         }
         appearanceBakeJob.getAndSet(nextJob)?.cancel()
     }
@@ -6340,9 +6448,9 @@ class ViewerSession(
             VisualParams.defaultParams()
         }
 
-        // If no wearables are known yet and no explicit rebake was requested, preserve the
-        // simulator-cached baked TextureEntry instead of overwriting it with empty bake slots.
-        if (wearablesSnapshot.isEmpty() && forcedRebakeIndices.isEmpty()) {
+        // If no wearables are known yet, preserve the simulator-cached baked TextureEntry
+        // instead of overwriting it with empty bake slots or blocking on cache queries.
+        if (wearablesSnapshot.isEmpty()) {
             val cachedTextureEntry = appearance?.textureEntryBytes ?: ByteArray(0)
             val avatarSize = VisualParams.computeAvatarSize(params)
             val appSerial = appearanceSerial.getAndIncrement()
@@ -6528,8 +6636,7 @@ class ViewerSession(
 
     private fun handleRebakeAvatarTextures(requestedTextureId: UUID) {
         if (_state.value != ConnectionState.CONNECTED || circuit == null) return
-        val ssaCap = _capabilities.value["UpdateAvatarAppearance"]?.takeIf { it.isNotBlank() }
-        if (ssaCap != null) {
+        if (appearanceBakeCoordinator.isSsaEnabled) {
             // SSA grids bake server-side; trigger SSA sync without client-side compositing.
             syncAppearanceToGrid()
             return
@@ -6641,14 +6748,47 @@ class ViewerSession(
             ?: if (targetId != itemId) wornAttachmentTracker.resolvePointId(itemId, scene, selfId) else null
     }
 
-    private suspend fun createInventoryLink(
+    private data class CofLinkCreationOutcome(
+        val linkId: UUID?,
+        val categoryVersions: Map<UUID, Int>,
+        val usedAis: Boolean,
+    )
+
+    private fun parseCategoryVersionUuids(raw: Map<String, Int>): Map<UUID, Int> {
+        if (raw.isEmpty()) return emptyMap()
+        val parsed = LinkedHashMap<UUID, Int>(raw.size)
+        for ((idStr, ver) in raw) {
+            runCatching { UUID.fromString(idStr) }.getOrNull()?.let { uuid ->
+                parsed[uuid] = ver
+            }
+        }
+        return parsed
+    }
+
+    private fun applyCategoryVersions(versions: Map<UUID, Int>) {
+        if (versions.isEmpty()) return
+        _inventory.update { st ->
+            var changed = false
+            val nextFolders = LinkedHashMap(st.folders)
+            for ((fid, ver) in versions) {
+                val existing = nextFolders[fid] ?: continue
+                if (existing.version != ver) {
+                    nextFolders[fid] = existing.copy(version = ver)
+                    changed = true
+                }
+            }
+            if (changed) st.copy(folders = nextFolders) else st
+        }
+    }
+
+    private suspend fun createInventoryLinkWithVersions(
         folderId: UUID,
         targetId: UUID,
         assetType: Int,
         invType: Int,
         name: String,
         description: String = "",
-    ): UUID? {
+    ): CofLinkCreationOutcome {
         val repo = buildInventoryRepository()
         val result = runCatching {
             repo.createLinkWithVersions(
@@ -6660,12 +6800,17 @@ class ViewerSession(
                 description = description,
             )
         }.getOrNull()
-        if (result != null) {
-            applyInventoryFolderVersions(result.updatedCategoryVersions)
+        val versions = result?.categoryVersions?.let(::parseCategoryVersionUuids).orEmpty()
+        if (versions.isNotEmpty()) {
+            applyCategoryVersions(versions)
         }
-        val parsed = result?.value?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: return null
-        if (parsed == Messages.NULL_UUID || parsed == targetId) return null
-        return parsed
+        val parsed = result?.value?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        val linkId = parsed?.takeIf { it != Messages.NULL_UUID && it != targetId }
+        return CofLinkCreationOutcome(
+            linkId = linkId,
+            categoryVersions = versions,
+            usedAis = result?.usedAis ?: false,
+        )
     }
 
     /**
@@ -6706,13 +6851,12 @@ class ViewerSession(
         _wornWearables.value = updated
         transmitWornWearables(updated)
         val replacedIds = existingInSlot?.itemId?.takeIf { it != resolved.id }?.let { setOf(it) } ?: emptySet()
-        scope.launch {
+        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
             cofCoordinator.syncAddItems(
                 itemsToLink = listOf(resolved),
                 replacedItemIds = replacedIds,
                 requestBake = false,
             )
-            syncAppearanceToGrid()
         }
         system("Wearing ${resolved.name} (${slot.label})")
         return true
@@ -6743,11 +6887,10 @@ class ViewerSession(
         _wornWearables.value = updated
         transmitWornWearables(updated)
         val cofId = currentOutfitFolderId()
-        scope.launch {
+        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
             if (cofId != null) {
                 cofCoordinator.removeLinksMatching(cofId, setOf(existing.itemId), requestBake = false)
             }
-            syncAppearanceToGrid()
         }
         system("Took off ${existing.name.ifBlank { wearableType.label }}")
         return true
@@ -6784,9 +6927,8 @@ class ViewerSession(
                     _notices.tryEmit(ViewerNotice.Error("Removing ${slot.label} is restricted by RLVa"))
                     return false
                 }
-                scope.launch {
+                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
                     cofCoordinator.removeLinksByIds(cofId, listOf(cofItem.id), requestBake = false)
-                    syncAppearanceToGrid()
                 }
                 return true
             }
@@ -6874,6 +7016,7 @@ class ViewerSession(
         val incomingTargetIds = (wearableItems.map { inv.linkTargetId(it.second) } + attachmentItems.map { inv.linkTargetId(it) }).toSet()
         val updatedWearables = LinkedHashMap<WearableType, WornWearable>()
         val removedWearableIds = HashSet<UUID>()
+        val staleLinkIds = mutableListOf<UUID>()
         val lockedWearableTargetIds = HashSet<UUID>()
         if (replace) {
             // Preserve mandatory base body parts and RLVa-locked slots unless validly replaceable.
@@ -6889,7 +7032,6 @@ class ViewerSession(
             }
             if (cofId != null) {
                 val existingCof = inv.items[cofId].orEmpty()
-                val staleLinkIds = mutableListOf<UUID>()
                 for (cofEntry in existingCof) {
                     val cofTargetId = inv.linkTargetId(cofEntry)
                     val cofEffType = inv.effectiveAssetType(cofEntry)
@@ -6919,7 +7061,6 @@ class ViewerSession(
                         }
                     }
                 }
-                cofCoordinator.removeLinksByIds(cofId, staleLinkIds, requestBake = false)
             }
         } else {
             updatedWearables.putAll(_wornWearables.value)
@@ -6968,13 +7109,17 @@ class ViewerSession(
         }
 
         val folder = _inventory.value.folders[folderId]
-        cofCoordinator.syncAddItems(
-            itemsToLink = appliedWearableItems + attachmentItems,
-            replacedItemIds = removedWearableIds,
-            baseOutfitFolder = if (replace) folder else null,
-            requestBake = false,
-        )
-        syncAppearanceToGrid()
+        appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
+            if (cofId != null && staleLinkIds.isNotEmpty()) {
+                cofCoordinator.removeLinksByIds(cofId, staleLinkIds, requestBake = false)
+            }
+            cofCoordinator.syncAddItems(
+                itemsToLink = appliedWearableItems + attachmentItems,
+                replacedItemIds = removedWearableIds,
+                baseOutfitFolder = if (replace) folder else null,
+                requestBake = false,
+            )
+        }
 
         val folderName = folder?.name ?: "Outfit"
         val totalApplied = appliedWearableItems.size + attachmentItems.size
@@ -8009,15 +8154,12 @@ class ViewerSession(
         }
         val count = appliedWearables.size + attachments.size
         if (count > 0) {
-            val shouldSyncAppearance = appliedWearables.isNotEmpty()
-            scope.launch {
+            appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = appliedWearables.isNotEmpty()) {
                 cofCoordinator.syncAddItems(
                     itemsToLink = appliedWearables + attachments,
                     replacedItemIds = replacedIds,
+                    requestBake = false,
                 )
-                if (shouldSyncAppearance) {
-                    syncAppearanceToGrid()
-                }
             }
             val folderName = _inventory.value.folders[folderId]?.name ?: "folder"
             system("Wearing $count item${if (count == 1) "" else "s"} from $folderName…")
@@ -8840,7 +8982,7 @@ class ViewerSession(
         val targetFolder = targetFolderId
             ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == typeDefaultFolder }?.id
             ?: _inventory.value.rootId
-            ?: UUID(0, 0)
+            ?: Messages.NULL_UUID
         val cleanName = name.take(63)
         val cleanDesc = description.take(127)
         val reqMap = linkedMapOf<String, Any?>(
@@ -8930,9 +9072,11 @@ class ViewerSession(
 
     /**
      * Step 2 of `NewFileAgentInventory`: transmit encoded [payload] bytes to [quote.uploaderUrl],
-     * immediately insert `new_inventory_item` into [_inventory], and call [refreshBalance] so
-     * the resident's L$ balance reflects any fee charged. Throws [UploadQuoteExpiredException] if
-     * the one-time uploader URL has expired (HTTP 404/410 or expired-uploader simulator error).
+     * validate completion state and returned UUIDs, optimistically insert `new_inventory_item`
+     * into [_inventory], reconcile the target folder via [fetchInventoryFolder], and call
+     * [refreshBalance] so the resident's L$ balance reflects any fee charged. Throws
+     * [UploadQuoteExpiredException] if the one-time uploader URL has expired (HTTP 404/410 or
+     * expired-uploader simulator error).
      */
     suspend fun confirmAssetUpload(
         quote: AssetUploadQuote,
@@ -8953,40 +9097,65 @@ class ViewerSession(
             )
         }
         if (!step2.ok) throw java.io.IOException("Asset upload failed (HTTP ${step2.status})")
-        val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()
-        val state = m2["state"]?.toString()
-        if (state != null && state != "complete") {
-            val err = m2["error"].asLlsdMap()?.get("message")?.toString()
-                ?: m2["message"]?.toString()
-                ?: "Asset upload failed ($state)"
+        val m2 = Llsd.parseXml(step2.body).asLlsdMap()
+            ?: throw java.io.IOException("Malformed upload completion response")
+        val state = m2["state"]?.toString().orEmpty()
+        if (state != "complete") {
+            val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
+                ?: m2["message"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Asset upload failed (${state.ifBlank { "incomplete" }})"
             if (err.contains("expired", ignoreCase = true) || err.contains("invalid uploader", ignoreCase = true)) {
                 throw UploadQuoteExpiredException(err)
             }
             throw java.io.IOException(err)
         }
-        val newAssetId = (m2["new_asset"] as? UUID) ?: (m2["new_inventory_item"] as? UUID) ?: UUID(0, 0)
-        val newItemId = (m2["new_inventory_item"] as? UUID) ?: newAssetId
+        val rawAssetId = (m2["new_asset"] as? UUID)?.takeUnless { it == Messages.NULL_UUID }
+        val rawItemId = (m2["new_inventory_item"] as? UUID)?.takeUnless { it == Messages.NULL_UUID }
+        if (rawAssetId == null && rawItemId == null) {
+            val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Asset upload completed without returning an asset or inventory item ID"
+            throw java.io.IOException(err)
+        }
+        val resolvedAssetId = rawAssetId ?: rawItemId!!
+        val resolvedItemId = rawItemId ?: rawAssetId!!
 
-        if (newItemId != UUID(0, 0)) {
+        if (quote.folderId != Messages.NULL_UUID) {
             val createdItem = InventoryItem(
-                id = newItemId,
+                id = resolvedItemId,
                 parentId = quote.folderId,
                 name = quote.name,
                 assetType = quote.assetTypeCode,
                 invType = quote.invTypeCode,
                 description = quote.description,
-                assetId = newAssetId.takeUnless { it == UUID(0, 0) },
+                assetId = resolvedAssetId,
+                creatorId = agentId,
+                ownerId = agentId,
+                nextOwnerMask = quote.nextOwnerMask.toLong() and 0xFFFFFFFFL,
+                creationDate = (System.currentTimeMillis() / 1000L).toInt(),
             )
             _inventory.update { st ->
-                val existing = st.items[quote.folderId].orEmpty().filterNot { it.id == newItemId }
+                val existing = st.items[quote.folderId].orEmpty().filterNot { it.id == resolvedItemId }
                 st.copy(items = st.items + (quote.folderId to (existing + createdItem)))
             }
+            try {
+                fetchInventoryFolder(quote.folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep the optimistic inventory entry if the follow-up folder sync transiently fails.
+            }
         }
-        runCatching { refreshBalance() }
+        try {
+            refreshBalance()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Do not fail a completed upload if the follow-up balance refresh fails.
+        }
         system("Uploaded ${quote.assetType} \"${quote.name}\"")
         return AssetUploadResult(
-            assetId = newAssetId,
-            inventoryItemId = newItemId,
+            assetId = resolvedAssetId,
+            inventoryItemId = resolvedItemId,
             folderId = quote.folderId,
             uploadPrice = quote.uploadPrice,
         )
@@ -9176,14 +9345,16 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
         val activeQuote = quote ?: requestTextureUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, imageBytes).assetId
+        val res = confirmAssetUpload(activeQuote, imageBytes)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
     /**
-     * Upload a 3D mesh asset (`.llmesh` binary) via `NewFileAgentInventory`.
-     * Interactive UI flows should prefer [requestMeshUploadQuote] + [confirmAssetUpload].
+     * Upload a 3D mesh asset (`.llmesh` binary) via `NewFileAgentInventory` into the `Objects`
+     * folder (`typeDefault == 6`). Interactive UI flows should prefer [requestMeshUploadQuote] +
+     * [confirmAssetUpload].
      */
     suspend fun uploadMeshModel(
         name: String,
@@ -9193,16 +9364,17 @@ class ViewerSession(
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
         assetResources: Map<String, Any?>? = null,
-    ): UUID {
+    ): UploadedAssetResult {
         val activeQuote = quote ?: if (assetResources != null) {
             requestMeshUploadQuote(name, assetResources, description, targetFolderId, nextOwnerMask)
         } else {
             requestMeshUploadQuote(name, llMeshBytes, description, targetFolderId, nextOwnerMask)
         }
-        return confirmAssetUpload(activeQuote, llMeshBytes).assetId
+        val res = confirmAssetUpload(activeQuote, llMeshBytes)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
-    /** Upload an Ogg Vorbis sound asset (`asset_type = sound`) via `NewFileAgentInventory`. */
+    /** Upload a validated 44.1 kHz Ogg Vorbis sound asset (`asset_type = sound`) via `NewFileAgentInventory`. */
     suspend fun uploadSoundAsset(
         name: String,
         wavBytes: ByteArray,
@@ -9210,12 +9382,30 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
+        val info = try {
+            OggInfo.parse(wavBytes)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException(
+                "Sound upload requires validated 44.1 kHz Ogg Vorbis (.ogg) audio (${e.message ?: "invalid header"}).",
+                e,
+            )
+        }
+        require(info.sampleRate == 44_100) {
+            "Sound sample rate is ${info.sampleRate} Hz; Second Life requires 44,100 Hz Ogg Vorbis audio."
+        }
+        require(info.totalSamples > 0L) {
+            "Ogg Vorbis sound clip has zero duration."
+        }
+        require(info.durationSeconds <= 30.05f) {
+            "Sound clip is %.1fs; Second Life limits sound uploads to 30 seconds.".format(info.durationSeconds)
+        }
         val activeQuote = quote ?: requestSoundUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, wavBytes).assetId
+        val res = confirmAssetUpload(activeQuote, wavBytes)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
-    /** Upload a binary `.anim` animation asset (`asset_type = animation`) via `NewFileAgentInventory`. */
+    /** Upload a `.bvh` (compiled to SL `.anim` v1.0) or binary `.anim` asset (`asset_type = animation`) via `NewFileAgentInventory`. */
     suspend fun uploadAnimationAsset(
         name: String,
         animBytes: ByteArray,
@@ -9223,9 +9413,11 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
+        val preparedPayload = BvhToAnimCompiler.prepareForUpload(animBytes)
         val activeQuote = quote ?: requestAnimationUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, animBytes).assetId
+        val res = confirmAssetUpload(activeQuote, preparedPayload)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
     /** Upload a glTF 2.0 PBR material asset (`asset_type = material`, AT_MATERIAL = 57) via `NewFileAgentInventory`. */
@@ -9236,12 +9428,13 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
         val activeQuote = quote ?: requestMaterialUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, gltfMaterialBytes).assetId
+        val res = confirmAssetUpload(activeQuote, gltfMaterialBytes)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
-    /** Upload a plain-text notecard asset (`asset_type = notecard`, typeDefault = 7) via `NewFileAgentInventory`. */
+    /** Upload a plain-text or Linden-formatted notecard asset (`asset_type = notecard`, typeDefault = 7) via `NewFileAgentInventory`. */
     suspend fun uploadNotecardAsset(
         name: String,
         notecardBytes: ByteArray,
@@ -9249,9 +9442,11 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
+        val preparedPayload = NotecardParser.ensureLindenNotecard(notecardBytes)
         val activeQuote = quote ?: requestNotecardUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, notecardBytes).assetId
+        val res = confirmAssetUpload(activeQuote, preparedPayload)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
     /** Upload an LSL script source asset (`asset_type = lsltext`, typeDefault = 10) via `NewFileAgentInventory`. */
@@ -9262,13 +9457,14 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
         val activeQuote = quote ?: requestScriptUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, scriptBytes).assetId
+        val res = confirmAssetUpload(activeQuote, scriptBytes)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
     /** Save an EEP settings XML asset (`asset_type = settings`) to inventory via `NewFileAgentInventory`. */
-    suspend fun saveSettingsAsset(name: String, settingsXml: String): UUID {
+    suspend fun saveSettingsAsset(name: String, settingsXml: String): UploadedAssetResult {
         val quote = requestAssetUploadQuote(
             assetType = "settings",
             inventoryType = "settings",
@@ -9279,7 +9475,8 @@ class ViewerSession(
             description = "EEP Environment Settings",
             expectedCost = 0,
         )
-        return confirmAssetUpload(quote, settingsXml.toByteArray(Charsets.UTF_8)).assetId
+        val res = confirmAssetUpload(quote, settingsXml.toByteArray(Charsets.UTF_8))
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
     /**
@@ -9713,9 +9910,11 @@ class ViewerSession(
     /** Request a Bakes on Mesh / wearable texture rebake from the simulator. */
     fun rebakeAvatarTextures() {
         requireConnected()
-        val c = circuit!!
-        c.send(Messages.agentWearablesRequest(agentId, sessionId))
-        syncAppearanceToGrid(forcedRebakeIndices = BakedTextureLayer.entries.map { it.bakeIndex }.toSet())
+        appearanceBakeCoordinator.requestSync(
+            isRebake = true,
+            immediate = true,
+            forcedRebakeIndices = BakedTextureLayer.entries.map { it.bakeIndex }.toSet(),
+        )
         system("Requested Bakes on Mesh & wearable rebake")
     }
 
@@ -9744,7 +9943,7 @@ class ViewerSession(
             if (!linkedTargetIds.add(targetId)) continue
             val effType = inv.effectiveAssetType(item)
             val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
-            createInventoryLink(
+            createInventoryLinkWithVersions(
                 folderId = newFolderId,
                 targetId = targetId,
                 assetType = AT_LINK,
@@ -9758,7 +9957,7 @@ class ViewerSession(
             if (worn.itemId == Messages.NULL_UUID || !linkedTargetIds.add(worn.itemId)) continue
             val resolved = inv.findItem(worn.itemId)
             val label = worn.name.ifBlank { resolved?.name ?: slot.label }
-            createInventoryLink(
+            createInventoryLinkWithVersions(
                 folderId = newFolderId,
                 targetId = worn.itemId,
                 assetType = AT_LINK,
@@ -10296,13 +10495,11 @@ class ViewerSession(
         val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
             ?: names[toId]?.takeIf { it.isNotBlank() }
             ?: _friends.value.firstOrNull { it.id == toId }?.name?.takeIf { it.isNotBlank() }
-        if (resolvedPeer == null && toId != Messages.NULL_UUID) {
-            requestNames(listOf(toId))
-        }
         circuit!!.send(Messages.instantMessage(agentId, sessionId, login!!.fullName, toId, t))
+        val entryId = nextId()
         addChat(
             ChatEntry(
-                id = nextId(),
+                id = entryId,
                 kind = ChatKind.IM,
                 fromId = toId,
                 fromName = login!!.fullName,
@@ -10314,6 +10511,24 @@ class ViewerSession(
                 peerName = resolvedPeer,
             ),
         )
+        if (resolvedPeer == null && toId != Messages.NULL_UUID) {
+            // Request only after the entry exists: a reply processed before
+            // addChat would backfill nothing and leave peerName blank for good
+            // (requestedNames also suppresses any re-request). The re-check
+            // covers a reply to an earlier in-flight request landing between
+            // the resolvedPeer lookup and addChat; a reply landing after the
+            // re-check finds the entry already in _chat and backfills it.
+            val learned = names[toId]?.takeIf { it.isNotBlank() }
+            if (learned != null) {
+                _chat.update { list ->
+                    list.map { e ->
+                        if (e.id == entryId && e.peerName.isNullOrBlank()) e.copy(peerName = learned) else e
+                    }
+                }
+            } else {
+                requestNames(listOf(toId))
+            }
+        }
     }
 
     /** Clears unread count for Local Chat / Object IMs. */
@@ -10550,7 +10765,7 @@ class ViewerSession(
         "bodypart" -> 13
         "snapshot" -> 15
         "jpeg" -> 19
-        "animatn" -> 20
+        "animatn", "animation" -> 20
         "gesture" -> 21
         "simstate" -> 22
         "link" -> 24
@@ -10853,7 +11068,7 @@ class ViewerSession(
         val folderRecords = response["folders"].asLlsdList()
             ?: throw java.io.IOException("Inventory service returned no folder list.")
         val folderUpdates = ArrayList<InventoryFolder>()
-        val fetchedFolderVersions = HashMap<UUID, Int>()
+        val folderVersions = HashMap<UUID, Int>()
         val childCategoriesWithVersion = HashSet<UUID>()
         val newItems = HashMap<UUID, List<InventoryItem>>()
         // One malformed record must not kill the whole fetch (2.0.36 fatal, fingerprint
@@ -10868,9 +11083,8 @@ class ViewerSession(
                 skippedRecords++
                 continue
             }
-            val ownVersion = (fm["version"] as? Number)?.toInt()
-            if (ownVersion != null) {
-                fetchedFolderVersions[fid] = ownVersion
+            (fm["version"] as? Number)?.toInt()?.let { ver ->
+                folderVersions[fid] = ver
             }
             val categories = fm["categories"].asLlsdList().orEmpty()
             val items = fm["items"].asLlsdList().orEmpty()
@@ -10937,16 +11151,21 @@ class ViewerSession(
                         .flatMap { st.subtreeFolderIds(it.id) }
                 }
                 .toSet()
-            val updatedFolders = HashMap<UUID, InventoryFolder>((st.folders - removedFolders) + mergedFolders)
-            for ((fid, ver) in fetchedFolderVersions) {
-                val existing = updatedFolders[fid] ?: continue
-                updatedFolders[fid] = existing.copy(version = ver)
+            val nextFolders = LinkedHashMap((st.folders - removedFolders) + mergedFolders)
+            for ((fid, ver) in folderVersions) {
+                nextFolders[fid]?.let { existing ->
+                    nextFolders[fid] = existing.copy(version = ver)
+                }
             }
             st.copy(
-                folders = updatedFolders,
+                folders = nextFolders,
                 items = (st.items - removedFolders) + newItems,
                 loaded = (st.loaded - removedFolders) + newItems.keys,
             )
+        }
+        val cofId = currentOutfitFolderId()
+        if (cofId != null && cofId in folderVersions) {
+            appearanceBakeCoordinator.markCofVersionFresh()
         }
         recordKnownInventoryIds(
             buildList {
@@ -12369,6 +12588,8 @@ class ViewerSession(
 
     private suspend fun teardown(preserveVoiceIntent: Boolean = false) {
         voice.onDisconnected(preserveIntent = preserveVoiceIntent)
+        appearanceBakeCoordinator.onDisconnected()
+        lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         pendingOutgoingVoiceCall = null
         _activeVoiceChannelLabel.value = null
         _activeMultiagentCall.value = null

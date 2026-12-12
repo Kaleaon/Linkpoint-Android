@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import android.view.KeyEvent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -9,6 +10,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.viewer.input.InputConfig
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
@@ -271,6 +274,253 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun themedHudChipSourceGuardrailBlocksDynamicActiveWithoutSemantics() {
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("Expected UI directory to exist: ${uiDir.path}", uiDir.isDirectory)
+        val ktFiles = uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }.toList()
+        val callPattern = Regex("""\bThemedHudChip\s*\(""")
+        val activePattern = Regex("""\bactive\s*=\s*([^,\n)]+)""")
+        val stateParamPattern = Regex("""\b(selected|checked|stateDescription)\s*=""")
+        val violations = mutableListOf<String>()
+
+        for (file in ktFiles) {
+            val source = file.readText()
+            for (match in callPattern.findAll(source)) {
+                val prefixStart = (match.range.first - 12).coerceAtLeast(0)
+                if (source.substring(prefixStart, match.range.first).contains("fun ")) continue
+                // Balance parentheses to extract the full call expression.
+                var depth = 0
+                var i = match.range.last
+                var inStr = false
+                var escaped = false
+                while (i < source.length) {
+                    val ch = source[i]
+                    if (inStr) {
+                        if (escaped) {
+                            escaped = false
+                        } else if (ch == '\\') {
+                            escaped = true
+                        } else if (ch == '"') {
+                            inStr = false
+                        }
+                    } else {
+                        when (ch) {
+                            '"' -> inStr = true
+                            '(' -> depth++
+                            ')' -> {
+                                depth--
+                                if (depth == 0) break
+                            }
+                        }
+                    }
+                    i++
+                }
+                val callSource = source.substring(match.range.first, (i + 1).coerceAtMost(source.length))
+                val activeMatch = activePattern.find(callSource) ?: continue
+                val activeExpr = activeMatch.groupValues[1].trim()
+                if (activeExpr == "true" || activeExpr == "false") continue
+                if (!stateParamPattern.containsMatchIn(callSource)) {
+                    val line = source.substring(0, match.range.first).count { it == '\n' } + 1
+                    violations += "${file.name}:$line passes dynamic active=$activeExpr without selected/checked/stateDescription"
+                }
+            }
+        }
+
+        assertTrue(
+            "Found stateful ThemedHudChip call sites missing selected/checked/stateDescription:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun themedHudChipExposesNonColorCuesLabelInNameAndSelectableGroups() {
+        val chromeSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt").readText()
+        assertTrue("ThemedHudChip must bind checked to Modifier.toggleable", chromeSrc.contains("Modifier.toggleable("))
+        assertTrue("ThemedHudChip must bind selected to Modifier.selectable", chromeSrc.contains("Modifier.selectable("))
+        assertTrue("ThemedHudChip must render 14.dp Icons.Filled.Check active cue", chromeSrc.contains("Icons.Filled.Check") && chromeSrc.contains("14.dp"))
+        assertTrue("ThemedHudChip must draw 3.dp TOP_PIVOT bottom bar", chromeSrc.contains("NavChrome.TOP_PIVOT") && chromeSrc.contains("3.dp"))
+        assertTrue("ThemedHudChip must draw 2.dp active border on framed packs", chromeSrc.contains("2.dp"))
+
+        // WCAG 2.2 SC 2.5.3 Label in Name on diag_send_scene_bug_report_button & world_stats_toggle_chip
+        val diagSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldDiagnosticsPanel.kt").readText()
+        assertFalse(
+            "diag_send_scene_bug_report_button must not override its visible text with a mismatched contentDescription",
+            diagSrc.contains("Compose bug report with full 3D scene and live viewport snapshot"),
+        )
+        assertTrue("WorldDiagnosticsPanel tab strip must wrap items in selectableGroup()", diagSrc.contains(".selectableGroup()"))
+
+        val worldSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
+        assertFalse(
+            "world_stats_toggle_chip must not override its visible label with Hide/Show contentDescription",
+            worldSrc.contains("Hide Filament and OpenGL ES render stats"),
+        )
+
+        val controlsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt").readText()
+        assertTrue(
+            "ControlsSettingsScreen rebind chips must start accessible names with visible text",
+            controlsSrc.contains("""contentDescription = "${'$'}primaryVisibleLabel,""") &&
+                controlsSrc.contains("""contentDescription = "${'$'}secondaryVisibleLabel,""") &&
+                controlsSrc.contains("""contentDescription = "${'$'}gamepadVisibleLabel,"""),
+        )
+        assertTrue(
+            "ControlsSettingsScreen rebind chips must expose Bound/Unbound stateDescription",
+            controlsSrc.contains("""if (primaryKey != null) "Bound" else "Unbound""""),
+        )
+
+        val diagramSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt").readText()
+        assertTrue(
+            "ControllerMappingDiagram picker chips must use ControllerMappingAccessibility.pickerChipContentDescription",
+            diagramSrc.contains("ControllerMappingAccessibility.pickerChipContentDescription(spec, owner)"),
+        )
+
+        // Sub-tab and single-choice strips must wrap items in selectableGroup()
+        val groupFiles = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldDiagnosticsPanel.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+        )
+        for (relPath in groupFiles) {
+            val content = resolveAppFile(relPath).readText()
+            assertTrue("Expected $relPath to wrap tab/radio chip strips in selectableGroup()", content.contains(".selectableGroup()"))
+        }
+    }
+
+    @Test
+    fun worldTextInputFocusSingleFieldUnmountRestoresKeyboardRouting() {
+        val worldInput = WorldInputController(InputConfig.DEFAULT).apply {
+            worldActive = true
+        }
+        val field = WorldTextInputFocusHandle(worldInput)
+
+        // Initial unfocused callback is a no-op.
+        field.onFocusChanged(false)
+        assertFalse(worldInput.textInputFocused)
+        assertEquals(0, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+
+        // Focusing the field suppresses 3D movement keys.
+        field.onFocusChanged(true)
+        assertTrue(worldInput.textInputFocused)
+        assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+        assertFalse(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+
+        // Unmounting the dialog/sheet while focused must clear suppression immediately.
+        field.onDispose()
+        assertFalse(worldInput.textInputFocused)
+        assertEquals(0, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(worldInput.axes.value.moveForward > 0.5f)
+    }
+
+    @Test
+    fun worldTextInputFocusTwoFieldTransferKeepsSuppressionActive() {
+        val worldInput = WorldInputController(InputConfig.DEFAULT).apply {
+            worldActive = true
+        }
+        val fieldA = WorldTextInputFocusHandle(worldInput)
+        val fieldB = WorldTextInputFocusHandle(worldInput)
+
+        // Field A acquires focus.
+        fieldA.onFocusChanged(true)
+        assertTrue(worldInput.textInputFocused)
+        assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+
+        // Field B acquires focus before Field A blurs or disposes.
+        fieldB.onFocusChanged(true)
+        assertTrue(worldInput.textInputFocused)
+        assertEquals(2, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+
+        // Field A blurring must not clear suppression while Field B is still focused.
+        fieldA.onFocusChanged(false)
+        assertTrue(worldInput.textInputFocused)
+        assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+        assertFalse(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+
+        // Repeating the overlapping transfer where the previous field disposes directly while focused.
+        val fieldC = WorldTextInputFocusHandle(worldInput)
+        fieldC.onFocusChanged(true)
+        assertEquals(2, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+        fieldB.onDispose()
+        assertTrue(worldInput.textInputFocused)
+        assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+        assertFalse(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+
+        // Disposing the final focused field restores 3D keyboard routing.
+        fieldC.onDispose()
+        assertFalse(worldInput.textInputFocused)
+        assertEquals(0, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+    }
+
+    @Test
+    fun worldTextInputFocusIgnoresDuplicateAndStaleTransitions() {
+        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        val fieldA = WorldTextInputFocusHandle(worldInput)
+        val fieldB = WorldTextInputFocusHandle(worldInput)
+
+        // Duplicate focus-true notifications must not double-count.
+        fieldA.onFocusChanged(true)
+        fieldA.onFocusChanged(true)
+        assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+
+        // Dispose releases once; subsequent stale blur or second dispose must not underflow or
+        // disrupt another field that later acquires focus.
+        fieldA.onDispose()
+        assertFalse(worldInput.textInputFocused)
+        assertEquals(0, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+
+        fieldB.onFocusChanged(true)
+        assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+        fieldA.onFocusChanged(false)
+        fieldA.onDispose()
+        assertTrue(worldInput.textInputFocused)
+        assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+
+        fieldB.onFocusChanged(false)
+        assertFalse(worldInput.textInputFocused)
+        assertEquals(0, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+    }
+
+    @Test
+    fun modalEditorTextFieldsUseWorldTextInputFocusWithoutRawFocusMutations() {
+        val migratedModals = mapOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt" to 15,
+            "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to 1,
+            "src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to 1,
+            "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 1,
+            "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 2,
+        )
+        val rawFocusMutation = Regex("""onFocusChanged\s*\{[^}]*textInputFocused""")
+        val helperUsage = Regex("""\.worldTextInputFocus\(\s*host\.worldInput\s*\)""")
+
+        for ((relPath, expectedCount) in migratedModals) {
+            val file = resolveAppFile(relPath)
+            assertTrue("Expected modal UI file to exist: $relPath", file.exists())
+            val source = file.readText()
+            assertNull(
+                "Found raw textInputFocused mutation in $relPath — use Modifier.worldTextInputFocus",
+                rawFocusMutation.find(source),
+            )
+            val actualCount = helperUsage.findAll(source).count()
+            assertEquals(
+                "Expected $expectedCount worldTextInputFocus sites in $relPath",
+                expectedCount,
+                actualCount,
+            )
+        }
+    }
+
+    @Test
     fun masterAudioMuteSemanticsExposeSwitchRoleLabelAndMutedState() {
         val unmutedCfg = SemanticsConfiguration().apply(
             AccessibleControlsDefaults.buildMasterAudioMuteSemantics(muted = false),
@@ -359,8 +609,9 @@ class AccessibleControlsTest {
         val source = buildStudioFile.readText()
 
         assertTrue(
-            "BuildStudioSheet should use a ScrollableTabRow variant",
-            source.contains("ScrollableTabRow("),
+            "BuildStudioSheet should use a ScrollableTabRow variant or scrollable ThemedSegmentedSubViewBar",
+            source.contains("ScrollableTabRow(") ||
+                (source.contains("ThemedSegmentedSubViewBar(") && source.contains("scrollable = true")),
         )
         assertFalse(
             "BuildStudioSheet must not use fixed TabRow",
