@@ -90,22 +90,40 @@ object HudLayout {
     /**
      * The HUD-space → screen-space matrix (column-major, Filament order):
      * AxisMap · Scale(1, s, s) · Translate(−min.x, −centreY + [offsetH], −centreZ + [offsetV]),
+     * translated in view space to the HUD attachment point's ([anchorY], [anchorZ]) anchor
+     * scaled to the viewport [aspect] (`viewX += -anchorY * safeAspect`, `viewY += anchorZ`),
      * where AxisMap is Lumiya's two rotations, (x, y, z) → (−y, z, −x), and the
      * offsets are the user's pan in view units ([offsetH] horizontal, feeding
      * HUD y; [offsetV] vertical, feeding HUD z — Lumiya's hudOffsetX/hudOffsetY).
      */
-    fun fitMatrix(extents: HudExtents, userScale: Float, offsetH: Float, offsetV: Float, out: FloatArray = FloatArray(16)): FloatArray {
+    fun fitMatrix(
+        extents: HudExtents,
+        userScale: Float,
+        offsetH: Float,
+        offsetV: Float,
+        out: FloatArray = FloatArray(16),
+        anchorY: Float = 0f,
+        anchorZ: Float = 0f,
+        aspect: Float = 1f,
+        zOffset: Float = 0f,
+    ): FloatArray {
         val s = fitScale(extents, userScale)
+        val safeAspect = aspect.coerceAtLeast(0.1f)
         val tx = -extents.min.x
         val ty = -extents.centreY + offsetH
         val tz = -extents.centreZ + offsetV
-        // AxisMap * S * T, worked out once: a HUD point p lands at
-        //   view = ( -(s * (p.y + ty)), s * (p.z + tz), -(p.x + tx) )
+        val anchorViewX = -anchorY * safeAspect
+        val anchorViewY = anchorZ
+        // AxisMap * S * T + anchor, worked out once: a HUD point p lands at
+        //   view = ( -(s * (p.y + ty)) + anchorViewX, s * (p.z + tz) + anchorViewY, -(p.x + tx) + zOffset )
         // Column-major columns are the images of the basis vectors + origin.
         out[0] = 0f; out[1] = 0f; out[2] = -1f; out[3] = 0f          // x basis -> (0, 0, -1)
         out[4] = -s; out[5] = 0f; out[6] = 0f; out[7] = 0f          // y basis -> (-s, 0, 0)
         out[8] = 0f; out[9] = s; out[10] = 0f; out[11] = 0f         // z basis -> (0, s, 0)
-        out[12] = -s * ty; out[13] = s * tz; out[14] = -tx; out[15] = 1f
+        out[12] = -s * ty + anchorViewX
+        out[13] = s * tz + anchorViewY
+        out[14] = -tx + zOffset
+        out[15] = 1f
         return out
     }
 
@@ -121,12 +139,25 @@ object HudLayout {
      * space: origin one unit in front of the HUD's nearest face, direction +x
      * (into the screen). Inverts [fitMatrix] analytically.
      */
-    fun pickRay(ndcX: Float, ndcY: Float, aspect: Float, extents: HudExtents, userScale: Float, offsetH: Float, offsetV: Float): Pair<Vec3, Vec3> {
+    fun pickRay(
+        ndcX: Float,
+        ndcY: Float,
+        aspect: Float,
+        extents: HudExtents,
+        userScale: Float,
+        offsetH: Float,
+        offsetV: Float,
+        anchorY: Float = 0f,
+        anchorZ: Float = 0f,
+    ): Pair<Vec3, Vec3> {
         val s = fitScale(extents, userScale)
-        val viewX = ndcX * aspect
+        val safeAspect = aspect.coerceAtLeast(0.1f)
+        val viewX = ndcX * safeAspect
         val viewY = ndcY
-        val y = extents.centreY - offsetH - viewX / s
-        val z = extents.centreZ - offsetV + viewY / s
+        val anchorViewX = -anchorY * safeAspect
+        val anchorViewY = anchorZ
+        val y = extents.centreY - offsetH - (viewX - anchorViewX) / s
+        val z = extents.centreZ - offsetV + (viewY - anchorViewY) / s
         return Vec3(extents.min.x - 1f, y, z) to Vec3(1f, 0f, 0f)
     }
 
@@ -143,16 +174,24 @@ object HudLayout {
     }
 
     /**
-     * Lumiya's handleHUDTouch conversion: the ObjectGrab SurfaceInfo position
-     * for a tap at pixel ([touchX], [touchY]) is (0, hx, hy), where hx/hy are
-     * the attach point's anchor plus the tap's offset from the viewport centre
-     * — normalized by the viewport WIDTH for both axes (a genuine Lumiya
-     * quirk, kept: HUD scripts read these coordinates).
+     * HUD touch coordinate conversion: the ObjectGrab SurfaceInfo position
+     * for a touch at pixel ([touchX], [touchY]) is `(0, hx, hy)`, where `hx`
+     * is the attach point's horizontal anchor plus the horizontal offset from
+     * viewport centre normalized by [viewportWidth], and `hy` is the vertical
+     * anchor plus the vertical offset from viewport centre normalized by
+     * [viewportHeight].
      */
-    fun touchPosition(point: AttachmentPoint, touchX: Float, touchY: Float, viewportWidth: Float): Vec3 {
+    fun touchPosition(
+        point: AttachmentPoint,
+        touchX: Float,
+        touchY: Float,
+        viewportWidth: Float,
+        viewportHeight: Float = viewportWidth,
+    ): Vec3 {
         val w = if (viewportWidth > 0f) viewportWidth else 1f
+        val h = if (viewportHeight > 0f) viewportHeight else 1f
         val hx = point.anchorY + (w / 2f - touchX) / w
-        val hy = point.anchorZ + (w / 2f - touchY) / w
+        val hy = point.anchorZ + (h / 2f - touchY) / h
         return Vec3(0f, hx, hy)
     }
 

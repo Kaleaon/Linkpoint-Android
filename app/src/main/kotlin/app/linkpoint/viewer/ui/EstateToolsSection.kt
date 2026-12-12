@@ -13,7 +13,6 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -25,6 +24,7 @@ import app.linkpoint.core.model.ParcelPurchaseValidationResult
 import app.linkpoint.core.model.ParcelPurchaseValidator
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
@@ -198,7 +198,7 @@ fun EstateToolsSection(
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                .worldTextInputFocus(host.worldInput)
                 .testTag("estate_broadcast_input"),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
