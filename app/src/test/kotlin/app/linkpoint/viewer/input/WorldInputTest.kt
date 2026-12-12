@@ -823,4 +823,71 @@ class WorldInputTest {
             job.cancel()
         }
     }
+
+    @Test
+    fun zoomDeltaWithoutRightTriggerSuppressesRightTriggerWhilePreservingLeftTriggerAndKeyboardZoom() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // 1. Partial analog R2 pull (above deadzone, below 0.55f fire threshold):
+        // zoomDelta zooms in, rightTriggerPressed stays false, zoomDeltaWithoutRightTrigger stays 0.
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.35f))
+        assertTrue(controller.axes.value.zoomDelta > 0.05f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+        // 2. Full analog R2 hold: zoomDelta zooms in, rightTriggerPressed is true,
+        // zoomDeltaWithoutRightTrigger stays 0.
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 1.0f))
+        assertTrue(controller.axes.value.zoomDelta > 0.5f)
+        assertTrue(controller.axes.value.rightTriggerPressed)
+        assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+        // 3. L2 analog zoom-out while R2 is still held: zoomDeltaWithoutRightTrigger still zooms out.
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 1.0f, rawRightTrigger = 1.0f))
+        assertEquals(-1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+        // Release both triggers.
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.0f, rawRightTrigger = 0.0f))
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+        // 4. Digital R2 press (KEYCODE_BUTTON_R2 without analog axis):
+        // zoomDelta is +1, rightTriggerPressed is true, zoomDeltaWithoutRightTrigger stays 0.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+        assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
+        assertTrue(controller.axes.value.rightTriggerPressed)
+        assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+        // 5. Keyboard ZOOM_IN (Ctrl + '=') works even while digital R2 is held.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_EQUALS, down = true, ctrl = true))
+        assertEquals(1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_EQUALS, down = false, ctrl = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true))
+        assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+        // 6. Keyboard ZOOM_OUT (Ctrl + '-') works independently.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_MINUS, down = true, ctrl = true))
+        assertEquals(-1f, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(-1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_MINUS, down = false, ctrl = true))
+        assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+        // 7. Standalone L2 digital press still zooms out.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = true, isGamepad = true))
+        assertEquals(-1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = false, isGamepad = true))
+        assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+        // 8. Rebinding ZOOM_IN to a non-R2 gamepad button preserves zoomDeltaWithoutRightTrigger.
+        controller.updateConfig(
+            InputConfig.DEFAULT.withGamepadBinding(WorldAction.ZOOM_IN, KeyEvent.KEYCODE_BUTTON_R1),
+        )
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R1, down = true, isGamepad = true))
+        assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R1, down = false, isGamepad = true))
+        assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+    }
 }

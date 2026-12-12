@@ -668,17 +668,6 @@ class Prefs(private val sp: SharedPreferences) {
         }
     }
 
-    /** Last synced `MuteCRC` across sessions (`UseCachedMuteList` cache validation). */
-    var lastMuteCrc: Long
-        get() = sp.getLong("last_mute_crc", 0L) and 0xFFFFFFFFL
-        set(v) = sp.edit { putLong("last_mute_crc", v and 0xFFFFFFFFL) }
-
-    /** Cached `MuteCRC` for [agentId] on [gridScope], or `0L` if none has been saved yet. */
-    fun cachedMuteCrc(agentId: UUID, gridScope: String = activeGridCacheKey): Long {
-        val scope = GridCacheKey.sanitize(gridScope)
-        return sp.getLong("mute_crc_${scope}_$agentId", 0L) and 0xFFFFFFFFL
-    }
-
     /** Load the cached pipe-delimited mute list and CRC for [agentId] on [gridScope], or null when uncached. */
     fun loadCachedMuteList(agentId: UUID, gridScope: String = activeGridCacheKey): app.linkpoint.core.model.CachedMuteList? {
         val scope = GridCacheKey.sanitize(gridScope)
