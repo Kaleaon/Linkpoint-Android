@@ -367,6 +367,15 @@ sealed class Incoming {
         val assetType: Int,
         val success: Boolean,
     ) : Incoming()
+    /** InventoryDescendents (Low 278): UDP reply to FetchInventoryDescendents with folder children. */
+    data class InventoryDescendents(
+        val folderId: UUID,
+        val ownerId: UUID,
+        val version: Int,
+        val descendents: Int,
+        val folders: List<InventoryFolder>,
+        val items: List<InventoryItem>,
+    ) : Incoming()
     data class Unhandled(val id: Int) : Incoming()
 }
 
@@ -1806,6 +1815,77 @@ object Messages {
         true,
     )
 
+    /** Request folder children over UDP (`FetchInventoryDescendents`, Low 277). */
+    fun fetchInventoryDescendents(
+        agentId: UUID,
+        sessionId: UUID,
+        folderId: UUID,
+        ownerId: UUID = agentId,
+        sortOrder: Int = 1,
+        fetchFolders: Boolean = true,
+        fetchItems: Boolean = true,
+    ) = Outgoing(
+        Msg.FetchInventoryDescendents,
+        agentData(agentId, sessionId)
+            .uuid(folderId)
+            .uuid(ownerId)
+            .s32(sortOrder)
+            .bool(fetchFolders)
+            .bool(fetchItems)
+            .toByteArray(),
+        true,
+    )
+
+    /** Encode an `InventoryDescendents` (Low 278) reply with child folders and items. */
+    fun inventoryDescendents(
+        folderId: UUID,
+        ownerId: UUID,
+        version: Int,
+        descendents: Int,
+        folders: List<InventoryFolder>,
+        items: List<InventoryItem>,
+    ): Outgoing {
+        val w = WireWriter()
+            .uuid(folderId)
+            .uuid(ownerId)
+            .s32(version)
+            .s32(descendents)
+        val folderChunk = folders.take(255)
+        w.u8(folderChunk.size)
+        for (f in folderChunk) {
+            w.uuid(f.id)
+                .uuid(f.parentId ?: NULL_UUID)
+                .u8(f.typeDefault and 0xFF)
+                .str1(f.name.take(63))
+        }
+        val itemChunk = items.take(255)
+        w.u8(itemChunk.size)
+        for (item in itemChunk) {
+            w.uuid(item.id)
+                .uuid(item.parentId)
+                .uuid(item.creatorId)
+                .uuid(item.ownerId)
+                .uuid(item.groupId)
+                .u32(item.baseMask)
+                .u32(item.ownerMask)
+                .u32(item.groupMask)
+                .u32(item.everyoneMask)
+                .u32(item.nextOwnerMask)
+                .bool(item.groupOwned)
+                .uuid(item.assetId ?: NULL_UUID)
+                .u8(item.assetType and 0xFF)
+                .u8(item.invType and 0xFF)
+                .u32(item.flags.toLong() and 0xFFFFFFFFL)
+                .u8(item.saleType and 0xFF)
+                .s32(item.salePrice)
+                .str1(item.name.take(63))
+                .str1(item.description.take(127))
+                .s32(item.creationDate)
+                .u32(item.crc32)
+        }
+        return Outgoing(Msg.InventoryDescendents, w.toByteArray(), true)
+    }
+
     // ---- Object Inspect, Rename, Buy ----
 
     fun objectBuy(
@@ -2147,6 +2227,8 @@ object Messages {
 
     // ---- Avatar Appearance & Wearables ----
 
+    private val DEFAULT_AVATAR_BOUNDING_SIZE = Vec3(0.45f, 0.6f, 1.75f)
+
     fun agentSetAppearance(
         agentId: UUID,
         sessionId: UUID,
@@ -2156,7 +2238,16 @@ object Messages {
         textureEntry: ByteArray = ByteArray(0),
         wearableData: List<Pair<Int, UUID>> = emptyList(),
     ): Outgoing {
-        val resolvedSize = size ?: VisualParams.computeAvatarSize(visualParams)
+        val candidateSize = size ?: VisualParams.computeAvatarSize(visualParams)
+        val resolvedSize = if (
+            candidateSize.x.isFinite() && candidateSize.x > 0.01f &&
+            candidateSize.y.isFinite() && candidateSize.y > 0.01f &&
+            candidateSize.z.isFinite() && candidateSize.z > 0.01f
+        ) {
+            candidateSize
+        } else {
+            DEFAULT_AVATAR_BOUNDING_SIZE
+        }
         val wearableList = wearableData.take(255)
         val count = visualParams.size.coerceAtMost(255)
         val w = agentData(agentId, sessionId)
@@ -3327,6 +3418,93 @@ object Messages {
                 serial = r.s16(),
                 filename = r.str1(),
             )
+            Msg.InventoryDescendents -> {
+                val folderId = r.uuid()
+                val ownerId = r.uuid()
+                val version = r.s32()
+                val descendents = r.s32()
+                val folderCount = r.u8()
+                val folders = buildList(folderCount) {
+                    repeat(folderCount) {
+                        val childId = r.uuid()
+                        val parentId = r.uuid()
+                        val type = r.s8()
+                        val name = r.str1()
+                        if (childId != NULL_UUID) {
+                            add(
+                                InventoryFolder(
+                                    id = childId,
+                                    parentId = parentId.takeIf { it != NULL_UUID } ?: folderId,
+                                    name = name,
+                                    typeDefault = type,
+                                    version = 0,
+                                ),
+                            )
+                        }
+                    }
+                }
+                val itemCount = r.u8()
+                val items = buildList(itemCount) {
+                    repeat(itemCount) {
+                        val itemId = r.uuid()
+                        val itemFolderId = r.uuid()
+                        val creatorId = r.uuid()
+                        val itemOwnerId = r.uuid()
+                        val groupId = r.uuid()
+                        val baseMask = r.u32()
+                        val ownerMask = r.u32()
+                        val groupMask = r.u32()
+                        val everyoneMask = r.u32()
+                        val nextOwnerMask = r.u32()
+                        val groupOwned = r.bool()
+                        val assetId = r.uuid().takeIf { it != NULL_UUID }
+                        val assetType = r.s8()
+                        val invType = r.s8()
+                        val flags = r.u32().toInt()
+                        val saleType = r.u8()
+                        val salePrice = r.s32()
+                        val name = r.str1()
+                        val description = r.str1()
+                        val creationDate = r.s32()
+                        val crc = r.u32()
+                        if (itemId != NULL_UUID) {
+                            add(
+                                InventoryItem(
+                                    id = itemId,
+                                    parentId = itemFolderId.takeIf { it != NULL_UUID } ?: folderId,
+                                    name = name,
+                                    assetType = assetType,
+                                    invType = invType,
+                                    description = description,
+                                    assetId = assetId,
+                                    flags = flags,
+                                    creatorId = creatorId,
+                                    ownerId = itemOwnerId,
+                                    groupId = groupId,
+                                    groupOwned = groupOwned,
+                                    baseMask = baseMask,
+                                    ownerMask = ownerMask,
+                                    groupMask = groupMask,
+                                    everyoneMask = everyoneMask,
+                                    nextOwnerMask = nextOwnerMask,
+                                    saleType = saleType,
+                                    salePrice = salePrice,
+                                    creationDate = creationDate,
+                                    crc32 = crc,
+                                ),
+                            )
+                        }
+                    }
+                }
+                Incoming.InventoryDescendents(
+                    folderId = folderId,
+                    ownerId = ownerId,
+                    version = version,
+                    descendents = descendents,
+                    folders = folders,
+                    items = items,
+                )
+            }
             Msg.UpdateCreateInventoryItem -> {
                 val agentId = r.uuid()
                 val simApproved = r.bool()
