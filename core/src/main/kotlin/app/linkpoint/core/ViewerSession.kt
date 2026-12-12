@@ -1890,6 +1890,7 @@ class ViewerSession(
             _autoPilot.value = AutoPilotState.Idle
         }
         clearFlightState(clearPending = true)
+        clearReconciledPosture()
         setMovement(0, 0, 0, fly = false, fromAutoPilot = true)
         teleportCancelled = false
         lastTeleportRequest = msg
@@ -2237,6 +2238,7 @@ class ViewerSession(
         resetInventoryRepository()
         if (clearFlight) {
             clearFlightState(clearPending = true)
+            clearReconciledPosture()
         }
 
         if (initialPosition != null && initialPosition.size >= 3) {
@@ -3611,6 +3613,7 @@ class ViewerSession(
                 AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
                 agentUpdateCoordinator.clearCameraPose()
                 clearFlightState(clearPending = true)
+                clearReconciledPosture()
                 sendAgentUpdate()
                 if (_teleportSession.value != null) {
                     completeTeleportSession()
@@ -7011,6 +7014,7 @@ class ViewerSession(
         pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
         _isGroundSitting.value = false
         clearFlightState(clearPending = true)
+        clearReconciledPosture()
         if (_locomotion.value.isGroundSitting) {
             _locomotion.update { it.copy(isGroundSitting = false) }
         }
@@ -7080,7 +7084,17 @@ class ViewerSession(
         _isSeated.value = true
         _isGroundSitting.value = true
         clearFlightState(clearPending = true)
-        _locomotion.update { it.copy(isSeated = true, isGroundSitting = true, isFlying = false) }
+        _locomotion.update {
+            it.copy(
+                isSeated = true,
+                isGroundSitting = true,
+                isFlying = false,
+                isFalling = false,
+                isJumping = false,
+                isCrouching = false,
+                isCrouchWalking = false,
+            )
+        }
         sendAgentUpdate()
         agentUpdateWake.trySend(Unit)
         return true
@@ -16271,6 +16285,10 @@ class ViewerSession(
             cur.copy(
                 isFlying = enabled,
                 up = if (enabled) cur.up else 0,
+                isFalling = if (enabled) false else cur.isFalling,
+                isJumping = if (enabled) false else cur.isJumping,
+                isCrouching = if (enabled) false else cur.isCrouching,
+                isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
             )
         }
         if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
@@ -16279,11 +16297,15 @@ class ViewerSession(
     /**
      * Zeroes all directional and turning movement inputs, clears transient sprint and held primary
      * fire state, and emits any pending button-up / `SetAlwaysRun` transitions while preserving
-     * active flight (`AgentControl.FLY` and [isFlying]) and persistent [alwaysRun] so tab switches,
-     * app pauses, and view disposal do not drop a flying avatar or leave scripted controls stuck.
+     * active flight (`AgentControl.FLY` and [isFlying]), persistent [alwaysRun], and
+     * simulator-reconciled airborne/crouch posture so tab switches, app pauses, and view disposal
+     * do not drop a flying or falling avatar or leave scripted controls stuck.
      */
     fun haltMovement() {
         val flying = _isFlying.value
+        val seated = _isSeated.value
+        val groundSitting = _isGroundSitting.value
+        val clearPosture = flying || seated || groundSitting
         val connected = _state.value == ConnectionState.CONNECTED
         val f = if (flying) AgentControl.FLY else 0L
         transientRunActive = false
@@ -16300,19 +16322,40 @@ class ViewerSession(
             pendingFireUpFlags = 0L
         }
         controlFlags = f
-        _locomotion.value = AoLocomotionState(
-            forward = 0,
-            strafe = 0,
-            up = 0,
-            turn = 0,
-            isFlying = flying,
-            isRunning = false,
-            isSeated = _isSeated.value,
-            isGroundSitting = _isGroundSitting.value,
-        )
+        _locomotion.update { cur ->
+            AoLocomotionState(
+                forward = 0,
+                strafe = 0,
+                up = 0,
+                turn = 0,
+                isFlying = flying,
+                isRunning = false,
+                isSeated = seated,
+                isGroundSitting = groundSitting,
+                isFalling = if (clearPosture) false else cur.isFalling,
+                isJumping = if (clearPosture) false else cur.isJumping,
+                isCrouching = if (clearPosture) false else cur.isCrouching,
+                isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
+            )
+        }
         if (connected) {
             syncSimulatorAlwaysRun()
             sendAgentUpdate()
+        }
+    }
+
+    private fun clearReconciledPosture() {
+        _locomotion.update { cur ->
+            if (!cur.isFalling && !cur.isJumping && !cur.isCrouching && !cur.isCrouchWalking) {
+                cur
+            } else {
+                cur.copy(
+                    isFalling = false,
+                    isJumping = false,
+                    isCrouching = false,
+                    isCrouchWalking = false,
+                )
+            }
         }
     }
 
@@ -16337,26 +16380,55 @@ class ViewerSession(
         } else {
             controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
         }
-        _locomotion.update { it.copy(isFlying = flying) }
+        _locomotion.update { cur ->
+            cur.copy(
+                isFlying = flying,
+                isFalling = if (flying) false else cur.isFalling,
+                isJumping = if (flying) false else cur.isJumping,
+                isCrouching = if (flying) false else cur.isCrouching,
+                isCrouchWalking = if (flying) false else cur.isCrouchWalking,
+            )
+        }
     }
 
     private fun reconcileOwnAvatarAnimations(animations: List<UUID>) {
-        val simFlying = AvatarAnimations.inferFlightState(animations) ?: return
-        val now = clock()
-        val pending = pendingFlyState
-        if (pending != null) {
-            if (simFlying == pending) {
-                pendingFlyState = null
-                pendingFlyUntilMs = 0L
-                applyReconciledFlightState(simFlying)
-            } else if (now >= pendingFlyUntilMs) {
-                pendingFlyState = null
-                pendingFlyUntilMs = 0L
+        val simFlying = AvatarAnimations.inferFlightState(animations)
+        if (simFlying != null) {
+            val now = clock()
+            val pending = pendingFlyState
+            if (pending != null) {
+                if (simFlying == pending || now >= pendingFlyUntilMs) {
+                    pendingFlyState = null
+                    pendingFlyUntilMs = 0L
+                    applyReconciledFlightState(simFlying)
+                }
+            } else {
                 applyReconciledFlightState(simFlying)
             }
-            return
         }
-        applyReconciledFlightState(simFlying)
+
+        val posture = AvatarAnimations.inferPostureState(animations) ?: return
+        val suppressPosture = _isFlying.value || _isSeated.value || _isGroundSitting.value
+        val nextFalling = !suppressPosture && posture.isFalling
+        val nextJumping = !suppressPosture && posture.isJumping
+        val nextCrouching = !suppressPosture && posture.isCrouching
+        val nextCrouchWalking = !suppressPosture && posture.isCrouchWalking
+        _locomotion.update { cur ->
+            if (cur.isFalling == nextFalling &&
+                cur.isJumping == nextJumping &&
+                cur.isCrouching == nextCrouching &&
+                cur.isCrouchWalking == nextCrouchWalking
+            ) {
+                cur
+            } else {
+                cur.copy(
+                    isFalling = nextFalling,
+                    isJumping = nextJumping,
+                    isCrouching = nextCrouching,
+                    isCrouchWalking = nextCrouchWalking,
+                )
+            }
+        }
     }
 
     /**
@@ -16454,16 +16526,25 @@ class ViewerSession(
 
         controlFlags = f
         bodyYaw = yaw
-        _locomotion.value = AoLocomotionState(
-            forward = localForward,
-            strafe = localStrafe,
-            up = localUp,
-            turn = localTurn,
-            isFlying = fly,
-            isRunning = runActive,
-            isSeated = _isSeated.value,
-            isGroundSitting = _isGroundSitting.value,
-        )
+        val seated = _isSeated.value
+        val groundSitting = _isGroundSitting.value
+        val clearPosture = fly || seated || groundSitting
+        _locomotion.update { cur ->
+            AoLocomotionState(
+                forward = localForward,
+                strafe = localStrafe,
+                up = localUp,
+                turn = localTurn,
+                isFlying = fly,
+                isRunning = runActive,
+                isSeated = seated,
+                isGroundSitting = groundSitting,
+                isFalling = if (clearPosture) false else cur.isFalling,
+                isJumping = if (clearPosture) false else cur.isJumping,
+                isCrouching = if (clearPosture) false else cur.isCrouching,
+                isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
+            )
+        }
         if (_state.value == ConnectionState.CONNECTED) {
             syncSimulatorAlwaysRun()
             sendAgentUpdate()
@@ -16585,8 +16666,32 @@ class ViewerSession(
                 clearFlightState(clearPending = true)
             }
         }
-        if (_locomotion.value.isSeated != _isSeated.value || _locomotion.value.isGroundSitting != _isGroundSitting.value) {
-            _locomotion.update { it.copy(isSeated = _isSeated.value, isGroundSitting = _isGroundSitting.value) }
+        val seated = _isSeated.value
+        val groundSitting = _isGroundSitting.value
+        val clearPosture = seated || groundSitting
+        _locomotion.update { cur ->
+            val nextFalling = if (clearPosture) false else cur.isFalling
+            val nextJumping = if (clearPosture) false else cur.isJumping
+            val nextCrouching = if (clearPosture) false else cur.isCrouching
+            val nextCrouchWalking = if (clearPosture) false else cur.isCrouchWalking
+            if (cur.isSeated == seated &&
+                cur.isGroundSitting == groundSitting &&
+                cur.isFalling == nextFalling &&
+                cur.isJumping == nextJumping &&
+                cur.isCrouching == nextCrouching &&
+                cur.isCrouchWalking == nextCrouchWalking
+            ) {
+                cur
+            } else {
+                cur.copy(
+                    isSeated = seated,
+                    isGroundSitting = groundSitting,
+                    isFalling = nextFalling,
+                    isJumping = nextJumping,
+                    isCrouching = nextCrouching,
+                    isCrouchWalking = nextCrouchWalking,
+                )
+            }
         }
         if (me == null) return
         val worldPos = scene.worldTransform(me)?.first ?: return

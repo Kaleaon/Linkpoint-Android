@@ -521,4 +521,150 @@ class SessionFlightStateTest {
             }
         }
     }
+
+    @Test
+    fun avatarAnimationsInferPostureStateSeparatesCrouchWalkFallJumpAndCustomUuids() {
+        val fall = UUID.fromString("666307d9-a860-572d-6fd4-c3ab8865c094")
+        val jump = UUID.fromString("2305bd75-1ca9-b03b-1faa-b176b8a8c49e")
+        val preJump = UUID.fromString("7a4e87fe-de39-6fcb-6223-024b00893244")
+        val crouch = UUID.fromString("201f3fdf-cb1f-dbec-201f-7333e328ae7c")
+        val crouchWalk = UUID.fromString("47f5f6fb-22e5-ae44-f871-73aaaf4a6022")
+        val stand = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
+        val walk = UUID.fromString("6ed24bd8-91aa-4b12-ccc7-c97c857ab4e0")
+        val hover = UUID.fromString("4ae8016b-31b9-03bb-c401-b1ea941db41d")
+        val sit = UUID.fromString("1a5fe8ac-a804-8a5d-7cbd-56bd83184568")
+        val customAo = UUID.randomUUID()
+
+        assertNull(AvatarAnimations.inferPostureState(emptyList()))
+        assertNull(AvatarAnimations.inferPostureState(listOf(customAo)))
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isFalling = true),
+            AvatarAnimations.inferPostureState(listOf(fall, customAo)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isJumping = true),
+            AvatarAnimations.inferPostureState(listOf(jump)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isJumping = true),
+            AvatarAnimations.inferPostureState(listOf(preJump)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isCrouching = true),
+            AvatarAnimations.inferPostureState(listOf(crouch)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isCrouchWalking = true),
+            AvatarAnimations.inferPostureState(listOf(crouchWalk)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(),
+            AvatarAnimations.inferPostureState(listOf(stand)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(),
+            AvatarAnimations.inferPostureState(listOf(walk)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(),
+            AvatarAnimations.inferPostureState(listOf(hover, fall)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(),
+            AvatarAnimations.inferPostureState(listOf(sit, crouch)),
+        )
+    }
+
+    @Test
+    fun ownAvatarAnimationReconcilesFallJumpCrouchAndCrouchWalkAcrossMovementAndClearsOnTransitions() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val fallUuid = UUID.fromString("666307d9-a860-572d-6fd4-c3ab8865c094")
+            val jumpUuid = UUID.fromString("2305bd75-1ca9-b03b-1faa-b176b8a8c49e")
+            val crouchUuid = UUID.fromString("201f3fdf-cb1f-dbec-201f-7333e328ae7c")
+            val crouchWalkUuid = UUID.fromString("47f5f6fb-22e5-ae44-f871-73aaaf4a6022")
+            val standUuid = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
+            val customAoUuid = UUID.randomUUID()
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+
+                // 1. Mid-jump animation persists after releasing Jump key (setMovement(0, 0)) and custom AO packets.
+                s.setMovement(forward = 0, strafe = 0, up = 1)
+                assertEquals(AoSlot.JUMP, s.locomotion.value.detectSlot())
+                sim.inject(avatarAnimationPacket(sim.agent, jumpUuid))
+                eventually { if (s.locomotion.value.isJumping) true else null }
+                s.setMovement(forward = 0, strafe = 0, up = 0)
+                assertTrue(s.locomotion.value.isJumping)
+                assertEquals(AoSlot.JUMP, s.locomotion.value.detectSlot())
+
+                sim.inject(avatarAnimationPacket(sim.agent, customAoUuid))
+                delay(120)
+                assertTrue("Custom-only packet must not clear isJumping", s.locomotion.value.isJumping)
+
+                // 2. Falling animation transitions slot to FALL and survives setMovement(0, 0) and haltMovement().
+                sim.inject(avatarAnimationPacket(sim.agent, fallUuid))
+                eventually { if (s.locomotion.value.isFalling && !s.locomotion.value.isJumping) true else null }
+                assertEquals(AoSlot.FALL, s.locomotion.value.detectSlot())
+
+                s.setMovement(forward = 0, strafe = 0)
+                assertTrue(s.locomotion.value.isFalling)
+                assertEquals(AoSlot.FALL, s.locomotion.value.detectSlot())
+
+                s.haltMovement()
+                assertTrue("haltMovement must preserve simulator falling state", s.locomotion.value.isFalling)
+                assertEquals(AoSlot.FALL, s.locomotion.value.detectSlot())
+
+                // Landing (STAND) clears falling state.
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid))
+                eventually { if (!s.locomotion.value.isFalling) true else null }
+                assertEquals(AoSlot.STAND, s.locomotion.value.detectSlot())
+
+                // 3. Crouch & crouch-walk reconciliation + zero-latency local horizontal move while crouched.
+                sim.inject(avatarAnimationPacket(sim.agent, crouchUuid))
+                eventually { if (s.locomotion.value.isCrouching) true else null }
+                assertEquals(AoSlot.CROUCH, s.locomotion.value.detectSlot())
+
+                s.setMovement(forward = 1, strafe = 0)
+                assertTrue(s.locomotion.value.isCrouching)
+                assertEquals(AoSlot.CROUCH_WALK, s.locomotion.value.detectSlot())
+
+                sim.inject(avatarAnimationPacket(sim.agent, crouchWalkUuid))
+                eventually { if (s.locomotion.value.isCrouchWalking) true else null }
+                s.setMovement(forward = 0, strafe = 0)
+                assertTrue(s.locomotion.value.isCrouchWalking)
+                assertEquals(AoSlot.CROUCH_WALK, s.locomotion.value.detectSlot())
+
+                // 4. Entering flight clears reconciled posture flags.
+                s.setFlying(true)
+                assertFalse(s.locomotion.value.isCrouchWalking)
+                assertFalse(s.locomotion.value.isCrouching)
+                assertEquals(AoSlot.HOVER, s.locomotion.value.detectSlot())
+                s.setFlying(false)
+
+                // 5. TeleportLocal clears reconciled posture flags.
+                sim.inject(avatarAnimationPacket(sim.agent, fallUuid))
+                eventually { if (s.locomotion.value.isFalling) true else null }
+                val tpLocal = WireWriter()
+                    .uuid(sim.agent)
+                    .u32(0)
+                    .vec3(140f, 140f, 22f)
+                    .vec3(1f, 0f, 0f)
+                    .u32(0)
+                sim.inject(Outgoing(Msg.TeleportLocal, tpLocal.toByteArray(), reliable = true))
+                eventually { if (!s.locomotion.value.isFalling) true else null }
+                assertEquals(AoSlot.STAND, s.locomotion.value.detectSlot())
+
+                // 6. Ground sit clears reconciled posture flags.
+                sim.inject(avatarAnimationPacket(sim.agent, fallUuid))
+                eventually { if (s.locomotion.value.isFalling) true else null }
+                assertTrue(s.sitOnGround())
+                assertFalse(s.locomotion.value.isFalling)
+                assertEquals(AoSlot.GROUND_SIT, s.locomotion.value.detectSlot())
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
 }
