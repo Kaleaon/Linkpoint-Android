@@ -267,6 +267,27 @@ class StackedWearablesTest {
         assertTrue("Condition not met within ${timeoutMs}ms", cond())
     }
 
+    private fun simAgentWearablesUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Long,
+        wearables: List<WornWearable>,
+    ): Outgoing {
+        val w = WireWriter().uuid(agentId).uuid(sessionId).u32(serialNum).u8(wearables.size)
+        for (entry in wearables) {
+            w.uuid(entry.itemId).uuid(entry.assetId).u8(entry.wearableType.code and 0xFF)
+        }
+        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
+    }
+
+    private suspend fun syncInitialWearables(sim: StackedFakeSim, session: ViewerSession) {
+        val marker = listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID()))
+        sim.inject(simAgentWearablesUpdate(sim.agent, UUID.randomUUID(), 1L, marker))
+        waitUntil { session.wornWearables.value.isNotEmpty() }
+        sim.inject(simAgentWearablesUpdate(sim.agent, UUID.randomUUID(), 2L, emptyList()))
+        waitUntil { session.wornWearables.value.isEmpty() }
+    }
+
     @Test
     fun wearableTypeMultiplicityRulesMatchSecondLifeSpec() {
         val singleLayer = setOf(
@@ -298,6 +319,7 @@ class StackedWearablesTest {
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 val tattoo1 = clothingItem(rootId, "Makeup Tattoo", WearableType.TATTOO)
                 val tattoo2 = clothingItem(rootId, "Body Tattoo", WearableType.TATTOO)
                 val alpha1 = clothingItem(rootId, "Head Alpha", WearableType.ALPHA)
@@ -357,6 +379,7 @@ class StackedWearablesTest {
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 val shirt1 = clothingItem(rootId, "White Shirt", WearableType.SHIRT)
                 val shirt2 = clothingItem(rootId, "Black Shirt", WearableType.SHIRT)
                 val phys1 = clothingItem(rootId, "Soft Physics", WearableType.PHYSICS)
@@ -406,7 +429,7 @@ class StackedWearablesTest {
                 val u3 = UUID.randomUUID()
 
                 sim.inject(
-                    Messages.agentWearablesUpdate(
+                    simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 9L,
@@ -442,6 +465,7 @@ class StackedWearablesTest {
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 val alpha1 = clothingItem(outfitId, "Alpha 1", WearableType.ALPHA)
                 val alpha2 = clothingItem(outfitId, "Alpha 2", WearableType.ALPHA)
                 val alpha3 = clothingItem(outfitId, "Alpha 3", WearableType.ALPHA)
@@ -486,6 +510,7 @@ class StackedWearablesTest {
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 val shape = clothingItem(rootId, "Base Shape", WearableType.SHAPE)
                 val tattoo1 = clothingItem(rootId, "Face Tattoo", WearableType.TATTOO)
                 val tattoo2 = clothingItem(rootId, "Arm Tattoo", WearableType.TATTOO)
@@ -552,6 +577,7 @@ class StackedWearablesTest {
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 val tattoo1 = clothingItem(rootId, "Tattoo 1", WearableType.TATTOO)
                 val tattoo2 = clothingItem(rootId, "Tattoo 2", WearableType.TATTOO)
                 val tattoo3 = clothingItem(rootId, "Tattoo 3", WearableType.TATTOO)
@@ -593,6 +619,7 @@ class StackedWearablesTest {
             val collector = scope.launch { session.notices.collect { notices += it } }
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 val items = (1..61).map { idx -> clothingItem(rootId, "Tattoo $idx", WearableType.TATTOO) }
                 setInventoryItems(session, mapOf(cofId to emptyList(), rootId to items))
 
@@ -630,6 +657,7 @@ class StackedWearablesTest {
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                syncInitialWearables(sim, session)
                 val tattoo1 = clothingItem(rootId, "Tattoo 1", WearableType.TATTOO)
                 val tattoo2 = clothingItem(rootId, "Tattoo 2", WearableType.TATTOO)
                 val alpha1 = clothingItem(rootId, "Alpha 1", WearableType.ALPHA)

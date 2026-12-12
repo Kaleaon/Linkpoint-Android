@@ -618,14 +618,11 @@ class LLWearableCodecAndUploadTest {
     }
 
     private fun sendAgentWearablesUpdate(sim: FakeSim, wearables: List<WornWearable>) {
-        sim.inject(
-            Messages.agentWearablesUpdate(
-                agentId = sim.agent,
-                sessionId = UUID.randomUUID(),
-                serialNum = 1L,
-                wearables = wearables,
-            ),
-        )
+        val w = WireWriter().uuid(sim.agent).uuid(UUID.randomUUID()).u32(1L).u8(wearables.size)
+        for (entry in wearables) {
+            w.uuid(entry.itemId).uuid(entry.assetId).u8(entry.wearableType.code and 0xFF)
+        }
+        sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true))
     }
 
     private fun sendAvatarAppearance(
