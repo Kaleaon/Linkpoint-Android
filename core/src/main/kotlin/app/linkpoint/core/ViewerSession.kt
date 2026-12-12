@@ -6774,7 +6774,7 @@ class ViewerSession(
         if (saleType == 3) {
             val baseFolder = receivedItemsOrObjectsFolderId()
             scope.launch {
-                runCatching { buyObjectAsync(localId, saleType, salePrice, objectName, objectId) }.getOrNull()
+                val _ = runCatching { buyObjectAsync(localId, saleType, salePrice, objectName, objectId) }
             }
             return BuyObjectResult.Sent(destinationFolderId = baseFolder, notice = null)
         }
@@ -13346,7 +13346,7 @@ class ViewerSession(
         }
         if (entry.regionName.isBlank()) return false
         scope.launch {
-            runCatching { teleport(entry.regionName, entry.x, entry.y, entry.z) }.getOrNull()
+            val _ = runCatching { teleport(entry.regionName, entry.x, entry.y, entry.z) }
         }
         return true
     }

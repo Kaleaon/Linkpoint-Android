@@ -163,7 +163,7 @@ open class ViewerService : Service() {
 
     internal open fun postNotificationInPlace(notification: Notification) {
         val nm = getSystemService(NotificationManager::class.java)
-        runCatching { nm?.notify(NOTIFICATION_ID, notification) }
+        val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
     }
 
     internal open fun requestStopSelf(startId: Int) {
@@ -171,7 +171,7 @@ open class ViewerService : Service() {
     }
 
     internal open fun logWarning(message: String, error: Throwable? = null) {
-        runCatching {
+        val _ = runCatching {
             if (error != null) Log.w(TAG, message, error) else Log.w(TAG, message)
         }
     }
@@ -299,7 +299,7 @@ open class ViewerService : Service() {
             }
             resolveHost()?.logout()
             resolveLockManager()?.releaseAll()
-            runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+            val _ = runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
             requestStopSelf(startId)
             return START_NOT_STICKY
         }
@@ -810,7 +810,7 @@ open class ViewerService : Service() {
                 voiceCallLabel = resolvedVoiceCallLabel,
             )
             val nm = context.getSystemService(NotificationManager::class.java)
-            runCatching { nm?.notify(NOTIFICATION_ID, notification) }
+            val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
             return true
         }
 

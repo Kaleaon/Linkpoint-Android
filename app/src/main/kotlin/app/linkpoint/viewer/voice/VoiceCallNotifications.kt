@@ -172,7 +172,7 @@ object VoiceCallNotifications {
 
     fun dismissIncomingCall(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        runCatching { nm.cancel(NOTIFICATION_ID_INCOMING_CALL) }
+        val _ = runCatching { nm.cancel(NOTIFICATION_ID_INCOMING_CALL) }
     }
 }
 

@@ -168,8 +168,8 @@ class LocalUiSounds(
             val durationMs = (pcm.size / 2) * 1000L / SAMPLE_RATE
             Thread.sleep(durationMs + 80L)
         } finally {
-            runCatching { track.stop() }
-            runCatching { track.release() }
+            val _ = runCatching { track.stop() }
+            val _ = runCatching { track.release() }
         }
     }
 

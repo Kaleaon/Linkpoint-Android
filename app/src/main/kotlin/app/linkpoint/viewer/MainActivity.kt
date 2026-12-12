@@ -44,8 +44,8 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     }
 
     override fun onStop() {
-        // Session stays alive in ViewerService; IMs/groups/local chat notify from there and AgentPause
-        // throttles background simulator traffic after ~10s with no visible activities.
+        // Session stays alive in ViewerService; IMs/groups/local chat/alerts notify from there and
+        // AgentPause throttles background simulator traffic after ~10s with no visible activities.
         if (::host.isInitialized) host.onActivityStopped()
         super.onStop()
     }
@@ -105,6 +105,10 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         ) {
             host.openVoiceCallUi()
             return
+        }
+        NotificationDeepLink.parseFromIntent(intent)?.let { deepLink ->
+            NotificationDeepLink.clearFromIntent(intent)
+            host.handleNotificationDeepLink(deepLink)
         }
         ChatNotificationDeepLink.parseIntent(intent)?.let { host.handleChatNotificationDeepLink(it) }
         if (intent.action == android.content.Intent.ACTION_VIEW) {

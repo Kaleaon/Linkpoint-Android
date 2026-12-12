@@ -175,7 +175,7 @@ class AndroidSoundBackend internal constructor(
                 }
             }
             if (releaseImmediately) {
-                runCatching { created.release() }
+                val _ = runCatching { created.release() }
             }
         }
     }
@@ -228,10 +228,10 @@ class AndroidSoundBackend internal constructor(
             player = c.mediaPlayer
         }
         if (stream != 0) {
-            pool?.let { activePool -> runCatching { activePool.setVolume(stream, left, right) } }
+            pool?.let { activePool -> val _ = runCatching { activePool.setVolume(stream, left, right) } }
         }
         player?.let { mp ->
-            runCatching { mp.setVolume(left, right) }
+            val _ = runCatching { mp.setVolume(left, right) }
         }
     }
 
@@ -274,7 +274,7 @@ class AndroidSoundBackend internal constructor(
         if (activePool != null && unloadedSampleIds.isNotEmpty()) {
             callbackScheduler.post {
                 for (sampleId in unloadedSampleIds) {
-                    runCatching { activePool.unload(sampleId) }
+                    val _ = runCatching { activePool.unload(sampleId) }
                 }
             }
         }
@@ -314,7 +314,7 @@ class AndroidSoundBackend internal constructor(
         }
         if (activePool != null) {
             for (stream in detached.streams) {
-                runCatching { activePool.stop(stream) }
+                val _ = runCatching { activePool.stop(stream) }
             }
         }
         if (detached.players.isNotEmpty()) {
@@ -322,7 +322,7 @@ class AndroidSoundBackend internal constructor(
         }
         if (activePool != null) {
             callbackScheduler.post {
-                runCatching { activePool.release() }
+                val _ = runCatching { activePool.release() }
             }
         }
         callbackScheduler.shutdown()
@@ -490,11 +490,11 @@ class AndroidSoundBackend internal constructor(
         }
 
         if (stopOrphanStream) {
-            activePool?.let { runCatching { it.stop(stream) } }
+            activePool?.let { val _ = runCatching { it.stop(stream) } }
             return
         }
         if (volumeChanged) {
-            activePool?.let { runCatching { it.setVolume(stream, updatedLeft, updatedRight) } }
+            activePool?.let { val _ = runCatching { it.setVolume(stream, updatedLeft, updatedRight) } }
         }
         if (finishRunnable != null) {
             callbackScheduler.postDelayed(finishRunnable, finishDelayMs)
@@ -550,7 +550,7 @@ class AndroidSoundBackend internal constructor(
         val activePool = pool
         if (activePool != null) {
             for (evictedSample in trimDetached.unloads) {
-                runCatching { activePool.unload(evictedSample) }
+                val _ = runCatching { activePool.unload(evictedSample) }
             }
         }
         if (trimDetached.deleteSoundIds.isNotEmpty()) {
@@ -605,7 +605,7 @@ class AndroidSoundBackend internal constructor(
         }
 
         if (unloadOrphanSample > 0) {
-            activePool?.let { runCatching { it.unload(unloadOrphanSample) } }
+            activePool?.let { val _ = runCatching { it.unload(unloadOrphanSample) } }
         }
         cleanupDetached(detached)
         for (ch in finishedChannels) onFinished(ch)
@@ -813,7 +813,7 @@ class AndroidSoundBackend internal constructor(
             val activePool = pool
             if (activePool != null) {
                 for (stream in detached.streams) {
-                    runCatching { activePool.stop(stream) }
+                    val _ = runCatching { activePool.stop(stream) }
                 }
             }
         }
@@ -822,7 +822,7 @@ class AndroidSoundBackend internal constructor(
             callbackScheduler.post {
                 val activePool = pool ?: return@post
                 for (sampleId in unloads) {
-                    runCatching { activePool.unload(sampleId) }
+                    val _ = runCatching { activePool.unload(sampleId) }
                 }
             }
         }
@@ -860,7 +860,7 @@ class AndroidSoundBackend internal constructor(
                         channels.values.none { it.soundId == id }
                 }
                 if (canDelete) {
-                    runCatching { File(dir, "$id.ogg").delete() }
+                    val _ = runCatching { File(dir, "$id.ogg").delete() }
                 }
             }
         }
@@ -942,9 +942,9 @@ class AndroidSoundBackend internal constructor(
         }
 
         override fun stopResetRelease() {
-            runCatching { if (delegate.isPlaying) delegate.stop() }
-            runCatching { delegate.reset() }
-            runCatching { delegate.release() }
+            val _ = runCatching { if (delegate.isPlaying) delegate.stop() }
+            val _ = runCatching { delegate.reset() }
+            val _ = runCatching { delegate.release() }
         }
     }
 
