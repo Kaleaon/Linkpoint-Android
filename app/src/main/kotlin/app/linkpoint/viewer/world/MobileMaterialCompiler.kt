@@ -13,16 +13,59 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+
+/**
+ * Result of off-main-thread material payload preparation (asset `.filamat` read, disk cache hit,
+ * or on-device `filamat-android` compilation from `.mat` source).
+ *
+ * Passed to [MobileMaterialCompiler.buildPreparedMaterial] or [Materials.attachOptionalMaterial]
+ * on the Filament main thread so zero asset I/O or shader compilation occurs on the UI thread.
+ */
+data class PreparedMaterialPayload(
+    val name: String,
+    val bytes: ByteArray?,
+    val source: String,
+    val elapsedMs: Long,
+    val cacheFilePath: String? = null,
+    val error: String? = null,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PreparedMaterialPayload) return false
+        return name == other.name &&
+            bytes.contentEquals(other.bytes) &&
+            source == other.source &&
+            elapsedMs == other.elapsedMs &&
+            cacheFilePath == other.cacheFilePath &&
+            error == other.error
+    }
+
+    override fun hashCode(): Int {
+        var result = name.hashCode()
+        result = 31 * result + (bytes?.contentHashCode() ?: 0)
+        result = 31 * result + source.hashCode()
+        result = 31 * result + elapsedMs.hashCode()
+        result = 31 * result + (cacheFilePath?.hashCode() ?: 0)
+        result = 31 * result + (error?.hashCode() ?: 0)
+        return result
+    }
+}
 
 /**
  * Compiles Filament `.mat` material definitions into mobile `.filamat` binary packages directly
  * on Android devices using `com.google.android.filament:filamat-android` (`libfilamat-jni.so`),
  * with SHA-256 content-addressed disk caching so each shader compiles once per install/update.
  *
- * Loading order for [loadOrCompile]:
+ * Loading order for [prepareMaterialPayload] / [loadOrCompile]:
  *  1. Precompiled `assets/materials/<name>.filamat` (if bundled by CI/matc)
  *  2. On-device cached mobile `.filamat` (`noBackupFilesDir/filamat_cache/<name>_v<ver>_<hash>.filamat`)
  *  3. Runtime mobile compilation of `assets/materials/<name>.mat` via `MaterialBuilder`
@@ -32,6 +75,11 @@ object MobileMaterialCompiler {
     private const val TAG = "MobileFilamat"
     const val FILAMENT_VERSION = "1.81.0"
     private const val CACHE_DIR_NAME = "filamat_cache"
+    internal const val SOURCE_ASSET = "Asset (.filamat)"
+    internal const val SOURCE_MOBILE_CACHE = "Mobile Cache (.filamat)"
+    internal const val SOURCE_MOBILE_COMPILED = "Mobile Compiled (filamat-android)"
+    internal const val SOURCE_MISSING = "Missing"
+    internal const val SOURCE_FALLBACK = "Fallback"
 
     private val initLock = Any()
     @Volatile private var initialized = false
@@ -57,11 +105,322 @@ object MobileMaterialCompiler {
         upsertRecord(
             MaterialCompileRecord(
                 name = name,
-                source = "Asset (.filamat)",
+                source = SOURCE_ASSET,
                 sizeBytes = sizeBytes,
                 compileMs = elapsedMs,
             ),
         )
+    }
+
+    /**
+     * Background-safe material payload loader. Performs asset `.filamat` reads, persistent disk
+     * cache lookups, `.mat` parsing, `MaterialBuilder` compilation, and atomic disk cache writes
+     * without touching Filament's main-thread `Engine`.
+     */
+    fun prepareMaterialPayload(
+        context: Context,
+        name: String,
+        targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
+        preferSourceOverAsset: Boolean = false,
+        skipDiskCache: Boolean = false,
+    ): PreparedMaterialPayload = prepareMaterialPayloadWithProvider(
+        name = name,
+        targetApiName = targetApi.name,
+        preferSourceOverAsset = preferSourceOverAsset,
+        skipDiskCache = skipDiskCache,
+        cacheDir = cacheDirectory(context),
+        readAssetBytes = { path ->
+            runCatching { context.assets.open(path).use { it.readBytes() } }.getOrNull()
+        },
+        readAssetText = { path ->
+            runCatching { context.assets.open(path).bufferedReader(Charsets.UTF_8).use { it.readText() } }.getOrNull()
+        },
+        compileSource = { parsed ->
+            ensureInitialized()
+            compileParsedMaterial(parsed, targetApi)
+        },
+    )
+
+    /**
+     * Suspend helper that reads all core `.filamat` asset payloads on [Dispatchers.IO].
+     * Respects coroutine cancellation between materials.
+     */
+    suspend fun prepareCoreMaterialPayloads(
+        context: Context,
+        names: List<String> = Materials.CORE_MATERIAL_NAMES,
+    ): Map<String, PreparedMaterialPayload> = withContext(Dispatchers.IO) {
+        val result = LinkedHashMap<String, PreparedMaterialPayload>(names.size)
+        for (name in names) {
+            currentCoroutineContext().ensureActive()
+            result[name] = prepareMaterialPayload(context, name)
+        }
+        result
+    }
+
+    /**
+     * Suspend helper that prepares an optional material payload off the main thread:
+     * asset/cache I/O runs on [Dispatchers.IO] and CPU-bound `MaterialBuilder` compilation
+     * runs on [Dispatchers.Default].
+     */
+    suspend fun prepareOptionalMaterialPayload(
+        context: Context,
+        name: String,
+        targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
+        preferSourceOverAsset: Boolean = false,
+        skipDiskCache: Boolean = false,
+    ): PreparedMaterialPayload {
+        val startNs = System.nanoTime()
+        currentCoroutineContext().ensureActive()
+
+        val ioResult = withContext(Dispatchers.IO) {
+            // 1. Prefer precompiled asset .filamat if bundled.
+            if (!preferSourceOverAsset) {
+                val assetBytes = runCatching {
+                    context.assets.open("materials/$name.filamat").use { it.readBytes() }
+                }.getOrNull()
+                if (assetBytes != null && assetBytes.isNotEmpty()) {
+                    val ms = (System.nanoTime() - startNs) / 1_000_000L
+                    return@withContext PreparedOrSource.Ready(
+                        PreparedMaterialPayload(
+                            name = name,
+                            bytes = assetBytes,
+                            source = SOURCE_ASSET,
+                            elapsedMs = ms,
+                        ),
+                    )
+                }
+            }
+
+            // 2. Load .mat source from assets for on-device mobile compilation.
+            val matSource = runCatching {
+                context.assets.open("materials/$name.mat").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            }.getOrNull()
+            if (matSource == null) {
+                return@withContext PreparedOrSource.Ready(
+                    PreparedMaterialPayload(
+                        name = name,
+                        bytes = null,
+                        source = SOURCE_MISSING,
+                        elapsedMs = 0L,
+                        error = "Neither materials/$name.filamat nor materials/$name.mat found in assets",
+                    ),
+                )
+            }
+
+            val sourceHash = sha256Short("$FILAMENT_VERSION|${targetApi.name}|$matSource")
+            val cacheDir = cacheDirectory(context)
+            val cacheFile = File(cacheDir, "${name}_v${FILAMENT_VERSION}_${sourceHash}.filamat")
+
+            // 3. Check persistent mobile .filamat disk cache.
+            if (!skipDiskCache && cacheFile.isFile && cacheFile.length() > 32L) {
+                val cachedBytes = runCatching { cacheFile.readBytes() }.getOrNull()
+                if (cachedBytes != null && cachedBytes.isNotEmpty()) {
+                    val ms = (System.nanoTime() - startNs) / 1_000_000L
+                    return@withContext PreparedOrSource.Ready(
+                        PreparedMaterialPayload(
+                            name = name,
+                            bytes = cachedBytes,
+                            source = SOURCE_MOBILE_CACHE,
+                            elapsedMs = ms,
+                            cacheFilePath = cacheFile.absolutePath,
+                        ),
+                    )
+                }
+            }
+
+            PreparedOrSource.NeedsCompile(matSource, cacheDir, cacheFile)
+        }
+
+        if (ioResult is PreparedOrSource.Ready) {
+            return ioResult.payload
+        }
+
+        val pending = ioResult as PreparedOrSource.NeedsCompile
+        currentCoroutineContext().ensureActive()
+
+        // 4. Compile .mat -> mobile .filamat on Dispatchers.Default.
+        val compiledBytes = try {
+            withContext(Dispatchers.Default) {
+                ensureInitialized()
+                val parsed = MatFileParser.parse(pending.matSource)
+                compileParsedMaterial(parsed, targetApi)
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            val ms = (System.nanoTime() - startNs) / 1_000_000L
+            Log.e(TAG, "Mobile .filamat compilation failed for '$name'", t)
+            onCompileFailure?.invoke(name, t)
+            return PreparedMaterialPayload(
+                name = name,
+                bytes = null,
+                source = SOURCE_FALLBACK,
+                elapsedMs = ms,
+                error = "${t::class.simpleName}: ${t.message}",
+            )
+        }
+
+        // 5. Persist atomically on Dispatchers.IO so future runs skip compilation.
+        withContext(Dispatchers.IO) {
+            writeCacheAtomically(pending.cacheDir, pending.cacheFile, name, compiledBytes)
+        }
+        val ms = (System.nanoTime() - startNs) / 1_000_000L
+        Log.i(TAG, "Compiled mobile .filamat '$name' (${compiledBytes.size} bytes) in ${ms}ms")
+        return PreparedMaterialPayload(
+            name = name,
+            bytes = compiledBytes,
+            source = SOURCE_MOBILE_COMPILED,
+            elapsedMs = ms,
+            cacheFilePath = pending.cacheFile.absolutePath,
+        )
+    }
+
+    private sealed interface PreparedOrSource {
+        data class Ready(val payload: PreparedMaterialPayload) : PreparedOrSource
+        data class NeedsCompile(val matSource: String, val cacheDir: File, val cacheFile: File) : PreparedOrSource
+    }
+
+    /**
+     * Pure-Kotlin/JVM-testable payload preparation core used by [prepareMaterialPayload].
+     */
+    internal fun prepareMaterialPayloadWithProvider(
+        name: String,
+        targetApiName: String = "OPENGL",
+        preferSourceOverAsset: Boolean = false,
+        skipDiskCache: Boolean = false,
+        cacheDir: File,
+        readAssetBytes: (String) -> ByteArray?,
+        readAssetText: (String) -> String?,
+        compileSource: (ParsedMatFile) -> ByteArray,
+        clockNanos: () -> Long = System::nanoTime,
+    ): PreparedMaterialPayload {
+        val startNs = clockNanos()
+
+        // 1. Prefer precompiled asset .filamat if bundled (unless caller requests updated .mat source first).
+        if (!preferSourceOverAsset) {
+            val assetBytes = readAssetBytes("materials/$name.filamat")
+            if (assetBytes != null && assetBytes.isNotEmpty()) {
+                val ms = ((clockNanos() - startNs) / 1_000_000L).coerceAtLeast(0L)
+                return PreparedMaterialPayload(
+                    name = name,
+                    bytes = assetBytes,
+                    source = SOURCE_ASSET,
+                    elapsedMs = ms,
+                )
+            }
+        }
+
+        // 2. Load .mat source from assets for on-device mobile compilation.
+        val matSource = readAssetText("materials/$name.mat")
+        if (matSource == null) {
+            return PreparedMaterialPayload(
+                name = name,
+                bytes = null,
+                source = SOURCE_MISSING,
+                elapsedMs = 0L,
+                error = "Neither materials/$name.filamat nor materials/$name.mat found in assets",
+            )
+        }
+
+        val sourceHash = sha256Short("$FILAMENT_VERSION|$targetApiName|$matSource")
+        val cacheFile = File(cacheDir, "${name}_v${FILAMENT_VERSION}_${sourceHash}.filamat")
+
+        // 3. Check persistent mobile .filamat disk cache.
+        if (!skipDiskCache && cacheFile.isFile && cacheFile.length() > 32L) {
+            val cachedBytes = runCatching { cacheFile.readBytes() }.getOrNull()
+            if (cachedBytes != null && cachedBytes.isNotEmpty()) {
+                val ms = ((clockNanos() - startNs) / 1_000_000L).coerceAtLeast(0L)
+                return PreparedMaterialPayload(
+                    name = name,
+                    bytes = cachedBytes,
+                    source = SOURCE_MOBILE_CACHE,
+                    elapsedMs = ms,
+                    cacheFilePath = cacheFile.absolutePath,
+                )
+            }
+        }
+
+        // 4. Compile .mat -> mobile .filamat natively on-device using filamat-android.
+        return try {
+            val parsed = MatFileParser.parse(matSource)
+            val compiledBytes = compileSource(parsed)
+            writeCacheAtomically(cacheDir, cacheFile, name, compiledBytes)
+            val ms = ((clockNanos() - startNs) / 1_000_000L).coerceAtLeast(0L)
+            PreparedMaterialPayload(
+                name = name,
+                bytes = compiledBytes,
+                source = SOURCE_MOBILE_COMPILED,
+                elapsedMs = ms,
+                cacheFilePath = cacheFile.absolutePath,
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            val ms = ((clockNanos() - startNs) / 1_000_000L).coerceAtLeast(0L)
+            onCompileFailure?.invoke(name, t)
+            PreparedMaterialPayload(
+                name = name,
+                bytes = null,
+                source = SOURCE_FALLBACK,
+                elapsedMs = ms,
+                error = "${t::class.simpleName}: ${t.message}",
+            )
+        }
+    }
+
+    /**
+     * Main-thread Filament builder that turns a [PreparedMaterialPayload] into a [Material]
+     * and records diagnostics in [records]. Must be called on the Filament engine thread.
+     */
+    fun buildPreparedMaterial(
+        engine: Engine,
+        payload: PreparedMaterialPayload,
+    ): Material? {
+        val bytes = payload.bytes
+        if (bytes == null || bytes.isEmpty()) {
+            upsertRecord(
+                MaterialCompileRecord(
+                    name = payload.name,
+                    source = payload.source,
+                    sizeBytes = 0,
+                    compileMs = payload.elapsedMs,
+                    error = payload.error,
+                ),
+            )
+            return null
+        }
+
+        val buildStartNs = System.nanoTime()
+        return try {
+            val mat = buildMaterialFromBytes(engine, bytes)
+            val buildMs = (System.nanoTime() - buildStartNs) / 1_000_000L
+            upsertRecord(
+                MaterialCompileRecord(
+                    name = payload.name,
+                    source = payload.source,
+                    sizeBytes = bytes.size,
+                    compileMs = payload.elapsedMs + buildMs,
+                ),
+            )
+            mat
+        } catch (t: Throwable) {
+            val buildMs = (System.nanoTime() - buildStartNs) / 1_000_000L
+            Log.e(TAG, "Failed to build Filament material '${payload.name}' from ${payload.source}", t)
+            if (payload.source == SOURCE_MOBILE_CACHE && payload.cacheFilePath != null) {
+                val _ = runCatching { File(payload.cacheFilePath).delete() }
+            }
+            upsertRecord(
+                MaterialCompileRecord(
+                    name = payload.name,
+                    source = SOURCE_FALLBACK,
+                    sizeBytes = 0,
+                    compileMs = payload.elapsedMs + buildMs,
+                    error = "${t::class.simpleName}: ${t.message}",
+                ),
+            )
+            onCompileFailure?.invoke(payload.name, t)
+            null
+        }
     }
 
     /**
@@ -76,115 +435,25 @@ object MobileMaterialCompiler {
         targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
         preferSourceOverAsset: Boolean = false,
     ): Material? {
-        val startNs = System.nanoTime()
-
-        // 1. Prefer precompiled asset .filamat if bundled (unless caller requests updated .mat source first).
-        if (!preferSourceOverAsset) {
-            val assetBytes = runCatching {
-                context.assets.open("materials/$name.filamat").use { it.readBytes() }
-            }.getOrNull()
-            if (assetBytes != null && assetBytes.isNotEmpty()) {
-                return runCatching {
-                    val mat = buildMaterialFromBytes(engine, assetBytes)
-                    val ms = (System.nanoTime() - startNs) / 1_000_000L
-                    recordAssetLoad(name, assetBytes.size, ms)
-                    mat
-                }.onFailure { err ->
-                    Log.e(TAG, "Failed to load asset materials/$name.filamat", err)
-                    onCompileFailure?.invoke(name, err)
-                }.getOrNull()
-            }
+        val payload = prepareMaterialPayload(
+            context = context,
+            name = name,
+            targetApi = targetApi,
+            preferSourceOverAsset = preferSourceOverAsset,
+        )
+        val built = buildPreparedMaterial(engine, payload)
+        if (built != null || payload.source != SOURCE_MOBILE_CACHE) {
+            return built
         }
-
-        // 2. Load .mat source from assets for on-device mobile compilation.
-        val matSource = runCatching {
-            context.assets.open("materials/$name.mat").bufferedReader(Charsets.UTF_8).use { it.readText() }
-        }.getOrNull()
-        if (matSource == null) {
-            upsertRecord(
-                MaterialCompileRecord(
-                    name = name,
-                    source = "Missing",
-                    sizeBytes = 0,
-                    compileMs = 0L,
-                    error = "Neither materials/$name.filamat nor materials/$name.mat found in assets",
-                ),
-            )
-            return null
-        }
-
-        val sourceHash = sha256Short("$FILAMENT_VERSION|${targetApi.name}|$matSource")
-        val cacheDir = cacheDirectory(context)
-        val cacheFile = File(cacheDir, "${name}_v${FILAMENT_VERSION}_${sourceHash}.filamat")
-
-        // 3. Check persistent mobile .filamat disk cache.
-        if (cacheFile.isFile && cacheFile.length() > 32L) {
-            val cachedBytes = runCatching { cacheFile.readBytes() }.getOrNull()
-            if (cachedBytes != null) {
-                val cachedMat = runCatching { buildMaterialFromBytes(engine, cachedBytes) }.getOrNull()
-                if (cachedMat != null) {
-                    val ms = (System.nanoTime() - startNs) / 1_000_000L
-                    upsertRecord(
-                        MaterialCompileRecord(
-                            name = name,
-                            source = "Mobile Cache (.filamat)",
-                            sizeBytes = cachedBytes.size,
-                            compileMs = ms,
-                        ),
-                    )
-                    return cachedMat
-                } else {
-                    // Corrupted or incompatible cache file — remove and recompile cleanly.
-                    cacheFile.delete()
-                }
-            }
-        }
-
-        // 4. Compile .mat -> mobile .filamat natively on-device using filamat-android.
-        return try {
-            ensureInitialized()
-            val parsed = MatFileParser.parse(matSource)
-            val compiledBytes = compileParsedMaterial(parsed, targetApi)
-            // Persist atomically so future runs skip compilation.
-            val _ = runCatching {
-                cacheDir.mkdirs()
-                // Clean old hashes for this material name.
-                cacheDir.listFiles { f -> f.name.startsWith("${name}_v") && f.name != cacheFile.name }
-                    ?.forEach { it.delete() }
-                val tmp = File(cacheDir, "${cacheFile.name}.tmp")
-                tmp.writeBytes(compiledBytes)
-                if (!tmp.renameTo(cacheFile)) {
-                    cacheFile.writeBytes(compiledBytes)
-                    tmp.delete()
-                }
-            }
-            val mat = buildMaterialFromBytes(engine, compiledBytes)
-            val ms = (System.nanoTime() - startNs) / 1_000_000L
-            Log.i(TAG, "Compiled mobile .filamat '$name' (${compiledBytes.size} bytes) in ${ms}ms")
-            upsertRecord(
-                MaterialCompileRecord(
-                    name = name,
-                    source = "Mobile Compiled (filamat-android)",
-                    sizeBytes = compiledBytes.size,
-                    compileMs = ms,
-                ),
-            )
-            mat
-        } catch (t: Throwable) {
-            val ms = (System.nanoTime() - startNs) / 1_000_000L
-            Log.e(TAG, "Mobile .filamat compilation failed for '$name'", t)
-            upsertRecord(
-                MaterialCompileRecord(
-                    name = name,
-                    source = "Fallback",
-                    sizeBytes = 0,
-                    compileMs = ms,
-                    error = "${t::class.simpleName}: ${t.message}",
-                ),
-            )
-            onCompileFailure?.invoke(name, t)
-            null
-        }
+        // Corrupted or incompatible cache file was removed by buildPreparedMaterial — recompile cleanly.
+        val recompiled = prepareMaterialPayload(
+            context = context,
+            name = name,
+            targetApi = targetApi,
+            preferSourceOverAsset = preferSourceOverAsset,
+            skipDiskCache = true,
+        )
+        return buildPreparedMaterial(engine, recompiled)
     }
 
     /** Delete all cached on-device `.filamat` binaries so they recompile fresh on next renderer init. */
@@ -205,7 +474,23 @@ object MobileMaterialCompiler {
 
     private fun cacheDirectory(context: Context): File = File(context.noBackupFilesDir, CACHE_DIR_NAME)
 
-    private fun buildMaterialFromBytes(engine: Engine, bytes: ByteArray): Material {
+    private fun writeCacheAtomically(cacheDir: File, cacheFile: File, name: String, compiledBytes: ByteArray) {
+        val _ = runCatching {
+            cacheDir.mkdirs()
+            // Clean old hashes for this material name.
+            cacheDir.listFiles { f -> f.name.startsWith("${name}_v") && f.name != cacheFile.name }
+                ?.forEach { it.delete() }
+            val tmp = File(cacheDir, "${cacheFile.name}.tmp")
+            tmp.writeBytes(compiledBytes)
+            if (!tmp.renameTo(cacheFile)) {
+                cacheFile.writeBytes(compiledBytes)
+                tmp.delete()
+            }
+        }
+    }
+
+    /** Main-thread Filament material construction from raw `.filamat` bytes. */
+    fun buildMaterialFromBytes(engine: Engine, bytes: ByteArray): Material {
         val buf = ByteBuffer.allocateDirect(bytes.size)
             .order(ByteOrder.nativeOrder())
             .put(bytes)
@@ -371,8 +656,13 @@ object MobileMaterialCompiler {
     }
 
     private fun upsertRecord(record: MaterialCompileRecord) {
-        val current = _records.value.filterNot { it.name == record.name } + record
-        _records.value = current.sortedBy { it.name }
+        _records.update { current ->
+            (current.filterNot { it.name == record.name } + record).sortedBy { it.name }
+        }
+    }
+
+    internal fun clearRecordsForTest() {
+        _records.value = emptyList()
     }
 
     private fun sha256Short(input: String): String {
