@@ -888,6 +888,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = JoystickHorizontalMode.fromKey(sp.getString("joystick_horizontal_mode", null))
         set(v) = sp.edit { putString("joystick_horizontal_mode", v.name) }
 
+    /** Bottom-corner placement for the movement pad (`LEFT`, `RIGHT`, or `AUTO_HIDE`). */
+    var thumbstickPlacement: ThumbstickPlacement
+        get() = ThumbstickPlacement.fromKey(sp.getString("thumbstick_placement", null))
+        set(v) = sp.edit { putString("thumbstick_placement", v.name) }
+
     /** Persist incoming/outgoing local chat, IMs, and group messages to app-private chat logs. */
     var chatLogsEnabled: Boolean
         get() = sp.getBoolean("chat_logs_enabled", true)
