@@ -13,6 +13,7 @@ import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
+import com.google.android.filament.filamat.MaterialBuilder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Collections
@@ -275,13 +276,18 @@ class Materials(
     private val context: Context,
     private val preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
     deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
+    private val targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
 ) {
     private var destroyed: Boolean = false
 
     private fun load(name: String): Material {
         val preloaded = preloadedCorePayloads?.get(name)
         val preloadedBytes = preloaded?.bytes
-        if (preloadedBytes != null && preloadedBytes.isNotEmpty()) {
+        val preloadedCompatible = preloaded != null && (
+            preloaded.source == MobileMaterialCompiler.SOURCE_ASSET ||
+                preloaded.targetApiName.equals(targetApi.name, ignoreCase = true)
+            )
+        if (preloadedCompatible && preloadedBytes != null && preloadedBytes.isNotEmpty()) {
             val startNs = System.nanoTime()
             return MobileMaterialCompiler.buildMaterialFromBytes(engine, preloadedBytes).also {
                 val buildMs = (System.nanoTime() - startNs) / 1_000_000L
@@ -336,35 +342,35 @@ class Materials(
     val stars = load("stars")
 
     /** Additive pulsing 3D beacon shader (precompiled .filamat asset, with runtime compiler fallback). */
-    var beacon: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "beacon")
+    var beacon: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "beacon", targetApi = targetApi)
         private set
 
     /** GPU-skinned PBR lit material (precompiled .filamat asset, with runtime compiler fallback). */
-    var primLitSkinned: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned")
+    var primLitSkinned: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned", targetApi = targetApi)
         private set
 
     /** GPU-skinned PBR lit masked material for alpha-cutout, BoM cutout, and hidden faces. */
-    var primLitSkinnedMask: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned_mask")
+    var primLitSkinnedMask: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned_mask", targetApi = targetApi)
         private set
 
     /** GPU-skinned PBR lit transparent material for rigged translucent hair and garments. */
-    var primLitSkinnedBlend: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned_blend")
+    var primLitSkinnedBlend: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned_blend", targetApi = targetApi)
         private set
 
     /** GPU-skinned unlit transparent material for alpha-blended and fullbright rigged faces. */
-    var primUnlitSkinned: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_unlit_skinned")
+    var primUnlitSkinned: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_unlit_skinned", targetApi = targetApi)
         private set
 
     /** Night/twilight sky aurora curtains (precompiled .filamat asset, with runtime compiler fallback). */
-    var auroraSky: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "aurora_sky")
+    var auroraSky: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "aurora_sky", targetApi = targetApi)
         private set
 
     /** Sun/moon screen-space radial god rays (precompiled .filamat asset, with runtime compiler fallback). */
-    var godRays: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "god_rays")
+    var godRays: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "god_rays", targetApi = targetApi)
         private set
 
     /** World-space GPU precipitation volume (rain/snow/sleet) (precompiled .filamat asset, with runtime compiler fallback). */
-    var weatherPrecip: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "weather_precip")
+    var weatherPrecip: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "weather_precip", targetApi = targetApi)
         private set
 
     /**

@@ -276,6 +276,18 @@ class SnapshotPreviewFlowTest {
             "triggerUploadSnapshotToSl must open SnapshotPreviewSheet",
             triggerUploadBody.contains("showSnapshotPreview = true"),
         )
+        assertTrue(
+            "triggerUploadSnapshotToSl must dismiss activeTool when opening SnapshotPreviewSheet",
+            triggerUploadBody.contains("activeTool = ActiveWorldTool.NONE"),
+        )
+        assertTrue(
+            "WorldScreen must gate tool ModalBottomSheet on !showSnapshotPreview",
+            worldSrc.contains("if (!showSnapshotPreview && activeTool != ActiveWorldTool.NONE)"),
+        )
+        assertTrue(
+            "WorldScreen must not restore tool trigger focus while SnapshotPreviewSheet is open",
+            worldSrc.contains("else if (prevActiveTool != ActiveWorldTool.NONE && !showSnapshotPreview)"),
+        )
         assertTrue("WorldScreen must render SnapshotPreviewSheet", worldSrc.contains("SnapshotPreviewSheet("))
         assertTrue("WorldScreen must include showSnapshotPreview in anyOverlayOpen", worldSrc.contains("showSnapshotPreview ||"))
     }

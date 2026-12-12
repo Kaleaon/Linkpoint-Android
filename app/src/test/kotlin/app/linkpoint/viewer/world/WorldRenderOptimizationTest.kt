@@ -137,6 +137,50 @@ class WorldRenderOptimizationTest {
         assertEquals(0.80f, normal.minScale, 0.001f)
         assertEquals(1.0f, normal.maxScale, 0.001f)
         assertTrue(normal.highQualityUpscaling)
+        assertFalse(normal.capOptionalPostFx)
+    }
+
+    @Test
+    fun `resolveRenderResolutionProfile maps thermal headroom tiers to progressive scale and post-FX caps`() {
+        val normal = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 320f,
+            maxDrawnObjects = 2000,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+        )
+        assertFalse(normal.enabled)
+        assertEquals(1.0f, normal.maxScale, 0.001f)
+        assertTrue(normal.highQualityUpscaling)
+        assertFalse(normal.capOptionalPostFx)
+
+        // 0.75f..0.90f: step down dynamic resolution ceiling by 10% (0.90f) and cap optional post-FX.
+        val preThrottle = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 320f,
+            maxDrawnObjects = 2000,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+        )
+        assertTrue(preThrottle.enabled)
+        assertEquals(0.80f, preThrottle.minScale, 0.001f)
+        assertEquals(WorldRenderOptimization.THERMAL_PRE_THROTTLE_MAX_RES_SCALE, preThrottle.maxScale, 0.001f)
+        assertTrue(preThrottle.highQualityUpscaling)
+        assertTrue(preThrottle.capOptionalPostFx)
+
+        // >= 0.90f or THERMAL_STATUS_MODERATE: engage full thermal protection (reduced render scale + post-FX cap).
+        val throttled = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 320f,
+            maxDrawnObjects = 2000,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.THROTTLED,
+        )
+        assertTrue(throttled.enabled)
+        assertEquals(WorldRenderOptimization.THERMAL_PROTECT_MIN_RES_SCALE, throttled.minScale, 0.001f)
+        assertEquals(WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE, throttled.maxScale, 0.001f)
+        assertFalse(throttled.highQualityUpscaling)
+        assertTrue(throttled.capOptionalPostFx)
     }
 
     @Test
@@ -310,8 +354,12 @@ class WorldRenderOptimizationTest {
         // falling back to `prim_unlit_skinned`, and only requires CPU skinning when both are unavailable.
         assertTrue(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = false, alpha = 1f, isInvisible = false, isBom = true,
-                textureHasAlpha = true, textureFullyTransparent = false,
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = true,
+                textureHasAlpha = true,
+                textureFullyTransparent = false,
                 hasMaskedSkinnedShader = true,
                 hasUnlitSkinnedShader = false,
                 hasBlendSkinnedShader = false,
@@ -443,8 +491,12 @@ class WorldRenderOptimizationTest {
         )
         assertTrue(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
-                textureHasAlpha = false, textureFullyTransparent = false,
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
                 alphaMode = app.linkpoint.core.scene.AlphaMode.BLEND,
                 hasUnlitSkinnedShader = false,
                 hasBlendSkinnedShader = false,
