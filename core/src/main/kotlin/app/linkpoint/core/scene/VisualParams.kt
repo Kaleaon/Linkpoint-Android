@@ -81,8 +81,6 @@ data class ShapeSliderSpec(
     val category: String,
     val defaultNormalized: Float = 0.5f,
     val wearableType: WearableType = WearableType.SHAPE,
-    val minValue: Float = 0f,
-    val maxValue: Float = 1f,
     val sex: String? = null,
     /** Official Second Life `avatar_lad.xml` parameter ID persisted in `LLWearable` v22 assets. */
     val wearableParamId: Int = id,
@@ -219,6 +217,10 @@ private class CompiledActiveParam(
 private class CompiledShapeTable(
     val categories: List<String>,
     val sliders: List<ShapeSliderSpec>,
+    val skinSliders: List<ShapeSliderSpec>,
+    val hairSliders: List<ShapeSliderSpec>,
+    val eyesSliders: List<ShapeSliderSpec>,
+    val clothingSliders: List<ShapeSliderSpec>,
     val defaultBytes: ByteArray,
     val transmittedParamIds: IntArray,
     val wireIndexById: Map<Int, Int>,
@@ -284,8 +286,7 @@ object VisualParams {
 
     private val table: CompiledShapeTable by lazy { loadTable() }
 
-    /** Curated Skin wearable sliders (`avatar_lad.xml` Skin Pigment & Facial Detail params). */
-    val SKIN_SLIDERS: List<ShapeSliderSpec> = listOf(
+    private val RAW_SKIN_SLIDERS: List<ShapeSliderSpec> = listOf(
         ShapeSliderSpec(110, 70, "Skin Color", "Skin Pigment", 0.42f, WearableType.SKIN),
         ShapeSliderSpec(111, 71, "Rosy Complexion", "Skin Pigment", 0.28f, WearableType.SKIN),
         ShapeSliderSpec(112, 72, "Body Freckles", "Skin Pigment", 0.15f, WearableType.SKIN),
@@ -297,8 +298,7 @@ object VisualParams {
         ShapeSliderSpec(120, 78, "Blush", "Facial Detail", 0.00f, WearableType.SKIN),
     )
 
-    /** Curated Hair wearable sliders (`avatar_lad.xml` Hair Color & Style params). */
-    val HAIR_SLIDERS: List<ShapeSliderSpec> = listOf(
+    private val RAW_HAIR_SLIDERS: List<ShapeSliderSpec> = listOf(
         ShapeSliderSpec(113, 80, "Blonde Hair", "Hair Color", 0.25f, WearableType.HAIR),
         ShapeSliderSpec(114, 81, "Red Hair", "Hair Color", 0.15f, WearableType.HAIR),
         ShapeSliderSpec(115, 82, "White Hair", "Hair Color", 0.00f, WearableType.HAIR),
@@ -309,14 +309,12 @@ object VisualParams {
         ShapeSliderSpec(134, 88, "Eyebrow Density", "Eyebrows", 0.50f, WearableType.HAIR),
     )
 
-    /** Curated Eyes wearable sliders (`avatar_lad.xml` Eye Color & Lightness params). */
-    val EYES_SLIDERS: List<ShapeSliderSpec> = listOf(
+    private val RAW_EYES_SLIDERS: List<ShapeSliderSpec> = listOf(
         ShapeSliderSpec(98, 62, "Eye Color", "Eye Pigment", 0.50f, WearableType.EYES),
         ShapeSliderSpec(99, 63, "Eye Lightness", "Eye Pigment", 0.50f, WearableType.EYES),
     )
 
-    /** Curated Clothing & BoM layer sliders grouped by wearable type. */
-    val CLOTHING_SLIDERS: List<ShapeSliderSpec> = listOf(
+    private val RAW_CLOTHING_SLIDERS: List<ShapeSliderSpec> = listOf(
         // Shirt
         ShapeSliderSpec(600, 120, "Sleeve Length", "Shirt Fit", 0.50f, WearableType.SHIRT),
         ShapeSliderSpec(601, 121, "Bottom Length", "Shirt Fit", 0.50f, WearableType.SHIRT),
@@ -369,19 +367,42 @@ object VisualParams {
         ShapeSliderSpec(1059, 172, "Butt Bounce", "Physics", 0.30f, WearableType.PHYSICS),
     )
 
+    /** Curated Skin wearable sliders (`avatar_lad.xml` Skin Pigment & Facial Detail params). */
+    val SKIN_SLIDERS: List<ShapeSliderSpec> get() = table.skinSliders
+
+    /** Curated Hair wearable sliders (`avatar_lad.xml` Hair Color & Style params). */
+    val HAIR_SLIDERS: List<ShapeSliderSpec> get() = table.hairSliders
+
+    /** Curated Eyes wearable sliders (`avatar_lad.xml` Eye Color & Lightness params). */
+    val EYES_SLIDERS: List<ShapeSliderSpec> get() = table.eyesSliders
+
+    /** Curated Clothing & BoM layer sliders grouped by wearable type. */
+    val CLOTHING_SLIDERS: List<ShapeSliderSpec> get() = table.clothingSliders
+
     /** Combined catalog of all curated sliders across every supported wearable type. */
     val ALL_SLIDERS: List<ShapeSliderSpec> by lazy {
         EDITABLE_SLIDERS + SKIN_SLIDERS + HAIR_SLIDERS + EYES_SLIDERS + CLOTHING_SLIDERS
     }
 
-    /** Lookup table from `avatar_lad.xml` visual parameter ID to its [ShapeSliderSpec]. */
+    /** Lookup table from `avatar_lad.xml` visual parameter ID to its [ShapeSliderSpec] (shape sliders take precedence on shared IDs). */
     val SLIDER_BY_ID: Map<Int, ShapeSliderSpec> by lazy {
-        ALL_SLIDERS.associateBy { it.id }
+        LinkedHashMap<Int, ShapeSliderSpec>(ALL_SLIDERS.size).apply {
+            for (spec in ALL_SLIDERS) {
+                putIfAbsent(spec.id, spec)
+            }
+        }
     }
 
     private val SLIDERS_BY_WEARABLE: Map<WearableType, List<ShapeSliderSpec>> by lazy {
         ALL_SLIDERS.groupBy { it.wearableType }
     }
+
+    private val SLIDERS_BY_TYPE_AND_ID: Map<WearableType, Map<Int, ShapeSliderSpec>> by lazy {
+        SLIDERS_BY_WEARABLE.mapValues { (_, list) -> list.associateBy { it.id } }
+    }
+
+    /** Look up the [ShapeSliderSpec] for [paramId], preferring [wearableType] when supplied. */
+    fun sliderById(paramId: Int, wearableType: WearableType? = null): ShapeSliderSpec? = wearableType?.let { SLIDERS_BY_TYPE_AND_ID[it]?.get(paramId) } ?: SLIDER_BY_ID[paramId]
 
     /** Editable texture entry slots for each wearable type (`LLAvatarAppearanceDefines` TE indices). */
     val TEXTURE_SLOTS_BY_WEARABLE: Map<WearableType, List<WearableTextureSlotSpec>> = mapOf(
@@ -766,6 +787,14 @@ object VisualParams {
                 valueMax = wp?.max ?: 1f,
             )
         }
+        fun hydrateBounds(specs: List<ShapeSliderSpec>): List<ShapeSliderSpec> = specs.map { spec ->
+            val wp = wireById[spec.id]
+            if (wp != null) spec.copy(valueMin = wp.min, valueMax = wp.max) else spec
+        }
+        val skinSliders = hydrateBounds(RAW_SKIN_SLIDERS)
+        val hairSliders = hydrateBounds(RAW_HAIR_SLIDERS)
+        val eyesSliders = hydrateBounds(RAW_EYES_SLIDERS)
+        val clothingSliders = hydrateBounds(RAW_CLOTHING_SLIDERS)
 
         val skelMap = HashMap<Int, CompiledSkeletonMorph>(parsed.skeletonMorphs.size)
         for (sm in parsed.skeletonMorphs) {
@@ -826,6 +855,10 @@ object VisualParams {
         return CompiledShapeTable(
             categories = parsed.categories,
             sliders = sliders,
+            skinSliders = skinSliders,
+            hairSliders = hairSliders,
+            eyesSliders = eyesSliders,
+            clothingSliders = clothingSliders,
             defaultBytes = defaultBytes,
             transmittedParamIds = transmittedParamIds,
             wireIndexById = wireIndexById,

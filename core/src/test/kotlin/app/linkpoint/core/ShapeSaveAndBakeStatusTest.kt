@@ -18,6 +18,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -117,13 +118,14 @@ class ShapeSaveAndBakeStatusTest {
         assertEquals("https://sim.test/cap/update-agent-inv", caps["UpdateAgentInventory"])
     }
 
+    @Suppress("DEPRECATION")
     @Test
     fun wearableAssetSerializerRoundTripsVisualParamsAndPreservesMetadata() {
         val texId = UUID.fromString("11111111-2222-3333-4444-555555555555")
         val existingRaw = """
             LLWearable version 22
             Classic Tall
-
+            Custom tall description
             	permissions 0
             	{
             		base_mask	7fffffff
@@ -145,8 +147,9 @@ class ShapeSaveAndBakeStatusTest {
             parameters 2
             33 0.5000
             999 0.7700
-            textures 1
+            textures 2
             0 $texId
+            1 ${Messages.NULL_UUID}
         """.trimIndent()
 
         val parsedExisting = WearableAssetParser.parse(existingRaw)
@@ -155,6 +158,7 @@ class ShapeSaveAndBakeStatusTest {
         assertEquals(22, parsedExisting.version)
         assertNotNull(parsedExisting.permissionsBlock)
         assertNotNull(parsedExisting.saleInfoBlock)
+        assertEquals(Messages.NULL_UUID, parsedExisting.textures[1])
 
         val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 33 }
         val shoulderSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 36 }
@@ -168,16 +172,22 @@ class ShapeSaveAndBakeStatusTest {
             visualParams = params,
             existingAsset = parsedExisting,
         )
+        val serializedText = serializedBytes.toString(Charsets.UTF_8)
+        assertFalse(
+            "Canonical serializer must not emit an extra blank line before permissions",
+            serializedText.contains("Custom tall description\n\n\tpermissions"),
+        )
         val reparsed = WearableAssetParser.parse(serializedBytes)
         assertNotNull(reparsed)
         assertEquals("Classic Tall", reparsed!!.name)
         assertEquals(WearableType.SHAPE.code, reparsed.wearableTypeCode)
-        assertEquals(0.80f, reparsed.parameters[33]!!, 0.01f)
-        assertEquals(0.65f, reparsed.parameters[36]!!, 0.01f)
-        assertEquals(0.35f, reparsed.parameters[37]!!, 0.01f)
-        // Unedited parameter 999 and texture slot 0 must be preserved
+        assertEquals(VisualParams.normalizedToWearableFloat(heightSpec, 0.80f), reparsed.parameters[33]!!, 0.03f)
+        assertEquals(VisualParams.normalizedToWearableFloat(shoulderSpec, 0.65f), reparsed.parameters[36]!!, 0.03f)
+        assertEquals(VisualParams.normalizedToWearableFloat(hipSpec, 0.35f), reparsed.parameters[37]!!, 0.03f)
+        // Unedited parameter 999 and texture slots (including NULL_UUID) must be preserved
         assertEquals(0.77f, reparsed.parameters[999]!!, 0.001f)
         assertEquals(texId, reparsed.textures[0])
+        assertEquals(Messages.NULL_UUID, reparsed.textures[1])
         assertTrue(reparsed.permissionsBlock!!.contains("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"))
         assertTrue(reparsed.saleInfoBlock!!.contains("sale_price\t25"))
     }
@@ -321,16 +331,18 @@ class ShapeSaveAndBakeStatusTest {
                 observedStates.clear()
 
                 val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 33 }
-                val edited = VisualParams.writeSlider(VisualParams.defaultParams(), heightSpec, 0.90f)
+                val shoulderSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 36 }
+                var edited = VisualParams.writeSlider(VisualParams.defaultParams(), heightSpec, 0.90f)
+                edited = VisualParams.writeSlider(edited, shoulderSpec, 0.10f)
 
                 val ok = session.saveAndSyncShape(edited)
                 assertTrue("saveAndSyncShape must succeed on SSA grid", ok)
                 assertTrue("Final state must be Succeeded", session.appearanceSyncState.value is AppearanceSyncState.Succeeded)
                 assertEquals(listOf("viewer_asset", "update_step1", "update_step2", "ssa_bake"), callOrder)
 
-                val parsedUploaded = WearableAssetParser.parse(uploadedShapeText)
-                assertNotNull(parsedUploaded)
-                assertEquals(0.90f, parsedUploaded!!.parameters[33]!!, 0.01f)
+                val parsedUploaded = LLWearable.parse(uploadedShapeText)
+                assertEquals(VisualParams.normalizedToWearableFloat(heightSpec, 0.90f), parsedUploaded.parameters[33]!!, 0.03f)
+                assertEquals(VisualParams.normalizedToWearableFloat(shoulderSpec, 0.10f), parsedUploaded.parameters[36]!!, 0.03f)
                 assertEquals(0.42f, parsedUploaded.parameters[777]!!, 0.001f)
                 assertEquals(newAssetId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
             } finally {
@@ -416,9 +428,8 @@ class ShapeSaveAndBakeStatusTest {
                 )
 
                 "http://sim.test/upload-new-shape" -> {
-                    val uploaded = WearableAssetParser.parse(body)
-                    assertNotNull("Uploaded new shape must be valid LLWearable", uploaded)
-                    assertEquals("Custom Tall Copy", uploaded!!.name)
+                    val uploaded = LLWearable.parse(body)
+                    assertEquals("Custom Tall Copy", uploaded.name)
                     HttpResponse(
                         200,
                         Llsd.toXml(

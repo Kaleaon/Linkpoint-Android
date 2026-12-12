@@ -153,6 +153,11 @@ class LLWearableCodecAndUploadTest {
             assertEquals(unknownTex, parsed.textures[99])
 
             val serialized = parsed.serializeBytes()
+            val serializedText = serialized.toString(Charsets.UTF_8)
+            assertFalse(
+                "Serialized LLWearable must not contain an extra blank line before permissions",
+                serializedText.contains("Authored on desktop viewer\n\n\tpermissions"),
+            )
             val reparsed = LLWearable.parse(serialized)
             assertEquals(parsed, reparsed)
             assertEquals(listOf(33, 110, 777, 9999, 5001), reparsed.parameters.keys.toList())
@@ -275,16 +280,20 @@ class LLWearableCodecAndUploadTest {
             val loaded = session.fetchWornWearable(WearableType.SHAPE)
             assertNotNull(loaded)
             val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 33 }
-            val edited = loaded!!.withSliderNormalized(heightSpec, 0.85f)
+            val shoulderSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 36 }
+            val edited = loaded!!
+                .withSliderNormalized(heightSpec, 0.85f)
+                .withSliderNormalized(shoulderSpec, 0.15f)
             val editedVisualParams = edited.applyToVisualParams(VisualParams.defaultParams())
 
             val newAsset = session.saveWearableInPlace(WearableType.SHAPE, edited, editedVisualParams)
             assertEquals(updatedShapeAssetId, newAsset)
 
-            // Uploaded payload must preserve unknown parameter 8888 and contain updated height 0.85.
+            // Uploaded payload must preserve unknown parameter 8888 and write true avatar_lad.xml floats.
             assertEquals(1, uploadedBodies.size)
             val uploadedWearable = LLWearable.parse(uploadedBodies.first())
-            assertEquals(0.85f, uploadedWearable.parameters[33]!!, 1e-4f)
+            assertEquals(VisualParams.normalizedToWearableFloat(heightSpec, 0.85f), uploadedWearable.parameters[33]!!, 1e-4f)
+            assertEquals(VisualParams.normalizedToWearableFloat(shoulderSpec, 0.15f), uploadedWearable.parameters[36]!!, 1e-4f)
             assertEquals(0.33f, uploadedWearable.parameters[8888]!!, 1e-4f)
 
             // Inventory item keeps same itemId (preserving My Outfits links) with updated assetId.
@@ -452,6 +461,87 @@ class LLWearableCodecAndUploadTest {
             val afterDiscardHeight = session.scene.avatarAppearance(sim.agent)!!.visualParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF
             assertEquals(51, afterDiscardHeight)
             assertNotEquals(230, afterDiscardHeight)
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun fetchWornWearableRestoresNegativeAndGreaterThanOneDesktopShapeParamsWithoutClamping() = runBlocking {
+        val sim = FakeSim()
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 33 } // -2.3..2.0
+        val shoulderSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 36 } // -1.8..1.4
+        val hipSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 37 } // -3.2..2.8
+
+        val desktopShapeText = """
+            LLWearable version 22
+            Desktop Tall Shape
+            Created on desktop viewer
+            	permissions 0
+            	{
+            		base_mask	7fffffff
+            		owner_mask	7fffffff
+            		group_mask	00000000
+            		everyone_mask	00000000
+            		next_owner_mask	00082000
+            		creator_id	00000000-0000-0000-0000-000000000000
+            		owner_id	00000000-0000-0000-0000-000000000000
+            		last_owner_id	00000000-0000-0000-0000-000000000000
+            		group_id	00000000-0000-0000-0000-000000000000
+            	}
+            	sale_info	0
+            	{
+            		sale_type	not
+            		sale_price	10
+            	}
+            type 0
+            parameters 3
+            33 1.5
+            36 -1.2
+            37 2.2
+            textures 1
+            0 ${Messages.NULL_UUID}
+        """.trimIndent()
+
+        val http = buildMockHttp(
+            calls = calls,
+            includeUpdateCap = true,
+            assets = mapOf("bodypart_id=$shapeAssetId" to desktopShapeText.toByteArray(Charsets.UTF_8)),
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            session.connect(buildLogin(sim))
+            assertTrue(waitUntil { session.capabilities.value["ViewerAsset"] != null })
+            sendAgentWearablesUpdate(
+                sim,
+                listOf(WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId, "Desktop Tall Shape")),
+            )
+            assertTrue(waitUntil { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId == shapeAssetId })
+
+            val loaded = session.fetchWornWearable(WearableType.SHAPE)
+            assertNotNull(loaded)
+            assertEquals("Created on desktop viewer", loaded!!.description)
+            assertEquals(Messages.NULL_UUID, loaded.textures[0])
+
+            val expectedHeightNorm = VisualParams.wearableFloatToNormalized(heightSpec, 1.5f)
+            val expectedShoulderNorm = VisualParams.wearableFloatToNormalized(shoulderSpec, -1.2f)
+            val expectedHipNorm = VisualParams.wearableFloatToNormalized(hipSpec, 2.2f)
+            assertTrue("Height normalized must not be clamped to 1.0", expectedHeightNorm in 0.8f..0.95f)
+            assertTrue("Shoulders normalized must not be clamped to 0.0", expectedShoulderNorm in 0.1f..0.3f)
+            assertTrue("Hip Width normalized must not be clamped to 1.0", expectedHipNorm in 0.8f..0.95f)
+
+            assertEquals(expectedHeightNorm, loaded.readSliderNormalized(heightSpec), 1e-4f)
+            assertEquals(expectedShoulderNorm, loaded.readSliderNormalized(shoulderSpec), 1e-4f)
+            assertEquals(expectedHipNorm, loaded.readSliderNormalized(hipSpec), 1e-4f)
+
+            val applied = loaded.applyToVisualParams(VisualParams.defaultParams())
+            assertEquals(expectedHeightNorm, VisualParams.readSlider(applied, heightSpec), 0.01f)
+            assertEquals(expectedShoulderNorm, VisualParams.readSlider(applied, shoulderSpec), 0.01f)
+            assertEquals(expectedHipNorm, VisualParams.readSlider(applied, hipSpec), 0.01f)
         } finally {
             session.logout()
             scope.cancel()

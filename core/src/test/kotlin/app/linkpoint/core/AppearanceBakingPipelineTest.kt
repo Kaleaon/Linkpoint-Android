@@ -2,7 +2,6 @@ package app.linkpoint.core
 
 import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.appearance.BakedTextureLayer
-import app.linkpoint.core.appearance.WearableAssetParser
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kImage
@@ -28,6 +27,7 @@ import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
@@ -517,14 +517,15 @@ class AppearanceBakingPipelineTest {
             Red Legacy Shirt
             type 4
             parameters 0
-            textures 1
+            textures 2
             ${AvatarTextureSlots.UPPER_SHIRT} $shirtTexId
+            ${AvatarTextureSlots.LOWER_PANTS} ${Messages.NULL_UUID}
         """.trimIndent().toByteArray()
 
-        // Verify parser extracts wearable texture slot AvatarTextureSlots.UPPER_SHIRT
-        val parsedWearable = WearableAssetParser.parse(shirtWearableText)
-        assertNotNull(parsedWearable)
-        assertEquals(shirtTexId, parsedWearable!!.textures[AvatarTextureSlots.UPPER_SHIRT])
+        // Verify canonical parser extracts wearable texture slots including NULL_UUID
+        val parsedWearable = LLWearable.parse(shirtWearableText)
+        assertEquals(shirtTexId, parsedWearable.textures[AvatarTextureSlots.UPPER_SHIRT])
+        assertEquals(Messages.NULL_UUID, parsedWearable.textures[AvatarTextureSlots.LOWER_PANTS])
 
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {

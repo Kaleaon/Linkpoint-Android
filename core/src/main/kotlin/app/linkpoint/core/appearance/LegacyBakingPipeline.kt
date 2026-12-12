@@ -8,7 +8,10 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.WearablePermissions
+import app.linkpoint.core.scene.WearableSaleInfo
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.UUID
@@ -96,132 +99,43 @@ enum class BakedTextureLayer(
 }
 
 /** Parsed fields from a Second Life `LLWearable` text asset (`assetType` 5 or 13). */
+@Deprecated("Use LLWearable directly", ReplaceWith("LLWearable", "app.linkpoint.core.scene.LLWearable"))
 data class ParsedWearableAsset(
     val name: String,
     val wearableTypeCode: Int,
     val parameters: Map<Int, Float>,
     val textures: Map<Int, UUID>,
-    val version: Int = 22,
+    val version: Int = LLWearable.FORMAT_VERSION,
     val permissionsBlock: String? = null,
     val saleInfoBlock: String? = null,
+    internal val canonical: LLWearable? = null,
 )
 
-/** Parser for Second Life / OpenSim `LLWearable` UTF-8 asset files. */
+/** Deprecated wrapper delegating `LLWearable` parsing directly to [LLWearable.parse]. */
+@Suppress("DEPRECATION")
+@Deprecated("Use LLWearable.parse directly", ReplaceWith("LLWearable", "app.linkpoint.core.scene.LLWearable"))
 object WearableAssetParser {
-    fun parse(bytes: ByteArray): ParsedWearableAsset? = parse(bytes.toString(Charsets.UTF_8))
+    fun parse(bytes: ByteArray): ParsedWearableAsset? = runCatching { LLWearable.parse(bytes) }.getOrNull()?.toParsed()
 
-    fun parse(text: String): ParsedWearableAsset? {
-        val rawLines = text.lineSequence().toList()
-        val lines = rawLines.map { it.trim() }.filter { it.isNotEmpty() }
-        if (lines.isEmpty() || !lines[0].startsWith("LLWearable", ignoreCase = true)) return null
-        val version = Regex("""version\s+(\d+)""", RegexOption.IGNORE_CASE)
-            .find(lines[0])?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 22
-        val name = lines.getOrNull(1).orEmpty()
-        var typeCode = -1
-        val params = LinkedHashMap<Int, Float>()
-        val textures = LinkedHashMap<Int, UUID>()
-        var permissionsBlock: String? = null
-        var saleInfoBlock: String? = null
-        var i = 2
-        while (i < lines.size) {
-            val line = lines[i]
-            when {
-                line.startsWith("permissions") -> {
-                    val block = StringBuilder(line)
-                    i++
-                    if (i < lines.size && lines[i] == "{") {
-                        block.append('\n').append("\t{")
-                        i++
-                        while (i < lines.size && lines[i] != "}") {
-                            block.append('\n').append("\t\t").append(lines[i])
-                            i++
-                        }
-                        if (i < lines.size && lines[i] == "}") {
-                            block.append('\n').append("\t}")
-                            i++
-                        }
-                    }
-                    permissionsBlock = block.toString()
-                }
+    fun parse(text: String): ParsedWearableAsset? = runCatching { LLWearable.parse(text) }.getOrNull()?.toParsed()
 
-                line.startsWith("sale_info") -> {
-                    val block = StringBuilder(line)
-                    i++
-                    if (i < lines.size && lines[i] == "{") {
-                        block.append('\n').append("\t{")
-                        i++
-                        while (i < lines.size && lines[i] != "}") {
-                            block.append('\n').append("\t\t").append(lines[i])
-                            i++
-                        }
-                        if (i < lines.size && lines[i] == "}") {
-                            block.append('\n').append("\t}")
-                            i++
-                        }
-                    }
-                    saleInfoBlock = block.toString()
-                }
-
-                line.startsWith("type ") -> {
-                    typeCode = line.substringAfter("type ").trim().toIntOrNull() ?: -1
-                    i++
-                }
-
-                line.startsWith("parameters ") -> {
-                    val count = line.substringAfter("parameters ").trim().toIntOrNull() ?: 0
-                    i++
-                    var read = 0
-                    while (i < lines.size && read < count) {
-                        val parts = lines[i].split(Regex("\\s+"))
-                        if (parts.size >= 2) {
-                            val id = parts[0].toIntOrNull()
-                            val value = parts[1].toFloatOrNull()
-                            if (id != null && value != null) params[id] = value
-                        }
-                        i++
-                        read++
-                    }
-                }
-
-                line.startsWith("textures ") -> {
-                    val count = line.substringAfter("textures ").trim().toIntOrNull() ?: 0
-                    i++
-                    var read = 0
-                    while (i < lines.size && read < count) {
-                        val parts = lines[i].split(Regex("\\s+"))
-                        if (parts.size >= 2) {
-                            val teIndex = parts[0].toIntOrNull()
-                            val uuid = runCatching { UUID.fromString(parts[1]) }.getOrNull()
-                            if (teIndex != null && uuid != null && uuid != Messages.NULL_UUID) {
-                                textures[teIndex] = uuid
-                            }
-                        }
-                        i++
-                        read++
-                    }
-                }
-
-                else -> i++
-            }
-        }
-        return ParsedWearableAsset(
-            name = name,
-            wearableTypeCode = typeCode,
-            parameters = params,
-            textures = textures,
-            version = version,
-            permissionsBlock = permissionsBlock,
-            saleInfoBlock = saleInfoBlock,
-        )
-    }
+    private fun LLWearable.toParsed(): ParsedWearableAsset = ParsedWearableAsset(
+        name = name,
+        wearableTypeCode = typeCode,
+        parameters = parameters,
+        textures = textures,
+        version = version,
+        permissionsBlock = formatPermissionsBlock(),
+        saleInfoBlock = formatSaleInfoBlock(),
+        canonical = this,
+    )
 }
 
 /**
- * Serializer for Second Life / OpenSim `LLWearable` Shape assets (`type 0`).
- *
- * Writes `VisualParams.EDITABLE_SLIDERS` into a valid `LLWearable version 22` text payload while
- * preserving existing wearable metadata, permissions, sale info, textures, and unedited parameters.
+ * Deprecated wrapper delegating `LLWearable` Shape serialization directly to [LLWearable].
  */
+@Suppress("DEPRECATION")
+@Deprecated("Use LLWearable.withVisualParams and LLWearable.serialize directly", ReplaceWith("LLWearable", "app.linkpoint.core.scene.LLWearable"))
 object WearableAssetSerializer {
     fun serializeShapeToString(
         visualParams: ByteArray,
@@ -230,60 +144,28 @@ object WearableAssetSerializer {
         ownerId: UUID = Messages.NULL_UUID,
         creatorId: UUID = Messages.NULL_UUID,
     ): String {
-        val version = existingAsset?.version ?: 22
         val effectiveName = (name?.takeIf { it.isNotBlank() } ?: existingAsset?.name?.takeIf { it.isNotBlank() } ?: "My Shape")
             .replace('\r', ' ')
             .replace('\n', ' ')
             .trim()
             .take(63)
-        val mergedParams = LinkedHashMap<Int, Float>()
-        if (existingAsset != null) {
-            mergedParams.putAll(existingAsset.parameters)
-        }
-        for (spec in app.linkpoint.core.scene.VisualParams.EDITABLE_SLIDERS) {
-            mergedParams[spec.id] = app.linkpoint.core.scene.VisualParams.readSlider(visualParams, spec)
-        }
-        val sortedParams = mergedParams.entries.sortedBy { it.key }
-        val sortedTextures = existingAsset?.textures?.entries?.sortedBy { it.key }.orEmpty()
-
-        val permissionsBlock = existingAsset?.permissionsBlock ?: buildString {
-            append("\tpermissions 0\n")
-            append("\t{\n")
-            append("\t\tbase_mask\t7fffffff\n")
-            append("\t\towner_mask\t7fffffff\n")
-            append("\t\tgroup_mask\t00000000\n")
-            append("\t\teveryone_mask\t00000000\n")
-            append("\t\tnext_owner_mask\t00082000\n")
-            append("\t\tcreator_id\t").append(creatorId).append('\n')
-            append("\t\towner_id\t").append(ownerId).append('\n')
-            append("\t\tlast_owner_id\t").append(Messages.NULL_UUID).append('\n')
-            append("\t\tgroup_id\t").append(Messages.NULL_UUID).append('\n')
-            append("\t}")
-        }
-        val saleInfoBlock = existingAsset?.saleInfoBlock ?: buildString {
-            append("\tsale_info\t0\n")
-            append("\t{\n")
-            append("\t\tsale_type\tnot\n")
-            append("\t\tsale_price\t10\n")
-            append("\t}")
-        }
-
-        return buildString {
-            append("LLWearable version ").append(version).append('\n')
-            append(effectiveName).append('\n')
-            append('\n')
-            append(permissionsBlock).append('\n')
-            append(saleInfoBlock).append('\n')
-            append("type ").append(WearableType.SHAPE.code).append('\n')
-            append("parameters ").append(sortedParams.size).append('\n')
-            for ((paramId, paramValue) in sortedParams) {
-                append(paramId).append(' ').append(String.format(java.util.Locale.US, "%.4f", paramValue)).append('\n')
-            }
-            append("textures ").append(sortedTextures.size).append('\n')
-            for ((teIndex, texId) in sortedTextures) {
-                append(teIndex).append(' ').append(texId).append('\n')
-            }
-        }
+        val base = existingAsset?.canonical?.copy(
+            name = effectiveName,
+            typeCode = WearableType.SHAPE.code,
+        ) ?: LLWearable(
+            version = LLWearable.FORMAT_VERSION,
+            name = effectiveName,
+            description = "",
+            permissions = WearablePermissions(
+                creatorId = creatorId,
+                ownerId = ownerId,
+            ),
+            saleInfo = WearableSaleInfo(),
+            typeCode = WearableType.SHAPE.code,
+            parameters = existingAsset?.parameters.orEmpty(),
+            textures = existingAsset?.textures.orEmpty(),
+        )
+        return base.withVisualParams(visualParams).serialize()
     }
 
     fun serializeShape(

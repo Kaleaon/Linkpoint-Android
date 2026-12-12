@@ -4,9 +4,6 @@ import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.appearance.LegacyBakeHasher
-import app.linkpoint.core.appearance.ParsedWearableAsset
-import app.linkpoint.core.appearance.WearableAssetParser
-import app.linkpoint.core.appearance.WearableAssetSerializer
 import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.env.EnvironmentSelection
@@ -40,9 +37,6 @@ import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
-import app.linkpoint.core.scene.LLWearableAsset
-import app.linkpoint.core.scene.LLWearableCodec
-import app.linkpoint.core.scene.LLWearablePermissions
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaEntry
@@ -62,6 +56,8 @@ import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.core.scene.WaterPrimSettings
 import app.linkpoint.core.scene.WaterPrimTracker
+import app.linkpoint.core.scene.WearablePermissions
+import app.linkpoint.core.scene.WearableSaleInfo
 import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainDecoder
@@ -8032,7 +8028,11 @@ class ViewerSession(
             http.get(url, mapOf("Accept" to "application/octet-stream"), 15_000)
         }.getOrNull() ?: return emptyMap()
         if (!resp.ok || resp.body.isEmpty()) return emptyMap()
-        return WearableAssetParser.parse(resp.body)?.textures.orEmpty()
+        return runCatching { LLWearable.parse(resp.body) }
+            .getOrNull()
+            ?.textures
+            ?.filterValues { it != Messages.NULL_UUID }
+            .orEmpty()
     }
 
     private suspend fun fetchRawTextureBytes(textureCap: String, textureId: UUID): ByteArray? {
@@ -8998,7 +8998,7 @@ class ViewerSession(
         return item.canModify
     }
 
-    private suspend fun fetchWearableAsset(assetId: UUID, isBodyPart: Boolean): ParsedWearableAsset? {
+    private suspend fun fetchWearableAsset(assetId: UUID, isBodyPart: Boolean): LLWearable? {
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() } ?: return null
         if (assetId == Messages.NULL_UUID) return null
         val paramName = if (isBodyPart) "bodypart_id" else "clothing_id"
@@ -9012,7 +9012,7 @@ class ViewerSession(
             return null
         }
         if (!resp.ok || resp.body.isEmpty()) return null
-        return WearableAssetParser.parse(resp.body)
+        return runCatching { LLWearable.parse(resp.body) }.getOrNull()
     }
 
     private suspend fun updateAgentInventoryAsset(itemId: UUID, payload: ByteArray): UUID? {
@@ -9143,13 +9143,21 @@ class ViewerSession(
                 baseName
             }.take(63)
 
-            val serializedShape = WearableAssetSerializer.serializeShape(
-                visualParams = visualParams,
+            val baseWearable = existingAsset?.copy(
                 name = targetName,
-                existingAsset = existingAsset,
-                ownerId = agentId,
-                creatorId = if (saveAsNew) agentId else (shapeItem?.creatorId ?: agentId),
+                typeCode = WearableType.SHAPE.code,
+            ) ?: LLWearable(
+                version = LLWearable.FORMAT_VERSION,
+                name = targetName,
+                description = "",
+                permissions = WearablePermissions(
+                    creatorId = if (saveAsNew) agentId else (shapeItem?.creatorId ?: agentId),
+                    ownerId = agentId,
+                ),
+                saleInfo = WearableSaleInfo(),
+                typeCode = WearableType.SHAPE.code,
             )
+            val serializedShape = baseWearable.withVisualParams(visualParams).serializeBytes()
 
             val updateCap = _capabilities.value["UpdateAgentInventory"]?.takeIf { it.isNotBlank() }
             val newFileCap = _capabilities.value["NewFileAgentInventory"]?.takeIf { it.isNotBlank() }
@@ -9356,8 +9364,8 @@ class ViewerSession(
     /** True when a worn shape is present and the owner has modify rights (`PERM_MODIFY`). */
     fun canModifyWornShape(): Boolean {
         val item = wornShapeItem() ?: return false
-        return (item.ownerMask and LLWearablePermissions.PERM_MODIFY) != 0L &&
-            (item.baseMask and LLWearablePermissions.PERM_MODIFY) != 0L
+        return (item.ownerMask and WearablePermissions.PERM_MODIFY) != 0L &&
+            (item.baseMask and WearablePermissions.PERM_MODIFY) != 0L
     }
 
     /** Check RLVa restrictions governing shape edits and replacement. */
@@ -9372,7 +9380,7 @@ class ViewerSession(
      * Fetch and parse the currently worn `WearableType.SHAPE` asset via the region's `ViewerAsset`
      * capability (`?bodypart_id=<assetId>`), returning null when unavailable or unparseable.
      */
-    suspend fun fetchWornShapeAsset(): LLWearableAsset? {
+    suspend fun fetchWornShapeAsset(): LLWearable? {
         val worn = _wornWearables.value[WearableType.SHAPE]?.lastOrNull() ?: return null
         val assetId = worn.assetId.takeUnless { it == Messages.NULL_UUID }
             ?: wornShapeItem()?.assetId?.takeUnless { it == Messages.NULL_UUID }
@@ -9395,7 +9403,7 @@ class ViewerSession(
             r.body
         }
         return try {
-            LLWearableCodec.parse(bytes)
+            LLWearable.parse(bytes)
         } catch (_: Exception) {
             null
         }
@@ -9534,11 +9542,10 @@ class ViewerSession(
             return ShapeSaveResult.NotModifiable("The currently worn shape is no-modify. Use Save As to create an editable copy.")
         }
         return try {
-            val existingAsset = fetchWornShapeAsset() ?: LLWearableAsset(
+            val existingAsset = fetchWornShapeAsset() ?: LLWearable(
                 name = wornItem.name.ifBlank { "Body Shape" },
                 description = wornItem.description,
-                wearableType = WearableType.SHAPE,
-                permissions = LLWearablePermissions(
+                permissions = WearablePermissions(
                     baseMask = wornItem.baseMask,
                     ownerMask = wornItem.ownerMask,
                     groupMask = wornItem.groupMask,
@@ -9549,9 +9556,10 @@ class ViewerSession(
                     lastOwnerId = wornItem.lastOwnerId,
                     groupId = wornItem.groupId,
                 ),
+                typeCode = WearableType.SHAPE.code,
             )
-            val updatedAsset = LLWearableCodec.applyVisualParams(existingAsset, visualParams)
-            val payload = LLWearableCodec.serialize(updatedAsset)
+            val updatedAsset = existingAsset.withVisualParams(visualParams)
+            val payload = updatedAsset.serializeBytes()
             val (newAssetId, usedFallback) = uploadWearableAsset(wornItem, payload)
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put("wearable_$newAssetId", payload)
@@ -9607,26 +9615,26 @@ class ViewerSession(
         return try {
             val previousShapeId = _wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId
             val existingAsset = fetchWornShapeAsset()
-            val baseAsset = LLWearableAsset(
+            val baseAsset = LLWearable(
                 name = cleanName,
                 description = cleanDesc,
-                wearableType = WearableType.SHAPE,
-                permissions = LLWearablePermissions(
-                    baseMask = LLWearablePermissions.PERM_ALL,
-                    ownerMask = LLWearablePermissions.PERM_ALL,
+                permissions = WearablePermissions(
+                    baseMask = WearablePermissions.PERM_ALL,
+                    ownerMask = WearablePermissions.PERM_ALL,
                     groupMask = 0L,
                     everyoneMask = 0L,
-                    nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+                    nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
                     creatorId = agentId,
                     ownerId = agentId,
                     lastOwnerId = Messages.NULL_UUID,
                     groupId = Messages.NULL_UUID,
                 ),
+                typeCode = WearableType.SHAPE.code,
                 parameters = existingAsset?.parameters.orEmpty(),
                 textures = existingAsset?.textures.orEmpty(),
             )
-            val updatedAsset = LLWearableCodec.applyVisualParams(baseAsset, visualParams)
-            val payload = LLWearableCodec.serialize(updatedAsset)
+            val updatedAsset = baseAsset.withVisualParams(visualParams)
+            val payload = updatedAsset.serializeBytes()
 
             val beforeIds = _inventory.value.items[targetFolder].orEmpty().map { it.id }.toSet()
             val txId = UUID.randomUUID()
@@ -9636,7 +9644,7 @@ class ViewerSession(
                     sessionId = sessionId,
                     folderId = targetFolder,
                     transactionId = txId,
-                    nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+                    nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
                     assetType = 13,
                     invType = 18,
                     wearableType = WearableType.SHAPE.code,
@@ -9676,9 +9684,9 @@ class ViewerSession(
                 flags = WearableType.SHAPE.code,
                 creatorId = agentId,
                 ownerId = agentId,
-                baseMask = LLWearablePermissions.PERM_ALL,
-                ownerMask = LLWearablePermissions.PERM_ALL,
-                nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+                baseMask = WearablePermissions.PERM_ALL,
+                ownerMask = WearablePermissions.PERM_ALL,
+                nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
             ).also { fallback ->
                 _inventory.update { st ->
                     val cur = st.items[targetFolder].orEmpty()
