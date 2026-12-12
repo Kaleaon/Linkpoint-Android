@@ -2,10 +2,12 @@ name: OpenSim Live Tests
 
 # Dedicated path-aware OpenSim 0.9.3.0 live protocol verification workflow.
 #
-# - Pull requests and pushes to main run the two-region OpenSim suite when
-#   changes touch core/, mockgrid/, tools/opensim/, Gradle build configs, or
-#   this workflow file. UI-only (app/) and docs-only PRs skip simulator boot
-#   while still reporting a passing status via the always-running gate job.
+# - Pull requests and merge queue runs (`merge_group`) run the two-region
+#   OpenSim suite when changes touch core/, mockgrid/, tools/opensim/, Gradle
+#   build configs, or this workflow file. UI-only (app/) and docs-only PRs skip
+#   simulator boot while still reporting a passing status via the always-running
+#   gate job (`OpenSim Live Gate`), which is enforced on `main` via branch
+#   protection.
 # - Nightly schedules and manual dispatches with big_oar=true also run
 #   tools/opensim/live.py --big against the cached 770 MB real-world OAR.
 # - SecondLifeLiveTest is intentionally excluded so untrusted forks can never
@@ -14,8 +16,6 @@ name: OpenSim Live Tests
 on:
   pull_request:
   merge_group:
-  push:
-    branches: [main]
   schedule:
     - cron: '0 4 * * *'
   workflow_dispatch:
@@ -42,7 +42,7 @@ jobs:
       big_oar: ${{ steps.filter.outputs.big_oar }}
     steps:
       - name: Check out repository for change detection
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'push'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
@@ -54,8 +54,6 @@ jobs:
           INPUT_BIG_OAR: ${{ inputs.big_oar }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          PUSH_BEFORE_SHA: ${{ github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
         run: |
           if [ "$EVENT_NAME" = "schedule" ]; then
             echo "Scheduled nightly run: enabling OpenSim live tests with --big."
@@ -84,8 +82,8 @@ jobs:
             BASE_SHA="$MERGE_GROUP_BASE_SHA"
             TARGET_REF="HEAD"
           else
-            BASE_SHA="$PUSH_BEFORE_SHA"
-            TARGET_REF="$HEAD_SHA"
+            BASE_SHA=""
+            TARGET_REF="HEAD"
           fi
 
           if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
