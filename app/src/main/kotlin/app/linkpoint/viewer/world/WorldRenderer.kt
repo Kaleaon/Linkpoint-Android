@@ -151,6 +151,8 @@ class WorldRenderer(
     private val predictivePreloader: PredictiveTexturePreloader = PredictiveTexturePreloader(),
     private val sharedPool: SharedRenderResourcePool = SharedRenderResourcePool(),
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
+    preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
+    deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
 ) :
     WorldRenderEngine, SurfaceHolder.Callback, Choreographer.FrameCallback {
 
@@ -181,7 +183,12 @@ class WorldRenderer(
     )
     private var lastBackgroundWarmupNanos: Long = 0L
     private var lastRetiredReclaimNanos: Long = 0L
-    private val materials = Materials(engine, context)
+    private val materials = Materials(
+        engine = engine,
+        context = context,
+        preloadedCorePayloads = preloadedCorePayloads,
+        deferOptionalMaterials = deferOptionalMaterials,
+    )
     private val gpuTextures = GpuTextures(engine, textureFetcher, sharedPool)
     private val textureFetcherRef = textureFetcher
     val lighting = Lighting()
@@ -300,9 +307,22 @@ class WorldRenderer(
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
 
     private var lastLightRegionHandle = 0L
-    private val primCache = HashMap<PrimCacheKey, List<GpuFace>>()
-    private val meshCache = HashMap<MeshCacheKey, List<GpuFace>>()
-    private val sculptCache = HashMap<String, List<GpuFace>>()
+    private val pendingTrim = PendingTrimSignal()
+    private val primCache = BoundedGpuGeometryCache<PrimCacheKey, GpuFace>(
+        maxEntries = MAX_PRIM_CACHE_ENTRIES,
+        maxEstimatedBytes = MAX_PRIM_CACHE_BYTES,
+        estimateFaceBytes = GpuFace::estimatedGpuBytes,
+    )
+    private val meshCache = BoundedGpuGeometryCache<MeshCacheKey, GpuFace>(
+        maxEntries = MAX_MESH_CACHE_ENTRIES,
+        maxEstimatedBytes = MAX_MESH_CACHE_BYTES,
+        estimateFaceBytes = GpuFace::estimatedGpuBytes,
+    )
+    private val sculptCache = BoundedGpuGeometryCache<String, GpuFace>(
+        maxEntries = MAX_SCULPT_CACHE_ENTRIES,
+        maxEstimatedBytes = MAX_SCULPT_CACHE_BYTES,
+        estimateFaceBytes = GpuFace::estimatedGpuBytes,
+    )
     private val emitters = HashMap<Long, Pair<Int, ParticleEmitter>>()
     private val tm get() = engine.transformManager
     private val rm get() = engine.renderableManager
@@ -347,8 +367,45 @@ class WorldRenderer(
      * targets; the pass render itself is unavoidable — each eye needs
      * its own behind-water scene.
      */
-    private val refractionPassLeft = RefractionPass(engine, scene, camera)
-    private val refractionPassRight = RefractionPass(engine, scene, camera)
+    private var refractionPassLeft: RefractionPass? = null
+    private var refractionPassRight: RefractionPass? = null
+
+    private fun ensureStereoRefractionPasses(): Pair<RefractionPass, RefractionPass> {
+        val left = refractionPassLeft ?: RefractionPass(engine, scene, camera).also { refractionPassLeft = it }
+        val right = refractionPassRight ?: RefractionPass(engine, scene, camera).also { refractionPassRight = it }
+        return left to right
+    }
+
+    /**
+     * Attach a background-prepared optional material on the Filament main thread.
+     * Safe to invoke after [destroy] (no-op).
+     */
+    internal fun attachOptionalMaterial(name: String, payload: PreparedMaterialPayload): Boolean {
+        if (destroyed) return false
+        val attached = materials.attachOptionalMaterial(name, payload)
+        if (!attached) return false
+        when (name) {
+            "prim_lit_skinned", "prim_lit_skinned_mask", "prim_unlit_skinned" -> {
+                forceSync = true
+            }
+            "beacon" -> {
+                if (beaconEntity != 0 && !beaconUsesCustomFilamat) {
+                    val customMi = materials.createBeaconInstance(0.15f, 0.92f, 1.0f, 0.78f)
+                    if (customMi != null) {
+                        val ri = rm.getInstance(beaconEntity)
+                        if (ri != 0) {
+                            rm.setMaterialInstanceAt(ri, 0, customMi)
+                            beaconMaterial = customMi
+                            beaconUsesCustomFilamat = true
+                        } else {
+                            engine.destroyMaterialInstance(customMi)
+                        }
+                    }
+                }
+            }
+        }
+        return true
+    }
     /** LocalIds whose faces are hidden because the prim is drawn as water (see [syncWaterPrims]). */
     private var waterHiddenLocalIds: Set<Long> = emptySet()
     private val avatarRenderer = AvatarRenderer(engine, animFetcher, sharedPool)
@@ -1181,6 +1238,7 @@ class WorldRenderer(
                     lastAppliedFov = -1.0 // force restore after cubemap capture finishes
                 } else if (stereoPreviewEnabled && viewportWidth >= 2) {
                     // OpenXR-ready stereoscopic side-by-side preview (dual eye pass).
+                    val (leftPass, rightPass) = ensureStereoRefractionPasses()
                     val halfW = viewportWidth / 2
                     val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
                     val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
@@ -1192,8 +1250,8 @@ class WorldRenderer(
                     camera.setProjection(fovDegrees.toDouble(), stereoAspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
                     if (stereoRefractionWidth != viewportWidth || stereoRefractionHeight != viewportHeight) {
                         bindWaterRefractionMap(null)
-                        refractionPassLeft.resize(halfW, viewportHeight)
-                        refractionPassRight.resize(viewportWidth - halfW, viewportHeight)
+                        leftPass.resize(halfW, viewportHeight)
+                        rightPass.resize(viewportWidth - halfW, viewportHeight)
                         stereoRefractionWidth = viewportWidth
                         stereoRefractionHeight = viewportHeight
                     }
@@ -1216,7 +1274,7 @@ class WorldRenderer(
                     val waterPrimBounds = waterPrimRenderer.activeWaterPrimBounds
                     val eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim
                     val runLeftRefraction = runStereoRefractionBase &&
-                        refractionPassLeft.texture != null &&
+                        leftPass.texture != null &&
                         FilamentRenderPolicy.isWaterVisibleInFrustum(
                             pose = leftEye,
                             aspect = stereoAspect.toFloat(),
@@ -1234,14 +1292,14 @@ class WorldRenderer(
                         leftEye.up.x.toDouble(), leftEye.up.y.toDouble(), leftEye.up.z.toDouble(),
                     )
                     if (runLeftRefraction) {
-                        refractionPassLeft.render(renderer)
-                        bindWaterRefractionMap(refractionPassLeft.texture)
+                        leftPass.render(renderer)
+                        bindWaterRefractionMap(leftPass.texture)
                     } else {
                         bindWaterRefractionMap(null)
                     }
                     renderer.render(view)
                     val runRightRefraction = runStereoRefractionBase &&
-                        refractionPassRight.texture != null &&
+                        rightPass.texture != null &&
                         FilamentRenderPolicy.isWaterVisibleInFrustum(
                             pose = rightEye,
                             aspect = stereoAspect.toFloat(),
@@ -1259,8 +1317,8 @@ class WorldRenderer(
                         rightEye.up.x.toDouble(), rightEye.up.y.toDouble(), rightEye.up.z.toDouble(),
                     )
                     if (runRightRefraction) {
-                        refractionPassRight.render(renderer)
-                        bindWaterRefractionMap(refractionPassRight.texture)
+                        rightPass.render(renderer)
+                        bindWaterRefractionMap(rightPass.texture)
                     } else {
                         bindWaterRefractionMap(null)
                     }
@@ -1491,6 +1549,7 @@ class WorldRenderer(
         syncDynamicResolution()
 
         gpuTextures.beginFrame(currentBudget)
+        drainPendingTrim()
         gpuTextures.drainPriorityQueue(currentBudget.maxUploadsPerFrame)
         gpuTextures.pruneMediaTextures(System.currentTimeMillis())
         for (event in session.drainMediaFrames()) {
@@ -1973,6 +2032,7 @@ class WorldRenderer(
             lastRetiredReclaimNanos = now
             reclaimUnusedRetiredMaterials()
         }
+        reclaimRetiredGeometry()
         stats = stats.copy(
             objectsInRegion = session.scene.size,
             drawn = drawn.size,
@@ -2684,8 +2744,12 @@ class WorldRenderer(
     private fun syncLights(dt: Float) {
         val regionHandle = session.region.value?.handle ?: 0L
         if (regionHandle != lastLightRegionHandle) {
+            val previousRegion = lastLightRegionHandle
             lastLightRegionHandle = regionHandle
             lightFader.reset()
+            if (previousRegion != 0L) {
+                evictInactiveCachesOnRegionChange()
+            }
         }
         val cam = Vec3(camPos[0], camPos[1], camPos[2])
         val candidates = ArrayList<LightCandidate>()
@@ -4338,6 +4402,63 @@ class WorldRenderer(
 
     // ---- 3D render diagnostics & tap-to-inspect ------------------------------------------------
 
+    override fun trimMemory(aggressive: Boolean) {
+        if (destroyed) return
+        pendingTrim.request(aggressive)
+    }
+
+    private fun drainPendingTrim() {
+        val aggressive = pendingTrim.consume() ?: return
+        materials.trimCaches(aggressive)
+        reclaimUnusedRetiredMaterials()
+        val activeFaces = collectActiveGpuFaces()
+        primCache.trim(aggressive, activeFaces)
+        meshCache.trim(aggressive, activeFaces)
+        sculptCache.trim(aggressive, activeFaces)
+        primCache.sweepPending(activeFaces) { it.destroy(engine) }
+        meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+        sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+        if (aggressive) {
+            pickingSupport.clearSculptFaceCache()
+        }
+    }
+
+    private fun evictInactiveCachesOnRegionChange() {
+        materials.trimCaches(aggressive = true)
+        reclaimUnusedRetiredMaterials()
+        val activeFaces = collectActiveGpuFaces()
+        primCache.trim(aggressive = true, activeFaces = activeFaces)
+        meshCache.trim(aggressive = true, activeFaces = activeFaces)
+        sculptCache.trim(aggressive = true, activeFaces = activeFaces)
+        primCache.sweepPending(activeFaces) { it.destroy(engine) }
+        meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+        sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+        pickingSupport.clearSculptFaceCache()
+    }
+
+    private fun collectActiveGpuFaces(): Set<GpuFace> {
+        val active: MutableSet<GpuFace> = Collections.newSetFromMap(IdentityHashMap())
+        for (d in drawn.values) {
+            active.addAll(d.faces)
+        }
+        hudRenderer.collectActiveFaces(active)
+        beaconFace?.let { active.add(it) }
+        return active
+    }
+
+    private fun reclaimRetiredGeometry() {
+        if (primCache.pendingRetirementCount == 0 &&
+            meshCache.pendingRetirementCount == 0 &&
+            sculptCache.pendingRetirementCount == 0
+        ) {
+            return
+        }
+        val activeFaces = collectActiveGpuFaces()
+        primCache.sweepPending(activeFaces) { it.destroy(engine) }
+        meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+        sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+    }
+
     private fun reclaimUnusedRetiredMaterials() {
         val activeNativeObjects = HashSet<Long>(drawn.size * 2)
         for (d in drawn.values) {
@@ -4628,8 +4749,9 @@ class WorldRenderer(
         hudRenderer.destroy()
         for (localId in lightEntities.keys.toList()) destroyLightEntity(localId)
         lightFader.reset()
-        for (f in primCache.values.flatten() + meshCache.values.flatten() + sculptCache.values.flatten()) f.destroy(engine)
-        primCache.clear(); meshCache.clear(); sculptCache.clear()
+        primCache.destroyAll { it.destroy(engine) }
+        meshCache.destroyAll { it.destroy(engine) }
+        sculptCache.destroyAll { it.destroy(engine) }
         for ((batch, mi) in particleBatches.values) { batch.destroy(); engine.destroyMaterialInstance(mi) }
         particleBatches.clear()
         particleTextureApplied.clear()
@@ -4651,8 +4773,10 @@ class WorldRenderer(
         appliedColorGrading = null
         waterPrimRenderer.destroy()
         refractionPass.destroy()
-        refractionPassLeft.destroy()
-        refractionPassRight.destroy()
+        refractionPassLeft?.destroy()
+        refractionPassLeft = null
+        refractionPassRight?.destroy()
+        refractionPassRight = null
         ibl.destroy(engine, scene)
         reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
         scene.remove(sunEntity)
@@ -4684,6 +4808,12 @@ class WorldRenderer(
         /** Periodic reclamation sweep interval for retired MaterialInstances no longer bound to any entity. */
         const val RETIRED_RECLAIM_INTERVAL_NS = 5_000_000_000L
         const val RETIRED_RECLAIM_THRESHOLD = 16
+        const val MAX_PRIM_CACHE_ENTRIES = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES
+        const val MAX_PRIM_CACHE_BYTES = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES
+        const val MAX_MESH_CACHE_ENTRIES = BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES
+        const val MAX_MESH_CACHE_BYTES = BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES
+        const val MAX_SCULPT_CACHE_ENTRIES = BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES
+        const val MAX_SCULPT_CACHE_BYTES = BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES
         const val FLAG_OBJECT_SCRIPTED = 0x00000004L
         /** Short single-tap max duration (ms) for 3D viewport & HUD tap detection. */
         const val TAP_MAX_MS = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS

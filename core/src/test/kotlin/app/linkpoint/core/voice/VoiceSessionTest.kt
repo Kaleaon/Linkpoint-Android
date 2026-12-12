@@ -831,19 +831,106 @@ class VoiceSessionTest {
         assertFalse(controller.microphoneMuted.value)
         assertEquals(true, peer.micEnabled)
 
-        // Inbound moderator mute sets microphoneMuted StateFlow to true and cuts mic.
+        // Inbound moderator mute sets microphoneMuted + selfModeratorMuted StateFlows to true and cuts mic.
         peer.channel.incoming("{\"$self\":{\"j\":{\"p\":true}}}")
         eventually { controller.participants.value[self] }
         peer.channel.incoming("{\"m\":{\"$self\":true}}")
-        eventually { if (controller.microphoneMuted.value) Unit else null }
+        eventually { if (controller.microphoneMuted.value && controller.selfModeratorMuted.value) Unit else null }
         assertEquals(false, peer.micEnabled)
 
-        // Inbound moderator unmute NEVER unmutes the local mic.
-        peer.channel.incoming("{\"m\":{\"$self\":false}}")
-        delay(100)
+        // While moderator-muted, user unmute attempts remain muted.
+        controller.setMicrophoneMuted(false)
         assertTrue(controller.microphoneMuted.value)
         assertEquals(false, peer.micEnabled)
 
+        // Inbound moderator unmute clears selfModeratorMuted but NEVER auto-unmutes the local mic.
+        peer.channel.incoming("{\"m\":{\"$self\":false}}")
+        eventually { if (!controller.selfModeratorMuted.value) Unit else null }
+        assertTrue(controller.microphoneMuted.value)
+        assertEquals(false, peer.micEnabled)
+
+        // Once moderator unmutes, explicit resident unmute succeeds.
+        controller.setMicrophoneMuted(false)
+        assertFalse(controller.microphoneMuted.value)
+        assertEquals(true, peer.micEnabled)
+
+        controller.leave()
+        assertFalse(controller.hasMicrophoneCapture.value)
+        assertFalse(controller.selfModeratorMuted.value)
+        sc.cancel()
+    }
+
+    @Test fun listenOnlyJoinGuardsUnmuteAndRejoinWithCaptureEnablesMic() = runBlocking {
+        val http = modHttp()
+        val engine = FakeEngine()
+        var captureAvailable = false
+        engine.configure = { peer -> peer.micCaptureAttached = captureAvailable }
+        val sc = scope()
+        val controller = VoiceController(http, sc) { modCaps }.apply {
+            this.engine = engine
+        }
+
+        // Joining without microphone capture forces listen-only muted state.
+        controller.joinLocal()
+        val listenOnlyPeer = engine.peers.single()
+        assertFalse(controller.hasMicrophoneCapture.value)
+        assertTrue(controller.microphoneMuted.value)
+        assertEquals(false, listenOnlyPeer.micEnabled)
+
+        // Attempting to unmute while listen-only must not flip UI state or enable the missing track.
+        controller.setMicrophoneMuted(false)
+        assertTrue(controller.microphoneMuted.value)
+        assertEquals(false, listenOnlyPeer.micEnabled)
+
+        // After RECORD_AUDIO is granted, leaving + unmuting + rejoining negotiates a live capture track.
+        captureAvailable = true
+        controller.leave()
+        controller.setMicrophoneMuted(false)
+        controller.joinLocal()
+        val sendRecvPeer = engine.peers.last()
+        assertTrue(controller.hasMicrophoneCapture.value)
+        assertFalse(controller.microphoneMuted.value)
+        assertEquals(true, sendRecvPeer.micEnabled)
+
+        controller.leave()
+        assertFalse(controller.hasMicrophoneCapture.value)
+        sc.cancel()
+    }
+
+    @Test fun multiagentSessionsSkipSpatialFrames() = runBlocking {
+        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val s = session(http, engine, sc)
+        s.join(VoiceChannelSpec.Multiagent("chan-1", "cred-1"), primary = true, availability = VoiceAvailability.WebRtc)
+        val channel = engine.peers.single().channel
+        channel.open()
+        eventually { channel.sent.firstOrNull { it == "{\"j\":{\"p\":true}}" } }
+
+        val pos = SlData.GlobalPos(100, 200, 300)
+        val heading = SlData.Heading.IDENTITY
+        s.updateSpatial(pos, heading, pos, heading)
+        delay(80)
+        assertTrue(channel.sent.none { it.startsWith("{\"sp\":") })
+        s.leave(); sc.cancel()
+    }
+
+    @Test fun controllerAppliesLiveVoiceProcessingUpdatesMidCall() = runBlocking {
+        val http = modHttp(); val engine = FakeEngine(); val sc = scope()
+        var currentSettings = VoiceProcessingSettings.DEFAULT
+        val controller = VoiceController(http, sc) { modCaps }.apply {
+            this.engine = engine
+            this.voiceProcessingSettings = { currentSettings }
+        }
+        controller.joinLocal()
+        assertEquals(listOf(VoiceProcessingSettings.DEFAULT), engine.appliedProcessing)
+
+        val updated = VoiceProcessingSettings(
+            echoCancellation = false,
+            automaticGainControl = false,
+            noiseSuppressionLevel = VoiceProcessingSettings.NS_NONE,
+        )
+        currentSettings = updated
+        controller.applyVoiceProcessing(updated)
+        assertEquals(listOf(VoiceProcessingSettings.DEFAULT, updated), engine.appliedProcessing)
         controller.leave(); sc.cancel()
     }
 

@@ -56,6 +56,7 @@ import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.BuildConfig
@@ -211,6 +212,7 @@ fun LoginScreen(host: ViewerHost) {
     val ui by host.loginUi.collectAsState()
     val localGridStatus by LocalGridRuntime.status.collectAsState()
     val disconnectNotice by host.lastDisconnectNotice.collectAsState()
+    val autoReconnectState by host.autoReconnectState.collectAsState()
     val paletteKey by host.palette.collectAsState()
     val layoutKey by host.layout.collectAsState()
     val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsState()
@@ -722,6 +724,59 @@ fun LoginScreen(host: ViewerHost) {
 
             val requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(grid.key)
             val effectiveTosAccepted = !requiresTos || tosAccepted
+
+            if (autoReconnectState.isActive) {
+                val reconnectDetail = when (val st = autoReconnectState) {
+                    is AutoReconnectState.WaitingForNetwork ->
+                        stringResource(R.string.error_recovery_waiting_network)
+                    is AutoReconnectState.Scheduled ->
+                        stringResource(R.string.error_recovery_reconnecting_attempt, st.attempt, st.maxAttempts)
+                    is AutoReconnectState.Attempting ->
+                        stringResource(R.string.error_recovery_reconnecting_attempt, st.attempt, st.maxAttempts)
+                    else -> stringResource(R.string.login_auto_reconnecting_title)
+                }
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = cs.secondaryContainer.copy(alpha = 0.6f),
+                    contentColor = cs.onSecondaryContainer,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("login_auto_reconnect_banner"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.login_auto_reconnecting_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        app.linkpoint.viewer.ui.components.LinkpointLoadingState(
+                            modifier = Modifier.fillMaxWidth(),
+                            layout = app.linkpoint.viewer.ui.components.LinkpointLoadingLayout.Inline,
+                            size = 16.dp,
+                            label = reconnectDetail,
+                            contentPadding = PaddingValues(0.dp),
+                            labelColor = cs.onSecondaryContainer,
+                            action = {
+                                ThemedButton(
+                                    onClick = { host.cancelLogin() },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("login_auto_reconnect_cancel"),
+                                    variant = ThemedButtonVariant.TEXT,
+                                ) {
+                                    Text(stringResource(R.string.login_auto_reconnecting_cancel))
+                                }
+                            },
+                        )
+                    }
+                }
+            }
 
             disconnectNotice?.let { notice ->
                 val canReconnect = !working && name.isNotBlank() && (password.isNotEmpty() || localHostingPasswordOptional) && effectiveTosAccepted

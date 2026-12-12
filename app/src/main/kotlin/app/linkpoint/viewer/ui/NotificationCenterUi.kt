@@ -27,8 +27,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -38,6 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -83,6 +86,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
 import app.linkpoint.core.model.MuteType
@@ -330,6 +334,212 @@ fun ScriptCautionModal(
 }
 
 /**
+ * Floating overlay host for live non-modal simulator alerts (`AlertMessage`, `AgentAlertMessage`
+ * with `modal = false`, `MeanCollisionAlert`, and `ImDialog.FROM_TASK_AS_ALERT`).
+ *
+ * Mounted on the root `Box` so toasts float cleanly over the 3D `WorldScreen` without shifting or
+ * resizing the viewport. Capped at 2 simultaneous cards and auto-dismissed after 6 seconds.
+ */
+@Composable
+fun AlertToastHost(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val toasts by host.activeAlertToasts.collectAsState()
+    if (toasts.isEmpty()) return
+    val cs = MaterialTheme.colorScheme
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .widthIn(max = 460.dp)
+            .testTag("alert_toast_host"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        toasts.forEach { item ->
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = cs.surfaceContainer.copy(alpha = 0.95f),
+                contentColor = cs.onSurface,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                tonalElevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = { host.dismissAlertToast(item.id) })
+                    .testTag("alert_toast_card_${item.id}"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, top = 10.dp, end = 6.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Notifications,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(20.dp),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (item.subtitle.isNotBlank()) {
+                            Text(
+                                text = item.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (item.body.isNotBlank()) {
+                            Text(
+                                text = item.body,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = { host.dismissAlertToast(item.id) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("alert_toast_dismiss_${item.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.login_disconnect_dismiss_cd),
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Dedicated blocking modal dialog for urgent simulator alerts (`AgentAlertMessage` with
+ * `modal = true` and `ImDialog.MESSAGE_BOX`). Requires tapping `OK` to dismiss so residents
+ * never miss region restart warnings or estate notices.
+ */
+@Composable
+fun SimulatorAlertModalDialog(
+    host: ViewerHost,
+) {
+    val active by host.activeModalAlert.collectAsState()
+    val item = active ?: return
+    val cs = MaterialTheme.colorScheme
+
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = cs.surfaceContainerHigh,
+            contentColor = cs.onSurface,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+            tonalElevation = 8.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 440.dp)
+                .testTag("simulator_alert_modal_dialog"),
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.primaryContainer.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, cs.primaryContainer.copy(alpha = 0.35f)),
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Notifications,
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                        )
+                        if (item.subtitle.isNotBlank()) {
+                            Text(
+                                text = stringResource(R.string.shell_notification_center_from, item.subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                if (item.body.isNotBlank()) {
+                    Text(
+                        text = item.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp)
+                            .verticalScroll(rememberScrollState())
+                            .testTag("simulator_alert_modal_body"),
+                    )
+                }
+
+                ThemedButton(
+                    onClick = { host.acknowledgeModalAlert(item.id) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("simulator_alert_modal_ok"),
+                ) {
+                    Text(stringResource(R.string.shell_notification_center_ok))
+                }
+            }
+        }
+    }
+}
+
+/**
  * Confirmation modal for `LoadURL` (`Low 194`) and `IM_GOTO_URL` (`28`) links.
  * Displays sender details, full destination host, and full URL, and permits launching
  * only validated `https` or `http` URLs.
@@ -346,7 +556,7 @@ fun LoadUrlCautionModal(
     var launchError by remember(item.id, item.url) { mutableStateOf<String?>(null) }
     var linkCopied by remember(item.id, item.url) { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = host::dismissWebLinkCaution) {
+    Dialog(onDismissRequest = { host.dismissWebLinkCaution(markRead = true) }) {
         Surface(
             shape = MaterialTheme.shapes.large,
             color = cs.surfaceContainerHigh,
@@ -363,15 +573,24 @@ fun LoadUrlCautionModal(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Link,
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(24.dp),
-                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.primaryContainer.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, cs.primaryContainer.copy(alpha = 0.35f)),
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Link,
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.shell_notification_center_open_external_web_link),
@@ -495,7 +714,7 @@ fun LoadUrlCautionModal(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     ThemedButton(
-                        onClick = host::dismissWebLinkCaution,
+                        onClick = { host.dismissWebLinkCaution(markRead = true) },
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -517,7 +736,7 @@ fun LoadUrlCautionModal(
                                 context.startActivity(intent)
                             }.onSuccess {
                                 host.session.markWebLinkOpened(item.id)
-                                host.dismissWebLinkCaution()
+                                host.dismissWebLinkCaution(markRead = false)
                             }.onFailure { err ->
                                 launchError = when (err) {
                                     is ActivityNotFoundException -> "No browser app is available to open this link."
