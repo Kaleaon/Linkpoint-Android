@@ -1597,6 +1597,10 @@ class WorldRenderer(
             minMeters = session.rlva.minCameraDistanceMeters(),
             maxMeters = session.rlva.maxCameraDistanceMeters(),
         )
+        val seatTransform = own?.takeIf { it.parentId != 0L }
+            ?.let { session.scene.get(it.parentId) }
+            ?.let { session.scene.interpolatedWorldTransform(it, now) }
+        cameraRig.updateSitFrame(seatTransform?.first, seatTransform?.second)
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val eyeHeight = avatarRenderer.eyeOffsetZ(own, session.scene, session.isSeated.value)
         lastAvatarEyeHeight = eyeHeight

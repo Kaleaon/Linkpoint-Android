@@ -135,6 +135,16 @@ class MouselookBehaviorTest {
             glesRenderer.contains("avatarEyeHeight = lastAvatarEyeHeight"),
         )
         assertTrue(
+            "WorldRenderer must update sit frame before resolveMono",
+            worldRenderer.indexOf("cameraRig.updateSitFrame(") in 0 until
+                worldRenderer.indexOf("cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)"),
+        )
+        assertTrue(
+            "GlesWorldRenderer must update sit frame before resolveMono",
+            glesRenderer.indexOf("cameraRig.updateSitFrame(") in 0 until
+                glesRenderer.indexOf("cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)"),
+        )
+        assertTrue(
             "WorldScreen TOGGLE_MOUSELOOK must pass host.session.bodyYawRadians",
             worldScreen.contains("renderer.cameraRig.toggleMouselook(host.session.bodyYawRadians)"),
         )

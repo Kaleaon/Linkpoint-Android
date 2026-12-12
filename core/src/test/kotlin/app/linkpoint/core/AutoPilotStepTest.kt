@@ -6,8 +6,10 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +21,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class AutoPilotStepTest {
 
@@ -198,6 +201,96 @@ class AutoPilotStepTest {
                 assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
                 s.logout()
                 assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+            } finally {
+                if (s.state.value != app.linkpoint.core.model.ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun seatedTargetAvatarResolvesWorldPositionForDistanceAutoPilotAndTeleportAndFallsBackToCoarse() = runBlocking {
+        FakeSim().use { sim ->
+            val (s, sc) = connectSession(sim)
+            try {
+                val targetId = UUID.randomUUID()
+                val seatLocalId = 700L
+                val avatarLocalId = 701L
+
+                // Seat prim at (180, 90, 25), target avatar seated at local offset (0, 0, 0.5).
+                s.scene.putForTest(
+                    SimObject(
+                        localId = seatLocalId,
+                        fullId = UUID(7, seatLocalId),
+                        parentId = 0L,
+                        pcode = PCode.PRIM,
+                        position = Vec3(180f, 90f, 25f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                s.scene.putForTest(
+                    SimObject(
+                        localId = avatarLocalId,
+                        fullId = targetId,
+                        parentId = seatLocalId,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(0f, 0f, 0.5f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+
+                // 1. resolveAvatarWorldPosition returns (180, 90, 25.5), not raw local (0, 0, 0.5).
+                val resolved = s.resolveAvatarWorldPosition(targetId)
+                assertEquals(Vec3(180f, 90f, 25.5f), resolved)
+
+                // 2. computeDistanceToAvatar from (170, 90, 25.5) is exactly 10.0m, not ~192m to origin.
+                s.setAgentPositionForTest(Vec3(170f, 90f, 25.5f))
+                val dist = s.computeDistanceToAvatar(targetId)
+                assertEquals(10.0f, dist!!, 1e-3f)
+
+                // 3. stepAutoPilot (Following) steers east (+X, yaw ~ 0 rad) toward (180, 90, 25.5) instead of origin.
+                assertTrue(s.startFollowAvatar(targetId, "Seated Friend"))
+                val following = s.autoPilot.value as AutoPilotState.Following
+                assertEquals(10.0f, following.distanceMeters, 1e-2f)
+                assertEquals(1, s.locomotion.value.forward)
+                assertEquals(0f, s.bodyYawRadians, 0.05f)
+
+                // Moving near (178.5, 90, 25.5) puts us within stopDistance (2.5m) -> stops walking forward.
+                s.setAgentPositionForTest(Vec3(178.5f, 90f, 25.5f))
+                s.stepAutoPilot()
+                assertEquals(0, s.locomotion.value.forward)
+
+                // 4. teleportToAvatar targets ~(178.5, 90, 25.5) (1.5m personal-space offset from (180, 90, 25.5)).
+                s.setAgentPositionForTest(Vec3(170f, 90f, 25.5f))
+                assertTrue(s.teleportToAvatar(targetId))
+                val tpMsg = s.chat.value.lastOrNull { it.text.contains("Teleporting to") }?.text
+                assertTrue("Expected teleport near (178, 90, 25), got: $tpMsg", tpMsg?.contains("(178, 90, 25)") == true)
+
+                // 5. Missing parent prim falls back to _nearby coarse coordinates instead of raw local (0, 0, 0.5).
+                val orphanTargetId = UUID.randomUUID()
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 702L,
+                        fullId = orphanTargetId,
+                        parentId = 9999L, // missing parent
+                        pcode = PCode.AVATAR,
+                        position = Vec3(0f, 0f, 0.5f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                sim.inject(
+                    Outgoing(
+                        Msg.CoarseLocationUpdate,
+                        WireWriter().u8(2).u8(170).u8(90).u8(6).u8(210).u8(120).u8(10)
+                            .u16(0).u16(0xFFFF).u8(2).uuid(sim.agent).uuid(orphanTargetId).toByteArray(),
+                        false,
+                    ),
+                )
+                eventually { s.nearby.value.firstOrNull { it.id == orphanTargetId } }
+                val fallbackPos = s.resolveAvatarWorldPosition(orphanTargetId)
+                assertEquals(Vec3(210f, 120f, 40f), fallbackPos)
             } finally {
                 if (s.state.value != app.linkpoint.core.model.ConnectionState.DISCONNECTED) {
                     s.logout()

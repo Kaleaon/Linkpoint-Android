@@ -23,9 +23,6 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
-import java.util.UUID
-import kotlin.math.PI
-import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +36,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import kotlin.math.PI
+import kotlin.math.sqrt
 
 class AvatarSitHandshakeTest {
 
@@ -426,5 +426,59 @@ class AvatarSitHandshakeTest {
 
         // Null hit falls back to Vec3.ZERO.
         assertEquals(Vec3.ZERO, WorldPicker.localSitOffset(null, store))
+    }
+
+    @Test
+    fun cameraRigRotatesSitCameraOffsetsByLiveSeatWorldFrameForMonoAndStereo() {
+        val rig = CameraRig()
+        val eyeOffset = Vec3(-3.0f, 0.0f, 1.5f)
+        val atOffset = Vec3(1.0f, 0.0f, 0.8f)
+        rig.applySitCamera(eyeOffset, atOffset, forceMouselook = false)
+
+        // Seat at (180, 90, 25) yawed +90 degrees around Z: local +X -> world +Y, local -X -> world -Y.
+        val seatOrigin = Vec3(180f, 90f, 25f)
+        val seatRot = Quat.aroundZ((PI / 2.0).toFloat())
+        val avatarPos = Vec3(180f, 90f, 25.5f)
+        rig.updateSitFrame(seatOrigin, seatRot)
+
+        val mono = rig.resolveMono(avatarPos, avatarEyeHeight = 1.62f)
+        // Expected eye = (180, 90, 25) + rotZ(+90)(-3, 0, 1.5) = (180, 87, 26.5)
+        assertEquals(180f, mono.eye.x, 1e-4f)
+        assertEquals(87f, mono.eye.y, 1e-4f)
+        assertEquals(26.5f, mono.eye.z, 1e-4f)
+        // Expected center = (180, 90, 25) + rotZ(+90)(1, 0, 0.8) = (180, 91, 25.8)
+        assertEquals(180f, mono.center.x, 1e-4f)
+        assertEquals(91f, mono.center.y, 1e-4f)
+        assertEquals(25.8f, mono.center.z, 1e-4f)
+
+        // Stereo eyes must be centered on the rotated mono sit pose and share its forward direction.
+        val (left, right) = rig.resolveStereoEyes(avatarPos, avatarEyeHeight = 1.62f)
+        val midEye = (left.eye + right.eye) * 0.5f
+        assertEquals(mono.eye.x, midEye.x, 1e-4f)
+        assertEquals(mono.eye.y, midEye.y, 1e-4f)
+        assertEquals(mono.eye.z, midEye.z, 1e-4f)
+        val monoFwd = (mono.center - mono.eye).normalized()
+        val leftFwd = (left.center - left.eye).normalized()
+        val rightFwd = (right.center - right.eye).normalized()
+        assertEquals(monoFwd.x, leftFwd.x, 1e-4f)
+        assertEquals(monoFwd.y, leftFwd.y, 1e-4f)
+        assertEquals(monoFwd.z, leftFwd.z, 1e-4f)
+        assertEquals(monoFwd.x, rightFwd.x, 1e-4f)
+        assertEquals(monoFwd.y, rightFwd.y, 1e-4f)
+        assertEquals(monoFwd.z, rightFwd.z, 1e-4f)
+
+        // Clearing the sit frame falls back to avatarPos + identity rotation.
+        rig.updateSitFrame(null, null)
+        val fallback = rig.resolveMono(avatarPos, avatarEyeHeight = 1.62f)
+        assertEquals(avatarPos + eyeOffset, fallback.eye)
+        assertEquals(avatarPos + atOffset, fallback.center)
+
+        // clearSitCamera clears offsets and frame state.
+        rig.updateSitFrame(seatOrigin, seatRot)
+        rig.clearSitCamera()
+        assertNull(rig.sitEyeOffset)
+        assertNull(rig.sitAtOffset)
+        assertNull(rig.sitFrameOrigin)
+        assertNull(rig.sitFrameRotation)
     }
 }
