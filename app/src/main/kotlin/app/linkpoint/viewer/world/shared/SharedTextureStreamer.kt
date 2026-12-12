@@ -63,6 +63,7 @@ class SharedTextureStreamer internal constructor(
     private val readyBytesLock = Any()
     private val readyEntryBytes = HashMap<UUID, Long>()
     private var _readyForGpuBytes: Long = 0L
+
     @Volatile var maxReadyForGpuBytes: Long = DEFAULT_MAX_READY_FOR_GPU_BYTES
     private val tracks = ConcurrentHashMap<UUID, StreamTrack>()
     private val activeIds = ConcurrentHashMap.newKeySet<UUID>()
@@ -446,6 +447,13 @@ class SharedTextureStreamer internal constructor(
     ) {
         submitOffThread {
             val stored = pool.putTexture(req.id, decoded)
+            if (stored.data !== decoded) {
+                if (decoded.isPreviewMip) fetcher.releaseMip(req.id) else fetcher.release(req.id)
+                if (isPrefetch || !decoded.isPreviewMip) {
+                    activeIds.remove(req.id)
+                }
+                return@submitOffThread
+            }
             if (pool.peekTexture(req.id)?.data === decoded) {
                 if (decoded.isPreviewMip) fetcher.releaseMip(req.id) else fetcher.release(req.id)
             }

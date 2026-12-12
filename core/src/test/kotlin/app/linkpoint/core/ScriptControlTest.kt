@@ -1,0 +1,292 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.ScriptControlState
+import app.linkpoint.core.net.AgentControl
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Incoming
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
+
+/**
+ * Script control capture wire protocol (`ScriptControlChange` Low 193, `ForceScriptControlRelease`
+ * Low 192, `AgentControl` bits 28-31) and `ViewerSession` state, locomotion suppression, primary
+ * fire edge transitions, release, and lifecycle cleanup.
+ */
+class ScriptControlTest {
+
+    private fun controlChangeBody(vararg entries: Triple<Boolean, Long, Boolean>): ByteArray {
+        val w = WireWriter().u8(entries.size)
+        for ((take, mask, passOn) in entries) {
+            w.bool(take).u32(mask).bool(passOn)
+        }
+        return w.toByteArray()
+    }
+
+    private fun agentUpdateFlags(body: ByteArray): Long = ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
+
+    // ---- wire protocol & template vectors -------------------------------------------------------
+
+    @Test
+    fun scriptControlWireIdsAndAgentControlBitsMatchMessageTemplate() {
+        // message_template.msg:
+        //   ForceScriptControlRelease Low 192 NotTrusted Unencoded (0xFFFF00C0)
+        //   ScriptControlChange       Low 193 Trusted    Unencoded (0xFFFF00C1)
+        val wire192 = 0xFFFF00C0L.toInt()
+        val wire193 = 0xFFFF00C1L.toInt()
+        assertEquals(wire192, Msg.ForceScriptControlRelease)
+        assertEquals(wire193, Msg.ScriptControlChange)
+
+        // AgentControl bits 28..31 (llagentconstants.h)
+        assertEquals(1L shl 28, AgentControl.LBUTTON_DOWN)
+        assertEquals(1L shl 29, AgentControl.LBUTTON_UP)
+        assertEquals(1L shl 30, AgentControl.ML_LBUTTON_DOWN)
+        assertEquals(1L shl 31, AgentControl.ML_LBUTTON_UP)
+        assertEquals(0x10000000L, AgentControl.LBUTTON_DOWN)
+        assertEquals(0x20000000L, AgentControl.LBUTTON_UP)
+        assertEquals(0x40000000L, AgentControl.ML_LBUTTON_DOWN)
+        assertEquals(0x80000000L, AgentControl.ML_LBUTTON_UP)
+
+        // Packet framing check on literal wire IDs
+        val changePacket = PacketCodec.encode(
+            1,
+            0,
+            wire193,
+            controlChangeBody(Triple(true, AgentControl.AT_POS or AgentControl.ML_LBUTTON_DOWN, false)),
+        )
+        assertArrayEquals(
+            byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0x00, 0xC1.toByte()),
+            changePacket.copyOfRange(6, 10),
+        )
+        val decodedChange = PacketCodec.decode(changePacket)
+        val parsed = Messages.parse(decodedChange.messageId, decodedChange.body) as Incoming.ScriptControlChange
+        assertEquals(1, parsed.entries.size)
+        assertTrue(parsed.entries[0].takeControls)
+        assertEquals(AgentControl.AT_POS or AgentControl.ML_LBUTTON_DOWN, parsed.entries[0].controls)
+        assertFalse(parsed.entries[0].passToAgent)
+
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val release = Messages.forceScriptControlRelease(agentId, sessionId)
+        assertEquals(wire192, release.id)
+        assertTrue(release.reliable)
+        val releasePacket = PacketCodec.encode(2, 0, release.id, release.body)
+        assertArrayEquals(
+            byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0x00, 0xC0.toByte()),
+            releasePacket.copyOfRange(6, 10),
+        )
+        val r = WireReader(release.body)
+        assertEquals(agentId, r.uuid())
+        assertEquals(sessionId, r.uuid())
+        assertEquals(0, r.remaining)
+    }
+
+    @Test
+    fun scriptControlChangeDecodesMultipleEntriesAndRejectsTruncatedBody() {
+        val body = controlChangeBody(
+            Triple(true, AgentControl.AT_POS or AgentControl.AT_NEG, false),
+            Triple(true, AgentControl.ML_LBUTTON_DOWN, true),
+            Triple(false, AgentControl.AT_NEG, false),
+        )
+        val parsed = Messages.parse(Msg.ScriptControlChange, body) as Incoming.ScriptControlChange
+        assertEquals(3, parsed.entries.size)
+        assertEquals(Incoming.ScriptControlChangeEntry(true, AgentControl.AT_POS or AgentControl.AT_NEG, false), parsed.entries[0])
+        assertEquals(Incoming.ScriptControlChangeEntry(true, AgentControl.ML_LBUTTON_DOWN, true), parsed.entries[1])
+        assertEquals(Incoming.ScriptControlChangeEntry(false, AgentControl.AT_NEG, false), parsed.entries[2])
+
+        // Truncated packet returns Incoming.Unhandled instead of crashing.
+        assertTrue(Messages.parse(Msg.ScriptControlChange, byteArrayOf(1, 1, 0, 0)) is Incoming.Unhandled)
+    }
+
+    // ---- session integration --------------------------------------------------------------------
+
+    private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun login(sim: FakeSim) = LoginResult(
+        agentId = sim.agent.toString(),
+        sessionId = UUID.randomUUID().toString(),
+        secureSessionId = "",
+        circuitCode = 99,
+        simIp = "127.0.0.1",
+        simPort = sim.socket.localPort,
+        seedCapability = "",
+        firstName = "Test",
+        lastName = "Resident",
+        regionX = 256000,
+        regionY = 256256,
+        message = "",
+        buddies = emptyList(),
+        inventoryRootId = null,
+        mfaHash = null,
+        raw = emptyMap(),
+    )
+
+    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            f()?.let { return it }
+            delay(25)
+        }
+        throw AssertionError("condition not met in ${timeoutMs}ms")
+    }
+
+    @Test
+    fun scriptControlChangeUpdatesStateSuppressesLocalMovementWhenPassOnFalseAndReleases() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+            assertEquals(ScriptControlState.NONE, s.scriptControls.value)
+
+            // Capture forward + turn left with passOn = false (vehicle steering).
+            val mask = AgentControl.AT_POS or AgentControl.YAW_POS
+            sim.inject(Outgoing(Msg.ScriptControlChange, controlChangeBody(Triple(true, mask, false)), true))
+            val state = eventually { s.scriptControls.value.takeIf { it.hasCapturedControls } }
+            assertEquals(mask, state.capturedMask)
+            assertFalse(state.passOn)
+            assertTrue(state.isBlocked(AgentControl.AT_POS))
+            assertTrue(state.isBlocked(AgentControl.YAW_POS))
+            assertFalse(state.hasButtonCapture)
+
+            // Moving forward + turning left with fast=true sends AT_POS/YAW_POS to simulator for script control(),
+            // while suppressing FAST_AT, TURN_LEFT, and local locomotion AO axes.
+            s.setMovement(forward = 1, strafe = 0, turn = 1, fast = true)
+            val capturedUpdate = eventually {
+                sim.agentUpdates.lastOrNull()?.takeIf {
+                    (agentUpdateFlags(it) and AgentControl.AT_POS != 0L) &&
+                        (agentUpdateFlags(it) and AgentControl.YAW_POS != 0L)
+                }
+            }
+            val flags = agentUpdateFlags(capturedUpdate)
+            assertTrue("Captured forward must not emit FAST_AT when passOn=false", flags and AgentControl.FAST_AT == 0L)
+            assertTrue("Captured yaw must not emit TURN_LEFT when passOn=false", flags and AgentControl.TURN_LEFT == 0L)
+            assertEquals(0, s.locomotion.value.forward)
+            assertEquals(0, s.locomotion.value.turn)
+            assertFalse(s.locomotion.value.isRunning)
+
+            // Releasing controls sends ForceScriptControlRelease, clears state, and logs nearby-chat audit.
+            s.releaseScriptControls()
+            assertEquals(ScriptControlState.NONE, s.scriptControls.value)
+            eventually { sim.received.firstOrNull { it == Msg.ForceScriptControlRelease } }
+            assertTrue(
+                "Expected script release audit entry in chat",
+                s.chat.value.any { it.text.contains("Released all script-captured controls") },
+            )
+
+            // After release, normal movement & fast/turn flags resume immediately.
+            s.setMovement(forward = 1, strafe = 0, turn = 1, fast = true)
+            val restoredUpdate = eventually {
+                sim.agentUpdates.lastOrNull()?.takeIf {
+                    (agentUpdateFlags(it) and AgentControl.FAST_AT != 0L) &&
+                        (agentUpdateFlags(it) and AgentControl.TURN_LEFT != 0L)
+                }
+            }
+            assertTrue(agentUpdateFlags(restoredUpdate) and AgentControl.AT_POS != 0L)
+            assertEquals(1, s.locomotion.value.forward)
+            assertEquals(1, s.locomotion.value.turn)
+            assertTrue(s.locomotion.value.isRunning)
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun primaryFireEmitsEdgeTriggeredLButtonAndMlLButtonDownAndUpTransitions() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+
+            // Non-mouselook primary fire: LBUTTON_DOWN -> LBUTTON_UP -> cleared.
+            s.setMovement(forward = 0, strafe = 0, mouselook = false, primaryFire = true)
+            val downNormal = eventually {
+                sim.agentUpdates.lastOrNull()?.takeIf { agentUpdateFlags(it) and AgentControl.LBUTTON_DOWN != 0L }
+            }
+            assertTrue(agentUpdateFlags(downNormal) and AgentControl.LBUTTON_UP == 0L)
+            assertTrue(agentUpdateFlags(downNormal) and AgentControl.ML_LBUTTON_DOWN == 0L)
+
+            s.setMovement(forward = 0, strafe = 0, mouselook = false, primaryFire = false)
+            val upNormal = eventually {
+                sim.agentUpdates.lastOrNull()?.takeIf { agentUpdateFlags(it) and AgentControl.LBUTTON_UP != 0L }
+            }
+            assertTrue(agentUpdateFlags(upNormal) and AgentControl.LBUTTON_DOWN == 0L)
+
+            // Next update after release must not repeat LBUTTON_UP.
+            val beforeIdleCount = sim.agentUpdates.size
+            s.setMovement(forward = 0, strafe = 0, mouselook = false, primaryFire = false)
+            val idleNormal = eventually {
+                sim.agentUpdates.getOrNull(beforeIdleCount)
+            }
+            assertTrue(agentUpdateFlags(idleNormal) and (AgentControl.LBUTTON_DOWN or AgentControl.LBUTTON_UP) == 0L)
+
+            // Mouselook primary fire: ML_LBUTTON_DOWN -> ML_LBUTTON_UP -> cleared.
+            s.setMovement(forward = 0, strafe = 0, mouselook = true, primaryFire = true)
+            val downMl = eventually {
+                sim.agentUpdates.lastOrNull()?.takeIf { agentUpdateFlags(it) and AgentControl.ML_LBUTTON_DOWN != 0L }
+            }
+            assertTrue(agentUpdateFlags(downMl) and AgentControl.MOUSELOOK != 0L)
+            assertTrue(agentUpdateFlags(downMl) and AgentControl.ML_LBUTTON_UP == 0L)
+
+            s.setMovement(forward = 0, strafe = 0, mouselook = true, primaryFire = false)
+            val upMl = eventually {
+                sim.agentUpdates.lastOrNull()?.takeIf { agentUpdateFlags(it) and AgentControl.ML_LBUTTON_UP != 0L }
+            }
+            assertTrue(agentUpdateFlags(upMl) and AgentControl.ML_LBUTTON_DOWN == 0L)
+
+            val beforeMlIdleCount = sim.agentUpdates.size
+            s.setMovement(forward = 0, strafe = 0, mouselook = true, primaryFire = false)
+            val idleMl = eventually {
+                sim.agentUpdates.getOrNull(beforeMlIdleCount)
+            }
+            assertTrue(agentUpdateFlags(idleMl) and (AgentControl.ML_LBUTTON_DOWN or AgentControl.ML_LBUTTON_UP) == 0L)
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun scriptControlsClearAutomaticallyOnLogoutDisconnect() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+
+            sim.inject(
+                Outgoing(
+                    Msg.ScriptControlChange,
+                    controlChangeBody(Triple(true, AgentControl.ML_LBUTTON_DOWN, true)),
+                    true,
+                ),
+            )
+            val captured = eventually { s.scriptControls.value.takeIf { it.hasButtonCapture } }
+            assertTrue(captured.hasCapturedControls)
+            assertTrue(captured.passOn)
+
+            s.logout()
+            assertEquals(ScriptControlState.NONE, s.scriptControls.value)
+            assertFalse(s.scriptControls.value.hasCapturedControls)
+            sc.cancel()
+        }
+    }
+}

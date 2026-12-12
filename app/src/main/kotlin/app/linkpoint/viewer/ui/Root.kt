@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +31,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -43,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -66,6 +70,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LinkpointBadge
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
@@ -79,6 +85,7 @@ import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -180,15 +187,19 @@ private fun ConnectingScreen(host: ViewerHost, state: ConnectionState) {
             bounded = false,
         )
         Spacer(Modifier.height(16.dp))
-        Text(
-            stringResource(
+        LinkpointLoadingState(
+            layout = LinkpointLoadingLayout.Inline,
+            label = stringResource(
                 if (state == ConnectionState.LOGGING_OUT) {
                     R.string.shell_root_logging_out
                 } else {
                     R.string.shell_root_connecting
                 },
             ),
-            style = MaterialTheme.typography.titleMedium,
+            labelStyle = MaterialTheme.typography.titleMedium,
+            labelColor = MaterialTheme.colorScheme.onBackground,
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier.testTag("connecting_status_loader"),
         )
         val detail = region?.name ?: host.session.selfName
         if (!detail.isNullOrBlank()) {
@@ -213,15 +224,17 @@ private fun ConnectingScreen(host: ViewerHost, state: ConnectionState) {
 private fun Main(host: ViewerHost, state: ConnectionState) {
     val session = host.session
     val layout = LocalLinkpointLayout.current
-    var tab by rememberSaveable { mutableStateOf(Tab.CHAT) }
+    val windowWidthDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val initialSplitEligible = windowWidthDp >= 840.dp
+    var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
+    val tab = destination.toCompatTab()
     var returnTab by rememberSaveable { mutableStateOf<Tab?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(false) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
     var showBalanceDialog by rememberSaveable { mutableStateOf(false) }
-
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
-    var splitCockpitAvailable by remember { mutableStateOf(false) }
+    var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
 
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
@@ -230,77 +243,80 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val imTarget by host.imTarget.collectAsState()
     LaunchedEffect(imTarget) {
         if (imTarget != null) {
-            zenMode = false
-            if (shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable)) {
+            val nav = resolveDeepLinkNavigation(
+                currentDestination = destination,
+                isSplitViewport = shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable),
+            )
+            destination = nav.destination
+            if (nav.enableSplitCockpit) {
                 splitCockpitEnabled = true
-                splitPaneTab = SplitCockpitPane.CHAT
-            } else {
-                tab = Tab.CHAT
+                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
             }
+            if (nav.exitZenMode) zenMode = false
         }
     }
     val groupTarget by host.groupTarget.collectAsState()
     LaunchedEffect(groupTarget) {
         if (groupTarget != null) {
-            zenMode = false
-            if (shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable)) {
+            val nav = resolveDeepLinkNavigation(
+                currentDestination = destination,
+                isSplitViewport = shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable),
+            )
+            destination = nav.destination
+            if (nav.enableSplitCockpit) {
                 splitCockpitEnabled = true
-                splitPaneTab = SplitCockpitPane.CHAT
-            } else {
-                tab = Tab.CHAT
+                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
             }
+            if (nav.exitZenMode) zenMode = false
         }
     }
     val chatTabTarget by host.chatTabTarget.collectAsState()
     LaunchedEffect(chatTabTarget) {
         if (chatTabTarget != null) {
-            tab = Tab.CHAT
+            destination = NavDestination.CHAT
             zenMode = false
         }
     }
     val debugTab by host.debugTab.collectAsState()
     LaunchedEffect(debugTab) {
         debugTab?.let { name ->
-            if (name.equals("RADAR", ignoreCase = true)) {
-                host.peopleHubTab.value = PeopleHubTab.NEARBY
-                tab = Tab.PEOPLE
-                zenMode = false
-            } else {
-                Tab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let {
-                    tab = it
-                    if (it != Tab.WORLD) zenMode = false
+            NavDestination.fromRouteName(name)?.let { target ->
+                if (target == NavDestination.RADAR) {
+                    host.peopleHubTab.value = PeopleHubTab.NEARBY
                 }
+                destination = target
+                if (target != NavDestination.WORLD) zenMode = false
             }
         }
     }
     val mcpTabReq by host.pendingTabNavigation.collectAsState()
     LaunchedEffect(mcpTabReq) {
         val req = mcpTabReq ?: return@LaunchedEffect
-        if (req.second.equals("RADAR", ignoreCase = true)) {
-            host.peopleHubTab.value = PeopleHubTab.NEARBY
-            tab = Tab.PEOPLE
-            zenMode = false
-        } else {
-            Tab.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
-                tab = target
-                if (target != Tab.WORLD) zenMode = false
+        NavDestination.fromRouteName(req.second)?.let { target ->
+            if (target == NavDestination.RADAR) {
+                host.peopleHubTab.value = PeopleHubTab.NEARBY
             }
+            destination = target
+            if (target != NavDestination.WORLD) zenMode = false
         }
         host.consumeTabNavigation(req.first)
     }
     val mcpZenReq by host.pendingZenModeRequest.collectAsState()
     LaunchedEffect(mcpZenReq) {
         val req = mcpZenReq ?: return@LaunchedEffect
-        if (req.second && tab != Tab.WORLD) {
-            tab = Tab.WORLD
+        if (req.second && destination != NavDestination.WORLD) {
+            destination = NavDestination.WORLD
         }
         zenMode = req.second
         host.consumeZenModeRequest(req.first)
     }
-    LaunchedEffect(tab) {
-        if (tab != Tab.WORLD && zenMode) zenMode = false
-        if (tab != Tab.MORE && returnTab != null) returnTab = null
-        host.reportAppTab(tab.name)
+    LaunchedEffect(destination) {
+        if (destination != NavDestination.WORLD && zenMode) zenMode = false
+        if (destination != NavDestination.MORE && returnTab != null) returnTab = null
+        host.reportAppTab(destination.toCompatTab().name)
+        if (destination != NavDestination.MORE) {
+            host.reportMoreSubscreen(destination.toCompatMoreSubscreen())
+        }
     }
     LaunchedEffect(zenMode) {
         host.reportZenMode(zenMode)
@@ -343,18 +359,18 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
 
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
     val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsState()
-    var worldVisited by rememberSaveable { mutableStateOf(tab == Tab.WORLD) }
-    LaunchedEffect(tab) {
-        if (tab == Tab.WORLD) worldVisited = true
+    var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
+    LaunchedEffect(destination) {
+        if (destination == NavDestination.WORLD) worldVisited = true
     }
     LaunchedEffect(pendingMapRegionQuery) {
         if (!pendingMapRegionQuery.isNullOrBlank()) {
-            tab = Tab.MAP
+            destination = NavDestination.MAP
         }
     }
 
     // movableContentOf moves the live WorldScreen (and its active 3D WorldRenderEngine) seamlessly
-    // across tab swaps (IM/Chat/Map/More), split-cockpit toggles, layout packs, and rotations!
+    // across all 12 destination swaps, split-cockpit toggles, layout packs, and rotations!
     // Render backend swaps (Filament <-> OpenGL ES) happen in-place inside WorldScreen so camera
     // pose, flight state, HUD layout, and open tools survive backend switches.
     val worldViewport = remember(host) {
@@ -369,7 +385,12 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 onOpenGraphicsSettings = {
                     returnTab = Tab.WORLD
                     host.openSettingsRequested.value = true
-                    tab = Tab.MORE
+                    destination = NavDestination.MORE
+                },
+                onOpenMoreDestination = { moreScreen ->
+                    returnTab = Tab.WORLD
+                    host.requestAppNavigation(moreScreen = moreScreen)
+                    destination = NavDestination.MORE
                 },
                 isSplitCockpitDocked = isSplitCockpitDocked,
                 onOpenDockedPane = { pane ->
@@ -384,7 +405,8 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     // movableContentOf preserves each screen's internal state — and keeps WorldScreen's
     // Filament WorldRenderer alive — across ANY layout pack swap or orientation change!
     val activeContent = remember(host) {
-        movableContentOf { currentTab: Tab, isZen: Boolean, toggleZen: () -> Unit ->
+        movableContentOf { currentDestination: NavDestination, isZen: Boolean, toggleZen: () -> Unit ->
+            val currentTab = currentDestination.toCompatTab()
             val autoPilot by session.autoPilot.collectAsState()
             val showFavoritesBarPref by host.showFavoritesBar.collectAsState()
             val rlvaEnabled by host.rlvaEnabled.collectAsState()
@@ -428,17 +450,19 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                         } else {
                             Box(Modifier.fillMaxSize()) {
                                 if (currentTab != Tab.WORLD && keepWorldReady) {
-                                    worldViewport(false, false, toggleZen) { tab = Tab.CHAT }
+                                    worldViewport(false, false, toggleZen) { destination = NavDestination.CHAT }
                                 }
-                                when (currentTab) {
-                                    Tab.CHAT -> ChatScreen(host)
+                                when (currentDestination) {
+                                    NavDestination.CHAT -> ChatScreen(host)
 
-                                    Tab.PEOPLE -> PeopleHubScreen(host)
+                                    NavDestination.FRIENDS -> PeopleHubScreen(host)
 
-                                    Tab.MAP -> MapScreen(host)
+                                    NavDestination.RADAR -> RadarScreen(host)
 
-                                    Tab.WORLD -> {
-                                        worldViewport(true, isZen, toggleZen) { tab = Tab.CHAT }
+                                    NavDestination.MAP -> MapScreen(host)
+
+                                    NavDestination.WORLD -> {
+                                        worldViewport(true, isZen, toggleZen) { destination = NavDestination.CHAT }
                                         if (!isZen && availWidth >= 840.dp && !splitCockpitEnabled) {
                                             FilledTonalIconButton(
                                                 onClick = { splitCockpitEnabled = true },
@@ -456,11 +480,23 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                         }
                                     }
 
-                                    Tab.MORE -> MoreScreen(
+                                    NavDestination.INVENTORY -> InventoryScreen(host)
+
+                                    NavDestination.OUTFITS -> OutfitsAppearanceScreen(host)
+
+                                    NavDestination.OBJECTS -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
+
+                                    NavDestination.PARCEL -> ParcelAdminScreen(host)
+
+                                    NavDestination.TRANSACTIONS -> TransactionsScreen(host)
+
+                                    NavDestination.MUTE_LIST -> BlockedListScreen(host)
+
+                                    NavDestination.MORE -> MoreScreen(
                                         host = host,
                                         returnTab = returnTab,
                                         onReturnToTab = { target ->
-                                            tab = target
+                                            destination = NavDestination.fromCompatTab(target)
                                             returnTab = null
                                         },
                                     )
@@ -468,7 +504,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                             }
                         }
                     }
-                    ErrorRecoveryModal(host, onNavigateFallback = { tab = it })
+                    ErrorRecoveryModal(host, onNavigateFallback = { destination = NavDestination.fromCompatTab(it) })
                 }
                 val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
                 TeleportModalSheet(
@@ -478,7 +514,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
                     onClearRecentHistory = { host.clearRecentTeleportLocations() },
                 )
-                if (!isZen && currentTab != Tab.PEOPLE) {
+                if (!isZen && currentDestination != NavDestination.RADAR && currentDestination != NavDestination.FRIENDS) {
                     AutoPilotFloatingChip(
                         autoPilot = autoPilot,
                         onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
@@ -514,27 +550,23 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 Column(Modifier.keyboardSafeScaffoldBody(pad)) {
                     ErrorRecoveryBanner(host, modifier = Modifier.statusBarsPadding())
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        activeContent(tab, true) { zenMode = false }
+                        activeContent(destination, true) { zenMode = false }
                     }
                 }
             }
         } else {
             val unreadChatCount = rememberChatUnreadCount(session = session, selectedTab = tab)
-            val unreadLocal by session.unreadLocalChat.collectAsState()
-            val unreadIms by session.unreadImCounts.collectAsState()
-            val unreadGroups by session.unreadGroupCounts.collectAsState()
+            val chatUnread by session.chatUnreadState.collectAsState()
             val unreadNotices by session.unreadNoticeCount.collectAsState()
             val pendingOffers by session.offers.collectAsState()
             val tabBadges = remember(
-                unreadLocal,
-                unreadIms,
-                unreadGroups,
+                chatUnread,
                 unreadChatCount,
                 unreadNotices,
                 pendingOffers.size,
             ) {
                 mapOf(
-                    Tab.CHAT to maxOf(unreadLocal + unreadIms.values.sum() + unreadGroups.values.sum(), unreadChatCount),
+                    Tab.CHAT to maxOf(chatUnread.totalCount, unreadChatCount),
                     Tab.PEOPLE to (unreadNotices + pendingOffers.size),
                 )
             }
@@ -553,14 +585,16 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     snack = snack,
                     host = host,
                     tabBadges = tabBadges,
-                    onSelectTab = { tab = it },
+                    onSelectTab = { destination = NavDestination.fromCompatTab(it) },
                     onOpenBalance = onOpenBalancePill,
                     onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
+                    selectedDestination = destination,
+                    onSelectDestination = { destination = it },
                 )
                 val shellBody: @Composable () -> Unit = {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    activeContent(destination, false) { zenMode = !zenMode }
                 }
                 CompositionLocalProvider(LocalTabBadges provides tabBadges) {
                     when (layout.navChrome) {
@@ -1559,22 +1593,28 @@ private fun PolishedGlassShell(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Spacer(Modifier.height(8.dp))
-                    for (t in Tab.entries) {
-                        val active = state.selectedTab == t
-                        val badgeCount = state.badgeCount(t)
+                    for (dest in NavDestination.ALL_ITEMS) {
+                        val active = state.selectedDestination == dest
+                        val badgeCount = state.badgeCount(dest)
                         NavigationRailItem(
                             selected = active,
-                            onClick = { state.onSelectTab(t) },
+                            onClick = { state.onSelectDestination(dest) },
                             icon = {
                                 ShellBadgedTabIcon(
-                                    tab = t,
+                                    destination = dest,
                                     badgeCount = badgeCount,
                                     tint = if (active) cs.onSecondaryContainer else cs.onSurfaceVariant,
                                     active = active,
                                 )
                             },
-                            label = { Text(localizedTabLabel(t), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier.testTag("nav_tab_${t.name.lowercase()}"),
+                            label = {
+                                Text(
+                                    localizedTabLabel(dest, useRailLabel = true),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier.testTag("nav_tab_${dest.testTagKey}"),
                         )
                     }
                 }
@@ -1644,9 +1684,9 @@ private fun PolishedGlassShell(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            for (t in Tab.entries) {
-                                val active = state.selectedTab == t
-                                val badgeCount = state.badgeCount(t)
+                            for (dest in NavDestination.COMPACT_ITEMS) {
+                                val active = state.selectedDestination.compactSelection() == dest
+                                val badgeCount = state.badgeCount(dest)
                                 val pillBg = if (active) cs.primaryContainer else Color.Transparent
                                 val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
                                 Column(
@@ -1658,16 +1698,16 @@ private fun PolishedGlassShell(
                                         .background(pillBg)
                                         .selectable(
                                             selected = active,
-                                            onClick = { state.onSelectTab(t) },
+                                            onClick = { state.onSelectDestination(dest) },
                                             role = Role.Tab,
                                         )
                                         .padding(vertical = 6.dp, horizontal = 2.dp)
-                                        .testTag("nav_tab_${t.name.lowercase()}"),
+                                        .testTag("nav_tab_${dest.testTagKey}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
                                     ShellBadgedTabIcon(
-                                        tab = t,
+                                        destination = dest,
                                         badgeCount = badgeCount,
                                         tint = pillFg,
                                         iconSize = 20.dp,
@@ -1675,7 +1715,7 @@ private fun PolishedGlassShell(
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        localizedTabLabel(t),
+                                        localizedTabLabel(dest),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = pillFg,
                                         maxLines = 1,
@@ -1716,9 +1756,9 @@ private fun TerminalWireframeShell(
                     color = cs.primary,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                 )
-                for (t in Tab.entries) {
-                    val active = state.selectedTab == t
-                    val badgeCount = state.badgeCount(t)
+                for (dest in NavDestination.ALL_ITEMS) {
+                    val active = state.selectedDestination == dest
+                    val badgeCount = state.badgeCount(dest)
                     val tabFg = if (active) cs.onPrimaryContainer else cs.onSurface
                     Row(
                         modifier = Modifier
@@ -1729,11 +1769,11 @@ private fun TerminalWireframeShell(
                             .background(if (active) cs.primaryContainer else cs.surface, MaterialTheme.shapes.small)
                             .selectable(
                                 selected = active,
-                                onClick = { state.onSelectTab(t) },
+                                onClick = { state.onSelectDestination(dest) },
                                 role = Role.Tab,
                             )
                             .padding(horizontal = 8.dp, vertical = 8.dp)
-                            .testTag("nav_tab_${t.name.lowercase()}"),
+                            .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -1744,14 +1784,14 @@ private fun TerminalWireframeShell(
                             modifier = Modifier.clearAndSetSemantics {},
                         )
                         Text(
-                            text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
+                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                             style = MaterialTheme.typography.labelMedium,
                             color = tabFg,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        ShellTabBadge(count = badgeCount, tab = t, active = active)
+                        ShellTabBadge(count = badgeCount, destination = dest, active = active)
                     }
                 }
             }
@@ -1798,9 +1838,9 @@ private fun TerminalWireframeShell(
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        for (t in Tab.entries) {
-                            val active = state.selectedTab == t
-                            val badgeCount = state.badgeCount(t)
+                        for (dest in NavDestination.COMPACT_ITEMS) {
+                            val active = state.selectedDestination.compactSelection() == dest
+                            val badgeCount = state.badgeCount(dest)
                             val tabFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
                             Column(
                                 modifier = Modifier
@@ -1811,16 +1851,16 @@ private fun TerminalWireframeShell(
                                     .background(if (active) cs.primaryContainer else Color.Transparent, MaterialTheme.shapes.small)
                                     .selectable(
                                         selected = active,
-                                        onClick = { state.onSelectTab(t) },
+                                        onClick = { state.onSelectDestination(dest) },
                                         role = Role.Tab,
                                     )
                                     .padding(vertical = 5.dp, horizontal = 2.dp)
-                                    .testTag("nav_tab_${t.name.lowercase()}"),
+                                    .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
                                 ShellBadgedTabIcon(
-                                    tab = t,
+                                    destination = dest,
                                     badgeCount = badgeCount,
                                     tint = tabFg,
                                     iconSize = 16.dp,
@@ -1836,7 +1876,7 @@ private fun TerminalWireframeShell(
                                         )
                                     }
                                     Text(
-                                        text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
+                                        text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = tabFg,
                                         maxLines = 1,
@@ -1867,7 +1907,10 @@ private fun LcarsSplitFrameShell(
     val spineWidth = if (state.isWide) 114.dp else 78.dp
     val blockColors = listOf(cs.primary, cs.secondary, cs.tertiary, cs.primaryContainer, cs.secondary, cs.tertiary)
     val blockOnColors = listOf(cs.onPrimary, cs.onSecondary, cs.onTertiary, cs.onPrimaryContainer, cs.onSecondary, cs.onTertiary)
-    val lcarsCodes = listOf("01-CHT", "02-PPL", "03-MAP", "04-WRL", "05-SYS")
+    val lcarsCodes = listOf(
+        "01-CHT", "02-FRN", "03-RDR", "04-MAP", "05-WRL", "06-INV",
+        "07-OTF", "08-OBJ", "09-PRC", "10-L$", "11-MUT", "12-SYS",
+    )
 
     Scaffold(
         containerColor = cs.background,
@@ -2013,15 +2056,15 @@ private fun LcarsSplitFrameShell(
                     val subViewSelections by host.subViews.activeSubViews.collectAsState()
                     val activeMoreSubscreen by host.activeMoreSubscreen.collectAsState()
                     val activeWorldToolName by host.activeWorldToolName.collectAsState()
-                    Tab.entries.forEachIndexed { idx, t ->
-                        val active = state.selectedTab == t
-                        val badgeCount = state.badgeCount(t)
+                    NavDestination.ALL_ITEMS.forEachIndexed { idx, dest ->
+                        val active = state.selectedDestination == dest
+                        val badgeCount = state.badgeCount(dest)
                         val bg = if (active) cs.onBackground else blockColors[idx % blockColors.size]
                         val fg = if (active) cs.background else blockOnColors[idx % blockOnColors.size]
-                        val code = lcarsCodes.getOrElse(idx) { "0${idx + 1}-LP" }
+                        val code = lcarsCodes.getOrElse(idx) { "${(idx + 1).toString().padStart(2, '0')}-LP" }
                         val shape = RoundedCornerShape(
                             topStart = 2.dp,
-                            bottomStart = if (idx == Tab.entries.lastIndex) 20.dp else 2.dp,
+                            bottomStart = if (idx == NavDestination.ALL_ITEMS.lastIndex) 20.dp else 2.dp,
                             topEnd = 14.dp,
                             bottomEnd = 14.dp,
                         )
@@ -2034,11 +2077,11 @@ private fun LcarsSplitFrameShell(
                                 .background(bg)
                                 .selectable(
                                     selected = active,
-                                    onClick = { state.onSelectTab(t) },
+                                    onClick = { state.onSelectDestination(dest) },
                                     role = Role.Tab,
                                 )
                                 .padding(horizontal = 6.dp, vertical = 5.dp)
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.End,
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -2047,8 +2090,8 @@ private fun LcarsSplitFrameShell(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 ShellTabBadge(
-                                    count = maxOf(badgeCount, LocalTabBadges.current[t] ?: 0),
-                                    tab = t,
+                                    count = maxOf(badgeCount, dest.badgeCount(LocalTabBadges.current)),
+                                    destination = dest,
                                     active = active,
                                 )
                                 Text(
@@ -2059,10 +2102,10 @@ private fun LcarsSplitFrameShell(
                                     color = fg.copy(alpha = 0.8f),
                                     maxLines = 1,
                                 )
-                                Icon(t.icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+                                Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
                             }
                             Text(
-                                text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
+                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 0.8.sp,
@@ -2073,9 +2116,16 @@ private fun LcarsSplitFrameShell(
                         }
                         if (active) {
                             val subViewKey = when {
-                                t == Tab.MORE && activeMoreSubscreen == "OUTFITS" -> ScreenSubViewRegistry.SCREEN_OUTFITS
-                                t == Tab.WORLD && activeWorldToolName == "BUILD_STUDIO" -> ScreenSubViewRegistry.SCREEN_BUILD
-                                else -> t.name
+                                dest == NavDestination.OUTFITS ||
+                                    (dest == NavDestination.MORE && activeMoreSubscreen == "OUTFITS") ->
+                                    ScreenSubViewRegistry.SCREEN_OUTFITS
+
+                                dest == NavDestination.WORLD && activeWorldToolName == "BUILD_STUDIO" ->
+                                    ScreenSubViewRegistry.SCREEN_BUILD
+
+                                dest == NavDestination.FRIENDS -> ScreenSubViewRegistry.SCREEN_PEOPLE
+
+                                else -> dest.name
                             }
                             val subEntries = host.subViews.entriesFor(subViewKey)
                             if (subEntries.isNotEmpty()) {
@@ -2228,20 +2278,20 @@ private fun MetroPivotShell(
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    for (t in Tab.entries) {
-                        val active = state.selectedTab == t
-                        val badgeCount = state.badgeCount(t)
+                    for (dest in NavDestination.ALL_ITEMS) {
+                        val active = state.selectedDestination == dest
+                        val badgeCount = state.badgeCount(dest)
                         Column(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .selectable(
                                     selected = active,
-                                    onClick = { state.onSelectTab(t) },
+                                    onClick = { state.onSelectDestination(dest) },
                                     role = Role.Tab,
                                 )
                                 .padding(top = 2.dp, bottom = 4.dp)
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${dest.testTagKey}"),
                             verticalArrangement = Arrangement.Bottom,
                         ) {
                             Row(
@@ -2249,7 +2299,7 @@ private fun MetroPivotShell(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
-                                    text = localizedTabLabel(t, ShellTabLabelCasing.LOWERCASE),
+                                    text = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
                                     style = MaterialTheme.typography.headlineMedium,
                                     fontSize = 30.sp,
                                     lineHeight = 34.sp,
@@ -2259,8 +2309,8 @@ private fun MetroPivotShell(
                                     maxLines = 1,
                                 )
                                 LinkpointBadge(
-                                    count = maxOf(badgeCount, LocalTabBadges.current[t] ?: 0),
-                                    tag = "nav_badge_${t.name.lowercase()}",
+                                    count = maxOf(badgeCount, dest.badgeCount(LocalTabBadges.current)),
+                                    tag = "nav_badge_${dest.testTagKey}",
                                     modifier = Modifier.padding(top = 4.dp),
                                 )
                             }
@@ -2289,7 +2339,7 @@ private fun MetroPivotShell(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "${localizedTabLabel(state.selectedTab, ShellTabLabelCasing.LOWERCASE)}  ·  ${state.balance}",
+                    text = "${localizedTabLabel(state.selectedDestination, ShellTabLabelCasing.LOWERCASE)}  ·  ${state.balance}",
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
@@ -2336,9 +2386,9 @@ private fun RuleAndRailShell(
                     .background(cs.primary),
             )
             Spacer(Modifier.height(10.dp))
-            for (t in Tab.entries) {
-                val active = state.selectedTab == t
-                val badgeCount = state.badgeCount(t)
+            for (dest in NavDestination.ALL_ITEMS) {
+                val active = state.selectedDestination == dest
+                val badgeCount = state.badgeCount(dest)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2347,10 +2397,10 @@ private fun RuleAndRailShell(
                         .background(if (active) cs.surfaceContainerHigh else Color.Transparent)
                         .selectable(
                             selected = active,
-                            onClick = { state.onSelectTab(t) },
+                            onClick = { state.onSelectDestination(dest) },
                             role = Role.Tab,
                         )
-                        .testTag("nav_tab_${t.name.lowercase()}"),
+                        .testTag("nav_tab_${dest.testTagKey}"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -2366,7 +2416,7 @@ private fun RuleAndRailShell(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         ShellBadgedTabIcon(
-                            tab = t,
+                            destination = dest,
                             badgeCount = badgeCount,
                             tint = if (active) cs.primary else cs.onSurfaceVariant,
                             iconSize = 20.dp,
@@ -2374,7 +2424,7 @@ private fun RuleAndRailShell(
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
+                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (active) cs.onSurface else cs.onSurfaceVariant,
                             maxLines = 2,
@@ -2434,9 +2484,9 @@ private fun PressEditorialShell(
             ) {
                 Text(stringResource(R.string.shell_root_contents), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                 HorizontalDivider(thickness = 1.5.dp, color = cs.onBackground, modifier = Modifier.padding(vertical = 6.dp))
-                for (t in Tab.entries) {
-                    val active = state.selectedTab == t
-                    val badgeCount = state.badgeCount(t)
+                for (dest in NavDestination.ALL_ITEMS) {
+                    val active = state.selectedDestination == dest
+                    val badgeCount = state.badgeCount(dest)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2444,16 +2494,16 @@ private fun PressEditorialShell(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .selectable(
                                 selected = active,
-                                onClick = { state.onSelectTab(t) },
+                                onClick = { state.onSelectDestination(dest) },
                                 role = Role.Tab,
                             )
                             .padding(vertical = 8.dp, horizontal = 4.dp)
-                            .testTag("nav_tab_${t.name.lowercase()}"),
+                            .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = localizedTabLabel(t),
+                            text = localizedTabLabel(dest, useRailLabel = true),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                             color = if (active) cs.primary else cs.onSurfaceVariant,
@@ -2461,7 +2511,7 @@ private fun PressEditorialShell(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        ShellTabBadge(count = badgeCount, tab = t, active = active)
+                        ShellTabBadge(count = badgeCount, destination = dest, active = active)
                     }
                     HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
                 }
@@ -2503,9 +2553,9 @@ private fun PressEditorialShell(
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        for (t in Tab.entries) {
-                            val active = state.selectedTab == t
-                            val badgeCount = state.badgeCount(t)
+                        for (dest in NavDestination.COMPACT_ITEMS) {
+                            val active = state.selectedDestination.compactSelection() == dest
+                            val badgeCount = state.badgeCount(dest)
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -2513,10 +2563,10 @@ private fun PressEditorialShell(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                                     .selectable(
                                         selected = active,
-                                        onClick = { state.onSelectTab(t) },
+                                        onClick = { state.onSelectDestination(dest) },
                                         role = Role.Tab,
                                     )
-                                    .testTag("nav_tab_${t.name.lowercase()}"),
+                                    .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Box(
@@ -2527,7 +2577,7 @@ private fun PressEditorialShell(
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 ShellBadgedTabIcon(
-                                    tab = t,
+                                    destination = dest,
                                     badgeCount = badgeCount,
                                     tint = if (active) cs.onSurface else cs.onSurfaceVariant,
                                     iconSize = 18.dp,
@@ -2535,7 +2585,7 @@ private fun PressEditorialShell(
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = localizedTabLabel(t),
+                                    text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                                     color = if (active) cs.onSurface else cs.onSurfaceVariant,
@@ -2578,9 +2628,9 @@ private fun OrbitalHudShell(
                         .clip(RoundedCornerShape(999.dp))
                         .background(cs.primary),
                 )
-                for (t in Tab.entries) {
-                    val active = state.selectedTab == t
-                    val badgeCount = state.badgeCount(t)
+                for (dest in NavDestination.ALL_ITEMS) {
+                    val active = state.selectedDestination == dest
+                    val badgeCount = state.badgeCount(dest)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2595,16 +2645,16 @@ private fun OrbitalHudShell(
                             .background(if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f))
                             .selectable(
                                 selected = active,
-                                onClick = { state.onSelectTab(t) },
+                                onClick = { state.onSelectDestination(dest) },
                                 role = Role.Tab,
                             )
                             .padding(vertical = 8.dp, horizontal = 4.dp)
-                            .testTag("nav_tab_${t.name.lowercase()}"),
+                            .testTag("nav_tab_${dest.testTagKey}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
                         ShellBadgedTabIcon(
-                            tab = t,
+                            destination = dest,
                             badgeCount = badgeCount,
                             tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             iconSize = 18.dp,
@@ -2612,7 +2662,7 @@ private fun OrbitalHudShell(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
+                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             maxLines = 2,
@@ -2684,9 +2734,9 @@ private fun OrbitalHudShell(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            for (t in Tab.entries) {
-                                val active = state.selectedTab == t
-                                val badgeCount = state.badgeCount(t)
+                            for (dest in NavDestination.COMPACT_ITEMS) {
+                                val active = state.selectedDestination.compactSelection() == dest
+                                val badgeCount = state.badgeCount(dest)
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
@@ -2696,23 +2746,23 @@ private fun OrbitalHudShell(
                                         .background(if (active) cs.primaryContainer else Color.Transparent)
                                         .selectable(
                                             selected = active,
-                                            onClick = { state.onSelectTab(t) },
+                                            onClick = { state.onSelectDestination(dest) },
                                             role = Role.Tab,
                                         )
                                         .padding(vertical = 6.dp, horizontal = 2.dp)
-                                        .testTag("nav_tab_${t.name.lowercase()}"),
+                                        .testTag("nav_tab_${dest.testTagKey}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
                                     ShellBadgedTabIcon(
-                                        tab = t,
+                                        destination = dest,
                                         badgeCount = badgeCount,
                                         tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                         iconSize = 18.dp,
                                         active = active,
                                     )
                                     Text(
-                                        text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
+                                        text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                         maxLines = 1,
@@ -2748,9 +2798,9 @@ private fun CompactDockShell(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                for (t in Tab.entries) {
-                    val active = state.selectedTab == t
-                    val badgeCount = state.badgeCount(t)
+                for (dest in NavDestination.ALL_ITEMS) {
+                    val active = state.selectedDestination == dest
+                    val badgeCount = state.badgeCount(dest)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2760,23 +2810,23 @@ private fun CompactDockShell(
                             .background(if (active) cs.primaryContainer else Color.Transparent)
                             .selectable(
                                 selected = active,
-                                onClick = { state.onSelectTab(t) },
+                                onClick = { state.onSelectDestination(dest) },
                                 role = Role.Tab,
                             )
                             .padding(vertical = 6.dp, horizontal = 2.dp)
-                            .testTag("nav_tab_${t.name.lowercase()}"),
+                            .testTag("nav_tab_${dest.testTagKey}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
                         ShellBadgedTabIcon(
-                            tab = t,
+                            destination = dest,
                             badgeCount = badgeCount,
                             tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             iconSize = 18.dp,
                             active = active,
                         )
                         Text(
-                            text = localizedTabLabel(t),
+                            text = localizedTabLabel(dest, useRailLabel = true),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             maxLines = 2,
@@ -2821,9 +2871,9 @@ private fun CompactDockShell(
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        for (t in Tab.entries) {
-                            val active = state.selectedTab == t
-                            val badgeCount = state.badgeCount(t)
+                        for (dest in NavDestination.COMPACT_ITEMS) {
+                            val active = state.selectedDestination.compactSelection() == dest
+                            val badgeCount = state.badgeCount(dest)
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -2833,23 +2883,23 @@ private fun CompactDockShell(
                                     .background(if (active) cs.primaryContainer else Color.Transparent)
                                     .selectable(
                                         selected = active,
-                                        onClick = { state.onSelectTab(t) },
+                                        onClick = { state.onSelectDestination(dest) },
                                         role = Role.Tab,
                                     )
                                     .padding(vertical = 4.dp, horizontal = 2.dp)
-                                    .testTag("nav_tab_${t.name.lowercase()}"),
+                                    .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
                                 ShellBadgedTabIcon(
-                                    tab = t,
+                                    destination = dest,
                                     badgeCount = badgeCount,
                                     tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
                                 Text(
-                                    text = localizedTabLabel(t),
+                                    text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                     maxLines = 1,
@@ -2879,6 +2929,21 @@ fun ScriptDialogCard(host: ViewerHost) {
     val mutedIds by session.mutedIds.collectAsState()
     val muteList by session.muteList.collectAsState()
     var typed by remember(dialog) { mutableStateOf("") }
+    val headerFocusRequester = remember { FocusRequester() }
+    val objectLabel = dialog.objectName.ifBlank { "Object" }
+    val dialogAnnouncement = remember(dialog) {
+        buildString {
+            append("Script dialog from ")
+            append(objectLabel)
+            if (dialog.message.isNotBlank()) {
+                append(": ")
+                append(dialog.message)
+            }
+        }
+    }
+    LaunchedEffect(dialog) {
+        val _ = runCatching { headerFocusRequester.requestFocus() }
+    }
 
     val objectMuted = dialog.objectId in mutedIds ||
         muteList.any { it.type == MuteType.BY_NAME && it.name.equals(dialog.objectName, ignoreCase = true) }
@@ -2886,12 +2951,29 @@ fun ScriptDialogCard(host: ViewerHost) {
     val ownerMuted = ownerId != null && ownerId in mutedIds
 
     Card(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).testTag("script_dialog_card"),
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .semantics { paneTitle = "Script dialog from $objectLabel" }
+            .testTag("script_dialog_card"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointPoliteStatus(announcement = dialogAnnouncement)
+                    .testTag("script_dialog_live_status"),
+            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(dialog.objectName.ifBlank { "Object" }, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    objectLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier
+                        .focusRequester(headerFocusRequester)
+                        .focusable()
+                        .semantics { heading() },
+                )
                 if (dialogs.size > 1) {
                     Text(
                         stringResource(R.string.shell_root_1_of, dialogs.size),

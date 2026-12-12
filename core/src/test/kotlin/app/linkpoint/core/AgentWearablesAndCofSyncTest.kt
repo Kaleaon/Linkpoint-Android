@@ -335,7 +335,7 @@ class AgentWearablesAndCofSyncTest {
                 assertEquals(shapeItemId, wearingSlots[WearableType.SHAPE.code])
                 assertEquals(Messages.NULL_UUID, wearingSlots[WearableType.SHIRT.code])
                 assertFalse(
-                    "Client must never send server-only AgentWearablesUpdate",
+                    "Client must never send simulator-only AgentWearablesUpdate",
                     sim.received.any { it == Msg.AgentWearablesUpdate },
                 )
                 assertFalse(
@@ -489,7 +489,10 @@ class AgentWearablesAndCofSyncTest {
                 assertEquals(jacketItemId, wearingSlots[WearableType.JACKET.code])
                 assertEquals(newShapeItemId, wearingSlots[WearableType.SHAPE.code])
                 assertEquals(Messages.NULL_UUID, wearingSlots[WearableType.SHIRT.code])
-                assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
+                assertFalse(
+                    "Client must never send simulator-only AgentWearablesUpdate",
+                    sim.received.any { it == Msg.AgentWearablesUpdate },
+                )
 
                 eventually { sim.received.firstOrNull { it == Msg.LinkInventoryItem } }
                 eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }

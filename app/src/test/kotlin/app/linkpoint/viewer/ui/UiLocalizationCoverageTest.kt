@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.ui
 
-import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Automated localization regression guardrail enforced in `:app:testDebugUnitTest` and CI.
@@ -71,9 +71,13 @@ class UiLocalizationCoverageTest {
                             }
                             if (c == '"') inStr = false
                         } else {
-                            if (c == '"') inStr = true
-                            else if (c == '{') depth++
-                            else if (c == '}') depth--
+                            if (c == '"') {
+                                inStr = true
+                            } else if (c == '{') {
+                                depth++
+                            } else if (c == '}') {
+                                depth--
+                            }
                         }
                         j++
                     }
@@ -104,19 +108,105 @@ class UiLocalizationCoverageTest {
         return true
     }
 
+    private val textCallRegex = Regex("""(?<![A-Za-z0-9_])Text\s*\(\s*(?:text\s*=\s*)?"((?:[^"\\]|\\.)*)"""")
+    private val localizedCallRegex = Regex("""\b(?:stringResource|pluralStringResource)\s*\(""")
+
+    private fun findNonExemptTextLiterals(src: String): List<String> = textCallRegex.findAll(src)
+        .map { it.groupValues[1] }
+        .filter { isNonExemptEnglishLiteral(it) }
+        .toList()
+
+    private fun extractCallArgs(src: String, callName: String): List<String> {
+        val results = mutableListOf<String>()
+        val callRegex = Regex("""(?<![A-Za-z0-9_])$callName\s*\(""")
+        val funDeclRegex = Regex("""\bfun\s+$""")
+        for (match in callRegex.findAll(src)) {
+            val prefix = src.substring((match.range.first - 10).coerceAtLeast(0), match.range.first)
+            if (funDeclRegex.containsMatchIn(prefix)) continue
+            var i = match.range.last + 1
+            var depth = 1
+            var inStr = false
+            while (i < src.length && depth > 0) {
+                val c = src[i]
+                if (inStr) {
+                    if (c == '\\') {
+                        i += 2
+                        continue
+                    }
+                    if (c == '"') inStr = false
+                } else {
+                    when (c) {
+                        '"' -> inStr = true
+                        '(' -> depth++
+                        ')' -> depth--
+                    }
+                }
+                i++
+            }
+            if (depth == 0) {
+                results += src.substring(match.range.last + 1, i - 1)
+            }
+        }
+        return results
+    }
+
+    private fun splitTopLevelArgs(argStr: String): List<String> {
+        val args = mutableListOf<String>()
+        var depthParen = 0
+        var depthBracket = 0
+        var depthBrace = 0
+        var inStr = false
+        var start = 0
+        var i = 0
+        while (i < argStr.length) {
+            val c = argStr[i]
+            if (inStr) {
+                if (c == '\\') {
+                    i += 2
+                    continue
+                }
+                if (c == '"') inStr = false
+            } else {
+                when (c) {
+                    '"' -> inStr = true
+
+                    '(' -> depthParen++
+
+                    ')' -> depthParen--
+
+                    '[' -> depthBracket++
+
+                    ']' -> depthBracket--
+
+                    '{' -> depthBrace++
+
+                    '}' -> depthBrace--
+
+                    ',' -> if (depthParen == 0 && depthBracket == 0 && depthBrace == 0) {
+                        args += argStr.substring(start, i).trim()
+                        start = i + 1
+                    }
+                }
+            }
+            i++
+        }
+        if (start < argStr.length) {
+            val tail = argStr.substring(start).trim()
+            if (tail.isNotEmpty()) args += tail
+        }
+        return args
+    }
+
     @Test
     fun composeUiStringLocalizationCoverageMeetsTarget() {
-        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        assertTrue("UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
+        val viewerDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer")
+        assertTrue("Viewer directory must exist: ${viewerDir.path}", viewerDir.isDirectory)
 
-        val ktFiles = uiDir.walkTopDown()
+        val ktFiles = viewerDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.path }
             .toList()
-        assertTrue("Expected Compose UI files under ${uiDir.path}", ktFiles.size >= 55)
-
-        val textCallRegex = Regex("""(?<![A-Za-z0-9_])Text\s*\(\s*(?:text\s*=\s*)?"((?:[^"\\]|\\.)*)"""")
-        val localizedCallRegex = Regex("""\b(?:stringResource|pluralStringResource)\s*\(""")
+        assertTrue("Expected Kotlin files under ${viewerDir.path}", ktFiles.size >= 55)
 
         var localizedCount = 0
         var hardcodedEnglishCount = 0
@@ -125,19 +215,16 @@ class UiLocalizationCoverageTest {
         for (file in ktFiles) {
             val src = file.readText()
             localizedCount += localizedCallRegex.findAll(src).count()
-            for (match in textCallRegex.findAll(src)) {
-                val raw = match.groupValues[1]
-                if (isNonExemptEnglishLiteral(raw)) {
-                    hardcodedEnglishCount++
-                    if (offenders.size < 15) {
-                        offenders += "${file.name}: \"$raw\""
-                    }
+            for (raw in findNonExemptTextLiterals(src)) {
+                hardcodedEnglishCount++
+                if (offenders.size < 15) {
+                    offenders += "${file.name}: \"$raw\""
                 }
             }
         }
 
         val total = localizedCount + hardcodedEnglishCount
-        assertTrue("Expected localized string calls across UI files", total > 0)
+        assertTrue("Expected localized string calls across viewer files", total > 0)
         val coverage = localizedCount.toDouble() / total.toDouble()
 
         assertTrue(
@@ -196,8 +283,91 @@ class UiLocalizationCoverageTest {
             worldSrc.contains("Running on OpenGL ES (\${renderBackendStatus.detectedGlesLabel})."),
         )
 
+        for (surfacePath in listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
+            "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",
+        )) {
+            val file = resolveAppFile(surfacePath)
+            val src = file.readText()
+            assertTrue("${file.name} must resolve UI strings via stringResource(", src.contains("stringResource("))
+            val hardcoded = findNonExemptTextLiterals(src)
+            assertTrue(
+                "${file.name} must contain zero non-exempt hardcoded English Text literals (found ${hardcoded.size}: ${hardcoded.take(5)})",
+                hardcoded.isEmpty(),
+            )
+        }
+
         val gradleSrc = resolveAppFile("build.gradle.kts").readText()
         assertTrue("Debug buildType must enable pseudolocales (en-rXA)", gradleSrc.contains("isPseudoLocalesEnabled = true"))
+    }
+
+    @Test
+    fun wrapperAccessibilityAndSnackbarHardcodedLiteralsStayWithinRatchet() {
+        val viewerDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer")
+        assertTrue("Viewer directory must exist: ${viewerDir.path}", viewerDir.isDirectory)
+
+        val ktFiles = viewerDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .toList()
+
+        val stringLiteralRegex = Regex("""^"((?:[^"\\]|\\.)*)"$""")
+        val namedStringArgRegex = Regex("""^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"((?:[^"\\]|\\.)*)"$""")
+        val contentDescriptionRegex = Regex("""\bcontentDescription\s*=\s*"((?:[^"\\]|\\.)*)"""")
+
+        val wrapperSpecs = listOf(
+            "ThemedSwitchRow" to setOf("title", "summary"),
+            "ThemedRadioRow" to setOf("title", "summary"),
+            "ThemedSectionTitle" to setOf("title"),
+            "ThemedHudChip" to setOf("label"),
+            "showSnackbar" to setOf("message", "actionLabel"),
+        )
+
+        var totalHardcoded = 0
+        val breakdown = linkedMapOf(
+            "ThemedSwitchRow" to 0,
+            "ThemedRadioRow" to 0,
+            "ThemedSectionTitle" to 0,
+            "ThemedHudChip" to 0,
+            "contentDescription" to 0,
+            "showSnackbar" to 0,
+        )
+
+        for (file in ktFiles) {
+            val src = file.readText()
+            for ((callName, paramNames) in wrapperSpecs) {
+                for (argList in extractCallArgs(src, callName)) {
+                    for ((index, arg) in splitTopLevelArgs(argList).withIndex()) {
+                        val named = namedStringArgRegex.matchEntire(arg)
+                        val rawLiteral = when {
+                            named != null && named.groupValues[1] in paramNames -> named.groupValues[2]
+                            index == 0 -> stringLiteralRegex.matchEntire(arg)?.groupValues?.get(1)
+                            else -> null
+                        }
+                        if (rawLiteral != null && isNonExemptEnglishLiteral(rawLiteral)) {
+                            totalHardcoded++
+                            breakdown[callName] = breakdown.getValue(callName) + 1
+                        }
+                    }
+                }
+            }
+            for (match in contentDescriptionRegex.findAll(src)) {
+                if (isNonExemptEnglishLiteral(match.groupValues[1])) {
+                    totalHardcoded++
+                    breakdown["contentDescription"] = breakdown.getValue("contentDescription") + 1
+                }
+            }
+        }
+
+        val maxAllowed = 488
+        assertTrue(
+            "Hardcoded English literals in wrapper composables, contentDescription, and showSnackbar " +
+                "exceeded ratchet ceiling of $maxAllowed (found $totalHardcoded; breakdown=$breakdown). " +
+                "Extract new strings to values/strings_*.xml instead of adding hardcoded English literals.",
+            totalHardcoded <= maxAllowed,
+        )
     }
 
     @Test
@@ -243,6 +413,7 @@ class UiLocalizationCoverageTest {
                             )
                         }
                     }
+
                     "plurals" -> {
                         totalPlurals++
                         val items = node.getElementsByTagName("item")

@@ -10,8 +10,6 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +26,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class LovenseEngineTest {
 
@@ -45,8 +45,7 @@ class LovenseEngineTest {
     ) : Http {
         val posts = CopyOnWriteArrayList<RecordedPost>()
 
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-            HttpResponse(404, ByteArray(0))
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
         override suspend fun post(
             url: String,
@@ -347,16 +346,19 @@ class LovenseEngineTest {
             try {
                 val session = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(loginFor(sim))
+                // Wait for FakeSim's connect-time "welcome" chat packet to arrive before sampling
+                // chat counts so it cannot race with later interception assertions.
+                eventually { session.chat.value.firstOrNull { it.text == "welcome" } }
 
-                fun chatFromViewerReplies(): List<Pair<Int, String>> =
-                    sim.packets.filter { it.first == Msg.ChatFromViewer }.map { (_, body) ->
-                        val r = WireReader(body)
-                        r.uuid(); r.uuid() // AgentID, SessionID
-                        val msg = r.str2()
-                        r.u8() // type
-                        val ch = r.s32()
-                        ch to msg
-                    }
+                fun chatFromViewerReplies(): List<Pair<Int, String>> = sim.packets.filter { it.first == Msg.ChatFromViewer }.map { (_, body) ->
+                    val r = WireReader(body)
+                    r.uuid()
+                    r.uuid() // AgentID, SessionID
+                    val msg = r.str2()
+                    r.u8() // type
+                    val ch = r.s32()
+                    ch to msg
+                }
 
                 val objId = UUID.randomUUID()
                 val ownerId = UUID.randomUUID()

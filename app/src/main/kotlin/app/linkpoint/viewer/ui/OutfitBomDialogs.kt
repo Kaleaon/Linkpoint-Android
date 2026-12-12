@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,8 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.ChevronRight
@@ -37,18 +41,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -133,6 +141,82 @@ fun RenameOutfitDialog(
     )
 }
 
+/**
+ * Shared attachment-point picker dialog with an Add vs Replace mode toggle.
+ * When Add is selected, encodes the attachment point with the `0x80` add flag (`ptId or 0x80`).
+ */
+@Composable
+fun AttachmentPointPickerDialog(
+    itemName: String,
+    onDismiss: () -> Unit,
+    onSelect: (encodedAttachmentPt: Int, pointName: String, add: Boolean) -> Unit,
+) {
+    var addMode by remember { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.social_outfit_attach_item_title, itemName)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedHudChip(
+                        label = "Add",
+                        selected = addMode,
+                        role = Role.RadioButton,
+                        onClick = { addMode = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("attach_picker_mode_add"),
+                    )
+                    ThemedHudChip(
+                        label = "Replace",
+                        selected = !addMode,
+                        role = Role.RadioButton,
+                        onClick = { addMode = false },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("attach_picker_mode_replace"),
+                    )
+                }
+                Text(
+                    text = if (addMode) {
+                        "Adds alongside existing attachments on the chosen point."
+                    } else {
+                        "Replaces existing attachments on the chosen point."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                LazyColumn(modifier = Modifier.height(300.dp)) {
+                    items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
+                        SafeListItem(
+                            headlineContent = { Text(ptName) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) {
+                                    val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
+                                    onSelect(encoded, ptName, addMode)
+                                }
+                                .testTag("attach_picker_point_$ptId"),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                variant = ThemedButtonVariant.TEXT,
+            ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+        },
+    )
+}
+
 @Composable
 fun SaveShapeAsDialog(
     host: ViewerHost,
@@ -194,6 +278,7 @@ fun BomWearablesStatusCard(
     wornItems: List<InventoryItem>,
     onRebake: () -> Unit,
     modifier: Modifier = Modifier,
+    onTakeOffWearable: ((WearableType, String) -> Unit)? = null,
     onOpenBodyShape: (() -> Unit)? = null,
     onStatusMessage: ((String) -> Unit)? = null,
 ) {
@@ -473,13 +558,14 @@ fun BomWearablesStatusCard(
                 if (removableSlot != null) {
                     ThemedButton(
                         onClick = {
-                            val err = executeRebakeAction(isConnected = isConnected) {
-                                val ok = host.session.takeOffWearable(removableSlot)
+                            if (onTakeOffWearable != null) {
+                                onTakeOffWearable(removableSlot, activeWearable.itemName)
+                            } else {
+                                val res = host.session.takeOffWearableResult(removableSlot)
                                 onStatusMessage?.invoke(
-                                    if (ok) "Took off ${activeWearable.itemName}" else "Cannot remove ${removableSlot.label}",
+                                    InventoryActionLogic.formatOutfitActionResult(res) { "Took off ${activeWearable.itemName}" },
                                 )
                             }
-                            if (err != null) onStatusMessage?.invoke(err)
                             selectedWearable = null
                         },
                         enabled = isConnected,

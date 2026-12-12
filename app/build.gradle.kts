@@ -9,20 +9,11 @@ plugins {
 
 android {
     namespace = "app.linkpoint.viewer"
-    compileSdk {
-        version =
-            release(37) {
-                minorApiLevel = 2
-            }
-    }
+    compileSdk = 37
 
-    fun readDotEnvValue(
-        dotEnvText: String?,
-        key: String,
-    ): String? {
+    fun readDotEnvValue(dotEnvText: String?, key: String): String? {
         if (dotEnvText.isNullOrEmpty()) return null
-        return dotEnvText
-            .lineSequence()
+        return dotEnvText.lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") }
             .mapNotNull { line ->
@@ -31,15 +22,13 @@ android {
                     null
                 } else {
                     val k = line.substring(0, idx).trim()
-                    val v =
-                        line
-                            .substring(idx + 1)
-                            .trim()
-                            .removeSurrounding("\"")
-                            .removeSurrounding("'")
+                    val v = line.substring(idx + 1).trim()
+                        .removeSurrounding("\"")
+                        .removeSurrounding("'")
                     k to v
                 }
-            }.firstOrNull { it.first == key }
+            }
+            .firstOrNull { it.first == key }
             ?.second
     }
 
@@ -50,9 +39,8 @@ android {
         return if (trimmed == "BUG_REPORT_KEY_DEFAULT_VALUE") "" else trimmed
     }
 
-    val dotEnvText =
-        providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.orNull
-            ?: providers.fileContents(layout.projectDirectory.file(".env")).asText.orNull
+    val dotEnvText = providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.orNull
+        ?: providers.fileContents(layout.projectDirectory.file(".env")).asText.orNull
 
     defaultConfig {
         applicationId = "app.linkpoint.viewer"
@@ -66,13 +54,12 @@ android {
         versionCode = (findProperty("linkpointVersionCode") as? String)?.toIntOrNull() ?: 1
         versionName = (findProperty("linkpointVersionName") as? String) ?: "2.0.0"
 
-        val bugReportEndpoint =
-            (
-                providers.gradleProperty("bugReportEndpoint").orNull?.takeIf { it.isNotBlank() }
-                    ?: providers.environmentVariable("BUG_REPORT_ENDPOINT").orNull?.takeIf { it.isNotBlank() }
-                    ?: readDotEnvValue(dotEnvText, "BUG_REPORT_ENDPOINT")?.takeIf { it.isNotBlank() }
-                    ?: "https://bug-report-endpoint.kalaeon.workers.dev/report"
-                ).trim()
+        val bugReportEndpoint = (
+            providers.gradleProperty("bugReportEndpoint").orNull?.takeIf { it.isNotBlank() }
+                ?: providers.environmentVariable("BUG_REPORT_ENDPOINT").orNull?.takeIf { it.isNotBlank() }
+                ?: readDotEnvValue(dotEnvText, "BUG_REPORT_ENDPOINT")?.takeIf { it.isNotBlank() }
+                ?: "https://bug-report-endpoint.kalaeon.workers.dev/report"
+            ).trim()
         buildConfigField("String", "BUG_REPORT_ENDPOINT", escapeBuildConfigString(bugReportEndpoint))
     }
 
@@ -87,13 +74,12 @@ android {
     val releaseKeyPassword = providers.environmentVariable("RELEASE_KEY_PASSWORD").orNull?.takeIf { it.isNotBlank() }
     val requireReleaseSigning = providers.gradleProperty("requireReleaseSigning").orNull.equals("true", ignoreCase = true)
 
-    val missingReleaseSigningVars =
-        buildList {
-            if (releaseKeystorePath == null) add("RELEASE_KEYSTORE_PATH")
-            if (releaseStorePassword == null) add("RELEASE_STORE_PASSWORD")
-            if (releaseKeyAlias == null) add("RELEASE_KEY_ALIAS")
-            if (releaseKeyPassword == null) add("RELEASE_KEY_PASSWORD")
-        }
+    val missingReleaseSigningVars = buildList {
+        if (releaseKeystorePath == null) add("RELEASE_KEYSTORE_PATH")
+        if (releaseStorePassword == null) add("RELEASE_STORE_PASSWORD")
+        if (releaseKeyAlias == null) add("RELEASE_KEY_ALIAS")
+        if (releaseKeyPassword == null) add("RELEASE_KEY_PASSWORD")
+    }
     val hasReleaseSigning = missingReleaseSigningVars.isEmpty()
 
     if (requireReleaseSigning) {
@@ -111,6 +97,7 @@ android {
             )
         }
     }
+
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
@@ -124,24 +111,28 @@ android {
 
     buildTypes {
         debug {
-            val debugBugReportKey =
-                normalizeBugReportKey(
-                    providers.gradleProperty("debugBugReportKey").orNull,
-                )
+            // Never stamp the live bug-report key into debug/unit-test builds:
+            // AutoBugReporterTest pins blank-in-debug unless explicitly
+            // overridden via -PdebugBugReportKey=... for local diagnostics.
+            val debugBugReportKey = normalizeBugReportKey(
+                providers.gradleProperty("debugBugReportKey").orNull,
+            )
             buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(debugBugReportKey))
             isPseudoLocalesEnabled = true
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            val releaseBugReportKey =
-                normalizeBugReportKey(
-                    providers.gradleProperty("bugReportKey").orNull?.takeIf { it.isNotBlank() }
-                        ?: providers.environmentVariable("BUG_REPORT_KEY").orNull?.takeIf { it.isNotBlank() }
-                        ?: readDotEnvValue(dotEnvText, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() },
-                )
+            val releaseBugReportKey = normalizeBugReportKey(
+                providers.gradleProperty("bugReportKey").orNull?.takeIf { it.isNotBlank() }
+                    ?: providers.environmentVariable("BUG_REPORT_KEY").orNull?.takeIf { it.isNotBlank() }
+                    ?: readDotEnvValue(dotEnvText, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() },
+            )
             buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(releaseBugReportKey))
             isMinifyEnabled = true
             isShrinkResources = true
+            ndk {
+                debugSymbolLevel = "FULL"
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
@@ -172,6 +163,7 @@ android {
         warningsAsErrors = true
         checkReleaseBuilds = true
         informational += "LintBaseline"
+        informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
     }
 }

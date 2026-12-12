@@ -9,12 +9,12 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
-import java.io.File
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.UUID
 
 class MouselookBehaviorTest {
 
@@ -139,8 +139,9 @@ class MouselookBehaviorTest {
             worldScreen.contains("renderer.cameraRig.toggleMouselook(host.session.bodyYawRadians)"),
         )
         assertTrue(
-            "QuickPrefsDrawer must pass avatarYaw to toggleMouselook",
-            quickPrefs.contains("rig.toggleMouselook(avatarYaw)"),
+            "WorldScreen Cam bottom sheet must expose world_cam_mode_mouselook instead of duplicating presets in QuickPrefsDrawer",
+            worldScreen.contains("world_cam_mode_mouselook") &&
+                !quickPrefs.contains("applyQuickCameraPreset"),
         )
     }
 

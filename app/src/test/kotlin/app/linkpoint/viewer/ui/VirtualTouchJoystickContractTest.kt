@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.viewer.data.JoystickHorizontalMode
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class VirtualTouchJoystickContractTest {
 
@@ -58,9 +58,14 @@ class VirtualTouchJoystickContractTest {
     @Test
     fun movementStyleToggleSitsInNonOverlappingTopStartSlotAboveMovementPad() {
         val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val padSection = world.substringAfter("Accessible >= 48dp Movement Pad").substringBefore("Bottom-end Lumiya-style clean cluster")
+        val padSection = world.substringAfter("Accessible >= 48dp Movement Pad").substringBefore("bottomSlots.camFlyAlignment")
 
-        assertTrue("Movement pad container must be a Column aligned at BottomStart", padSection.contains("Column(") && padSection.contains("horizontalAlignment = Alignment.Start") && padSection.contains(".align(Alignment.BottomStart)"))
+        assertTrue(
+            "Movement pad container must be a Column aligned via WorldHudSlotLayout bottomSlots",
+            padSection.contains("Column(") &&
+                padSection.contains("horizontalAlignment = bottomSlots.movementPadHorizontalAlignment") &&
+                padSection.contains(".align(bottomSlots.movementPadAlignment)"),
+        )
         assertTrue("Movement pad spacing must use LocalLinkpointLayout token", padSection.contains("LocalLinkpointLayout.current") && padSection.contains("layout.spacingUnit"))
         assertFalse("world_movement_style_toggle must not overlay joystick at Alignment.TopEnd", padSection.contains("Alignment.TopEnd"))
 

@@ -22,14 +22,6 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.tools.Ics
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.net.SocketAddress
-import java.time.Instant
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,6 +34,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.SocketAddress
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * End-to-end wire & session tests for inventory offers, group invitations (with L$ fees),
@@ -62,6 +62,7 @@ class GroupAndOffersTest {
         val knownGroupNames = java.util.concurrent.ConcurrentHashMap<UUID, String>()
 
         @Volatile private var running = true
+
         @Volatile private var client: SocketAddress? = null
         private var seq = 0
 
@@ -111,13 +112,17 @@ class GroupAndOffersTest {
                             ),
                         )
                     }
+
                     Msg.ImprovedInstantMessage -> {
                         val parsed = Messages.parse(Msg.ImprovedInstantMessage, pkt.body)
                         if (parsed is Incoming.InstantMessage) imsReceived += parsed
                     }
+
                     Msg.MoveInventoryItem -> {
                         val r = WireReader(pkt.body)
-                        r.uuid(); r.uuid(); r.bool()
+                        r.uuid()
+                        r.uuid()
+                        r.bool()
                         val count = r.u8()
                         repeat(count) {
                             val itemId = r.uuid()
@@ -126,9 +131,12 @@ class GroupAndOffersTest {
                             movedItems += itemId to destFolder
                         }
                     }
+
                     Msg.MoveInventoryFolder -> {
                         val r = WireReader(pkt.body)
-                        r.uuid(); r.uuid(); r.bool()
+                        r.uuid()
+                        r.uuid()
+                        r.bool()
                         val count = r.u8()
                         repeat(count) {
                             val folderId = r.uuid()
@@ -136,14 +144,17 @@ class GroupAndOffersTest {
                             movedFolders += folderId to destParent
                         }
                     }
+
                     Msg.CreateInventoryItem -> {
                         val r = WireReader(pkt.body)
-                        r.uuid(); r.uuid() // AgentID, SessionID
+                        r.uuid()
+                        r.uuid() // AgentID, SessionID
                         r.u32() // CallbackID
                         val folderId = r.uuid()
                         val txId = r.uuid()
                         createdItemTxIds += folderId to txId
                     }
+
                     Msg.UUIDGroupNameRequest -> {
                         val r = WireReader(pkt.body)
                         val count = r.u8()
@@ -156,12 +167,15 @@ class GroupAndOffersTest {
                             send(Outgoing(Msg.UUIDGroupNameReply, w.toByteArray(), true))
                         }
                     }
+
                     Msg.AgentDataUpdateRequest -> {
                         agentDataUpdateRequests.incrementAndGet()
                     }
+
                     Msg.MoneyBalanceRequest -> {
                         moneyBalanceRequests.incrementAndGet()
                     }
+
                     Msg.LogoutRequest -> {
                         send(
                             Outgoing(
@@ -173,7 +187,10 @@ class GroupAndOffersTest {
                     }
                 }
             }
-        }.apply { isDaemon = true; start() }
+        }.apply {
+            isDaemon = true
+            start()
+        }
 
         fun send(msg: Outgoing) {
             val dest = client ?: return
@@ -341,8 +358,7 @@ class GroupAndOffersTest {
 
     private val noHttp = object : Http {
         override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
-        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-            HttpResponse(404, ByteArray(0))
+        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
     }
 
     @Test
@@ -459,11 +475,9 @@ class GroupAndOffersTest {
             val userExistingItem = UUID.fromString("e0e0e0e0-0000-4000-8000-000000000123")
             val aisMovedItems = CopyOnWriteArrayList<Pair<String, String>>()
             val capHttp = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                    request("GET", url, null, null, headers, timeoutMs)
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
 
-                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                    request("POST", url, body, contentType, headers, timeoutMs)
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs)
 
                 override suspend fun request(
                     method: String,
@@ -473,50 +487,52 @@ class GroupAndOffersTest {
                     headers: Map<String, String>,
                     timeoutMs: Int,
                     maxResponseBytes: Int,
-                ): HttpResponse {
-                    return when {
-                        url == "http://127.0.0.1/seed" -> HttpResponse(
-                            200,
-                            Llsd.toXml(
-                                mapOf(
-                                    "FetchInventoryDescendents2" to "http://127.0.0.1/fetch",
-                                    "InventoryAPIv3" to "http://127.0.0.1/ais",
-                                ),
-                            ).toByteArray(),
-                        )
-                        url == "http://127.0.0.1/fetch" -> HttpResponse(
-                            200,
-                            Llsd.toXml(
-                                mapOf(
-                                    "folders" to listOf(
-                                        mapOf(
-                                            "folder_id" to customUserFolder,
-                                            "categories" to emptyList<Any>(),
-                                            "items" to listOf(
-                                                mapOf(
-                                                    "item_id" to userExistingItem,
-                                                    "parent_id" to customUserFolder,
-                                                    "name" to "Precious Attachment",
-                                                    "desc" to "",
-                                                    "type" to 6,
-                                                    "inv_type" to 6,
-                                                ),
+                ): HttpResponse = when {
+                    url == "http://127.0.0.1/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://127.0.0.1/fetch",
+                                "InventoryAPIv3" to "http://127.0.0.1/ais",
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    url == "http://127.0.0.1/fetch" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "folders" to listOf(
+                                    mapOf(
+                                        "folder_id" to customUserFolder,
+                                        "categories" to emptyList<Any>(),
+                                        "items" to listOf(
+                                            mapOf(
+                                                "item_id" to userExistingItem,
+                                                "parent_id" to customUserFolder,
+                                                "name" to "Precious Attachment",
+                                                "desc" to "",
+                                                "type" to 6,
+                                                "inv_type" to 6,
                                             ),
                                         ),
                                     ),
                                 ),
-                            ).toByteArray(),
-                        )
-                        url.startsWith("http://127.0.0.1/ais/item/") && method == "PATCH" -> {
-                            val itemId = url.substringAfter("/ais/item/")
-                            val parentId = body?.toString(Charsets.UTF_8)
-                                ?.let { Regex("\"parent_id\"\\s*:\\s*\"([^\"]+)\"").find(it)?.groupValues?.get(1) }
-                                .orEmpty()
-                            aisMovedItems += itemId to parentId
-                            HttpResponse(200, "{}".toByteArray())
-                        }
-                        else -> HttpResponse(404, ByteArray(0))
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    url.startsWith("http://127.0.0.1/ais/item/") && method == "PATCH" -> {
+                        val itemId = url.substringAfter("/ais/item/")
+                        val parentId = body?.let { bytes ->
+                            runCatching { Llsd.parseXml(bytes).asLlsdMap()?.get("parent_id")?.toString() }.getOrNull()
+                                ?: Regex("\"parent_id\"\\s*:\\s*\"([^\"]+)\"").find(bytes.toString(Charsets.UTF_8))?.groupValues?.get(1)
+                        }.orEmpty()
+                        aisMovedItems += itemId to parentId
+                        HttpResponse(200, "{}".toByteArray())
                     }
+
+                    else -> HttpResponse(404, ByteArray(0))
                 }
             }
 
@@ -818,44 +834,45 @@ class GroupAndOffersTest {
 
             val capHttp = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
-                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-                    return when {
-                        url.endsWith("/seed") -> {
-                            val caps = mapOf(
-                                "EventQueueGet" to "http://127.0.0.1/eq",
-                                "ChatSessionRequest" to "http://127.0.0.1/chat-session",
-                            )
-                            HttpResponse(200, Llsd.toXml(caps).toByteArray())
-                        }
-                        url.endsWith("/chat-session") -> {
-                            val req = Llsd.parseXml(body).asLlsdMap().orEmpty()
-                            val method = req["method"]?.toString().orEmpty()
-                            val sid = req["session-id"] as? UUID ?: UUID(0, 0)
-                            chatCapCalls += method to sid
-                            HttpResponse(200, Llsd.toXml(mapOf("ok" to true)).toByteArray())
-                        }
-                        url.endsWith("/eq") -> {
-                            val n = eqPolls.getAndIncrement()
-                            if (n == 0) {
-                                val events = listOf(
-                                    mapOf(
-                                        "message" to "AgentGroupDataUpdate",
-                                        "body" to mapOf(
-                                            "GroupData" to listOf(
-                                                mapOf("GroupID" to groupA, "GroupName" to "Builders Guild", "AcceptNotices" to true),
-                                                mapOf("GroupID" to groupB, "GroupName" to "Sailors Club", "AcceptNotices" to true),
-                                            ),
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                    url.endsWith("/seed") -> {
+                        val caps = mapOf(
+                            "EventQueueGet" to "http://127.0.0.1/eq",
+                            "ChatSessionRequest" to "http://127.0.0.1/chat-session",
+                        )
+                        HttpResponse(200, Llsd.toXml(caps).toByteArray())
+                    }
+
+                    url.endsWith("/chat-session") -> {
+                        val req = Llsd.parseXml(body).asLlsdMap().orEmpty()
+                        val method = req["method"]?.toString().orEmpty()
+                        val sid = req["session-id"] as? UUID ?: UUID(0, 0)
+                        chatCapCalls += method to sid
+                        HttpResponse(200, Llsd.toXml(mapOf("ok" to true)).toByteArray())
+                    }
+
+                    url.endsWith("/eq") -> {
+                        val n = eqPolls.getAndIncrement()
+                        if (n == 0) {
+                            val events = listOf(
+                                mapOf(
+                                    "message" to "AgentGroupDataUpdate",
+                                    "body" to mapOf(
+                                        "GroupData" to listOf(
+                                            mapOf("GroupID" to groupA, "GroupName" to "Builders Guild", "AcceptNotices" to true),
+                                            mapOf("GroupID" to groupB, "GroupName" to "Sailors Club", "AcceptNotices" to true),
                                         ),
                                     ),
-                                )
-                                HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
-                            } else {
-                                delay(2_000)
-                                HttpResponse(502, ByteArray(0))
-                            }
+                                ),
+                            )
+                            HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
+                        } else {
+                            delay(2_000)
+                            HttpResponse(502, ByteArray(0))
                         }
-                        else -> HttpResponse(404, ByteArray(0))
                     }
+
+                    else -> HttpResponse(404, ByteArray(0))
                 }
             }
 
@@ -1011,8 +1028,7 @@ class GroupAndOffersTest {
         GroupTestSim().use { sim ->
             val aisRequests = CopyOnWriteArrayList<Pair<String, String>>()
             val aisHttp = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                    HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
 
                 override suspend fun post(
                     url: String,
@@ -1026,6 +1042,7 @@ class GroupAndOffersTest {
                         200,
                         Llsd.toXml(mapOf("InventoryAPIv3" to "http://127.0.0.1/ais")).toByteArray(),
                     )
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
 

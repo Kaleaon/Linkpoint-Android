@@ -16,13 +16,11 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +33,13 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class AgentWearablesAndCofTest {
 
@@ -52,6 +57,17 @@ class AgentWearablesAndCofTest {
         val createdLinkIds = ConcurrentHashMap<UUID, UUID>() // targetId -> server-assigned linkId
         val removedItems = CopyOnWriteArrayList<UUID>()
         val appearanceUpdates = CopyOnWriteArrayList<Long>()
+        data class CapturedAppearance(
+            val flags: Int,
+            val serialNum: Long,
+            val size: Vec3,
+            val wearableData: List<Pair<UUID, Int>>,
+            val textureEntry: ByteArray,
+            val visualParams: ByteArray,
+        )
+        val appearancePackets = CopyOnWriteArrayList<CapturedAppearance>()
+        val cachedTextureRequests = CopyOnWriteArrayList<Pair<Int, List<Pair<UUID, Int>>>>()
+
         @Volatile var running = true
         private var seq = 0
         private var client: java.net.SocketAddress? = null
@@ -87,24 +103,31 @@ class AgentWearablesAndCofTest {
                             zero = true,
                         )
                     }
+
                     Msg.AgentWearablesUpdate -> {
                         val parsed = Messages.parse(Msg.AgentWearablesUpdate, p.body) as Incoming.AgentWearablesUpdate
                         wearablesUpdates += parsed
                     }
+
                     Msg.AgentIsNowWearing -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val n = r.u8()
                         nowWearing += List(n) { r.uuid() to r.u8() }
                     }
+
                     Msg.RezSingleAttachmentFromInv -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         rezzedAttachments += r.uuid()
                     }
+
                     Msg.RezMultipleAttachmentsFromInv -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid() // AgentID, SessionID
+                        r.uuid()
+                        r.uuid() // AgentID, SessionID
                         r.uuid() // CompoundMsgID
                         r.u8() // TotalObjects
                         r.bool() // FirstDetachAll
@@ -113,18 +136,25 @@ class AgentWearablesAndCofTest {
                             rezzedAttachments += r.uuid() // ItemID
                             r.uuid() // OwnerID
                             r.u8() // AttachmentPt
-                            r.u32(); r.u32(); r.u32(); r.u32() // Flags & masks
-                            r.str1(); r.str1() // Name, Description
+                            r.u32()
+                            r.u32()
+                            r.u32()
+                            r.u32() // Flags & masks
+                            r.str1()
+                            r.str1() // Name, Description
                         }
                     }
+
                     Msg.DetachAttachmentIntoInv -> {
                         val r = WireReader(p.body)
                         r.uuid()
                         detachedAttachments += r.uuid()
                     }
+
                     Msg.LinkInventoryItem -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val callbackId = r.u32()
                         val folderId = r.uuid()
                         val transactionId = r.uuid()
@@ -173,17 +203,47 @@ class AgentWearablesAndCofTest {
                             )
                         }
                     }
+
                     Msg.RemoveInventoryItem -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val count = r.u8()
                         repeat(count) { removedItems += r.uuid() }
                     }
+
                     Msg.AgentSetAppearance -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
-                        appearanceUpdates += r.u32()
+                        r.uuid()
+                        r.uuid()
+                        val serial = r.u32()
+                        val sz = r.vec3()
+                        val wdCount = r.u8()
+                        val wd = List(wdCount) { r.uuid() to r.u8() }
+                        val te = r.bin2()
+                        val vpCount = r.u8()
+                        val vp = ByteArray(vpCount) { r.u8().toByte() }
+                        appearanceUpdates += serial
+                        appearancePackets += CapturedAppearance(
+                            flags = p.flags,
+                            serialNum = serial,
+                            size = Vec3(sz[0], sz[1], sz[2]),
+                            wearableData = wd,
+                            textureEntry = te,
+                            visualParams = vp,
+                        )
                     }
+
+                    Msg.AgentCachedTexture -> {
+                        val r = WireReader(p.body)
+                        r.uuid()
+                        r.uuid()
+                        val serial = r.s32()
+                        val count = r.u8()
+                        val entries = List(count) { r.uuid() to r.u8() }
+                        cachedTextureRequests += serial to entries
+                    }
+
                     Msg.LogoutRequest -> {
                         send(
                             Outgoing(
@@ -195,7 +255,10 @@ class AgentWearablesAndCofTest {
                     }
                 }
             }
-        }.apply { isDaemon = true; start() }
+        }.apply {
+            isDaemon = true
+            start()
+        }
 
         fun inject(m: Outgoing) = send(m)
 
@@ -435,7 +498,7 @@ class AgentWearablesAndCofTest {
 
                 assertEquals(jacket.id, session.wornWearables.value[WearableType.JACKET]?.single()?.itemId)
                 assertTrue("Clothing must NOT send RezSingleAttachmentFromInv", sim.rezzedAttachments.isEmpty())
-                assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
+                assertTrue("Client must NOT send simulator-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
                 assertTrue("Clothing must send AgentIsNowWearing", sim.nowWearing.isNotEmpty())
                 val wearingSlots = sim.nowWearing.last().associate { (itemId, code) -> code to itemId }
                 assertEquals(WearableType.entries.size, wearingSlots.size)
@@ -501,7 +564,7 @@ class AgentWearablesAndCofTest {
                 assertTrue(session.takeOffWearable(WearableType.SHIRT))
                 assertNull(session.wornWearables.value[WearableType.SHIRT])
                 waitUntil { sim.nowWearing.size > prevWearing && shirtLinkId in sim.removedItems }
-                assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
+                assertTrue("Client must NOT send simulator-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
                 val lastWearing = sim.nowWearing.last().associate { (id, code) -> code to id }
                 assertEquals(Messages.NULL_UUID, lastWearing[WearableType.SHIRT.code])
                 assertTrue("Expected server-assigned COF link ID to be removed", shirtLinkId in sim.removedItems)
@@ -544,6 +607,7 @@ class AgentWearablesAndCofTest {
 
                 assertFalse("RLVa @addoutfit:jacket=n must block wearItem", session.wearItem(jacket))
                 assertNull(session.wornWearables.value[WearableType.JACKET])
+                assertTrue("Client must NOT send simulator-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
                 assertEquals("No extra AgentIsNowWearing should be sent while RLVa-blocked", 1, sim.nowWearing.size)
                 assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
             } finally {
@@ -665,8 +729,7 @@ class AgentWearablesAndCofTest {
         val fakeAisBase = "https://sim.example.test/ais"
 
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -716,6 +779,145 @@ class AgentWearablesAndCofTest {
     }
 
     @Test
+    fun loginSendsSingleAgentWearablesRequestAndLegacyBakeHandshakePopulatesAgentSetAppearance() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                waitUntil { Msg.AgentWearablesRequest in sim.receivedIds }
+                delay(150)
+                assertEquals(
+                    "Login must send AgentWearablesRequest exactly once",
+                    1,
+                    sim.receivedIds.count { it == Msg.AgentWearablesRequest },
+                )
+
+                val skinAsset = UUID.randomUUID()
+                val shirtAsset = UUID.randomUUID()
+                sim.inject(
+                    Messages.agentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 4L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SKIN, UUID.randomUUID(), skinAsset),
+                            WornWearable(WearableType.SHIRT, UUID.randomUUID(), shirtAsset),
+                        ),
+                    ),
+                )
+
+                waitUntil { sim.cachedTextureRequests.isNotEmpty() }
+                val (reqSerial, reqEntries) = sim.cachedTextureRequests.last()
+                assertTrue("AgentCachedTexture must query baked layers", reqEntries.isNotEmpty())
+
+                val bakedHeadUuid = UUID.randomUUID()
+                sim.inject(
+                    Messages.agentCachedTextureResponse(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = reqSerial,
+                        wearables = listOf(
+                            Incoming.CachedTextureEntry(textureIndex = 0, textureId = bakedHeadUuid, hostName = "bake-cache.example"),
+                            Incoming.CachedTextureEntry(textureIndex = 1, textureId = Messages.NULL_UUID, hostName = ""),
+                        ),
+                    ),
+                )
+
+                waitUntil { sim.appearancePackets.isNotEmpty() }
+                val pkt = sim.appearancePackets.last()
+                assertTrue("AgentSetAppearance must be zero-coded", pkt.flags and PacketFlags.ZEROCODE != 0)
+                assertTrue("WearableData must be populated from bake cache IDs", pkt.wearableData.isNotEmpty())
+                assertTrue("TextureEntry must not be empty on initial login", pkt.textureEntry.isNotEmpty())
+                val parsedTe = TextureEntry.parse(pkt.textureEntry)
+                assertNotNull(parsedTe)
+                assertEquals(bakedHeadUuid, parsedTe!!.face(AvatarTextureSlots.HEAD_BAKED).textureId)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun allAppearanceCallersPreserveBakedTexturesComputeSizeAndZeroCode() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                val bakedUpper = UUID.randomUUID()
+                val te = TextureEntry(
+                    FaceAppearance(AvatarTextureSlots.IMG_DEFAULT_AVATAR, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    mapOf(AvatarTextureSlots.UPPER_BAKED to FaceAppearance(bakedUpper, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)),
+                )
+                val tallParams = VisualParams.defaultParams().apply {
+                    this[VisualParams.IDX_HEIGHT] = 255.toByte()
+                }
+                session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = te.serialize(),
+                    visualParams = tallParams,
+                    appearanceVersion = 1,
+                    cofVersion = 2,
+                    hoverHeight = Vec3.ZERO,
+                )
+
+                sim.appearancePackets.clear()
+                session.syncAppearanceToGrid()
+                session.syncAvatarAppearance(tallParams)
+                session.rebakeAvatarTextures()
+
+                waitUntil { sim.appearancePackets.size >= 3 }
+                assertTrue("Expected 3 AgentSetAppearance packets", sim.appearancePackets.size >= 3)
+                for (pkt in sim.appearancePackets.takeLast(3)) {
+                    assertTrue("Every AgentSetAppearance must be zero-coded", pkt.flags and PacketFlags.ZEROCODE != 0)
+                    assertEquals(
+                        "Height should reflect VisualParams.computeAvatarSize for IDX_HEIGHT=255",
+                        VisualParams.computeAvatarSize(tallParams).z,
+                        pkt.size.z,
+                        1e-3f,
+                    )
+                    val parsedTe = TextureEntry.parse(pkt.textureEntry)
+                    assertNotNull("TextureEntry must deserialize", parsedTe)
+                    assertEquals("Baked upper texture must be preserved", bakedUpper, parsedTe!!.face(AvatarTextureSlots.UPPER_BAKED).textureId)
+                }
+
+                // NULL_UUID from AgentCachedTextureResponse must not clear known baked slots.
+                val beforeCount = sim.appearancePackets.size
+                sim.inject(
+                    Messages.agentCachedTextureResponse(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 99,
+                        wearables = listOf(Incoming.CachedTextureEntry(textureIndex = 1, textureId = Messages.NULL_UUID, hostName = "")),
+                    ),
+                )
+                waitUntil { sim.appearancePackets.size > beforeCount }
+                val afterNullTe = TextureEntry.parse(sim.appearancePackets.last().textureEntry)
+                assertEquals(
+                    "NULL_UUID cached response must preserve existing baked slot",
+                    bakedUpper,
+                    afterNullTe!!.face(AvatarTextureSlots.UPPER_BAKED).textureId,
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun missingUdpUpdateCreateInventoryItemSkipsSyntheticCofEntryRefreshesCofAndProtectsOriginalItem() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
@@ -725,8 +927,7 @@ class AgentWearablesAndCofTest {
         val fetchCalls = AtomicInteger(0)
 
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -801,8 +1002,7 @@ class AgentWearablesAndCofTest {
         val pants = InventoryItem(UUID.randomUUID(), rootId, "AIS Echo Pants", 5, 18, "", UUID.randomUUID(), flags = WearableType.PANTS.code)
 
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,

@@ -1,9 +1,6 @@
 package app.linkpoint.core.voice
 
 import app.linkpoint.core.net.Http
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -16,6 +13,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The app-facing voice surface of a [app.linkpoint.core.ViewerSession]:
@@ -42,6 +42,7 @@ class VoiceController(
     private val isOnline: () -> Boolean = { true },
     private val iceDisconnectGraceMs: Long = VoiceChannelSession.ICE_DISCONNECT_GRACE_MS,
     private val iceRetryBaseBackoffMs: Long = DEFAULT_ICE_RETRY_BASE_BACKOFF_MS,
+    private val incomingCallTimeoutMs: Long = DEFAULT_INCOMING_CALL_TIMEOUT_MS,
     private val capabilities: () -> Map<String, String>,
 ) {
     private val signaling = VoiceSignaling(http)
@@ -70,37 +71,56 @@ class VoiceController(
     var voiceProcessingSettings: () -> VoiceProcessingSettings = { VoiceProcessingSettings.DEFAULT }
 
     private val _events = MutableSharedFlow<VoiceEvent>(extraBufferCapacity = 16)
+
     /** Session events (self-moderator-mute, trickle/ICE failures); the session is the source, this mirrors it. */
     val events: SharedFlow<VoiceEvent> = _events
 
     private val _availability = MutableStateFlow<VoiceAvailability>(VoiceAvailability.Unknown)
+
     /** The region's voice gate state, from SimulatorFeatures. */
     val availability: StateFlow<VoiceAvailability> = _availability
 
     private val _state = MutableStateFlow(VoiceSessionState.IDLE)
+
     /** The active session's state (IDLE when there is none). */
     val state: StateFlow<VoiceSessionState> = _state
 
     private val _failure = MutableStateFlow<String?>(null)
+
     /** Why the last session failed, when it did. */
     val failure: StateFlow<String?> = _failure
 
     private val _participants = MutableStateFlow<Map<UUID, VoiceParticipant>>(emptyMap())
+
     /** Participants of the active channel, with live speaking levels. */
     val participants: StateFlow<Map<UUID, VoiceParticipant>> = _participants
 
     private val _parcelVoice = MutableStateFlow<ParcelVoiceInfo?>(null)
+
     /** The current parcel's voice info, once asked (by a join or [refreshParcelVoice]). */
     val parcelVoice: StateFlow<ParcelVoiceInfo?> = _parcelVoice
 
     private val _isSpatialChannel = MutableStateFlow(false)
+
     /** Whether the active channel is the spatial (proximal) one — set at join (U-62: moderation is spatial-only). */
     val isSpatialChannel: StateFlow<Boolean> = _isSpatialChannel
+
+    private val _incomingCall = MutableStateFlow<IncomingVoiceCall?>(null)
+
+    /** Pending incoming WebRTC voice call/session invite awaiting Accept or Reject, or null. */
+    val incomingCall: StateFlow<IncomingVoiceCall?> = _incomingCall
+
+    private val _activeCallLabel = MutableStateFlow<String?>(null)
+
+    /** Human-readable label for the current voice channel/call (e.g. "Spatial Voice" or caller/group name). */
+    val activeCallLabel: StateFlow<String?> = _activeCallLabel
 
     @Volatile
     private var session: VoiceChannelSession? = null
     private var mirrorJobs = mutableListOf<Job>()
     private var iceRetryJob: Job? = null
+    private var incomingCallTimeoutJob: Job? = null
+    private val incomingCallLock = Any()
 
     @Volatile
     private var cachedIceServers: List<IceServerConfig> = emptyList()
@@ -123,18 +143,22 @@ class VoiceController(
     private val regionGeneration = AtomicLong(0L)
 
     private val _microphoneMuted = MutableStateFlow(false)
+
     /** Whether the local microphone is muted; updated by user toggles, PTT, listen-only capture, and inbound moderator mutes. */
     val microphoneMuted: StateFlow<Boolean> = _microphoneMuted
 
     private val _hasMicrophoneCapture = MutableStateFlow(false)
+
     /** Whether the active session has an attached microphone capture track; false when idle or listen-only. */
     val hasMicrophoneCapture: StateFlow<Boolean> = _hasMicrophoneCapture
 
     private val _listenOnly = MutableStateFlow(false)
+
     /** Whether the active voice session joined without a microphone capture track (listen-only). */
     val listenOnly: StateFlow<Boolean> = _listenOnly
 
     private val _moderatorMuted = MutableStateFlow(false)
+
     /** Whether a moderator currently has the local user muted on a spatial voice channel. */
     val moderatorMuted: StateFlow<Boolean> = _moderatorMuted
 
@@ -142,14 +166,17 @@ class VoiceController(
     val selfModeratorMuted: StateFlow<Boolean> = _moderatorMuted
 
     private val _pttEnabled = MutableStateFlow(false)
+
     /** Whether Push-to-Talk mode is enabled (`mUsePTT` in official viewer `llvoiceclient.cpp`). */
     val pttEnabled: StateFlow<Boolean> = _pttEnabled
 
     private val _pttToggleMode = MutableStateFlow(false)
+
     /** When [pttEnabled] is true: false = Hold-to-Talk, true = Toggle PTT (`mPTTIsToggle`). */
     val pttToggleMode: StateFlow<Boolean> = _pttToggleMode
 
     private val _pttActive = MutableStateFlow(false)
+
     /** Whether Push-to-Talk is currently engaged/transmitting (`mUserPTTState`). */
     val pttActive: StateFlow<Boolean> = _pttActive
 
@@ -158,6 +185,7 @@ class VoiceController(
     private var openMicMuted: Boolean = false
 
     private val _peerVolumes = MutableStateFlow<Map<UUID, Float>>(emptyMap())
+
     /** Persisted per-participant normalized volume overrides in `[0f, 1f]`, keyed by agent UUID. */
     val peerVolumes: StateFlow<Map<UUID, Float>> = _peerVolumes
 
@@ -191,6 +219,7 @@ class VoiceController(
         if (seedUrl.isBlank() && prefetchedFeatures == null && featuresCapUrl.isNullOrBlank()) return
         val features = when {
             prefetchedFeatures != null -> prefetchedFeatures
+
             !featuresCapUrl.isNullOrBlank() -> try {
                 signaling.simulatorFeaturesFromCapUrl(featuresCapUrl)
             } catch (e: CancellationException) {
@@ -198,7 +227,9 @@ class VoiceController(
             } catch (e: Exception) {
                 null
             }
+
             seedAlreadyFetched -> null
+
             else -> try {
                 signaling.simulatorFeatures(seedUrl)
             } catch (e: CancellationException) {
@@ -247,10 +278,12 @@ class VoiceController(
                     pendingMultiagentForRejoin = current
                     spatialJoinDesired = false
                 }
+
                 is VoiceChannelSpec.Local -> {
                     spatialJoinDesired = true
                     pendingMultiagentForRejoin = null
                 }
+
                 null -> Unit
             }
             pendingParcelForRejoin = null
@@ -260,6 +293,7 @@ class VoiceController(
             pendingMultiagentForRejoin = null
         }
         cachedIceServers = emptyList()
+        clearIncomingCall()
         _peerVolumes.value = emptyMap()
         _pttActive.value = false
         _microphoneMuted.value = if (_pttEnabled.value) true else openMicMuted
@@ -307,9 +341,11 @@ class VoiceController(
             VoiceAvailability.Unknown -> {
                 pendingParcelForRejoin = info
             }
+
             VoiceAvailability.WebRtc -> {
                 applyParcelVoiceForSpatial(info, gen)
             }
+
             is VoiceAvailability.Unavailable -> {
                 if (activeSpec is VoiceChannelSpec.Local) {
                     leaveInternal(clearSpatialIntent = false)
@@ -320,18 +356,119 @@ class VoiceController(
     }
 
     /** Join spatial (region/parcel) voice. [primary] marks this the rendered channel. */
-    suspend fun joinLocal(parcelLocalId: Int? = null, primary: Boolean = true) =
-        join(VoiceChannelSpec.Local(parcelLocalId), primary)
+    suspend fun joinLocal(parcelLocalId: Int? = null, primary: Boolean = true) = join(VoiceChannelSpec.Local(parcelLocalId), primary, callLabel = "Spatial Voice")
 
     /** Join a group / conference / P2P call whose channel + credentials came from ChatSessionRequest. */
-    suspend fun joinMultiagent(channel: String, credentials: String) =
-        join(VoiceChannelSpec.Multiagent(channel, credentials), primary = true)
+    suspend fun joinMultiagent(channel: String, credentials: String, callLabel: String? = null) = join(VoiceChannelSpec.Multiagent(channel, credentials), primary = true, callLabel = callLabel)
 
-    suspend fun join(spec: VoiceChannelSpec, primary: Boolean = true) {
+    suspend fun join(spec: VoiceChannelSpec, primary: Boolean = true, callLabel: String? = null) {
         spatialJoinDesired = spec is VoiceChannelSpec.Local
         pendingParcelForRejoin = null
         pendingMultiagentForRejoin = null
+        val resolvedLabel = callLabel?.takeIf { it.isNotBlank() } ?: when (spec) {
+            is VoiceChannelSpec.Local -> "Spatial Voice"
+            is VoiceChannelSpec.Multiagent -> "Voice Call"
+        }
+        _activeCallLabel.value = resolvedLabel
         joinInternal(spec, primary, iceRetryAttempt = 0)
+    }
+
+    // ------------------------------------------------------------------
+    // Incoming call lifecycle (P2P / group / conference WebRTC invites)
+    // ------------------------------------------------------------------
+
+    /**
+     * Record an incoming WebRTC voice call/session invite and start the ring timeout.
+     * Replacing an existing invite cancels the previous timeout cleanly.
+     */
+    fun onIncomingCallInvite(call: IncomingVoiceCall) {
+        synchronized(incomingCallLock) {
+            incomingCallTimeoutJob?.cancel()
+            _incomingCall.value = call
+            if (incomingCallTimeoutMs > 0L) {
+                incomingCallTimeoutJob = scope.launch {
+                    delay(incomingCallTimeoutMs)
+                    val expired = synchronized(incomingCallLock) {
+                        val current = _incomingCall.value
+                        if (current?.callId == call.callId) {
+                            _incomingCall.value = null
+                            incomingCallTimeoutJob = null
+                            current
+                        } else {
+                            null
+                        }
+                    }
+                    if (expired != null) {
+                        _events.tryEmit(VoiceEvent.IncomingCallTimedOut(expired))
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Accept the pending incoming voice call (optionally matched by [callId]), dismiss the
+     * ringing state immediately, and join the multiagent WebRTC voice channel.
+     * If the invite did not carry inline `channelUri`/`channelCredentials`, [resolveCredentials]
+     * is invoked to obtain them (e.g. via `ChatSessionRequest`).
+     */
+    suspend fun acceptIncomingCall(
+        callId: String? = null,
+        resolveCredentials: (suspend (IncomingVoiceCall) -> Pair<String, String>?)? = null,
+    ): Boolean {
+        val call = synchronized(incomingCallLock) {
+            val current = _incomingCall.value ?: return false
+            if (callId != null && current.callId != callId) return false
+            _incomingCall.value = null
+            incomingCallTimeoutJob?.cancel()
+            incomingCallTimeoutJob = null
+            current
+        }
+        val (channelUri, credentials) = if (call.channelUri.isNotBlank()) {
+            call.channelUri to call.channelCredentials
+        } else {
+            val resolved = resolveCredentials?.invoke(call) ?: return false
+            if (resolved.first.isBlank()) return false
+            resolved
+        }
+        val label = when {
+            call.isGroupCall && call.sessionName.isNotBlank() -> call.sessionName
+            call.callerName.isNotBlank() && call.callerName != "—" -> call.callerName
+            call.sessionName.isNotBlank() -> call.sessionName
+            else -> "Voice Call"
+        }
+        joinMultiagent(channelUri, credentials, callLabel = label)
+        return true
+    }
+
+    /**
+     * Reject the pending incoming voice call (optionally matched by [callId]), dismiss the
+     * ringing state immediately, emit [VoiceEvent.IncomingCallRejected], and invoke [onReject].
+     */
+    fun rejectIncomingCall(
+        callId: String? = null,
+        onReject: ((IncomingVoiceCall) -> Unit)? = null,
+    ): Boolean {
+        val call = synchronized(incomingCallLock) {
+            val current = _incomingCall.value ?: return false
+            if (callId != null && current.callId != callId) return false
+            _incomingCall.value = null
+            incomingCallTimeoutJob?.cancel()
+            incomingCallTimeoutJob = null
+            current
+        }
+        _events.tryEmit(VoiceEvent.IncomingCallRejected(call))
+        onReject?.invoke(call)
+        return true
+    }
+
+    /** Dismiss any ringing incoming call without joining or emitting rejection. */
+    fun clearIncomingCall() {
+        synchronized(incomingCallLock) {
+            _incomingCall.value = null
+            incomingCallTimeoutJob?.cancel()
+            incomingCallTimeoutJob = null
+        }
     }
 
     private suspend fun applyParcelVoiceForSpatial(info: ParcelVoiceInfo, gen: Long) {
@@ -521,6 +658,9 @@ class VoiceController(
         activeSpec = null
         activeChannelUri = null
         _isSpatialChannel.value = false
+        if (clearSpatialIntent) {
+            _activeCallLabel.value = null
+        }
         _hasMicrophoneCapture.value = false
         _pttActive.value = false
         _microphoneMuted.value = if (_pttEnabled.value) true else openMicMuted
@@ -533,6 +673,9 @@ class VoiceController(
             s.leave()
             _state.value = VoiceSessionState.IDLE
             _participants.value = emptyMap()
+            if (clearSpatialIntent) {
+                _activeCallLabel.value = null
+            }
         }
     }
 
@@ -686,15 +829,21 @@ class VoiceController(
 
     /** Offer the latest spatial state (speaker + listener, global centimetres / scaled quaternions). */
     fun updateSpatial(
-        sp: SlData.GlobalPos, sh: SlData.Heading,
-        lp: SlData.GlobalPos, lh: SlData.Heading,
+        sp: SlData.GlobalPos,
+        sh: SlData.Heading,
+        lp: SlData.GlobalPos,
+        lh: SlData.Heading,
     ) {
         session?.updateSpatial(sp, sh, lp, lh)
     }
 
     companion object {
+        /** Default incoming voice call ringing timeout before automatic dismissal (45 seconds). */
+        const val DEFAULT_INCOMING_CALL_TIMEOUT_MS: Long = 45_000L
+
         /** Maximum consecutive automatic ICE re-provision attempts before giving up. */
         const val MAX_ICE_REPROVISION_ATTEMPTS: Int = 3
+
         /** Base exponential backoff delay for bounded ICE re-provision retries. */
         const val DEFAULT_ICE_RETRY_BASE_BACKOFF_MS: Long = 1_000L
         const val DEFAULT_PEER_VOLUME: Float = 0.5f

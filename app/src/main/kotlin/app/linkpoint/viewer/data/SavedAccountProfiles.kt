@@ -9,8 +9,7 @@ enum class MovementControlStyle(val label: String, val shortLabel: String) {
     ;
 
     companion object {
-        fun fromKey(raw: String?): MovementControlStyle =
-            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: DPAD
+        fun fromKey(raw: String?): MovementControlStyle = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: DPAD
     }
 }
 
@@ -21,8 +20,19 @@ enum class JoystickHorizontalMode(val label: String) {
     ;
 
     companion object {
-        fun fromKey(raw: String?): JoystickHorizontalMode =
-            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: TURN
+        fun fromKey(raw: String?): JoystickHorizontalMode = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: TURN
+    }
+}
+
+/** Bottom-corner placement for the on-screen World movement pad and opposing Cam/Fly cluster. */
+enum class ThumbstickPlacement(val label: String, val shortLabel: String) {
+    LEFT("Left", "Left"),
+    RIGHT("Right", "Right"),
+    AUTO_HIDE("Auto-Hide", "Auto"),
+    ;
+
+    companion object {
+        fun fromKey(raw: String?): ThumbstickPlacement = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: LEFT
     }
 }
 
@@ -37,14 +47,12 @@ data class SavedAccountProfile(
     val startLocation: String = "last",
     val lastLoginMs: Long = 0L,
 ) {
-    fun normalizedIdentity(): String =
-        "${gridKey.trim().lowercase(Locale.US)}|${residentName.trim().lowercase(Locale.US)}"
+    fun normalizedIdentity(): String = "${gridKey.trim().lowercase(Locale.US)}|${residentName.trim().lowercase(Locale.US)}"
 }
 
 /** Dependency-free wire codec for persisting [SavedAccountProfile] lists in SharedPreferences. */
 object SavedAccountCodec {
-    private fun esc(s: String): String =
-        s.replace("\\", "\\\\").replace("|", "\\p").replace("\n", "")
+    private fun esc(s: String): String = s.replace("\\", "\\\\").replace("|", "\\p").replace("\n", "")
 
     private fun unesc(s: String): String {
         val sb = StringBuilder(s.length)
@@ -66,10 +74,9 @@ object SavedAccountCodec {
         return sb.toString()
     }
 
-    fun encode(profiles: List<SavedAccountProfile>): String =
-        profiles.joinToString("\n") { p ->
-            "${esc(p.gridKey)}|${esc(p.gridLabel)}|${esc(p.residentName)}|${esc(p.startLocation)}|${p.lastLoginMs}"
-        }
+    fun encode(profiles: List<SavedAccountProfile>): String = profiles.joinToString("\n") { p ->
+        "${esc(p.gridKey)}|${esc(p.gridLabel)}|${esc(p.residentName)}|${esc(p.startLocation)}|${p.lastLoginMs}"
+    }
 
     fun decode(raw: String?): List<SavedAccountProfile> {
         if (raw.isNullOrBlank()) return emptyList()
@@ -96,8 +103,7 @@ object SavedAccountCodec {
 
 /** Dependency-free wire codec for persisting recent [TeleportHistoryEntry] items per grid. */
 object RecentTeleportCodec {
-    private fun esc(s: String): String =
-        s.replace("\\", "\\\\").replace("|", "\\p").replace("\n", "")
+    private fun esc(s: String): String = s.replace("\\", "\\\\").replace("|", "\\p").replace("\n", "")
 
     private fun unesc(s: String): String {
         val sb = StringBuilder(s.length)
@@ -119,11 +125,10 @@ object RecentTeleportCodec {
         return sb.toString()
     }
 
-    fun encode(entries: List<app.linkpoint.core.model.TeleportHistoryEntry>): String =
-        entries.take(app.linkpoint.core.model.TeleportHistoryFilter.DEFAULT_MAX_RECENT)
-            .joinToString("\n") { e ->
-                "${esc(e.regionName)}|${e.regionHandle}|${e.x}|${e.y}|${e.z}|${e.timestampMs}"
-            }
+    fun encode(entries: List<app.linkpoint.core.model.TeleportHistoryEntry>): String = entries.take(app.linkpoint.core.model.TeleportHistoryFilter.DEFAULT_MAX_RECENT)
+        .joinToString("\n") { e ->
+            "${esc(e.regionName)}|${e.regionHandle}|${e.x}|${e.y}|${e.z}|${e.timestampMs}"
+        }
 
     fun decode(raw: String?): List<app.linkpoint.core.model.TeleportHistoryEntry> {
         if (raw.isNullOrBlank()) return emptyList()

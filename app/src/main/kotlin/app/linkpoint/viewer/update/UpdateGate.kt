@@ -18,7 +18,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 
 /**
@@ -37,11 +39,11 @@ fun UpdateGate(host: ViewerHost) {
     when (val s = state) {
         is UpdateUiState.Available -> AlertDialog(
             onDismissRequest = { controller.dismiss() },
-            title = { Text("Update available") },
+            title = { Text(stringResource(R.string.shell_update_available_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        "Linkpoint ${s.release.tag} is ready to install.",
+                        stringResource(R.string.shell_update_ready_to_install, s.release.tag),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     val name = s.release.name
@@ -49,9 +51,7 @@ fun UpdateGate(host: ViewerHost) {
                         Text(name, style = MaterialTheme.typography.bodyMedium)
                     }
                     Text(
-                        "You're on v${s.currentVersionName}. The new build downloads from " +
-                            "the project's GitHub releases and installs over this one — " +
-                            "your settings are kept.",
+                        stringResource(R.string.shell_update_available_body, s.currentVersionName),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -61,18 +61,18 @@ fun UpdateGate(host: ViewerHost) {
                 Button(
                     onClick = { controller.downloadAndInstall(s.release) },
                     modifier = Modifier.testTag("update_now_button"),
-                ) { Text("Update now") }
+                ) { Text(stringResource(R.string.shell_update_now)) }
             },
             dismissButton = {
                 Row {
                     TextButton(
                         onClick = { controller.skip(s.release) },
                         modifier = Modifier.testTag("update_skip_button"),
-                    ) { Text("Skip this version") }
+                    ) { Text(stringResource(R.string.shell_update_skip_version)) }
                     TextButton(
                         onClick = { controller.dismiss() },
                         modifier = Modifier.testTag("update_later_button"),
-                    ) { Text("Later") }
+                    ) { Text(stringResource(R.string.shell_update_later)) }
                 }
             },
             modifier = Modifier.testTag("update_available_dialog"),
@@ -80,7 +80,7 @@ fun UpdateGate(host: ViewerHost) {
 
         is UpdateUiState.Downloading -> AlertDialog(
             onDismissRequest = { /* a download in flight is not dismissible */ },
-            title = { Text("Downloading update") },
+            title = { Text(stringResource(R.string.shell_update_downloading_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (s.total > 0) {
@@ -89,14 +89,14 @@ fun UpdateGate(host: ViewerHost) {
                             modifier = Modifier.fillMaxWidth().testTag("update_progress"),
                         )
                         Text(
-                            "${s.percent}% of Linkpoint ${s.release.tag}",
+                            stringResource(R.string.shell_update_downloading_progress, s.percent, s.release.tag),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Text(
-                            "Downloading Linkpoint ${s.release.tag}…",
+                            stringResource(R.string.shell_update_downloading_indeterminate, s.release.tag),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -105,19 +105,17 @@ fun UpdateGate(host: ViewerHost) {
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = {}, enabled = false) { Text("Please wait") }
+                TextButton(onClick = {}, enabled = false) { Text(stringResource(R.string.shell_update_please_wait)) }
             },
             modifier = Modifier.testTag("update_downloading_dialog"),
         )
 
         is UpdateUiState.NeedsInstallPermission -> AlertDialog(
             onDismissRequest = { controller.dismiss() },
-            title = { Text("Allow Linkpoint to install updates") },
+            title = { Text(stringResource(R.string.shell_update_permission_title)) },
             text = {
                 Text(
-                    "The update is downloaded, but Android needs your OK before Linkpoint " +
-                        "can install it. Open Settings, turn on \"Allow from this source\" " +
-                        "for Linkpoint, then come back here and tap Install.",
+                    stringResource(R.string.shell_update_permission_body),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -125,18 +123,18 @@ fun UpdateGate(host: ViewerHost) {
                 Button(
                     onClick = { controller.openInstallSettings() },
                     modifier = Modifier.testTag("update_open_settings_button"),
-                ) { Text("Open Settings") }
+                ) { Text(stringResource(R.string.shell_update_open_settings)) }
             },
             dismissButton = {
                 Row {
                     TextButton(
                         onClick = { controller.retryInstall() },
                         modifier = Modifier.testTag("update_install_button"),
-                    ) { Text("Install") }
+                    ) { Text(stringResource(R.string.shell_update_install)) }
                     TextButton(
                         onClick = { controller.dismiss() },
                         modifier = Modifier.testTag("update_permission_later_button"),
-                    ) { Text("Later") }
+                    ) { Text(stringResource(R.string.shell_update_later)) }
                 }
             },
             modifier = Modifier.testTag("update_permission_dialog"),
@@ -144,7 +142,7 @@ fun UpdateGate(host: ViewerHost) {
 
         is UpdateUiState.Failed -> AlertDialog(
             onDismissRequest = { controller.dismiss() },
-            title = { Text("Update failed") },
+            title = { Text(stringResource(R.string.shell_update_failed_title)) },
             text = {
                 Text(
                     s.message,
@@ -156,13 +154,13 @@ fun UpdateGate(host: ViewerHost) {
                 Button(
                     onClick = { controller.retry() },
                     modifier = Modifier.testTag("update_retry_button"),
-                ) { Text("Retry") }
+                ) { Text(stringResource(R.string.shell_update_retry)) }
             },
             dismissButton = {
                 TextButton(
                     onClick = { controller.dismiss() },
                     modifier = Modifier.testTag("update_dismiss_button"),
-                ) { Text("Dismiss") }
+                ) { Text(stringResource(R.string.shell_update_dismiss)) }
             },
             modifier = Modifier.testTag("update_failed_dialog"),
         )
@@ -188,19 +186,21 @@ fun UpdateSettingsRow(host: ViewerHost) {
             onClick = { controller.checkManual() },
             enabled = state !is UpdateUiState.Checking && state !is UpdateUiState.Downloading,
             modifier = Modifier.testTag("settings_check_updates"),
-        ) { Text("Check for updates") }
+        ) { Text(stringResource(R.string.shell_update_check_for_updates)) }
         when (val s = state) {
             is UpdateUiState.Checking -> Text(
-                "Checking for updates…",
+                stringResource(R.string.shell_update_checking),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
             is UpdateUiState.UpToDate -> Text(
-                "You're on the latest version — v${s.versionName}",
+                stringResource(R.string.shell_update_up_to_date, s.versionName),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_up_to_date"),
             )
+
             else -> Unit
         }
     }

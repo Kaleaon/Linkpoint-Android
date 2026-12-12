@@ -102,6 +102,7 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
@@ -450,6 +451,11 @@ fun PostCrashLoginBanner(
             color = cs.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .linkpointAssertiveAlert(
+                    announcement = "Crash detected from previous session: ${crashReport.title}",
+                )
+                .testTag("login_post_crash_alert"),
         )
         Text(
             text = stringResource(R.string.shell_bug_report_a_sanitized_crash_report_is),

@@ -315,7 +315,9 @@ class AisClient(
                 "categories" to listOf(
                     mapOf(
                         "name" to name,
+                        "folder_type" to folderType,
                         "type_default" to folderType,
+                        "parent_id" to parseUuidOrString(parentId),
                     ),
                 ),
             ),

@@ -164,6 +164,7 @@ fun InventoryScreen(host: ViewerHost) {
     var loading by remember { mutableStateOf(false) }
     var inventoryLoadAttempt by remember { mutableIntStateOf(0) }
     var forceRefreshNonce by remember { mutableIntStateOf(0) }
+    var lastHandledRefreshNonce by remember { mutableIntStateOf(0) }
     var canRetryInventoryLoad by remember { mutableStateOf(false) }
     var mutationBusy by remember { mutableStateOf(false) }
 
@@ -200,6 +201,7 @@ fun InventoryScreen(host: ViewerHost) {
     var givingItem by remember { mutableStateOf<InventoryItem?>(null) }
     var inspectingPropertiesItem by remember { mutableStateOf<InventoryItem?>(null) }
     var addToAoItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var attachPickerItem by remember { mutableStateOf<InventoryItem?>(null) }
     var outfitNotice by remember { mutableStateOf<String?>(null) }
     var showAssetUpload by remember { mutableStateOf(false) }
     val root = inv.rootId
@@ -285,9 +287,13 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    // Fetch a folder's contents the first time it is opened.
-    LaunchedEffect(current, inventoryLoadAttempt) {
-        if (current in inv.loaded) {
+    // Fetch a folder's contents the first time it is opened, or whenever the user taps Refresh.
+    LaunchedEffect(current, inventoryLoadAttempt, forceRefreshNonce) {
+        val isForcedRefresh = forceRefreshNonce != lastHandledRefreshNonce
+        if (isForcedRefresh) {
+            lastHandledRefreshNonce = forceRefreshNonce
+        }
+        if (!isForcedRefresh && current in inv.loaded) {
             error = null
             canRetryInventoryLoad = false
             return@LaunchedEffect
@@ -296,7 +302,7 @@ fun InventoryScreen(host: ViewerHost) {
         error = null
         canRetryInventoryLoad = false
         try {
-            host.session.fetchInventoryFolder(current)
+            host.session.fetchInventoryFolder(current, force = isForcedRefresh)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -375,13 +381,16 @@ fun InventoryScreen(host: ViewerHost) {
     val isLoaded = (filterState.tab != InventoryTab.ALL || visible.isGlobalSearch || visible.isRecentView || current in inv.loaded) && !loading && error == null
 
     fun triggerManualRefresh(folderId: UUID) {
-        forceRefreshNonce++
+        if (folderId == current) {
+            forceRefreshNonce++
+            return
+        }
         uiScope.launch {
             loading = true
             error = null
             canRetryInventoryLoad = false
             try {
-                host.session.fetchInventoryFolder(folderId)
+                host.session.fetchInventoryFolder(folderId, force = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -539,6 +548,7 @@ fun InventoryScreen(host: ViewerHost) {
             }
             IconButton(
                 onClick = { triggerManualRefresh(current) },
+                enabled = !loading && !mutationBusy,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("inventory_refresh"),
@@ -957,25 +967,41 @@ fun InventoryScreen(host: ViewerHost) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedHudChip(
-                    label = "Wear / Add ($wearableCountInFolder)",
+                    label = "Replace ($wearableCountInFolder)",
                     icon = Icons.Filled.Checkroom,
                     active = true,
                     onClick = {
-                        val worn = host.session.wearFolderOutfitItems(current)
-                        outfitNotice = if (worn > 0) {
-                            "Wearing/adding $worn outfit item${if (worn == 1) "" else "s"} from ${currentFolder?.name ?: "folder"}."
-                        } else {
-                            "No wearable items found in this folder."
+                        val folderName = currentFolder?.name ?: "folder"
+                        uiScope.launch {
+                            val result = host.session.wearOutfitFolderResult(current, replace = true)
+                            outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                                if (ok.itemCount > 0) {
+                                    "Wearing ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
+                                } else {
+                                    "No wearable or attachable items found in \"$folderName\"."
+                                }
+                            }
                         }
                     },
-                    modifier = Modifier.testTag("inventory_wear_current_folder"),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inventory_wear_current_folder"),
                 )
-                Text(
-                    text = stringResource(R.string.social_info_outfit_items_in_folder),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                ThemedHudChip(
+                    label = "Add ($wearableCountInFolder)",
+                    icon = Icons.Filled.Layers,
+                    onClick = {
+                        val folderName = currentFolder?.name ?: "folder"
+                        uiScope.launch {
+                            val result = host.session.wearOutfitFolderResult(current, replace = false)
+                            outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                                if (ok.itemCount > 0) {
+                                    "Added ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
+                                } else {
+                                    "No wearable or attachable items found in \"$folderName\"."
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inventory_add_current_folder"),
                 )
             }
         }
@@ -1055,7 +1081,6 @@ fun InventoryScreen(host: ViewerHost) {
                 )
             }
             items(items, key = { "item_${it.id}" }) { i ->
-                val targetId = inv.linkTargetId(i)
                 ItemRow(
                     item = i,
                     inv = inv,
@@ -1065,7 +1090,7 @@ fun InventoryScreen(host: ViewerHost) {
                     } else {
                         null
                     },
-                    wornWearable = wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == i.id || it.itemId == targetId },
+                    wornWearable = InventoryActionLogic.findWornWearable(inv, i, wornWearables),
                     onPrimaryTap = { handlePrimaryItemTap(i) },
                     onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
                 )
@@ -1111,15 +1136,25 @@ fun InventoryScreen(host: ViewerHost) {
                 activeSheetTarget = null
                 notecardEditorMode = NotecardEditMode.Create(folderId)
             },
-            onWearFolderOutfit = { folder ->
+            onWearFolderOutfit = { folder, replace ->
                 activeSheetTarget = null
-                val worn = host.session.wearFolderOutfitItems(folder.id)
-                outfitNotice = if (worn > 0) {
-                    "Wearing/adding $worn outfit item${if (worn == 1) "" else "s"} from \"${folder.name}\"."
-                } else {
-                    "No loaded wearable items inside \"${folder.name}\". Open the folder first to load its contents."
+                uiScope.launch {
+                    val result = host.session.wearOutfitFolderResult(folder.id, replace = replace)
+                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                        val verb = if (replace) "Wearing" else "Added"
+                        if (ok.itemCount > 0) {
+                            "$verb ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"${folder.name}\"."
+                        } else {
+                            "No wearable or attachable items found in \"${folder.name}\"."
+                        }
+                    }
                 }
             },
+            onOpenAttachmentPicker = { item ->
+                activeSheetTarget = null
+                attachPickerItem = item
+            },
+            onOutfitNotice = { message -> outfitNotice = message },
             onUnpackBox = { item ->
                 activeSheetTarget = null
                 host.unpackBoxItem(item)
@@ -1703,7 +1738,7 @@ fun InventoryScreen(host: ViewerHost) {
                         }
                     },
                     enabled = assetId != null,
-                ) { Text(stringResource(R.string.commerce_grid_search_teleport)) }
+                ) { Text(stringResource(R.string.social_info_teleport)) }
             },
             dismissButton = {
                 ThemedButton(onClick = { confirmLandmarkTeleport = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
@@ -1940,6 +1975,22 @@ fun InventoryScreen(host: ViewerHost) {
         )
     }
 
+    // Shared Attachment Point Picker (Add vs Replace)
+    attachPickerItem?.let { pendingAttach ->
+        AttachmentPointPickerDialog(
+            itemName = pendingAttach.name,
+            onDismiss = { attachPickerItem = null },
+            onSelect = { encodedPt, ptName, add ->
+                val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
+                val verb = if (add) "Added" else "Attached"
+                outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) {
+                    "$verb ${pendingAttach.name} to $ptName."
+                }
+                attachPickerItem = null
+            },
+        )
+    }
+
     // Item Properties & UUID Inspector Dialog
     inspectingPropertiesItem?.let { itemToInspect ->
         ItemPropertiesDialog(
@@ -2040,7 +2091,8 @@ private fun ItemRow(
             }
         }
     }
-    val leadingIcon = when (inv.effectiveAssetType(item)) {
+    val effectiveType = remember(inv, item) { inv.effectiveAssetType(item) }
+    val leadingIcon = when (effectiveType) {
         InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
 
         InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
@@ -2052,6 +2104,10 @@ private fun ItemRow(
         InventoryActionLogic.ASSET_CLOTHING,
         InventoryActionLogic.ASSET_BODY_PART,
         -> Icons.Filled.Checkroom
+
+        InventoryActionLogic.ASSET_OBJECT,
+        InventoryActionLogic.ASSET_MESH,
+        -> Icons.Filled.Inventory2
 
         InventoryActionLogic.ASSET_LINK_FOLDER -> Icons.Filled.Folder
 
@@ -2109,7 +2165,9 @@ private fun InventoryActionBottomSheet(
     onGiveToResident: (InventoryItem) -> Unit,
     onItemProperties: (InventoryItem) -> Unit,
     onNewNotecard: (UUID) -> Unit,
-    onWearFolderOutfit: (InventoryFolder) -> Unit,
+    onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
+    onOpenAttachmentPicker: (InventoryItem) -> Unit,
+    onOutfitNotice: (String) -> Unit,
     onUnpackBox: (InventoryItem) -> Unit,
     onRezItem: (InventoryItem) -> Unit,
     onAddAnimationToAo: (InventoryItem) -> Unit,
@@ -2289,13 +2347,24 @@ private fun InventoryActionBottomSheet(
                         supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
                         leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                         modifier = Modifier
-                            .clickable(role = Role.Button) { onWearFolderOutfit(target.folder) }
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { onWearFolderOutfit(target.folder, true) }
                             .testTag("inventory_sheet_wear_folder"),
+                    )
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
+                        supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
+                        leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { onWearFolderOutfit(target.folder, false) }
+                            .testTag("inventory_sheet_add_folder"),
                     )
                     SafeListItem(
                         headlineContent = { Text(stringResource(R.string.social_info_new_notecard_here)) },
                         leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
                         modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
                             .clickable(role = Role.Button) { onNewNotecard(target.folder.id) }
                             .testTag("inventory_sheet_new_notecard"),
                     )
@@ -2305,14 +2374,14 @@ private fun InventoryActionBottomSheet(
                 if (target is InventoryTarget.Item) {
                     val item = target.item
                     val resolved = inv.resolveItem(item)
-                    val effType = inv.effectiveAssetType(item)
                     val targetId = inv.linkTargetId(item)
-                    when (effType) {
+                    when (inv.effectiveAssetType(item)) {
                         InventoryActionLogic.ASSET_TEXTURE -> {
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_preview_texture)) },
                                 leadingContent = { Icon(Icons.Filled.Image, contentDescription = null) },
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) { onPreviewTexture(resolved) }
                                     .testTag("inventory_sheet_preview_texture"),
                             )
@@ -2322,7 +2391,9 @@ private fun InventoryActionBottomSheet(
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
                                 leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
-                                modifier = Modifier.clickable(role = Role.Button) { onPrimaryLandmarkTeleport(resolved) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable(role = Role.Button) { onPrimaryLandmarkTeleport(resolved) },
                             )
                         }
 
@@ -2330,12 +2401,15 @@ private fun InventoryActionBottomSheet(
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_read_notecard)) },
                                 leadingContent = { Icon(Icons.Filled.Description, contentDescription = null) },
-                                modifier = Modifier.clickable(role = Role.Button) { onPrimaryReadNotecard(resolved) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable(role = Role.Button) { onPrimaryReadNotecard(resolved) },
                             )
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
                                 leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) { onEditNotecard(resolved) }
                                     .testTag("inventory_sheet_edit_notecard"),
                             )
@@ -2354,8 +2428,18 @@ private fun InventoryActionBottomSheet(
                                 supportingContent = { Text(stringResource(R.string.world_inventory_rez_in_world_desc)) },
                                 leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) { onRezItem(item) }
                                     .testTag("inventory_sheet_rez_item"),
+                            )
+                            SafeListItem(
+                                headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
+                                supportingContent = { Text(stringResource(R.string.social_info_choose_attachment_point_mode)) },
+                                leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable(role = Role.Button) { onOpenAttachmentPicker(item) }
+                                    .testTag("inventory_sheet_attach_slot"),
                             )
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_add_stack)) },
@@ -2368,9 +2452,12 @@ private fun InventoryActionBottomSheet(
                                     )
                                 },
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) {
                                         onDismiss()
-                                        host.session.attachInventoryItem(item, attachmentPt = 0, add = true)
+                                        if (host.session.attachInventoryItem(item, attachmentPt = 0, add = true)) {
+                                            onOutfitNotice("Added ${item.name}.")
+                                        }
                                     }
                                     .testTag("inventory_sheet_add_attachment"),
                             )
@@ -2379,9 +2466,12 @@ private fun InventoryActionBottomSheet(
                                 supportingContent = { Text(stringResource(R.string.social_info_wear_replace_desc)) },
                                 leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) {
                                         onDismiss()
-                                        host.session.attachInventoryItem(item, attachmentPt = 0, add = false)
+                                        if (host.session.attachInventoryItem(item, attachmentPt = 0, add = false)) {
+                                            onOutfitNotice("Attached ${item.name}.")
+                                        }
                                     }
                                     .testTag("inventory_sheet_wear_attachment"),
                             )
@@ -2426,7 +2516,10 @@ private fun InventoryActionBottomSheet(
                                         selected = false,
                                         onClick = {
                                             onDismiss()
-                                            host.session.attachInventoryItem(item, slotId, add = stackSlotAttachment)
+                                            if (host.session.attachInventoryItem(item, slotId, add = stackSlotAttachment)) {
+                                                val verb = if (stackSlotAttachment) "Added" else "Attached"
+                                                onOutfitNotice("$verb ${item.name} to $slotName.")
+                                            }
                                         },
                                         label = { Text(slotName) },
                                         modifier = Modifier
@@ -2447,6 +2540,7 @@ private fun InventoryActionBottomSheet(
                                         fontWeight = if (isAttachedItem) FontWeight.Medium else FontWeight.Normal,
                                     )
                                 },
+                                supportingContent = { Text(stringResource(R.string.social_info_detach_desc)) },
                                 leadingContent = {
                                     Icon(
                                         Icons.Filled.RemoveCircleOutline,
@@ -2464,19 +2558,24 @@ private fun InventoryActionBottomSheet(
                                     Color.Transparent
                                 },
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) {
                                         onDismiss()
                                         val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
-                                        host.session.detachInventoryItem(targetId, pointName)
+                                        val res = host.session.detachInventoryItemResult(targetId, pointName)
+                                        onOutfitNotice(
+                                            InventoryActionLogic.formatOutfitActionResult(res) { "Detached ${item.name}." },
+                                        )
                                     }
                                     .testTag("inventory_sheet_detach_item"),
                             )
-                            if (effType == InventoryActionLogic.ASSET_OBJECT) {
+                            if (inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_unpack_box_rez_copy_contents)) },
                                     supportingContent = { Text(stringResource(R.string.social_info_rezzes_box_copies_contents_into)) },
                                     leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
                                     modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) { onUnpackBox(resolved) }
                                         .testTag("inventory_sheet_unpack_box"),
                                 )
@@ -2487,7 +2586,7 @@ private fun InventoryActionBottomSheet(
                         InventoryActionLogic.ASSET_BODY_PART,
                         -> {
                             val wt = inv.resolveWearableType(item)
-                            val wornEntry = wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == item.id || it.itemId == targetId }
+                            val wornEntry = InventoryActionLogic.findWornWearable(inv, item, wornWearables)
                             SafeListItem(
                                 headlineContent = {
                                     Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
@@ -2507,9 +2606,12 @@ private fun InventoryActionBottomSheet(
                                     )
                                 },
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) {
                                         onDismiss()
-                                        host.session.wearItem(item, replace = true)
+                                        if (host.session.wearItem(item, replace = true)) {
+                                            onOutfitNotice("Wearing ${item.name}.")
+                                        }
                                     }
                                     .testTag("inventory_sheet_wear_item"),
                             )
@@ -2519,9 +2621,12 @@ private fun InventoryActionBottomSheet(
                                     supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
                                     leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                                     modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) {
                                             onDismiss()
-                                            host.session.wearItem(item, replace = false)
+                                            if (host.session.wearItem(item, replace = false)) {
+                                                onOutfitNotice("Added ${item.name}.")
+                                            }
                                         }
                                         .testTag("inventory_sheet_add_layer"),
                                 )
@@ -2547,9 +2652,12 @@ private fun InventoryActionBottomSheet(
                                         )
                                     },
                                     modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
                                         .clickable(enabled = !isMandatory, role = Role.Button) {
                                             onDismiss()
-                                            host.session.takeOffWearableItem(wornEntry.itemId)
+                                            if (host.session.takeOffWearableItem(wornEntry.itemId)) {
+                                                onOutfitNotice("Took off ${item.name}.")
+                                            }
                                         }
                                         .testTag("inventory_sheet_takeoff_item"),
                                 )
@@ -2562,6 +2670,7 @@ private fun InventoryActionBottomSheet(
                                 supportingContent = { Text(stringResource(R.string.social_info_assign_to_stand_walk_run)) },
                                 leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) { onAddAnimationToAo(resolved) }
                                     .testTag("inventory_sheet_add_to_ao"),
                             )
@@ -2571,18 +2680,24 @@ private fun InventoryActionBottomSheet(
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
                                 leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
-                                modifier = Modifier.clickable(role = Role.Button) {
-                                    onDismiss()
-                                    host.session.playGestureItem(resolved)
-                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable(role = Role.Button) {
+                                        onDismiss()
+                                        runCatching { host.session.playGestureItem(resolved) }
+                                            .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
+                                    },
                             )
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_activate_gesture)) },
                                 leadingContent = { Icon(Icons.Filled.AddCircleOutline, contentDescription = null) },
-                                modifier = Modifier.clickable(role = Role.Button) {
-                                    onDismiss()
-                                    host.session.activateGesture(resolved)
-                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable(role = Role.Button) {
+                                        onDismiss()
+                                        runCatching { host.session.activateGesture(resolved) }
+                                            .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
+                                    },
                             )
                             SafeListItem(
                                 headlineContent = {
@@ -2613,9 +2728,11 @@ private fun InventoryActionBottomSheet(
                                     Color.Transparent
                                 },
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) {
                                         onDismiss()
-                                        host.session.deactivateGesture(targetId)
+                                        runCatching { host.session.deactivateGesture(targetId) }
+                                            .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
                                     }
                                     .testTag("inventory_sheet_deactivate_gesture"),
                             )
@@ -2672,6 +2789,7 @@ private fun InventoryActionBottomSheet(
                         supportingContent = { Text(stringResource(R.string.social_info_item_properties_supporting)) },
                         leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
                         modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
                             .clickable(role = Role.Button) { onItemProperties(item) }
                             .testTag("inventory_sheet_item_properties"),
                     )

@@ -15,8 +15,10 @@ import kotlinx.coroutines.selects.select
 enum class ReconnectAttemptResult {
     /** Session is connected again; stop auto-reconnect and return to [AutoReconnectState.Idle]. */
     CONNECTED,
+
     /** Attempt failed transiently; continue backoff and try again up to `maxAttempts`. */
     RETRY,
+
     /** Attempt cannot be retried automatically (e.g. MFA required, auth rejected, or user cancelled). */
     ABORT,
 }
@@ -47,6 +49,7 @@ class AutoReconnectController(
     private val maxAttempts: Int = 10,
     private val baseDelayMs: Long = 2_000L,
     private val maxDelayMs: Long = 30_000L,
+    private val delayCalculator: ((attempt: Int) -> Long)? = null,
 ) {
     private val _state = MutableStateFlow<AutoReconnectState>(AutoReconnectState.Idle)
     val state: StateFlow<AutoReconnectState> = _state.asStateFlow()
@@ -59,6 +62,7 @@ class AutoReconnectController(
 
     /** Computes capped exponential backoff for 1-based [attempt]: base, 2*base, 4*base, ... <= maxDelayMs. */
     fun computeBackoffMs(attempt: Int): Long {
+        delayCalculator?.let { return it(attempt) }
         if (baseDelayMs <= 0L) return 0L
         val shift = (attempt - 1).coerceIn(0, 20)
         val scaled = baseDelayMs * (1L shl shift)
@@ -120,6 +124,7 @@ class AutoReconnectController(
                                 _state.value = AutoReconnectState.Idle
                                 return@launch
                             }
+
                             ReconnectAttemptResult.RETRY -> Unit
                         }
                     }

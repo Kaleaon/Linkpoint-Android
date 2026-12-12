@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
@@ -37,10 +38,6 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
-import java.util.UUID
-import java.util.concurrent.ConcurrentLinkedQueue
-import kotlin.math.abs
-import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,6 +49,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 class ViewerParityTest {
 
@@ -168,6 +169,7 @@ class ViewerParityTest {
     fun visualParamsMorphsCollisionVolumesAndRoundTripsSliders() {
         val base = VisualParams.defaultParams()
         assertEquals(249, VisualParams.STANDARD_PARAM_COUNT)
+        assertEquals(249, VisualParams.TRANSMITTED_PARAM_IDS.size)
         assertEquals(249, base.size)
         assertEquals(83, VisualParams.EDITABLE_SLIDERS.size)
         assertEquals(
@@ -209,7 +211,9 @@ class ViewerParityTest {
             val spec = byId[paramId]
             assertNotNull("Missing slider spec for avatar_lad param id=$paramId", spec)
             assertEquals("Wire index mismatch for param id=$paramId", wireIdx, spec!!.paramIndex)
+            assertEquals("wireIndexForParamId mismatch for param id=$paramId", wireIdx, VisualParams.wireIndexForParamId(paramId))
         }
+        assertEquals(VisualParams.IDX_HIP_LENGTH, VisualParams.IDX_WAIST_HEIGHT)
 
         // Round-trip writeSlider/readSlider across all 83 sliders.
         for (spec in VisualParams.EDITABLE_SLIDERS) {
@@ -226,6 +230,20 @@ class ViewerParityTest {
         val morph = VisualParams.decode(updated)
         val pecScale = morph.scaleFor("LEFT_PEC")
         assertTrue("Increasing chest slider should expand LEFT_PEC collision volume (got $pecScale)", pecScale.x > 1.25f)
+
+        // Byte 50 is Hair Sides (id 134) and must NEVER alter pelvis height in AvatarRig.computePose.
+        val hairSidesLow = base.copyOf().also { it[50] = 0.toByte() }
+        val hairSidesHigh = base.copyOf().also { it[50] = 255.toByte() }
+        val poseBase = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0.12f, shapeMorph = VisualParams.decode(base))
+        val poseLow = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0.12f, shapeMorph = VisualParams.decode(hairSidesLow))
+        val poseHigh = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0.12f, shapeMorph = VisualParams.decode(hairSidesHigh))
+        assertEquals(poseBase.pelvisZ, poseLow.pelvisZ, 1e-5f)
+        assertEquals(poseBase.pelvisZ, poseHigh.pelvisZ, 1e-5f)
+        assertEquals(poseBase.jointPosition("mPelvis").z, poseHigh.jointPosition("mPelvis").z, 1e-5f)
+
+        // Pelvis Z must respond solely to avatarScaleZ and hoverZ (AppearanceHover), not extraHoverZ.
+        val poseRaisedHover = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0.37f, shapeMorph = VisualParams.decode(hairSidesHigh))
+        assertEquals(0.25f, poseRaisedHover.pelvisZ - poseHigh.pelvisZ, 1e-5f)
 
         // Verify decode handles arbitrary payload lengths safely (0, truncated, 218, 249).
         assertEquals(app.linkpoint.core.scene.AvatarShapeMorph.IDENTITY, VisualParams.decode(ByteArray(0)))
@@ -326,38 +344,18 @@ class ViewerParityTest {
     }
 
     @Test
-    fun visualParamsHoverDecodingHeightScaleAndShortArrayFallback() {
-        val neutral = ByteArray(VisualParams.STANDARD_PARAM_COUNT) { 128.toByte() }
-        val neutralMorph = VisualParams.decode(neutral)
-        assertEquals(1.0f, neutralMorph.heightScale, 1e-5f)
-
-        val tall = neutral.copyOf().apply { this[VisualParams.IDX_HEIGHT] = 255.toByte() }
-        val short = neutral.copyOf().apply { this[VisualParams.IDX_HEIGHT] = 0.toByte() }
-        assertEquals(1.25f, VisualParams.decode(tall).heightScale, 1e-4f)
-        assertEquals(0.75f, VisualParams.decode(short).heightScale, 1e-4f)
-
-        val hoverMin = neutral.copyOf().apply { this[VisualParams.IDX_HOVER] = 0.toByte() }
-        val hoverMax = neutral.copyOf().apply { this[VisualParams.IDX_HOVER] = 255.toByte() }
-        val hoverPlusHalf = neutral.copyOf().apply { this[VisualParams.IDX_HOVER] = 159.toByte() }
-        val hoverMinusHalf = neutral.copyOf().apply { this[VisualParams.IDX_HOVER] = 96.toByte() }
-        assertEquals(-2.0f, VisualParams.decode(hoverMin).extraHoverZ, 1e-4f)
-        assertEquals(2.0f, VisualParams.decode(hoverMax).extraHoverZ, 1e-4f)
-        assertEquals(0.5f, VisualParams.decode(hoverPlusHalf).extraHoverZ, 0.01f)
-        assertEquals(-0.5f, VisualParams.decode(hoverMinusHalf).extraHoverZ, 0.01f)
-
-        // Short legacy 218-byte payload must decode safely with neutral hover and preserve leading bytes on writeSlider.
+    fun visualParamsShortLegacyPayloadPreservesBytesOnWriteSlider() {
         val legacy218 = ByteArray(218) { 128.toByte() }.apply {
             this[VisualParams.IDX_HEIGHT] = 200.toByte()
         }
         val legacyMorph = VisualParams.decode(legacy218)
-        assertEquals(0f, legacyMorph.extraHoverZ, 1e-6f)
         assertTrue(legacyMorph.heightScale > 1.0f)
 
-        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HOVER }
-        assertEquals(hoverSpec.defaultNormalized, VisualParams.readSlider(legacy218, hoverSpec), 1e-6f)
-        val extended = VisualParams.writeSlider(legacy218, hoverSpec, 0.625f)
+        val waistSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_WAIST_HEIGHT }
+        val extended = VisualParams.writeSlider(legacy218, waistSpec, 0.75f)
         assertEquals(VisualParams.STANDARD_PARAM_COUNT, extended.size)
         assertEquals(200, extended[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
+        assertEquals(0.75f, VisualParams.readSlider(extended, waistSpec), 0.02f)
     }
 
     @Test
@@ -534,17 +532,17 @@ class ViewerParityTest {
         .str2(message)
         .toByteArray()
 
-    private fun chatRepliesOnChannel(sim: FakeSim, channel: Int): List<String> =
-        sim.packets
-            .filter { it.first == Msg.ChatFromViewer }
-            .mapNotNull { (_, body) ->
-                val r = WireReader(body)
-                r.uuid(); r.uuid()
-                val msg = r.str2()
-                r.u8() // type
-                val ch = r.s32()
-                if (ch == channel) msg else null
-            }
+    private fun chatRepliesOnChannel(sim: FakeSim, channel: Int): List<String> = sim.packets
+        .filter { it.first == Msg.ChatFromViewer }
+        .mapNotNull { (_, body) ->
+            val r = WireReader(body)
+            r.uuid()
+            r.uuid()
+            val msg = r.str2()
+            r.u8() // type
+            val ch = r.s32()
+            if (ch == channel) msg else null
+        }
 
     private suspend fun <T> waitUntil(timeoutMs: Long = 5_000L, predicate: () -> T?): T {
         val end = System.currentTimeMillis() + timeoutMs
@@ -697,6 +695,7 @@ class ViewerParityTest {
                     val simName = url.removePrefix("http://caps.test/").substringBefore('/')
                     when {
                         url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/$simName/eq")).toByteArray())
+
                         url.endsWith("/eq") -> {
                             val events = generateSequence { queues[simName]?.poll() }.toList()
                             if (events.isEmpty()) {
@@ -706,6 +705,7 @@ class ViewerParityTest {
                                 HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
                             }
                         }
+
                         else -> HttpResponse(404, ByteArray(0))
                     }
                 }

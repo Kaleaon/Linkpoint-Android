@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -7,11 +8,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelFlags
@@ -28,6 +35,7 @@ import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -90,6 +98,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
     val region by host.session.region.collectAsState()
     val allowedList by host.session.parcelAllowedList.collectAsState()
     val bannedList by host.session.parcelBannedList.collectAsState()
+    val audioState by host.parcelAudio.state.collectAsState()
+    val audioSettings by host.audioSettings.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val nearbyAvatars by host.session.nearby.collectAsState()
     val friends by host.session.friends.collectAsState()
@@ -227,6 +237,159 @@ fun ParcelAdminScreen(host: ViewerHost) {
             ) {
                 when (activeTab) {
                     ParcelAdminTab.GENERAL -> {
+                        // Visual prim usage meter card (aligned with Stitch Parcel cockpit mockup)
+                        val primFraction = computePrimUsageFraction(p.totalPrims, p.maxPrims)
+                        val cs = MaterialTheme.colorScheme
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, cs.outlineVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("parcel_prim_usage_card"),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.parcel_prim_usage_label,
+                                            p.totalPrims?.toString() ?: "—",
+                                            p.maxPrims?.toString() ?: "—",
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = cs.onSurface,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.parcel_area_sqm_label, p.areaSqm.toString()),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { primFraction },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .testTag("parcel_prim_usage_meter"),
+                                    color = if (primFraction >= 0.90f) cs.error else cs.primary,
+                                    trackColor = cs.surfaceContainerHighest,
+                                )
+                            }
+                        }
+
+                        // Inline parcel music stream bar backed by host.parcelAudio
+                        val isMusicActive = audioSettings.musicOn && (
+                            audioState.music == StreamStatus.PLAYING ||
+                                audioState.music == StreamStatus.PREPARING ||
+                                !audioState.activeMusicUrl.isNullOrBlank()
+                            )
+                        val streamDisplayName = audioState.musicMeta.nowPlaying?.takeIf { it.isNotBlank() }
+                            ?: audioState.musicMeta.station?.takeIf { it.isNotBlank() }
+                            ?: audioState.activeMusicUrl?.takeIf { it.isNotBlank() }
+                            ?: p.musicUrl.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.parcel_audio_no_stream)
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, cs.outlineVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("parcel_audio_stream_card"),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.MusicNote,
+                                            contentDescription = null,
+                                            tint = cs.primary,
+                                        )
+                                        Text(
+                                            text = streamDisplayName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    ThemedButton(
+                                        onClick = {
+                                            if (isMusicActive) {
+                                                host.setAudio { it.copy(musicOn = false) }
+                                            } else {
+                                                if (musicUrl.isNotBlank() && musicUrl != p.musicUrl) {
+                                                    host.parcelAudio.setCustomMusicUrl(musicUrl)
+                                                }
+                                                host.setAudio { it.copy(musicOn = true, masterMuted = false) }
+                                                host.parcelAudio.reconnectMusic()
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("parcel_audio_play_stop"),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isMusicActive) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                                            contentDescription = null,
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            stringResource(
+                                                if (isMusicActive) R.string.parcel_audio_stop else R.string.parcel_audio_play,
+                                            ),
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                        contentDescription = stringResource(R.string.parcel_audio_volume_label),
+                                        tint = cs.onSurfaceVariant,
+                                    )
+                                    ThemedLabeledSlider(
+                                        label = stringResource(R.string.parcel_audio_volume_label),
+                                        value = audioSettings.musicVolume,
+                                        onValueChange = { v ->
+                                            host.setAudio { it.copy(musicVolume = v, masterMuted = false) }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        sliderModifier = Modifier.testTag("parcel_audio_volume_slider"),
+                                        valueRange = 0f..1f,
+                                        unit = SliderValueUnit.PERCENT,
+                                        showHeader = false,
+                                    )
+                                }
+                            }
+                        }
+
                         ThemedSectionTitle("Parcel Details & Media Streams")
                         val ownerLabel = p.ownerId?.takeIf { it != Messages.NULL_UUID }?.let { oid ->
                             resolveResidentDisplayName(knownNames[oid], "Loading resident...")

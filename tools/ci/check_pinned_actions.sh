@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Enforces that every external GitHub Actions `uses:` reference in workflow
-# files is pinned to a full 40-character hexadecimal commit SHA.
+# and composite action files is pinned to a full 40-character hexadecimal commit SHA.
 
 set -euo pipefail
 
@@ -15,12 +15,14 @@ else
     WORKFLOW_FILES=(
         "$REPO_ROOT/.github/workflows"/*.yml
         "$REPO_ROOT/.github/workflows"/*.yaml
+        "$REPO_ROOT/.github/actions"/*/action.yml
+        "$REPO_ROOT/.github/actions"/*/action.yaml
     )
     shopt -u nullglob
 fi
 
 if [ "${#WORKFLOW_FILES[@]}" -eq 0 ]; then
-    echo "check_pinned_actions error: no workflow files found in .github/workflows/." >&2
+    echo "check_pinned_actions error: no workflow or action files found in .github/workflows/ or .github/actions/." >&2
     exit 1
 fi
 
@@ -83,4 +85,4 @@ EOF
     exit 1
 fi
 
-echo "[check_pinned_actions] OK: all ${checked_uses} external action reference(s) across ${#WORKFLOW_FILES[@]} workflow file(s) are pinned to 40-character commit SHAs."
+echo "[check_pinned_actions] OK: all ${checked_uses} external action reference(s) across ${#WORKFLOW_FILES[@]} workflow/action file(s) are pinned to 40-character commit SHAs."

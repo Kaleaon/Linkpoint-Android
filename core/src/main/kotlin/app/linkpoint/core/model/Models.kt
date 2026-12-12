@@ -23,6 +23,17 @@ data class ChatEntry(
     val peerName: String? = null,
 )
 
+/** Session-scoped unread chat counts derived from per-channel message ID read cursors. */
+data class ChatUnreadState(
+    val localCount: Int = 0,
+    val imCounts: Map<UUID, Int> = emptyMap(),
+    val groupCounts: Map<UUID, Int> = emptyMap(),
+) {
+    val imTotal: Int get() = imCounts.values.sum()
+    val groupTotal: Int get() = groupCounts.values.sum()
+    val totalCount: Int get() = localCount + imTotal + groupTotal
+}
+
 data class Friend(
     val id: UUID,
     val name: String?,
@@ -86,6 +97,7 @@ data class InventoryFolder(
     val name: String,
     val typeDefault: Int,
     val version: Int,
+    val descendents: Int = -1,
 ) {
     /** System root and default-typed folders (`typeDefault != -1`) except user outfits (`FT_OUTFIT = 47`) cannot be renamed, moved, or deleted. */
     val isProtectedDefault: Boolean get() = typeDefault != -1 && typeDefault != 47
@@ -321,6 +333,18 @@ sealed class BuyObjectResult {
     data object Disconnected : BuyObjectResult()
 }
 
+/** Outcome of `ViewerSession.saveWornShape` / `ViewerSession.saveWornShapeAs`. */
+sealed class ShapeSaveResult {
+    data class Success(
+        val item: InventoryItem,
+        val assetId: UUID,
+        val usedUdpFallback: Boolean = false,
+    ) : ShapeSaveResult()
+    data class BlockedByRlva(val reason: String) : ShapeSaveResult()
+    data class NotModifiable(val reason: String) : ShapeSaveResult()
+    data class Error(val reason: String) : ShapeSaveResult()
+}
+
 /** Standard Second Life / OpenSim wearable slots (including Bakes on Mesh Tattoo, Alpha, Physics, Universal). */
 enum class WearableType(
     val code: Int,
@@ -411,6 +435,39 @@ data class WornWearable(
 
     /** True when this wearable occupies one of the four mandatory base body-part slots (`SHAPE`, `SKIN`, `HAIR`, `EYES`). */
     val isMandatoryBodyPart: Boolean get() = wearableType.isMandatoryBodyPart
+}
+
+/** Typed outcome for outfit, wearable, attachment, rez, and outfit-folder actions. */
+sealed interface OutfitActionResult {
+    val isSuccess: Boolean get() = this is Success
+
+    data class Success(
+        val itemCount: Int = 1,
+        val detail: String? = null,
+    ) : OutfitActionResult
+
+    data object NotConnected : OutfitActionResult
+
+    data class BlockedByRlva(
+        val reason: String? = null,
+    ) : OutfitActionResult
+
+    data class MandatoryBodyPart(
+        val wearableType: WearableType? = null,
+    ) : OutfitActionResult
+
+    data class UnsupportedItem(
+        val assetType: Int? = null,
+        val detail: String? = null,
+    ) : OutfitActionResult
+
+    data class NotWorn(
+        val detail: String? = null,
+    ) : OutfitActionResult
+
+    data class Failed(
+        val reason: String,
+    ) : OutfitActionResult
 }
 
 /** The resident's inventory as far as it has been fetched: the folder tree from login plus folder contents on demand. */
@@ -1450,6 +1507,41 @@ data class ScriptPermissionPrompt(
 
         /** Caution bitmask: financial debit (`0x0002`) and elevated transfer (`0x80000`). */
         const val CAUTION_PERMISSIONS = PERM_DEBIT or PERM_PRIVILEGED_DEBIT
+    }
+}
+
+/**
+ * Active script control capture state updated from simulator `ScriptControlChange` (Low 193) packets.
+ *
+ * [capturedMask] records all `AgentControl` bit flags currently held by scripts. [passOnMask] is the
+ * subset of [capturedMask] where `PassToAgent` is true (normal avatar movement still applies alongside
+ * script control events); controls in [blockedMask] have normal local locomotion suppressed.
+ */
+data class ScriptControlState(
+    val capturedMask: Long = 0L,
+    val passOnMask: Long = 0L,
+) {
+    /** True when one or more scripts currently hold any avatar controls. */
+    val hasCapturedControls: Boolean get() = capturedMask != 0L
+
+    /** Bitmask of captured controls whose normal avatar locomotion is suppressed (`PassToAgent = false`). */
+    val blockedMask: Long get() = capturedMask and passOnMask.inv()
+
+    /** True when all captured controls pass through to the agent (or when no controls are captured). */
+    val passOn: Boolean get() = blockedMask == 0L
+
+    /** True when any primary-fire / mouse button control (`LBUTTON` or `ML_LBUTTON`) is captured. */
+    val hasButtonCapture: Boolean get() = (capturedMask and BUTTON_CAPTURE_MASK) != 0L
+
+    /** True when [controlBit] is captured by a script with `PassToAgent = false`. */
+    fun isBlocked(controlBit: Long): Boolean = (blockedMask and controlBit) != 0L
+
+    companion object {
+        val NONE = ScriptControlState()
+
+        /** Bitmask covering `LBUTTON_DOWN`, `LBUTTON_UP`, `ML_LBUTTON_DOWN`, and `ML_LBUTTON_UP` (bits 28–31). */
+        const val BUTTON_CAPTURE_MASK: Long =
+            0x10000000L or 0x20000000L or 0x40000000L or 0x80000000L
     }
 }
 

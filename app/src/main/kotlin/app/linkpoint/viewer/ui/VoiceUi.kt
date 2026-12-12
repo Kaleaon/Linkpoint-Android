@@ -522,25 +522,11 @@ fun VoiceControlsSheet(
                 call = pendingIncoming,
                 onAccept = {
                     runWithMicPermission {
-                        scope.launch {
-                            try {
-                                host.session.acceptVoiceCall(pendingIncoming)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                            }
-                        }
+                        host.acceptIncomingVoiceCall(pendingIncoming.callId)
                     }
                 },
                 onDecline = {
-                    scope.launch {
-                        try {
-                            host.session.declineVoiceCall(pendingIncoming)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                        }
-                    }
+                    host.rejectIncomingVoiceCall(pendingIncoming.callId)
                 },
             )
         }

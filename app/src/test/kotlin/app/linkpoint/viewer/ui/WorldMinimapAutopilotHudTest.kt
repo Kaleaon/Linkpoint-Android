@@ -3,12 +3,12 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapZoom
-import java.io.File
-import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import kotlin.math.abs
 
 class WorldMinimapAutopilotHudTest {
 
@@ -20,38 +20,30 @@ class WorldMinimapAutopilotHudTest {
     @Test
     fun worldScreenPassesYawFlowIntoScopedHudAndStacksTopEndColumn() {
         val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val hudFnStart = worldScreen.indexOf("private fun BoxScope.WorldMinimapAndAutopilotHud(")
-        assertTrue("WorldMinimapAndAutopilotHud must exist in WorldScreen.kt", hudFnStart >= 0)
-        val hudFnBody = worldScreen.substring(hudFnStart)
+        val hudFnStart = worldScreen.indexOf("private fun BoxScope.WorldMinimapHud(")
+        assertTrue("WorldMinimapHud must exist in WorldScreen.kt", hudFnStart >= 0)
+        val hudFnBody = worldScreen.substring(hudFnStart, worldScreen.indexOf("private fun WorldAutopilotTopBanner("))
 
         assertTrue(
-            "WorldScreen must pass renderer.cameraRig.yawFlow to WorldMinimapAndAutopilotHud",
+            "WorldScreen must pass renderer.cameraRig.yawFlow to WorldMinimapHud",
             worldScreen.contains("cameraYawFlow = renderer.cameraRig.yawFlow"),
         )
         assertTrue(
-            "WorldMinimapAndAutopilotHud must collect cameraYawFlow inside the scoped HUD",
+            "WorldMinimapHud must collect cameraYawFlow inside the scoped HUD",
             hudFnBody.contains("val cameraYawRad by cameraYawFlow.collectAsState()"),
         )
         assertTrue(
-            "WorldMinimapAndAutopilotHud must stack radar and autopilot in a TopEnd Column",
-            hudFnBody.contains(".align(Alignment.TopEnd)") &&
+            "WorldMinimapHud must align TopEnd, use measured topClearance, and auto-hide when any bottom sheet is expanded",
+            worldScreen.contains("showMinimap = !anyBottomSheetExpanded") &&
+                hudFnBody.contains(".align(Alignment.TopEnd)") &&
                 hudFnBody.contains(".padding(top = topClearance, end = 10.dp)") &&
-                hudFnBody.contains("horizontalAlignment = Alignment.End") &&
-                hudFnBody.contains("verticalArrangement = Arrangement.spacedBy(8.dp)"),
-        )
-        assertFalse(
-            "WorldMinimapAndAutopilotHud must not anchor WaypointAutopilotStrip at TopCenter",
-            hudFnBody.contains("Alignment.TopCenter"),
+                hudFnBody.contains("WorldMinimapOverlay("),
         )
         assertTrue(
-            "WaypointAutopilotStrip must be constrained to 196.dp when paired with the radar",
-            hudFnBody.contains("if (needsMinimap) Modifier.widthIn(max = 196.dp) else Modifier"),
-        )
-        val minimapCallIdx = hudFnBody.indexOf("WorldMinimapOverlay(")
-        val autopilotCallIdx = hudFnBody.indexOf("WaypointAutopilotStrip(")
-        assertTrue(
-            "WorldMinimapOverlay must appear before WaypointAutopilotStrip in the TopEnd Column",
-            minimapCallIdx in 0 until autopilotCallIdx,
+            "WorldAutopilotTopBanner must host WaypointAutopilotStrip in the Top-Center priority banner slot",
+            worldScreen.contains("TopCenterBannerKind.AUTOPILOT ->") &&
+                worldScreen.contains("WorldAutopilotTopBanner(") &&
+                worldScreen.contains("WaypointAutopilotStrip("),
         )
     }
 

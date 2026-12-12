@@ -2,7 +2,6 @@ package app.linkpoint.viewer.input
 
 import android.view.KeyEvent
 import android.view.MotionEvent
-import kotlin.math.hypot
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,6 +9,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.hypot
 
 class WorldInputTest {
 
@@ -567,6 +567,70 @@ class WorldInputTest {
         assertTrue(sceneId1 > 0)
         assertFalse(hudId1 == hudId2)
         assertFalse("HUD and 3D scene virtual IDs for the same numeric localId must not collide", hudId1 == sceneId1)
+    }
+
+    @Test
+    fun primaryFireAndReleaseControlsDefaultsAndDispatchWork() {
+        val cfg = InputConfig.DEFAULT
+        assertTrue("PRIMARY_FIRE must be holdable", WorldAction.PRIMARY_FIRE.isHold)
+        assertFalse("RELEASE_CONTROLS must be discrete", WorldAction.RELEASE_CONTROLS.isHold)
+        assertTrue(cfg.keyBindings[WorldAction.PRIMARY_FIRE]?.contains(KeyChord(KeyEvent.KEYCODE_SPACE)) == true)
+        assertTrue(cfg.keyBindings[WorldAction.RELEASE_CONTROLS]?.contains(KeyChord(KeyEvent.KEYCODE_ESCAPE, shift = true)) == true)
+
+        val controller = WorldInputController(cfg)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val firedActions = ArrayList<WorldAction>()
+        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch {
+            controller.actions.collect { firedActions += it }
+        }
+        try {
+            // Holding Space sets primaryFire axis true; releasing clears it.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_SPACE, down = true))
+            assertTrue(controller.axes.value.primaryFire)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_SPACE, down = false))
+            assertFalse(controller.axes.value.primaryFire)
+
+            // Shift+Esc emits discrete RELEASE_CONTROLS action.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_ESCAPE, down = true, shift = true))
+            assertEquals(listOf(WorldAction.RELEASE_CONTROLS), firedActions)
+        } finally {
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun v2InputConfigPayloadParsesBackwardCompatiblyWithNewScriptControlActions() {
+        val legacyV2Payload = """
+            v=2
+            deadzone=0.18
+            sensitivity=1.25
+            turnSpeed=2.3
+            invertY=false
+            invertX=false
+            kb=true
+            pad=true
+            leftStickMode=SL_STRAFE
+            k.MOVE_FORWARD=51:0:0:0
+            g.JUMP_FLY_UP=96
+        """.trimIndent()
+
+        val parsed = InputConfig.parse(legacyV2Payload)
+        assertEquals(0.18f, parsed.stickDeadzone, 1e-4f)
+        assertEquals(1.25f, parsed.lookSensitivity, 1e-4f)
+        assertTrue(parsed.keyBindings[WorldAction.PRIMARY_FIRE]?.contains(KeyChord(KeyEvent.KEYCODE_SPACE)) == true)
+        assertTrue(parsed.keyBindings[WorldAction.RELEASE_CONTROLS]?.contains(KeyChord(KeyEvent.KEYCODE_ESCAPE, shift = true)) == true)
+
+        // Round-trip serialization preserves customized PRIMARY_FIRE and RELEASE_CONTROLS bindings.
+        val customized = parsed
+            .withKeyBinding(WorldAction.PRIMARY_FIRE, KeyChord(KeyEvent.KEYCODE_J))
+            .withKeyBinding(WorldAction.RELEASE_CONTROLS, KeyChord(KeyEvent.KEYCODE_K, ctrl = true))
+            .withGamepadBinding(WorldAction.PRIMARY_FIRE, KeyEvent.KEYCODE_BUTTON_R2)
+        val reparsed = InputConfig.parse(customized.serialize())
+        assertTrue(reparsed.keyBindings[WorldAction.PRIMARY_FIRE]?.contains(KeyChord(KeyEvent.KEYCODE_J)) == true)
+        assertTrue(reparsed.keyBindings[WorldAction.RELEASE_CONTROLS]?.contains(KeyChord(KeyEvent.KEYCODE_K, ctrl = true)) == true)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_R2, reparsed.gamepadBindings[WorldAction.PRIMARY_FIRE])
     }
 
     @Test

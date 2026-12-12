@@ -83,6 +83,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
+import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -96,6 +98,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import coil3.compose.AsyncImage
 import java.util.UUID
@@ -353,6 +356,16 @@ fun AutoPilotStatusBanner(
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val tracker = remember { AutoPilotAnnouncementTracker() }
+    var liveAnnouncement by remember { mutableStateOf("") }
+    val snapshot = AutoPilotAnnouncementHelper.snapshotForAutoPilot(autoPilot)
+    LaunchedEffect(snapshot.key) {
+        tracker.onTransition(snapshot)?.let { liveAnnouncement = it }
+    }
+    TransitionPoliteAnnouncer(
+        announcement = liveAnnouncement,
+        modifier = Modifier.testTag("autopilot_live_status"),
+    )
     if (autoPilot is AutoPilotState.Idle) return
     val cs = MaterialTheme.colorScheme
     Surface(

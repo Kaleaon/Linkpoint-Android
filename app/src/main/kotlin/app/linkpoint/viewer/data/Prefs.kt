@@ -261,6 +261,7 @@ class Prefs(private val sp: SharedPreferences) {
         private const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
         private const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         private const val MCP_RELAY_TOKEN = "mcp_relay_token"
+        const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
         internal const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
         internal const val KEY_NOTIFY_IM_GROUP_MIGRATED = "notify_im_group_migrated"
         internal const val KEY_NOTIFY_PRIVATE_IM = "notify_private_im"
@@ -809,8 +810,8 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** Hold a WiFi lock while connected (Lumiya's keep_wifi_on, default on). */
     var keepWifiOn: Boolean
-        get() = sp.getBoolean("keep_wifi_on", true)
-        set(v) = sp.edit { putBoolean("keep_wifi_on", v) }
+        get() = sp.getBoolean(KEY_KEEP_WIFI_ON, true)
+        set(v) = sp.edit { putBoolean(KEY_KEEP_WIFI_ON, v) }
 
     /** Keep the 3D Filament scene warm in the background when switching to Chat, Map, or other tabs. */
     var keepWorldSceneInBackground: Boolean
@@ -881,6 +882,11 @@ class Prefs(private val sp: SharedPreferences) {
     var joystickHorizontalMode: JoystickHorizontalMode
         get() = JoystickHorizontalMode.fromKey(sp.getString("joystick_horizontal_mode", null))
         set(v) = sp.edit { putString("joystick_horizontal_mode", v.name) }
+
+    /** Bottom-corner placement for the movement pad (`LEFT`, `RIGHT`, or `AUTO_HIDE`). */
+    var thumbstickPlacement: ThumbstickPlacement
+        get() = ThumbstickPlacement.fromKey(sp.getString("thumbstick_placement", null))
+        set(v) = sp.edit { putString("thumbstick_placement", v.name) }
 
     /** Persist incoming/outgoing local chat, IMs, and group messages to app-private chat logs. */
     var chatLogsEnabled: Boolean
@@ -1092,6 +1098,18 @@ class Prefs(private val sp: SharedPreferences) {
     fun clearRecentTeleportLocations(gridKey: String) {
         val safe = ChatLogStore.sanitizeKey(gridKey.ifBlank { "default" })
         sp.edit { remove("recent_teleports_$safe") }
+    }
+
+    fun registerOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener,
+    ) {
+        sp.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unregisterOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener,
+    ) {
+        sp.unregisterOnSharedPreferenceChangeListener(listener)
     }
 }
 

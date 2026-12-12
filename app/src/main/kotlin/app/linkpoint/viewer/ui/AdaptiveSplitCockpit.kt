@@ -18,10 +18,12 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +48,8 @@ enum class SplitCockpitPane(val label: String, val icon: ImageVector) {
     SEARCH("Search", Icons.Filled.Search),
     OUTFITS("Outfits", Icons.Filled.Checkroom),
     VOICE("Voice", Icons.Filled.RecordVoiceOver),
+    OBJECTS("Objects", Icons.Filled.ViewInAr),
+    PARCEL("Parcel", Icons.Filled.Landscape),
     SOUND("Sound", Icons.AutoMirrored.Filled.VolumeUp),
 }
 
@@ -122,6 +126,8 @@ fun AdaptiveSplitCockpitPane(
                 SplitCockpitPane.SEARCH -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
                 SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)
                 SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }
+                SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
+                SplitCockpitPane.PARCEL -> ParcelAdminScreen(host)
                 SplitCockpitPane.SOUND -> SoundScreen(host)
             }
         }

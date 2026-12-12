@@ -1,10 +1,5 @@
 package app.linkpoint.core.net
 
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetSocketAddress
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,6 +10,11 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /** A raw received message, before it is decoded into an [Incoming]. */
 class Received(val id: Int, val body: ByteArray)
@@ -29,12 +29,17 @@ class Circuit @JvmOverloads constructor(
     private val resendIntervalMs: Long = 1_000,
     private val maxResends: Int = 5,
     private val ackIntervalMs: Long = 200,
+    private val monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val pingSilenceMs: Long = -1L,
     private val pingIntervalMs: Long = 5_000,
-    private val pingTimeoutMs: Long = 5_000,
-    private val maxMissedPings: Int = 3,
-    private val clock: () -> Long = System::currentTimeMillis,
+    private val pingTimeoutMs: Long = pingIntervalMs,
+    private val maxUnansweredPings: Int = 3,
+    maxMissedPings: Int = maxUnansweredPings,
     endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
 ) {
+    private val effectivePingSilenceMs: Long = if (pingSilenceMs >= 0L) pingSilenceMs else pingIntervalMs * 2L
+    private val effectiveMaxMissedPings: Int = maxMissedPings
+
     init {
         val addr = remote.address
             ?: throw EndpointBlockedException("Unresolved UDP circuit address: ${remote.hostString}")
@@ -42,23 +47,38 @@ class Circuit @JvmOverloads constructor(
     }
 
     private val socketLock = Any()
+    private val pingLock = Any()
+
     @Volatile private var socket = DatagramSocket().apply { soTimeout = 500 }
     private val sequence = AtomicInteger(0)
-    private val pingSequence = AtomicInteger(0)
+    private val pingId = AtomicInteger(0)
     private class Pending(var bytes: ByteArray, var sentAt: Long, var tries: Int, val id: Int)
     private val pending = ConcurrentHashMap<Int, Pending>()
     private val toAck = java.util.Collections.synchronizedList(ArrayList<Int>())
     private val seen = LinkedHashSet<Int>()
     private val sendQueue = Channel<ByteArray>(Channel.UNLIMITED)
     private val jobs = ArrayList<Job>()
+
     @Volatile private var closed = false
-    @Volatile var lastReceivedAt: Long = clock(); private set
-    @Volatile var lastPongAt: Long = 0L; private set
-    @Volatile var lastPingRttMs: Long = -1L; private set
-    @Volatile var unansweredPings: Int = 0; private set
-    private val pingLock = Any()
+
+    @Volatile var lastReceivedAt: Long = monotonicClock()
+        private set
+
+    @Volatile var lastPongAt: Long = 0L
+        private set
+
+    @Volatile var lastPingRttMs: Long = -1L
+        private set
+
+    @Volatile var unansweredPings: Int = 0
+        private set
+    internal val unansweredPingCount: Int get() = synchronized(pingLock) { unansweredPings }
+
+    @Volatile var isTimedOut: Boolean = false
+        private set
+    private var pingSilenceAnchorAt: Long = lastReceivedAt
     private var lastPingId: Int = -1
-    private var lastPingSentAt: Long = clock()
+    private var lastPingSentAt: Long = 0L
     private var awaitingPong: Boolean = false
 
     /**
@@ -69,7 +89,8 @@ class Circuit @JvmOverloads constructor(
      * is serialized on [socketLock] against the socket swap, so the distinction is exact
      * rather than a wall-clock comparison against a baseline captured before the rebind.
      */
-    @Volatile var lastReceivedOnCurrentSocketAt: Long = 0L; private set
+    @Volatile var lastReceivedOnCurrentSocketAt: Long = 0L
+        private set
 
     private val _messages = MutableSharedFlow<Received>(extraBufferCapacity = 512, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val messages: SharedFlow<Received> = _messages
@@ -78,17 +99,24 @@ class Circuit @JvmOverloads constructor(
     private val _lost = MutableSharedFlow<Int>(extraBufferCapacity = 16)
     val lost: SharedFlow<Int> = _lost
 
-    /** Emits the consecutive unanswered ping count when [maxMissedPings] keepalive pings time out. */
+    /** Emits when [maxUnansweredPings] consecutive StartPingCheck probes go unanswered. */
+    private val _timedOut = MutableSharedFlow<Unit>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val timedOut: SharedFlow<Unit> = _timedOut
+
+    /** Emits the consecutive unanswered ping count when keepalive pings time out. */
     private val _pingTimeout = MutableSharedFlow<Int>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val pingTimeout: SharedFlow<Int> = _pingTimeout
 
     val localPort: Int get() = socket.localPort
 
     fun start() {
+        val now = monotonicClock()
         synchronized(pingLock) {
-            lastPingSentAt = clock()
+            pingSilenceAnchorAt = now
+            lastPingSentAt = 0L
             awaitingPong = false
             unansweredPings = 0
+            isTimedOut = false
         }
         jobs += scope.launch(Dispatchers.IO) { sendLoop() }
         jobs += scope.launch(Dispatchers.IO) { receiveLoop() }
@@ -99,7 +127,7 @@ class Circuit @JvmOverloads constructor(
      * Replaces the underlying [DatagramSocket] in place so a mobile network interface handover
      * (e.g. Wi-Fi to cellular) can resume UDP traffic without resetting [sequence], [pending],
      * [toAck], or [seen]. Unacknowledged reliable packets are queued for immediate retransmission
-     * over the newly bound socket.
+     * over the newly bound socket, and ping failure counters are reset so keepalive probing resumes.
      */
     fun rebind(): Boolean {
         if (closed) return false
@@ -112,11 +140,13 @@ class Circuit @JvmOverloads constructor(
             lastReceivedOnCurrentSocketAt = 0L
         }
         val _ = runCatching { old.close() }
-        val now = clock()
+        val now = monotonicClock()
         synchronized(pingLock) {
+            pingSilenceAnchorAt = now
+            lastPingSentAt = 0L
             awaitingPong = false
             unansweredPings = 0
-            lastPingSentAt = now
+            isTimedOut = false
         }
         for ((_, p) in pending) {
             p.sentAt = now
@@ -129,8 +159,12 @@ class Circuit @JvmOverloads constructor(
         if (closed) return
         val seq = sequence.incrementAndGet()
         val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
-        val bytes = PacketCodec.encode(seq, flags, msg.id, msg.body)
-        if (msg.reliable) pending[seq] = Pending(bytes, clock(), 0, msg.id)
+        val bytes = if (msg.zeroCoded) {
+            PacketCodec.encodeZeroCoded(seq, flags, msg.id, msg.body)
+        } else {
+            PacketCodec.encode(seq, flags, msg.id, msg.body)
+        }
+        if (msg.reliable) pending[seq] = Pending(bytes, monotonicClock(), 0, msg.id)
         transmit(bytes)
     }
 
@@ -159,22 +193,39 @@ class Circuit @JvmOverloads constructor(
         while (!closed) {
             val dp = DatagramPacket(buf, buf.size)
             val s = socket
-            try { s.receive(dp) } catch (_: java.net.SocketTimeoutException) { continue } catch (_: java.io.IOException) { if (closed) return else continue }
+            try {
+                s.receive(dp)
+            } catch (_: java.net.SocketTimeoutException) {
+                continue
+            } catch (_: java.io.IOException) {
+                if (closed) return else continue
+            }
             // Only accept datagrams from the simulator this circuit talks to.
             if (dp.address != remote.address || dp.port != remote.port) continue
-            val receivedAt = clock()
-            lastReceivedAt = receivedAt
+            val packet = try {
+                PacketCodec.decode(buf, dp.length)
+            } catch (_: IllegalArgumentException) {
+                continue
+            }
+            val now = monotonicClock()
+            lastReceivedAt = now
             // Only a datagram that arrived on the socket still current now proves the
             // post-rebind path works; one queued on the old socket must not stamp this.
             synchronized(socketLock) {
-                if (socket === s) lastReceivedOnCurrentSocketAt = receivedAt
+                if (socket === s) lastReceivedOnCurrentSocketAt = if (now == 0L) 1L else now
             }
-            val packet = try { PacketCodec.decode(buf, dp.length) } catch (_: IllegalArgumentException) { continue }
-            handle(packet)
+            handle(packet, now)
+            synchronized(pingLock) {
+                pingSilenceAnchorAt = now
+                lastPingSentAt = 0L
+                awaitingPong = false
+                unansweredPings = 0
+                isTimedOut = false
+            }
         }
     }
 
-    private fun handle(p: Packet) {
+    private fun handle(p: Packet, now: Long) {
         for (a in p.acks) pending.remove(a)
         if (p.reliable) {
             toAck.add(p.sequence)
@@ -189,16 +240,20 @@ class Circuit @JvmOverloads constructor(
         when (p.messageId) {
             Msg.PacketAck -> {
                 val r = WireReader(p.body)
-                try { repeat(r.u8()) { pending.remove(r.u32().toInt()) } } catch (_: IllegalArgumentException) { /* truncated ack list */ }
+                try {
+                    repeat(r.u8()) { pending.remove(r.u32().toInt()) }
+                } catch (_: IllegalArgumentException) { /* truncated ack list */ }
             }
+
             Msg.StartPingCheck -> if (p.body.isNotEmpty()) send(Messages.completePingCheck(p.body[0].toInt() and 0xFF))
-            Msg.CompletePingCheck -> if (p.body.isNotEmpty()) handleCompletePingCheck(p.body[0].toInt() and 0xFF)
+
+            Msg.CompletePingCheck -> if (p.body.isNotEmpty()) handleCompletePingCheck(p.body[0].toInt() and 0xFF, now)
+
             else -> _messages.tryEmit(Received(p.messageId, p.body))
         }
     }
 
-    private fun handleCompletePingCheck(pingId: Int) {
-        val now = clock()
+    private fun handleCompletePingCheck(pingId: Int, now: Long) {
         synchronized(pingLock) {
             lastPongAt = now
             if (awaitingPong && pingId == lastPingId) {
@@ -206,46 +261,7 @@ class Circuit @JvmOverloads constructor(
             }
             awaitingPong = false
             unansweredPings = 0
-        }
-    }
-
-    private fun sendPingCheckNow(now: Long) {
-        val id = pingSequence.incrementAndGet() and 0xFF
-        val oldestUnacked = pending.keys.minOrNull() ?: 0
-        synchronized(pingLock) {
-            lastPingId = id
-            lastPingSentAt = now
-            awaitingPong = true
-        }
-        send(Messages.startPingCheck(id, oldestUnacked))
-    }
-
-    private fun checkPingKeepalive() {
-        if (pingIntervalMs <= 0L || closed) return
-        val now = clock()
-        var shouldSendPing = false
-        var timedOutCount = 0
-        synchronized(pingLock) {
-            if (awaitingPong) {
-                if (now - lastPingSentAt >= pingTimeoutMs) {
-                    val missed = unansweredPings + 1
-                    unansweredPings = missed
-                    if (missed >= maxMissedPings) {
-                        awaitingPong = false
-                        lastPingSentAt = now
-                        timedOutCount = missed
-                    } else {
-                        shouldSendPing = true
-                    }
-                }
-            } else if (now - lastPingSentAt >= pingIntervalMs) {
-                shouldSendPing = true
-            }
-        }
-        if (timedOutCount > 0) {
-            _pingTimeout.tryEmit(timedOutCount)
-        } else if (shouldSendPing) {
-            sendPingCheckNow(now)
+            isTimedOut = false
         }
     }
 
@@ -255,22 +271,71 @@ class Circuit @JvmOverloads constructor(
             delay(ackIntervalMs)
             flushAcks()
             sinceResend += ackIntervalMs
-            if (sinceResend >= resendIntervalMs / 2) { sinceResend = 0; resend() }
-            checkPingKeepalive()
+            if (sinceResend >= resendIntervalMs / 2) {
+                sinceResend = 0
+                resend()
+            }
+            checkPing(monotonicClock())
+        }
+    }
+
+    private fun checkPing(now: Long) {
+        if (pingIntervalMs <= 0L || closed) return
+        var pingToSendId = -1
+        var timedOutCount = 0
+        synchronized(pingLock) {
+            if (isTimedOut) return
+            if (unansweredPings == 0) {
+                if (now - pingSilenceAnchorAt >= effectivePingSilenceMs) {
+                    unansweredPings = 1
+                    lastPingSentAt = now
+                    awaitingPong = true
+                    pingToSendId = pingId.incrementAndGet() and 0xFF
+                    lastPingId = pingToSendId
+                }
+            } else if (now - lastPingSentAt >= pingTimeoutMs) {
+                if (unansweredPings >= effectiveMaxMissedPings) {
+                    isTimedOut = true
+                    awaitingPong = false
+                    timedOutCount = unansweredPings
+                } else {
+                    unansweredPings++
+                    lastPingSentAt = now
+                    awaitingPong = true
+                    pingToSendId = pingId.incrementAndGet() and 0xFF
+                    lastPingId = pingToSendId
+                }
+            }
+        }
+        if (pingToSendId >= 0) {
+            val oldest = pending.keys.minOrNull() ?: 0
+            send(Messages.startPingCheck(pingToSendId, oldest))
+        } else if (timedOutCount > 0) {
+            _timedOut.tryEmit(Unit)
+            _pingTimeout.tryEmit(timedOutCount)
         }
     }
 
     private fun flushAcks() {
-        val batch: List<Int> = synchronized(toAck) { val c = ArrayList(toAck); toAck.clear(); c }
+        val batch: List<Int> = synchronized(toAck) {
+            val c = ArrayList(toAck)
+            toAck.clear()
+            c
+        }
         for (chunk in batch.chunked(255)) send(Messages.packetAck(chunk))
     }
 
     private fun resend() {
-        val now = clock()
+        val now = monotonicClock()
         for ((seq, p) in pending) {
             if (now - p.sentAt < resendIntervalMs) continue
-            if (p.tries >= maxResends) { pending.remove(seq); _lost.tryEmit(p.id); continue }
-            p.tries++; p.sentAt = now
+            if (p.tries >= maxResends) {
+                pending.remove(seq)
+                _lost.tryEmit(p.id)
+                continue
+            }
+            p.tries++
+            p.sentAt = now
             val resentBytes = p.bytes.copyOf().also { it[0] = (it[0].toInt() or PacketFlags.RESENT).toByte() }
             p.bytes = resentBytes
             transmit(resentBytes)
@@ -293,9 +358,15 @@ class Circuit @JvmOverloads constructor(
             host: String,
             port: Int,
             endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+            monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
         ): Circuit {
             val addr = endpointPolicy.resolveAndValidate(host).first()
-            return Circuit(scope, InetSocketAddress(addr, port), endpointPolicy = endpointPolicy)
+            return Circuit(
+                scope,
+                InetSocketAddress(addr, port),
+                monotonicClock = monotonicClock,
+                endpointPolicy = endpointPolicy,
+            )
         }
     }
 }

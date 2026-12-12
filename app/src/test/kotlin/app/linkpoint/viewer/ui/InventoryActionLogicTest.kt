@@ -5,6 +5,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import org.junit.Assert.assertEquals
@@ -12,6 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.UUID
 
 class InventoryActionLogicTest {
@@ -292,6 +294,145 @@ class InventoryActionLogicTest {
         assertEquals(
             InventoryPrimaryTapDecision.OPEN_ACTION_SHEET,
             InventoryActionLogic.primaryTapDecision(state, unloadedTextureLink),
+        )
+    }
+
+    @Test
+    fun meshAndLinkItemsClassifyWearableAttachableAndWornStatusCorrectly() {
+        val meshItem = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000001"),
+            parentId = customFolderId,
+            name = "Cyber Visor Mesh",
+            assetType = InventoryActionLogic.ASSET_MESH,
+            invType = 22,
+            description = "",
+            assetId = UUID.fromString("50000000-0000-4000-8000-000000000001"),
+        )
+        val shirtItem = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000002"),
+            parentId = customFolderId,
+            name = "Bom Shirt",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("50000000-0000-4000-8000-000000000002"),
+            flags = WearableType.SHIRT.code,
+        )
+        val loadedMeshLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000003"),
+            parentId = nestedCustomId,
+            name = "Cyber Visor Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 22,
+            description = "",
+            assetId = meshItem.id,
+        )
+        val unloadedMeshLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000004"),
+            parentId = nestedCustomId,
+            name = "Unloaded Mesh Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 22,
+            description = "",
+            assetId = UUID.fromString("90000000-0000-4000-8000-000000000049"),
+        )
+        val loadedShirtLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000005"),
+            parentId = nestedCustomId,
+            name = "Bom Shirt Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = shirtItem.id,
+            flags = WearableType.SHIRT.code,
+        )
+        val unresolvedGenericLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000006"),
+            parentId = nestedCustomId,
+            name = "Unknown Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = -1,
+            description = "",
+            assetId = UUID.fromString("90000000-0000-4000-8000-000000000099"),
+        )
+
+        val base = sampleState()
+        val state = base.copy(
+            items = base.items + (customFolderId to listOf(meshItem, shirtItem)),
+        )
+
+        // Direct mesh item
+        assertEquals("Mesh", InventoryActionLogic.assetTypeLabel(state, meshItem))
+        assertTrue(InventoryActionLogic.isWearableOrAttachable(state, meshItem))
+        assertTrue(InventoryActionLogic.isAttachableObject(state, meshItem))
+        assertFalse(InventoryActionLogic.isWearable(state, meshItem))
+        assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, meshItem))
+
+        // Loaded mesh link
+        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabel(state, loadedMeshLink))
+        assertTrue(InventoryActionLogic.isWearableOrAttachable(state, loadedMeshLink))
+        assertTrue(InventoryActionLogic.isAttachableObject(state, loadedMeshLink))
+        assertFalse(InventoryActionLogic.isWearable(state, loadedMeshLink))
+        assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, loadedMeshLink))
+
+        // Unloaded mesh link (resolved via invType == 22)
+        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabel(state, unloadedMeshLink))
+        assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedMeshLink))
+        assertTrue(InventoryActionLogic.isAttachableObject(state, unloadedMeshLink))
+        assertFalse(InventoryActionLogic.isWearable(state, unloadedMeshLink))
+
+        // Unresolved generic link
+        assertEquals("Link", InventoryActionLogic.assetTypeLabel(state, unresolvedGenericLink))
+        assertFalse(InventoryActionLogic.isWearableOrAttachable(state, unresolvedGenericLink))
+        assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, unresolvedGenericLink))
+
+        // Worn resolution via linkTargetId
+        val wornShirt = WornWearable(WearableType.SHIRT, shirtItem.id, shirtItem.assetId!!, shirtItem.name)
+        val wornMap = mapOf(WearableType.SHIRT to listOf(wornShirt))
+        assertEquals(wornShirt, InventoryActionLogic.findWornWearable(state, shirtItem, wornMap))
+        assertEquals(wornShirt, InventoryActionLogic.findWornWearable(state, loadedShirtLink, wornMap))
+        assertNull(InventoryActionLogic.findWornWearable(state, meshItem, wornMap))
+    }
+
+    @Test
+    fun encodeAttachmentPointAppliesAddFlagAndFormatOutfitActionResultDistinguishesAllErrors() {
+        assertEquals(0x80, InventoryActionLogic.encodeAttachmentPoint(0, add = true))
+        assertEquals(0, InventoryActionLogic.encodeAttachmentPoint(0, add = false))
+        assertEquals(2 or 0x80, InventoryActionLogic.encodeAttachmentPoint(2, add = true))
+        assertEquals(2, InventoryActionLogic.encodeAttachmentPoint(2, add = false))
+
+        assertEquals(
+            "Done",
+            InventoryActionLogic.formatOutfitActionResult(OutfitActionResult.Success()) { "Done" },
+        )
+        assertTrue(
+            InventoryActionLogic.formatOutfitActionResult(OutfitActionResult.NotConnected) { "ok" }
+                .contains("Not connected", ignoreCase = true),
+        )
+        assertTrue(
+            InventoryActionLogic.formatOutfitActionResult(OutfitActionResult.BlockedByRlva("Locked by RLVa")) { "ok" }
+                .contains("RLVa"),
+        )
+        val mandatoryMsg = InventoryActionLogic.formatOutfitActionResult(
+            OutfitActionResult.MandatoryBodyPart(WearableType.SHAPE),
+        ) { "ok" }
+        assertTrue(mandatoryMsg.contains("Shape", ignoreCase = true))
+        assertFalse(mandatoryMsg.contains("RLVa", ignoreCase = true))
+
+        val unsupportedMsg = InventoryActionLogic.formatOutfitActionResult(
+            OutfitActionResult.UnsupportedItem(7, "Notecards cannot be worn."),
+        ) { "ok" }
+        assertEquals("Notecards cannot be worn.", unsupportedMsg)
+        assertFalse(unsupportedMsg.contains("RLVa", ignoreCase = true))
+
+        val notWornMsg = InventoryActionLogic.formatOutfitActionResult(
+            OutfitActionResult.NotWorn("Shirt is not currently worn."),
+        ) { "ok" }
+        assertEquals("Shirt is not currently worn.", notWornMsg)
+
+        assertEquals(
+            "Network timeout",
+            InventoryActionLogic.formatOutfitActionResult(OutfitActionResult.Failed("Network timeout")) { "ok" },
         )
     }
 
@@ -847,6 +988,38 @@ class InventoryActionLogicTest {
             InventoryPrimaryTapDecision.OPEN_ACTION_SHEET,
             InventoryActionLogic.primaryTapDecision(state, missingFolderLink),
         )
+    }
+
+    @Test
+    fun outfitScreensAndDialogsEnforceFocusCleanupInteractiveBomChipsAndTypedErrors() {
+        fun readUiFile(name: String): String {
+            val candidates = listOf(
+                File("src/main/kotlin/app/linkpoint/viewer/ui/$name"),
+                File("app/src/main/kotlin/app/linkpoint/viewer/ui/$name"),
+            )
+            return candidates.firstOrNull { it.exists() }?.readText()
+                ?: error("Could not locate $name")
+        }
+
+        val dialogsSrc = readUiFile("OutfitBomDialogs.kt")
+        assertTrue("Save/Rename dialogs must use worldTextInputFocus", dialogsSrc.contains(".worldTextInputFocus(host.worldInput)"))
+        assertFalse("OutfitBomDialogs must not manually assign textInputFocused", dialogsSrc.contains("textInputFocused ="))
+        assertFalse("BomWearablesStatusCard must not contain empty AssistChip onClick = {}", Regex("""AssistChip\s*\([^)]*onClick\s*=\s*\{\s*\}""").containsMatchIn(dialogsSrc))
+        assertTrue("Shared AttachmentPointPickerDialog must exist", dialogsSrc.contains("fun AttachmentPointPickerDialog("))
+
+        val outfitsSrc = readUiFile("OutfitsAppearanceScreen.kt")
+        val outfitsComposablesSrc = outfitsSrc.substringAfter("fun OutfitsAppearanceScreen")
+        assertFalse(
+            "OutfitsAppearanceScreen composables must not hardcode Blocked by RLVa fallback",
+            outfitsComposablesSrc.contains("\"Blocked by RLVa\""),
+        )
+        assertTrue("OutfitsAppearanceScreen must use wearOutfitFolderResult", outfitsComposablesSrc.contains("wearOutfitFolderResult("))
+        assertTrue("OutfitsAppearanceScreen must wire BomWearablesStatusCard onTakeOffWearable", outfitsSrc.contains("onTakeOffWearable ="))
+
+        val infoSrc = readUiFile("InfoScreens.kt")
+        assertTrue("InfoScreens must use shared AttachmentPointPickerDialog", infoSrc.contains("AttachmentPointPickerDialog("))
+        assertTrue("InfoScreens must use wearOutfitFolderResult", infoSrc.contains("wearOutfitFolderResult("))
+        assertTrue("InfoScreens must use link-aware primaryTapDecision", infoSrc.contains("InventoryActionLogic.primaryTapDecision(inv, item)"))
     }
 
     @Test

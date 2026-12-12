@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BugReport
@@ -29,7 +30,9 @@ import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
@@ -41,6 +44,7 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -105,6 +109,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -201,6 +206,18 @@ private enum class MoreScreen(
         icon = Icons.Filled.Landscape,
         section = MoreSection.WORLD_SOCIAL,
     ),
+    TRANSACTIONS(
+        labelRes = R.string.more_transactions_label,
+        subtitleRes = R.string.more_transactions_subtitle,
+        icon = Icons.Filled.AccountBalanceWallet,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
+    TELEPORT(
+        labelRes = R.string.more_teleport_label,
+        subtitleRes = R.string.more_teleport_subtitle,
+        icon = Icons.Filled.Explore,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
     SOUND(
         labelRes = R.string.more_sound_label,
         subtitleRes = R.string.more_sound_subtitle,
@@ -235,6 +252,18 @@ private enum class MoreScreen(
         labelRes = R.string.more_diagnostics_label,
         subtitleRes = R.string.more_diagnostics_subtitle,
         icon = Icons.Filled.BugReport,
+        section = MoreSection.VIEWER_SYSTEM,
+    ),
+    OFFLINE_GRID(
+        labelRes = R.string.more_offline_grid_label,
+        subtitleRes = R.string.more_offline_grid_subtitle,
+        icon = Icons.Filled.Dns,
+        section = MoreSection.VIEWER_SYSTEM,
+    ),
+    GRID_CONSOLE(
+        labelRes = R.string.more_grid_console_label,
+        subtitleRes = R.string.more_grid_console_subtitle,
+        icon = Icons.Filled.Terminal,
         section = MoreSection.VIEWER_SYSTEM,
     ),
     DEVELOPER_SETTINGS(
@@ -649,6 +678,10 @@ fun MoreScreen(
 
             MoreScreen.PARCEL -> ParcelAdminScreen(host)
 
+            MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
+
+            MoreScreen.TELEPORT -> TeleportScreen(host)
+
             MoreScreen.SOUND -> SoundScreen(host)
 
             MoreScreen.BLOCKED -> BlockedListScreen(host)
@@ -666,11 +699,17 @@ fun MoreScreen(
                 host = host,
                 onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
                 onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, pushCurrent = true) },
+                onOpenOfflineGrid = { openRoute(MoreScreen.OFFLINE_GRID, pushCurrent = true) },
+                onOpenGridConsole = { openRoute(MoreScreen.GRID_CONSOLE, pushCurrent = true) },
             )
 
             MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
 
             MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
+
+            MoreScreen.OFFLINE_GRID -> OfflineGridScreen()
+
+            MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
         }
     }
 }
@@ -1643,7 +1682,7 @@ internal fun SettingsScreen(
 }
 
 @Composable
-private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.Color) {
+internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.Color) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -1651,12 +1690,32 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
     val status by LocalGridRuntime.status.collectAsState()
     var enabled by remember { mutableStateOf(prefs.localGridEnabled) }
     var shareable by remember { mutableStateOf(prefs.localGridShareable) }
+    var previousStatus by remember { mutableStateOf<LocalGridStatus?>(null) }
+    var statusLiveAnnouncement by remember { mutableStateOf<String?>(null) }
+    var clipboardNotice by remember { mutableStateOf<String?>(null) }
     val loginUrl = (status as? LocalGridStatus.Hosting)?.loginUrl
     val inviteCode = (status as? LocalGridStatus.Hosting)?.inviteCode
     val effectiveEnabled = enabled || status is LocalGridStatus.Starting || status is LocalGridStatus.Hosting
 
-    LaunchedEffect(status) {
+    LaunchedEffect(status, shareable) {
         if (status is LocalGridStatus.Failed) enabled = false
+        val prev = previousStatus
+        if (prev != null && prev != status) {
+            statusLiveAnnouncement = when (status) {
+                is LocalGridStatus.Starting -> "Starting local region simulator"
+
+                is LocalGridStatus.Hosting -> if (shareable) {
+                    "Local region running and shared on Wi-Fi or LAN"
+                } else {
+                    "Local region running on this device only"
+                }
+
+                is LocalGridStatus.Stopped -> "Local region simulator stopped"
+
+                is LocalGridStatus.Failed -> null
+            }
+        }
+        previousStatus = status
     }
 
     fun applySettings(run: Boolean, lan: Boolean) {
@@ -1718,6 +1777,14 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
                 )
             }
         }
+        if (!statusLiveAnnouncement.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointPoliteStatus(announcement = statusLiveAnnouncement)
+                    .testTag("settings_local_region_live_status"),
+            )
+        }
         if (loginUrl != null && status is LocalGridStatus.Hosting) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(loginUrl, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
@@ -1730,6 +1797,7 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
                             clipboard.setClipEntry(
                                 ClipData.newPlainText("Local region login URL", loginUrl).toClipEntry(),
                             )
+                            clipboardNotice = "Copied local region login URL to clipboard"
                         }
                     },
                 )
@@ -1746,6 +1814,7 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
                                 clipboard.setClipEntry(
                                     ClipData.newPlainText("Local region invite code", inviteCode).toClipEntry(),
                                 )
+                                clipboardNotice = "Copied local region invite code to clipboard"
                             }
                         },
                     )
@@ -1756,11 +1825,25 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            val copiedMessage = clipboardNotice
+            if (!copiedMessage.isNullOrBlank()) {
+                Text(
+                    text = copiedMessage,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("settings_local_region_clipboard_status"),
+                )
+            }
         } else if (status is LocalGridStatus.Failed) {
             Text(
                 (status as LocalGridStatus.Failed).message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .linkpointAssertiveAlert()
+                    .testTag("settings_local_region_error"),
             )
         } else if (shareable && effectiveEnabled) {
             Text(

@@ -342,6 +342,9 @@ class SceneStore(
      */
     val appearanceRevision: StateFlow<Long> = _appearanceRevision.asStateFlow()
 
+    /** Alias of [appearanceRevision] for callers observing avatar appearance/hover updates. */
+    val avatarAppearanceVersion: StateFlow<Long> = appearanceRevision
+
     /** Observe the latest [AvatarAppearanceState] for [avatarId], emitting on arrival, rebake, or removal. */
     fun observeAvatarAppearance(avatarId: java.util.UUID): Flow<AvatarAppearanceState?> = appearanceRevision.map { avatarStates[avatarId] }.distinctUntilChanged()
 
@@ -361,6 +364,7 @@ class SceneStore(
         appearanceVersion: Int,
         cofVersion: Int,
         hoverHeight: Vec3,
+        authoritative: Boolean = true,
         enforceMonotonicCofVersion: Boolean = false,
     ): Boolean {
         val parsedTe = runCatching { TextureEntry.parse(textureEntryBytes) }.getOrNull()
@@ -375,8 +379,9 @@ class SceneStore(
             val mergedTe = AvatarAppearanceResolver.mergeTextureEntries(
                 previous = prev?.textures,
                 incoming = parsedTe,
-                authoritative = true,
+                authoritative = authoritative,
             )
+            val hasServerParams = (prev?.serverVisualParamsReceived == true) || (authoritative && visualParams.isNotEmpty())
             (prev ?: AvatarAppearanceState(avatarId)).copy(
                 textures = mergedTe,
                 textureEntryBytes = if (textureEntryBytes.isNotEmpty()) textureEntryBytes.copyOf() else (prev?.textureEntryBytes ?: ByteArray(0)),
@@ -385,6 +390,7 @@ class SceneStore(
                 cofVersion = cofVersion,
                 hoverHeight = hoverHeight,
                 revision = nextRev,
+                serverVisualParamsReceived = hasServerParams,
             )
         }
         if (applied) {
