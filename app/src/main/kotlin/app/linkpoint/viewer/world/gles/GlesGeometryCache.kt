@@ -27,6 +27,13 @@ internal class GlesMeshBuffer(
     var boundsHalfExtents: Vec3,
     val vao: Int = 0,
 ) {
+    fun estimatedGpuBytes(): Long {
+        val vertexStride = if (isRigged) GlesGeometryBuilder.RIGGED_STRIDE.toLong() else GlesGeometryBuilder.STATIC_STRIDE.toLong()
+        val indexStride = if (indexType == GLES20.GL_UNSIGNED_INT) 4L else 2L
+        return vertexCount.toLong().coerceAtLeast(1L) * vertexStride +
+            indexCount.toLong().coerceAtLeast(0L) * indexStride
+    }
+
     fun destroy() {
         if (vao != 0) GLES30.glDeleteVertexArrays(1, intArrayOf(vao), 0)
         if (vbo != 0) GLES20.glDeleteBuffers(1, intArrayOf(vbo), 0)

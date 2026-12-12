@@ -1,11 +1,18 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsModifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.scene.AltitudeRelation
+import app.linkpoint.core.scene.MiniMapAvatarPip
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
@@ -52,14 +59,27 @@ class MapRadarLogoAccessibilityTest {
             "5 by 5 region map centered on current region Ahern",
         )
         val semanticsConfig = (modifier as SemanticsModifier).semanticsConfiguration
-        assertTrue(
-            "Map grid must clear descendant tile semantics so TalkBack does not traverse 25 stops",
+        assertFalse(
+            "Map grid must not clear descendant tile semantics so individual tiles remain focusable",
             semanticsConfig.isClearingSemantics,
         )
-        assertEquals(Role.Image, semanticsConfig[SemanticsProperties.Role])
         assertEquals(
-            listOf("5 by 5 region map centered on current region Ahern"),
-            semanticsConfig[SemanticsProperties.ContentDescription],
+            "5 by 5 region map centered on current region Ahern",
+            semanticsConfig[SemanticsProperties.PaneTitle],
+        )
+
+        // Tile content descriptions cover online, current, unnamed, and offline water tiles
+        assertEquals(
+            "Ahern, grid 997, 1002, current region",
+            MapScreenAccessibility.formatTileContentDescription("Ahern", 997, 1002, isCurrent = true, isOnline = true),
+        )
+        assertEquals(
+            "Region at grid 998, 1002",
+            MapScreenAccessibility.formatTileContentDescription(null, 998, 1002, isCurrent = false, isOnline = true),
+        )
+        assertEquals(
+            "Offline water tile at 999, 1002",
+            MapScreenAccessibility.formatTileContentDescription(null, 999, 1002, isCurrent = false, isOnline = false),
         )
     }
 
@@ -143,19 +163,185 @@ class MapRadarLogoAccessibilityTest {
             RadarAccessibility.summarizeRadar(singleAvatar, selfPosition = null),
         )
 
-        // Verify Role.Image + contentDescription on Canvas semantics
+        // Verify interactive radar_canvas semantics: customActions with nearest avatar & center action
         val summary = RadarAccessibility.summarizeRadar(avatars, selfPos)
-        val config = SemanticsConfiguration().apply(RadarAccessibility.buildRadarCanvasSemantics(summary))
-        assertEquals(Role.Image, config[SemanticsProperties.Role])
-        assertEquals(listOf(summary), config[SemanticsProperties.ContentDescription])
+        val nearest = RadarAccessibility.findNearestAvatar(avatars, selfPos)
+        assertEquals("Nearest Resident", nearest?.name)
 
-        // Verify clickable resident rows carry Role.Button in PeopleScreens.kt
+        var selectedFromAction: UUID? = null
+        var centerActivated = 0
+        val interactiveConfig = SemanticsConfiguration().apply(
+            RadarAccessibility.buildRadarCanvasSemantics(
+                summary = summary,
+                nearestAvatar = nearest,
+                tapToTeleportMode = true,
+                onSelectNearest = { selectedFromAction = it.id },
+                onActivateCenter = { centerActivated++ },
+            ),
+        )
+        assertEquals(listOf(summary), interactiveConfig[SemanticsProperties.ContentDescription])
+        assertEquals("Tap mode: Teleport", interactiveConfig[SemanticsProperties.StateDescription])
+        val radarActions = interactiveConfig[SemanticsActions.CustomActions]
+        assertEquals(listOf("Select Nearest Resident", "Teleport to region center"), radarActions.map { it.label })
+        val _ = radarActions[0].action()
+        val _ = radarActions[1].action()
+        assertEquals(nearest?.id, selectedFromAction)
+        assertEquals(1, centerActivated)
+
+        // When nearby is empty, omit nearest-avatar action and keep center walk/teleport action
+        val emptyRadarConfig = SemanticsConfiguration().apply(
+            RadarAccessibility.buildRadarCanvasSemantics(
+                summary = RadarAccessibility.EMPTY_SUMMARY,
+                nearestAvatar = null,
+                tapToTeleportMode = false,
+                onSelectNearest = { selectedFromAction = it.id },
+                onActivateCenter = { centerActivated++ },
+            ),
+        )
+        assertEquals("Tap mode: Walk To", emptyRadarConfig[SemanticsProperties.StateDescription])
+        assertEquals(
+            listOf("Walk to region center"),
+            emptyRadarConfig[SemanticsActions.CustomActions].map { it.label },
+        )
+
+        // Keyboard activation on radar_canvas
+        var keyActivated = 0
+        assertTrue(RadarAccessibility.handleRadarKeyEvent(Key.Enter, KeyEventType.KeyDown) { keyActivated++ })
+        assertTrue(RadarAccessibility.handleRadarKeyEvent(Key.Spacebar, KeyEventType.KeyDown) { keyActivated++ })
+        assertFalse(RadarAccessibility.handleRadarKeyEvent(Key.Enter, KeyEventType.KeyUp) { keyActivated++ })
+        assertFalse(RadarAccessibility.handleRadarKeyEvent(Key.Escape, KeyEventType.KeyDown) { keyActivated++ })
+        assertEquals(2, keyActivated)
+
+        // Verify clickable resident rows carry Role.Button and selected state in PeopleScreens.kt
         val peopleSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
         assertEquals(
             "Both FriendsScreen and RadarScreen clickable resident rows should specify role = Role.Button",
             2,
             Regex("""role\s*=\s*Role\.Button""").findAll(peopleSource).count(),
         )
+        assertTrue(
+            "RadarScreen resident rows should expose selected semantics",
+            peopleSource.contains(".semantics { selected = isSelected }"),
+        )
+    }
+
+    @Test
+    fun testMinimapAccessibilitySemanticsCustomActionsRlvaAndKeyboard() {
+        val selfPos = Vec3(120f, 140f, 25f)
+        val pips = listOf(
+            MiniMapAvatarPip(UUID(0L, 1L), "Far Avatar", x = 220f, y = 200f, z = 25f, altitude = AltitudeRelation.LEVEL),
+            MiniMapAvatarPip(UUID(0L, 2L), "Close Avatar", x = 125f, y = 142f, z = 30f, altitude = AltitudeRelation.ABOVE),
+        )
+        val nearest = MinimapAccessibility.findNearestPip(pips, selfPos)
+        assertEquals("Close Avatar", nearest?.name)
+
+        // Coordinates shown when rlvaCanShowLocation = true, hidden when false
+        val descVisible = MinimapAccessibility.formatContentDescription(
+            selfPos = selfPos,
+            rlvaCanShowLocation = true,
+            pipCount = pips.size,
+            zoomLabel = "128m",
+        )
+        assertEquals("Mini-Map at 120, 140, zoom 128m, 2 nearby avatars", descVisible)
+
+        val descRestricted = MinimapAccessibility.formatContentDescription(
+            selfPos = selfPos,
+            rlvaCanShowLocation = false,
+            pipCount = pips.size,
+            zoomLabel = "128m",
+        )
+        assertEquals("Mini-Map, zoom 128m, 2 nearby avatars", descRestricted)
+        assertFalse(descRestricted.contains("120"))
+        assertFalse(descRestricted.contains("140"))
+
+        val waypoint = WaypointTarget(x = 200f, y = 180f, label = null)
+        assertEquals(
+            "Camera-up, waypoint 200, 180",
+            MinimapAccessibility.formatStateDescription(rotateWithCamera = true, activeWaypoint = waypoint, rlvaCanShowLocation = true),
+        )
+        assertEquals(
+            "North-up, waypoint active",
+            MinimapAccessibility.formatStateDescription(rotateWithCamera = false, activeWaypoint = waypoint, rlvaCanShowLocation = false),
+        )
+
+        // Custom actions include nearest avatar when pips is non-empty
+        var walkedTo: Pair<Float, Float>? = null
+        var teleportedTo: Pair<Float, Float>? = null
+        val withPipsConfig = SemanticsConfiguration().apply(
+            MinimapAccessibility.buildMinimapCanvasSemantics(
+                description = descVisible,
+                state = "Camera-up",
+                nearestPip = nearest,
+                onWalkToCenter = { walkedTo = 128f to 128f },
+                onTeleportToCenter = { teleportedTo = 128f to 128f },
+                onWalkToNearest = { pip -> walkedTo = pip.x to pip.y },
+                onTeleportToNearest = { pip -> teleportedTo = pip.x to pip.y },
+            ),
+        )
+        val withPipsActions = withPipsConfig[SemanticsActions.CustomActions]
+        assertEquals(
+            listOf(
+                "Walk to region center",
+                "Teleport to region center",
+                "Walk to Close Avatar",
+                "Teleport to Close Avatar",
+            ),
+            withPipsActions.map { it.label },
+        )
+        val _ = withPipsActions[2].action()
+        assertEquals(125f to 142f, walkedTo)
+        val _ = withPipsActions[3].action()
+        assertEquals(125f to 142f, teleportedTo)
+
+        // Empty pips omits nearest-avatar actions
+        val emptyPipsConfig = SemanticsConfiguration().apply(
+            MinimapAccessibility.buildMinimapCanvasSemantics(
+                description = descRestricted,
+                state = "North-up",
+                nearestPip = null,
+                onWalkToCenter = { walkedTo = 128f to 128f },
+                onTeleportToCenter = { teleportedTo = 128f to 128f },
+                onWalkToNearest = { pip -> walkedTo = pip.x to pip.y },
+                onTeleportToNearest = { pip -> teleportedTo = pip.x to pip.y },
+            ),
+        )
+        assertEquals(
+            listOf("Walk to region center", "Teleport to region center"),
+            emptyPipsConfig[SemanticsActions.CustomActions].map { it.label },
+        )
+
+        // Keyboard walk vs Shift+teleport
+        var walkCount = 0
+        var tpCount = 0
+        assertTrue(
+            MinimapAccessibility.handleMinimapKeyEvent(
+                key = Key.Enter,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = false,
+                onWalk = { walkCount++ },
+                onTeleport = { tpCount++ },
+            ),
+        )
+        assertTrue(
+            MinimapAccessibility.handleMinimapKeyEvent(
+                key = Key.Spacebar,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = true,
+                onWalk = { walkCount++ },
+                onTeleport = { tpCount++ },
+            ),
+        )
+        assertFalse(
+            MinimapAccessibility.handleMinimapKeyEvent(
+                key = Key.Enter,
+                type = KeyEventType.KeyUp,
+                isShiftPressed = false,
+                onWalk = { walkCount++ },
+                onTeleport = { tpCount++ },
+            ),
+        )
+        assertEquals(1, walkCount)
+        assertEquals(1, tpCount)
     }
 
     @Test

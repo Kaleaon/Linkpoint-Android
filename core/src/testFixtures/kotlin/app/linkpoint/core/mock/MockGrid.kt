@@ -802,6 +802,10 @@ class MockGrid(
                             }
                         }
                     }
+                    Msg.StartPingCheck -> {
+                        val pingId = WireReader(p.body).u8()
+                        send(Messages.completePingCheck(pingId))
+                    }
                     Msg.LogoutRequest -> send(Msg.LogoutReply, WireWriter().uuid(agent).uuid(session).u8(1).uuid(UUID(0, 0)).toByteArray())
                 }
             } catch (_: java.net.SocketTimeoutException) {

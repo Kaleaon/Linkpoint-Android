@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachMoney
@@ -36,9 +38,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +58,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -93,6 +98,9 @@ fun AreaSearchPanel(
     var onlyScripted by remember { mutableStateOf(false) }
     var onlyHoverText by remember { mutableStateOf(false) }
     var onlyLights by remember { mutableStateOf(false) }
+    var freezeOrder by rememberSaveable { mutableStateOf(false) }
+    var listHasFocus by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
     var tick by remember { mutableIntStateOf(0) }
 
     // Refresh results once per second while open so moving objects/avatars update distances.
@@ -132,9 +140,18 @@ fun AreaSearchPanel(
         )
     }
 
+    val isOrderFrozen = freezeOrder || listHasFocus || listState.isScrollInProgress
+    val displayedResults = rememberFrozenOrderList(
+        items = results,
+        frozen = isOrderFrozen,
+        keySelector = { it.localId },
+    )
+
     ThemedToolPanel(
         title = "Area Search",
-        subtitle = "${results.size} matches in region" + (activeBeacon?.let { " · Beacon: ${it.label}" } ?: ""),
+        subtitle = "${displayedResults.size} matches in region" +
+            (if (isOrderFrozen) " · Order frozen" else "") +
+            (activeBeacon?.let { " · Beacon: ${it.label}" } ?: ""),
         accentColor = cs.primary,
         onClose = onClose,
         modifier = modifier.testTag("area_search_panel"),
@@ -195,6 +212,12 @@ fun AreaSearchPanel(
                 label = { Text(stringResource(R.string.world_area_search_lights)) },
                 modifier = Modifier.testTag("area_filter_lights"),
             )
+            ThemedChip(
+                selected = freezeOrder,
+                onClick = { freezeOrder = !freezeOrder },
+                label = { Text(stringResource(R.string.world_area_search_freeze_order)) },
+                modifier = Modifier.testTag("area_filter_freeze_order"),
+            )
         }
 
         if (activeBeacon != null) {
@@ -208,9 +231,10 @@ fun AreaSearchPanel(
             )
         }
 
+        // Resolving object names status while region name replies arrive
         if (resolvingCount > 0) {
             Text(
-                text = "Resolving $resolvingCount object names…",
+                text = pluralStringResource(R.plurals.shell_area_search_resolving_names, resolvingCount, resolvingCount),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.linkpointPoliteStatus(),
@@ -226,7 +250,7 @@ fun AreaSearchPanel(
             )
         }
 
-        if (results.isEmpty()) {
+        if (displayedResults.isEmpty()) {
             Text(
                 text = stringResource(R.string.world_area_search_no_matching_objects_or_residents),
                 style = MaterialTheme.typography.bodySmall,
@@ -237,12 +261,14 @@ fun AreaSearchPanel(
             )
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 320.dp),
+                    .heightIn(max = 320.dp)
+                    .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(results.take(150), key = { it.localId }) { item ->
+                items(displayedResults.take(150), key = { it.localId }) { item ->
                     val canPay = item.fullId != null && (!item.isAvatar || item.fullId != session.selfId)
                     val sceneOwnerId = session.scene.get(item.localId)?.ownerId?.takeUnless { it == Messages.NULL_UUID }
                     val profileTarget = when {

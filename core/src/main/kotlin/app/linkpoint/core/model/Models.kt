@@ -59,7 +59,7 @@ enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, 
 
 sealed class ViewerNotice {
     data class Teleport(val text: String) : ViewerNotice()
-    data class Disconnected(val reason: String) : ViewerNotice()
+    data class Disconnected(val reason: String, val kicked: Boolean = false) : ViewerNotice()
     data class Error(val text: String) : ViewerNotice()
 }
 
@@ -235,10 +235,24 @@ enum class WearableType(val code: Int, val label: String, val isBodyPart: Boolea
     val isMandatoryBodyPart: Boolean
         get() = this == SHAPE || this == SKIN || this == HAIR || this == EYES
 
+    /** True when multiple wearables can be stacked in this slot (false for mandatory body parts and Physics). */
+    val isStackable: Boolean
+        get() = !isMandatoryBodyPart && this != PHYSICS
+
+    /**
+     * True when multiple ordered wearables may be stacked in this slot simultaneously
+     * (clothing and Bakes on Mesh layers). Mandatory body parts and [PHYSICS] allow only one active item.
+     */
+    val allowsMultipleLayers: Boolean
+        get() = isStackable
+
     /** Lowercase RLVa wearable slot name for `@addoutfit:<slot>` / `@remoutfit:<slot>`. */
     val rlvaName: String get() = name.lowercase()
 
     companion object {
+        /** Second Life server limit on total worn wearables across all slots. */
+        const val MAX_WORN_WEARABLES: Int = 60
+
         fun fromCode(code: Int): WearableType? = entries.firstOrNull { it.code == code }
     }
 }
@@ -529,10 +543,27 @@ data class InventoryState(
     }
 }
 
-/** Official Second Life group power bitmask constants (`roles_constants.h`). */
+/** Official Second Life group power bitmasks (`roles_constants.h`). */
 object GroupPowers {
+    const val NONE: Long = 0L
+    const val MEMBER_INVITE: Long = 1L shl 1
+    const val MEMBER_EJECT: Long = 1L shl 2
+    const val MEMBER_OPTIONS: Long = 1L shl 3
+    const val ROLE_CREATE: Long = 1L shl 4
+    const val ROLE_DELETE: Long = 1L shl 5
+    const val ROLE_PROPERTIES: Long = 1L shl 6
+    const val ROLE_ASSIGN_MEMBER_LIMITED: Long = 1L shl 7
+    const val ROLE_ASSIGN_MEMBER: Long = 1L shl 8
+    const val ROLE_REMOVE_MEMBER: Long = 1L shl 9
+    const val ROLE_CHANGE_ACTIONS: Long = 1L shl 10
+    const val GROUP_CHANGE_IDENTITY: Long = 1L shl 11
     /** Deed land and buy land for group (`GP_LAND_DEED = 0x1 << 11`). */
     const val GP_LAND_DEED: Long = 1L shl 11
+    const val NOTICES_SEND: Long = 1L shl 42
+    const val NOTICES_RECEIVE: Long = 1L shl 43
+    const val ALL_POWERS: Long = -1L
+
+    fun hasPower(mask: Long, power: Long): Boolean = power != 0L && (mask and power) == power
 }
 data class GroupInfo(
     val id: UUID,
@@ -541,7 +572,13 @@ data class GroupInfo(
     /** Group ability bitmask (`GroupPowers` U64 from `AgentGroupDataUpdate`). */
     val powers: Long = 0L,
     val contribution: Int = 0,
+    val listInProfile: Boolean = true,
 ) {
+    /** Alias for [powers] used by group management callers. */
+    val groupPowers: Long get() = powers
+
+    fun hasPower(power: Long): Boolean = GroupPowers.hasPower(powers, power)
+
     /** True when the resident holds the `GP_LAND_DEED` ability to buy or deed land for this group. */
     val canBuyLandForGroup: Boolean get() = (powers and GroupPowers.GP_LAND_DEED) != 0L
 }
@@ -1676,6 +1713,45 @@ data class GroupProfile(
     val openEnrollment: Boolean,
     val memberCount: Int,
     val roleCount: Int,
+    val showInList: Boolean = true,
+    val powersMask: Long = 0L,
+    val ownerRole: UUID = UUID(0L, 0L),
+)
+
+/** Role title available to the current resident in a group (`GroupTitlesReply`, Low 376). */
+data class GroupTitle(
+    val roleId: UUID,
+    val title: String,
+    val selected: Boolean,
+)
+
+/** Role metadata returned by `GroupRoleDataReply` (Low 372). */
+data class GroupRoleData(
+    val roleId: UUID,
+    val name: String,
+    val title: String,
+    val description: String,
+    val powers: Long,
+    val memberCount: Int,
+)
+
+/** Member entry returned by `GroupMembersReply` (Low 367). */
+data class GroupMember(
+    val agentId: UUID,
+    val contribution: Int,
+    val onlineStatus: String,
+    val agentPowers: Long,
+    val title: String,
+    val isOwner: Boolean,
+)
+
+/** Incremental roster assembly state for a group (`GroupMembersRequest` -> `GroupMembersReply`). */
+data class GroupMembersState(
+    val groupId: UUID,
+    val totalCount: Int = 0,
+    val members: List<GroupMember> = emptyList(),
+    val loading: Boolean = false,
+    val complete: Boolean = false,
 )
 
 /** Detailed parcel metadata returned by `ParcelInfoReply` (Low 55) for directory search results. */
@@ -1838,6 +1914,13 @@ data class ScriptCompileResult(
     val newAssetId: UUID? = null,
 )
 
+/** Load lifecycle for an in-world object's task inventory Xfer. */
+sealed class TaskInventoryLoadState {
+    data object Loading : TaskInventoryLoadState()
+    data class Loaded(val items: List<TaskInventoryItem>) : TaskInventoryLoadState()
+    data class Failed(val reason: String) : TaskInventoryLoadState()
+}
+
 /**
  * Parser for Second Life's ASCII `taskinventory` Xfer file (`inv_item\t0 { ... }` blocks)
  * produced by `ReplyTaskInventory`.
@@ -1847,13 +1930,38 @@ object TaskInventoryParser {
         "texture" to 0, "sound" to 1, "callcard" to 2, "landmark" to 3,
         "clothing" to 5, "object" to 6, "notecard" to 7, "lsltext" to 10,
         "lslbyte" to 11, "bodypart" to 13, "animation" to 20, "gesture" to 21,
-        "mesh" to 49, "settings" to 56,
+        "mesh" to 49, "settings" to 56, "material" to 57,
+    )
+
+    private val invTypeMap = mapOf(
+        "texture" to 0,
+        "sound" to 1,
+        "callcard" to 2,
+        "landmark" to 3,
+        "clothing" to 18,
+        "wearable" to 18,
+        "bodypart" to 18,
+        "object" to 6,
+        "notecard" to 7,
+        "category" to 8,
+        "root" to 9,
+        "lsl" to 10,
+        "script" to 10,
+        "snapshot" to 15,
+        "attach" to 17,
+        "attachment" to 17,
+        "animation" to 19,
+        "gesture" to 20,
+        "mesh" to 22,
+        "settings" to 25,
+        "material" to 26,
     )
 
     fun parse(rawText: String): List<TaskInventoryItem> {
         if (rawText.isBlank()) return emptyList()
         val items = ArrayList<TaskInventoryItem>()
         var inItem = false
+        var braceDepth = 0
         var itemId: UUID? = null
         var parentId = UUID(0, 0)
         var assetId: UUID? = null
@@ -1879,7 +1987,7 @@ object TaskInventoryParser {
                 ownerMask = ownerMask,
                 nextOwnerMask = nextMask,
             )
-            itemId = null; assetId = null; name = ""; desc = ""; assetType = -1; invType = -1
+            itemId = null; parentId = UUID(0, 0); assetId = null; name = ""; desc = ""; assetType = -1; invType = -1
             flags = 0L; ownerMask = 0L; nextMask = 0L
         }
 
@@ -1888,12 +1996,23 @@ object TaskInventoryParser {
             if (line.isEmpty()) continue
             when {
                 line.startsWith("inv_item") -> {
-                    flush()
+                    if (inItem) flush()
                     inItem = true
+                    braceDepth = if (line.endsWith("{")) 1 else 0
                 }
-                line == "}" && inItem -> {
-                    flush()
-                    inItem = false
+                inItem && line == "{" -> {
+                    braceDepth++
+                }
+                inItem && line == "}" -> {
+                    braceDepth--
+                    if (braceDepth <= 0) {
+                        flush()
+                        inItem = false
+                        braceDepth = 0
+                    }
+                }
+                inItem && line.endsWith("{") -> {
+                    braceDepth++
                 }
                 inItem -> {
                     val sep = line.indexOfFirst { it == ' ' || it == '\t' }
@@ -1907,7 +2026,7 @@ object TaskInventoryParser {
                         "name" -> name = value.removeSuffix("|")
                         "desc" -> desc = value.removeSuffix("|")
                         "type" -> assetType = value.toIntOrNull() ?: (assetTypeMap[value.lowercase()] ?: -1)
-                        "inv_type" -> invType = value.toIntOrNull() ?: -1
+                        "inv_type" -> invType = value.toIntOrNull() ?: (invTypeMap[value.lowercase()] ?: -1)
                         "flags" -> flags = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_mask" -> ownerMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
