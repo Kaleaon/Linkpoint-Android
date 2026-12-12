@@ -1,13 +1,13 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.image.TextureFetcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /** One predictive low-resolution mipmap preload decision produced by [PredictiveTexturePreloader]. */
 data class PredictiveTextureRequest(
@@ -61,6 +61,10 @@ class PredictiveTexturePreloader(
     private var prevPoseMs: Long = 0L
     private var totalMipsQueued: Long = 0L
 
+    /** Number of world objects returned by SpatialOctree queries in the last [planPreloads] pass. */
+    @Volatile internal var lastEvaluatedWorldCandidates: Int = 0
+        private set
+
     /**
      * Run a throttled predictive preload pass from the 3D render/sync loop or background worker.
      * Returns the list of newly queued predictive mipmap requests (empty when throttled or disabled).
@@ -79,46 +83,50 @@ class PredictiveTexturePreloader(
         decodedMipsCount: () -> Long = { 0L },
         upgradedMipsCount: () -> Long = { 0L },
         batterySaver: Boolean = false,
-        maxRequestsPerPass: Int = if (batterySaver) BATTERY_SAVER_MAX_REQUESTS_PER_PASS else DEFAULT_MAX_REQUESTS_PER_PASS,
+        maxRequestsPerPass: Int =
+            if (batterySaver) BATTERY_SAVER_MAX_REQUESTS_PER_PASS else DEFAULT_MAX_REQUESTS_PER_PASS,
     ): List<PredictiveTextureRequest> {
         if (!enabled) {
             val decoded = decodedMipsCount()
             val upgraded = upgradedMipsCount()
             synchronized(stateLock) {
-                _telemetry.value = _telemetry.value.copy(
-                    enabled = false,
-                    queuedThisPass = 0,
-                    totalMipsDecoded = decoded,
-                    totalMipsUpgraded = upgraded,
-                )
+                _telemetry.value =
+                    _telemetry.value.copy(
+                        enabled = false,
+                        queuedThisPass = 0,
+                        totalMipsDecoded = decoded,
+                        totalMipsUpgraded = upgraded,
+                    )
             }
             return emptyList()
         }
 
-        val motion = synchronized(stateLock) {
-            val m = updateCameraMotionLocked(pose, nowMs)
-            val significantMove = m.speedMetersPerSec >= 1.5f || m.angularTurnDot < 0.992f
-            val effectiveInterval = if (significantMove) minIntervalMs / 2L else minIntervalMs
-            if (lastPassMs != 0L && nowMs - lastPassMs < effectiveInterval) {
-                return emptyList()
+        val motion =
+            synchronized(stateLock) {
+                val m = updateCameraMotionLocked(pose, nowMs)
+                val significantMove = m.speedMetersPerSec >= 1.5f || m.angularTurnDot < 0.992f
+                val effectiveInterval = if (significantMove) minIntervalMs / 2L else minIntervalMs
+                if (lastPassMs != 0L && nowMs - lastPassMs < effectiveInterval) {
+                    return emptyList()
+                }
+                lastPassMs = nowMs
+                m
             }
-            lastPassMs = nowMs
-            m
-        }
 
-        val (outerCount, plan) = planPreloads(
-            pose = pose,
-            aspect = aspect,
-            viewportFovDegrees = viewportFovDegrees,
-            drawDistanceMeters = drawDistanceMeters,
-            scene = scene,
-            selfId = selfId,
-            motion = motion,
-            peekMaterial = peekMaterial,
-            isTextureAlreadyReadyOrQueued = isTextureAlreadyReadyOrQueued,
-            batterySaver = batterySaver,
-            maxRequests = maxRequestsPerPass,
-        )
+        val (outerCount, plan) =
+            planPreloads(
+                pose = pose,
+                aspect = aspect,
+                viewportFovDegrees = viewportFovDegrees,
+                drawDistanceMeters = drawDistanceMeters,
+                scene = scene,
+                selfId = selfId,
+                motion = motion,
+                peekMaterial = peekMaterial,
+                isTextureAlreadyReadyOrQueued = isTextureAlreadyReadyOrQueued,
+                batterySaver = batterySaver,
+                maxRequests = maxRequestsPerPass,
+            )
 
         val queued = ArrayList<PredictiveTextureRequest>(plan.size)
         for (req in plan) {
@@ -131,15 +139,16 @@ class PredictiveTexturePreloader(
         val upgraded = upgradedMipsCount()
         synchronized(stateLock) {
             totalMipsQueued += queued.size
-            _telemetry.value = PredictivePreloadTelemetry(
-                enabled = enabled,
-                outerZoneObjects = outerCount,
-                queuedThisPass = queued.size,
-                totalMipsQueued = totalMipsQueued,
-                totalMipsDecoded = decoded,
-                totalMipsUpgraded = upgraded,
-                lastPassTimestampMs = nowMs,
-            )
+            _telemetry.value =
+                PredictivePreloadTelemetry(
+                    enabled = enabled,
+                    outerZoneObjects = outerCount,
+                    queuedThisPass = queued.size,
+                    totalMipsQueued = totalMipsQueued,
+                    totalMipsDecoded = decoded,
+                    totalMipsUpgraded = upgraded,
+                    lastPassTimestampMs = nowMs,
+                )
         }
         return queued
     }
@@ -162,7 +171,10 @@ class PredictiveTexturePreloader(
         val angularTurnDot: Float,
     )
 
-    private fun updateCameraMotionLocked(pose: CameraPose, nowMs: Long): CameraMotion {
+    private fun updateCameraMotionLocked(
+        pose: CameraPose,
+        nowMs: Long,
+    ): CameraMotion {
         val fwd = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
         val pe = prevEye
         val pf = prevForward
@@ -216,13 +228,14 @@ class PredictiveTexturePreloader(
         drawDistanceMeters: Float,
         scene: SceneStore,
         selfId: UUID?,
-        motion: CameraMotion = CameraMotion(
-            forward = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f)),
-            velocity = Vec3.ZERO,
-            turnDirection = Vec3.ZERO,
-            speedMetersPerSec = 0f,
-            angularTurnDot = 1f,
-        ),
+        motion: CameraMotion =
+            CameraMotion(
+                forward = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f)),
+                velocity = Vec3.ZERO,
+                turnDirection = Vec3.ZERO,
+                speedMetersPerSec = 0f,
+                angularTurnDot = 1f,
+            ),
         peekMaterial: (UUID) -> GltfMaterial? = { null },
         isTextureAlreadyReadyOrQueued: (UUID) -> Boolean = { false },
         batterySaver: Boolean = false,
@@ -232,67 +245,76 @@ class PredictiveTexturePreloader(
 
         val safeAspect = aspect.coerceAtLeast(0.2f)
         val clampedDraw = drawDistanceMeters.coerceAtLeast(16f)
-        val outerFar = if (batterySaver) {
-            minOf(clampedDraw * 1.08f, clampedDraw + 16f)
-        } else {
-            minOf(clampedDraw * OUTER_RANGE_MULTIPLIER, clampedDraw + OUTER_RANGE_EXTRA_METERS)
-        }
+        val outerFar =
+            if (batterySaver) {
+                minOf(clampedDraw * 1.08f, clampedDraw + 16f)
+            } else {
+                minOf(clampedDraw * OUTER_RANGE_MULTIPLIER, clampedDraw + OUTER_RANGE_EXTRA_METERS)
+            }
         val outerFarSq = outerFar * outerFar
         val nearHaloRadius = if (batterySaver) BATTERY_SAVER_NEAR_HALO_METERS else NEAR_HALO_RADIUS_METERS
         val nearHaloSq = nearHaloRadius * nearHaloRadius
 
-        val viewportFrustum = FrustumCuller.fromCamera(
-            pose = pose.copy(fovYDegrees = viewportFovDegrees.coerceIn(20f, 120f)),
-            aspect = safeAspect,
-            near = 0.1f,
-            far = clampedDraw,
-        )
+        val viewportFrustum =
+            FrustumCuller.fromCamera(
+                pose = pose.copy(fovYDegrees = viewportFovDegrees.coerceIn(20f, 120f)),
+                aspect = safeAspect,
+                near = 0.1f,
+                far = clampedDraw,
+            )
 
         // Expanded peripheral frustum: widens FOV margin and pulls origin slightly back so objects
         // sitting just beyond the left/right/top/bottom edges of the screen are captured early.
         val outerFovMargin = if (batterySaver) 18f else OUTER_FOV_MARGIN_DEGREES
-        val pulledBackEye = Vec3(
-            pose.eye.x - motion.forward.x * PERIPHERAL_PULLBACK_METERS,
-            pose.eye.y - motion.forward.y * PERIPHERAL_PULLBACK_METERS,
-            pose.eye.z - motion.forward.z * PERIPHERAL_PULLBACK_METERS,
-        )
-        val outerFrustum = FrustumCuller.fromCamera(
-            pose = pose.copy(
-                eye = pulledBackEye,
-                center = pulledBackEye + motion.forward,
-                fovYDegrees = (viewportFovDegrees + outerFovMargin).coerceAtMost(142f),
-            ),
-            aspect = safeAspect,
-            near = 0.1f,
-            far = outerFar + PERIPHERAL_PULLBACK_METERS,
-        )
+        val pulledBackEye =
+            Vec3(
+                pose.eye.x - motion.forward.x * PERIPHERAL_PULLBACK_METERS,
+                pose.eye.y - motion.forward.y * PERIPHERAL_PULLBACK_METERS,
+                pose.eye.z - motion.forward.z * PERIPHERAL_PULLBACK_METERS,
+            )
+        val outerFrustum =
+            FrustumCuller.fromCamera(
+                pose =
+                    pose.copy(
+                        eye = pulledBackEye,
+                        center = pulledBackEye + motion.forward,
+                        fovYDegrees = (viewportFovDegrees + outerFovMargin).coerceAtMost(142f),
+                    ),
+                aspect = safeAspect,
+                near = 0.1f,
+                far = outerFar + PERIPHERAL_PULLBACK_METERS,
+            )
 
         // Motion / angular pan look-ahead frustum projecting where the camera is heading in ~0.65s.
         val hasMotion = motion.speedMetersPerSec >= 0.4f || motion.angularTurnDot < 0.997f
-        val lookAheadFrustum = if (hasMotion) {
-            val leadEye = Vec3(
-                pose.eye.x + motion.velocity.x * LOOKAHEAD_SECONDS,
-                pose.eye.y + motion.velocity.y * LOOKAHEAD_SECONDS,
-                pose.eye.z + motion.velocity.z * LOOKAHEAD_SECONDS,
-            )
-            val leadFwd = Vec3(
-                motion.forward.x + motion.turnDirection.x * 0.45f,
-                motion.forward.y + motion.turnDirection.y * 0.45f,
-                motion.forward.z + motion.turnDirection.z * 0.45f,
-            ).normalized(1e-6f, Vec3(1f, 0f, 0f))
-            FrustumCuller.fromCamera(
-                pose = pose.copy(
-                    eye = leadEye,
-                    center = leadEye + leadFwd,
-                    fovYDegrees = (viewportFovDegrees + 18f).coerceAtMost(135f),
-                ),
-                aspect = safeAspect,
-                near = 0.1f,
-                far = outerFar,
-            )
-        } else {
-            null
-        }
+        val lookAheadFrustum =
+            if (hasMotion) {
+                val leadEye =
+                    Vec3(
+                        pose.eye.x + motion.velocity.x * LOOKAHEAD_SECONDS,
+                        pose.eye.y + motion.velocity.y * LOOKAHEAD_SECONDS,
+                        pose.eye.z + motion.velocity.z * LOOKAHEAD_SECONDS,
+                    )
+                val leadFwd =
+                    Vec3(
+                        motion.forward.x + motion.turnDirection.x * 0.45f,
+                        motion.forward.y + motion.turnDirection.y * 0.45f,
+                        motion.forward.z + motion.turnDirection.z * 0.45f,
+                    ).normalized(1e-6f, Vec3(1f, 0f, 0f))
+                FrustumCuller.fromCamera(
+                    pose =
+                        pose.copy(
+                            eye = leadEye,
+                            center = leadEye + leadFwd,
+                            fovYDegrees = (viewportFovDegrees + 18f).coerceAtMost(135f),
+                        ),
+                    aspect = safeAspect,
+                    near = 0.1f,
+                    far = outerFar,
+                )
+            } else {
+                null
+            }
 
         val bestByTexture = HashMap<UUID, PredictiveTextureRequest>(maxRequests * 4)
         var outerZoneObjects = 0
@@ -348,13 +370,14 @@ class PredictiveTexturePreloader(
             val existing = bestByTexture[texId]
             if (existing == null) {
                 if (topKFilled && score > cutoffScore) return
-                bestByTexture[texId] = PredictiveTextureRequest(
-                    textureId = texId,
-                    targetMaxDimension = targetDim,
-                    priorityScore = score,
-                    isAvatarAsset = isAvatar,
-                    inOuterFrustumZone = inOuterZone,
-                )
+                bestByTexture[texId] =
+                    PredictiveTextureRequest(
+                        textureId = texId,
+                        targetMaxDimension = targetDim,
+                        priorityScore = score,
+                        isAvatarAsset = isAvatar,
+                        inOuterFrustumZone = inOuterZone,
+                    )
                 updateCutoff(score)
             } else {
                 val nextScore = minOf(existing.priorityScore, score)
@@ -364,12 +387,13 @@ class PredictiveTexturePreloader(
                 if (nextScore != existing.priorityScore || nextDim != existing.targetMaxDimension ||
                     nextAv != existing.isAvatarAsset || nextOuter != existing.inOuterFrustumZone
                 ) {
-                    bestByTexture[texId] = existing.copy(
-                        targetMaxDimension = nextDim,
-                        priorityScore = nextScore,
-                        isAvatarAsset = nextAv,
-                        inOuterFrustumZone = nextOuter,
-                    )
+                    bestByTexture[texId] =
+                        existing.copy(
+                            targetMaxDimension = nextDim,
+                            priorityScore = nextScore,
+                            isAvatarAsset = nextAv,
+                            inOuterFrustumZone = nextOuter,
+                        )
                 }
             }
         }
@@ -397,27 +421,36 @@ class PredictiveTexturePreloader(
             outObjects = outerWorldObjects,
             excludeCuller = viewportFrustum,
         )
-        val lookAheadWorldObjects = if (lookAheadFrustum != null) {
-            ArrayList<SimObject>(128).also { out ->
-                scene.queryVisibleWorldObjects(
-                    camX = pose.eye.x,
-                    camY = pose.eye.y,
-                    camZ = pose.eye.z,
-                    maxDistanceMeters = outerFar,
-                    culler = lookAheadFrustum,
-                    outObjects = out,
-                    excludeCuller = viewportFrustum,
-                )
+        val lookAheadWorldObjects =
+            if (lookAheadFrustum != null) {
+                ArrayList<SimObject>(128).also { out ->
+                    scene.queryVisibleWorldObjects(
+                        camX = pose.eye.x,
+                        camY = pose.eye.y,
+                        camZ = pose.eye.z,
+                        maxDistanceMeters = outerFar,
+                        culler = lookAheadFrustum,
+                        outObjects = out,
+                        excludeCuller = viewportFrustum,
+                    )
+                }
+            } else {
+                null
             }
-        } else {
-            null
-        }
+        lastEvaluatedWorldCandidates =
+            nearHaloWorldObjects.size + outerWorldObjects.size + (lookAheadWorldObjects?.size ?: 0)
 
         // Helper: compute approach bonus (higher when object lies along camera turn or velocity direction).
         val hasVel = motion.speedMetersPerSec >= 0.4f
         val velNorm = if (hasVel) motion.velocity.normalized(1e-6f, Vec3(1f, 0f, 0f)) else Vec3.ZERO
         val hasTurn = motion.angularTurnDot < 0.997f
-        fun approachBonus(dirX: Float, dirY: Float, dirZ: Float, invDist: Float): Float {
+
+        fun approachBonus(
+            dirX: Float,
+            dirY: Float,
+            dirZ: Float,
+            invDist: Float,
+        ): Float {
             if (!hasVel && !hasTurn) return 0f
             val nx = dirX * invDist
             val ny = dirY * invDist
@@ -428,7 +461,11 @@ class PredictiveTexturePreloader(
                 bonus += dot * 18f
             }
             if (hasTurn) {
-                val dot = (nx * motion.turnDirection.x + ny * motion.turnDirection.y + nz * motion.turnDirection.z).coerceAtLeast(0f)
+                val dot =
+                    (nx * motion.turnDirection.x + ny * motion.turnDirection.y + nz * motion.turnDirection.z)
+                        .coerceAtLeast(
+                            0f,
+                        )
                 bonus += dot * 22f
             }
             return bonus
@@ -445,10 +482,11 @@ class PredictiveTexturePreloader(
 
             val isSelf = selfId != null && avatar.fullId == selfId
             val inViewport = isSelf || viewportFrustum.intersectsSphere(pos, AVATAR_BOUNDS_RADIUS)
-            val inPredictive = inViewport ||
-                d2 <= nearHaloSq ||
-                outerFrustum.intersectsSphere(pos, AVATAR_BOUNDS_RADIUS) ||
-                (lookAheadFrustum?.intersectsSphere(pos, AVATAR_BOUNDS_RADIUS) == true)
+            val inPredictive =
+                inViewport ||
+                    d2 <= nearHaloSq ||
+                    outerFrustum.intersectsSphere(pos, AVATAR_BOUNDS_RADIUS) ||
+                    (lookAheadFrustum?.intersectsSphere(pos, AVATAR_BOUNDS_RADIUS) == true)
             if (!inPredictive) continue
 
             val inOuterOnly = !inViewport
@@ -456,17 +494,19 @@ class PredictiveTexturePreloader(
 
             val dist = sqrt(d2)
             val invDist = if (dist > 1e-4f) 1f / dist else 0f
-            val targetDim = selectTargetMipDimension(
-                distanceMeters = dist,
-                radiusMeters = AVATAR_BOUNDS_RADIUS,
-                isAvatar = true,
-                batterySaver = batterySaver,
-            )
-            val baseScore = when {
-                isSelf -> 0f
-                inOuterOnly -> 10f + dist * 0.6f - approachBonus(dx, dy, dz, invDist)
-                else -> 40f + dist * 0.8f
-            }
+            val targetDim =
+                selectTargetMipDimension(
+                    distanceMeters = dist,
+                    radiusMeters = AVATAR_BOUNDS_RADIUS,
+                    isAvatar = true,
+                    batterySaver = batterySaver,
+                )
+            val baseScore =
+                when {
+                    isSelf -> 0f
+                    inOuterOnly -> 10f + dist * 0.6f - approachBonus(dx, dy, dz, invDist)
+                    else -> 40f + dist * 0.8f
+                }
 
             val appearance = scene.avatarAppearance(avatar.fullId)
             for (slot in BAKED_SLOTS) {
@@ -488,7 +528,10 @@ class PredictiveTexturePreloader(
         }
 
         // 2. Evaluate indexed world prims & meshes in the immediate predictive frustum / near halo.
-        fun evaluateWorldObject(obj: SimObject, guaranteedInOuterOrLookAhead: Boolean) {
+        fun evaluateWorldObject(
+            obj: SimObject,
+            guaranteedInOuterOrLookAhead: Boolean,
+        ) {
             if (obj.textures == null && obj.materialIds.isEmpty()) return
             val pos = if (obj.parentId == 0L) obj.position else (scene.worldTransform(obj)?.first ?: return)
             val dx = pos.x - pose.eye.x
@@ -499,25 +542,29 @@ class PredictiveTexturePreloader(
 
             val radius = boundingRadius(obj)
             val inViewport = viewportFrustum.intersectsSphere(pos.x, pos.y, pos.z, radius)
-            val inPredictive = if (inViewport) {
-                false // viewport objects already get full-res priority in syncObjects; focus preload budget on imminent arrivals
-            } else {
-                guaranteedInOuterOrLookAhead ||
-                    d2 <= nearHaloSq ||
-                    outerFrustum.intersectsSphere(pos.x, pos.y, pos.z, radius) ||
-                    (lookAheadFrustum?.intersectsSphere(pos.x, pos.y, pos.z, radius) == true)
-            }
+            val inPredictive =
+                if (inViewport) {
+                    // viewport objects already get full-res priority in syncObjects;
+                    // focus preload budget on imminent arrivals
+                    false
+                } else {
+                    guaranteedInOuterOrLookAhead ||
+                        d2 <= nearHaloSq ||
+                        outerFrustum.intersectsSphere(pos.x, pos.y, pos.z, radius) ||
+                        (lookAheadFrustum?.intersectsSphere(pos.x, pos.y, pos.z, radius) == true)
+                }
             if (!inPredictive) return
 
             outerZoneObjects++
             val dist = sqrt(d2)
             val invDist = if (dist > 1e-4f) 1f / dist else 0f
-            val targetDim = selectTargetMipDimension(
-                distanceMeters = dist,
-                radiusMeters = radius,
-                isAvatar = false,
-                batterySaver = batterySaver,
-            )
+            val targetDim =
+                selectTargetMipDimension(
+                    distanceMeters = dist,
+                    radiusMeters = radius,
+                    isAvatar = false,
+                    batterySaver = batterySaver,
+                )
             // Favor larger, closer objects moving toward the viewport center.
             val sizeBonus = (radius * 2f).coerceAtMost(12f)
             val score = 100f + dist - sizeBonus - approachBonus(dx, dy, dz, invDist)
@@ -537,9 +584,10 @@ class PredictiveTexturePreloader(
 
         // Deduplicate across the three spatial queries without inserting every outer-frustum ID
         // into the HashSet when lookAheadFrustum is inactive.
-        val seenWorldIds = HashSet<Long>(
-            nearHaloWorldObjects.size + (if (lookAheadWorldObjects != null) outerWorldObjects.size else 0),
-        )
+        val seenWorldIds =
+            HashSet<Long>(
+                nearHaloWorldObjects.size + (if (lookAheadWorldObjects != null) outerWorldObjects.size else 0),
+            )
         for (i in 0 until nearHaloWorldObjects.size) {
             val obj = nearHaloWorldObjects[i]
             if (!seenWorldIds.add(obj.localId)) continue
@@ -563,9 +611,10 @@ class PredictiveTexturePreloader(
             }
         }
 
-        val sorted = bestByTexture.values
-            .sortedBy { it.priorityScore }
-            .take(maxRequests)
+        val sorted =
+            bestByTexture.values
+                .sortedBy { it.priorityScore }
+                .take(maxRequests)
         return outerZoneObjects to sorted
     }
 
@@ -631,19 +680,20 @@ class PredictiveTexturePreloader(
         const val MAX_PREDICTED_SPEED_MPS: Float = 24f
         const val AVATAR_BOUNDS_RADIUS: Float = 2.2f
 
-        private val BAKED_SLOTS = intArrayOf(
-            AvatarTextureSlots.HEAD_BAKED,
-            AvatarTextureSlots.UPPER_BAKED,
-            AvatarTextureSlots.LOWER_BAKED,
-            AvatarTextureSlots.EYES_BAKED,
-            AvatarTextureSlots.HAIR_BAKED,
-            AvatarTextureSlots.SKIRT_BAKED,
-            AvatarTextureSlots.LEFTARM_BAKED,
-            AvatarTextureSlots.LEFTLEG_BAKED,
-            AvatarTextureSlots.AUX1_BAKED,
-            AvatarTextureSlots.AUX2_BAKED,
-            AvatarTextureSlots.AUX3_BAKED,
-        )
+        private val BAKED_SLOTS =
+            intArrayOf(
+                AvatarTextureSlots.HEAD_BAKED,
+                AvatarTextureSlots.UPPER_BAKED,
+                AvatarTextureSlots.LOWER_BAKED,
+                AvatarTextureSlots.EYES_BAKED,
+                AvatarTextureSlots.HAIR_BAKED,
+                AvatarTextureSlots.SKIRT_BAKED,
+                AvatarTextureSlots.LEFTARM_BAKED,
+                AvatarTextureSlots.LEFTLEG_BAKED,
+                AvatarTextureSlots.AUX1_BAKED,
+                AvatarTextureSlots.AUX2_BAKED,
+                AvatarTextureSlots.AUX3_BAKED,
+            )
 
         /**
          * Select the target low-resolution mipmap max dimension (32, 64, or 128 px) for an object
@@ -655,13 +705,30 @@ class PredictiveTexturePreloader(
             isAvatar: Boolean,
             batterySaver: Boolean = false,
         ): Int {
-            val raw = when {
-                isAvatar -> if (distanceMeters <= 28f) TextureFetcher.AVATAR_PRELOAD_MIP_DIM else TextureFetcher.DEFAULT_PRELOAD_MIP_DIM
-                distanceMeters <= 24f || (radiusMeters / max(distanceMeters, 1f)) >= 0.14f -> TextureFetcher.DEFAULT_PRELOAD_MIP_DIM
-                else -> TextureFetcher.MIN_PRELOAD_MIP_DIM
-            }
+            val raw =
+                when {
+                    isAvatar -> {
+                        if (distanceMeters <=
+                            28f
+                        ) {
+                            TextureFetcher.AVATAR_PRELOAD_MIP_DIM
+                        } else {
+                            TextureFetcher.DEFAULT_PRELOAD_MIP_DIM
+                        }
+                    }
+
+                    distanceMeters <= 24f || (radiusMeters / max(distanceMeters, 1f)) >= 0.14f -> {
+                        TextureFetcher.DEFAULT_PRELOAD_MIP_DIM
+                    }
+
+                    else -> {
+                        TextureFetcher.MIN_PRELOAD_MIP_DIM
+                    }
+                }
             return if (batterySaver) {
-                raw.coerceAtMost(if (isAvatar) TextureFetcher.DEFAULT_PRELOAD_MIP_DIM else TextureFetcher.MIN_PRELOAD_MIP_DIM)
+                raw.coerceAtMost(
+                    if (isAvatar) TextureFetcher.DEFAULT_PRELOAD_MIP_DIM else TextureFetcher.MIN_PRELOAD_MIP_DIM,
+                )
             } else {
                 raw
             }

@@ -3,6 +3,15 @@ package app.linkpoint.viewer.audio
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
@@ -14,15 +23,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * Prevents regressions of the ANR AB-BA deadlock between [AndroidSoundBackend] (`lock`) and
@@ -30,14 +30,16 @@ import org.junit.Test
  * and MediaPlayer teardown off the UI thread and outside `synchronized(lock)`.
  */
 class AndroidSoundBackendLockOrderTest {
+    private fun resolveFile(
+        appRel: String,
+        rootRel: String,
+    ): File = listOf(File(appRel), File(rootRel)).first { it.exists() }
 
-    private fun resolveFile(appRel: String, rootRel: String): File =
-        listOf(File(appRel), File(rootRel)).first { it.exists() }
-
-    private fun readBackendSource(): String = resolveFile(
-        "src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt",
-        "app/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt",
-    ).readText()
+    private fun readBackendSource(): String =
+        resolveFile(
+            "src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt",
+        ).readText()
 
     @Test
     fun `AndroidSoundBackend never invokes onFinished while holding its internal lock`() {
@@ -65,7 +67,10 @@ class AndroidSoundBackendLockOrderTest {
             if (lockDepth > 0) {
                 for (ch in code) {
                     when (ch) {
-                        '{' -> parenBalance++
+                        '{' -> {
+                            parenBalance++
+                        }
+
                         '}' -> {
                             parenBalance--
                             if (parenBalance <= 0) {
@@ -104,7 +109,10 @@ class AndroidSoundBackendLockOrderTest {
             if (lockDepth > 0) {
                 for (ch in code) {
                     when (ch) {
-                        '{' -> braceBalance++
+                        '{' -> {
+                            braceBalance++
+                        }
+
                         '}' -> {
                             braceBalance--
                             if (braceBalance <= 0) {
@@ -128,10 +136,11 @@ class AndroidSoundBackendLockOrderTest {
 
     @Test
     fun `SoundScene never invokes SoundBackend while holding SoundScene lock`() {
-        val sceneSrc = resolveFile(
-            "../core/src/main/kotlin/app/linkpoint/core/audio/SoundScene.kt",
-            "core/src/main/kotlin/app/linkpoint/core/audio/SoundScene.kt",
-        ).readText()
+        val sceneSrc =
+            resolveFile(
+                "../core/src/main/kotlin/app/linkpoint/core/audio/SoundScene.kt",
+                "core/src/main/kotlin/app/linkpoint/core/audio/SoundScene.kt",
+            ).readText()
 
         assertTrue(
             "SoundScene should dispatch backend operations outside synchronized(lock)",
@@ -150,7 +159,10 @@ class AndroidSoundBackendLockOrderTest {
             if (inSceneLock) {
                 for (ch in code) {
                     when (ch) {
-                        '{' -> braceBalance++
+                        '{' -> {
+                            braceBalance++
+                        }
+
                         '}' -> {
                             braceBalance--
                             if (braceBalance <= 0) {
@@ -162,7 +174,8 @@ class AndroidSoundBackendLockOrderTest {
                 }
                 assertFalse(
                     "Line ${idx + 1} calls SoundBackend while holding SoundScene.lock: $rawLine",
-                    code.contains("backend.stop(") || code.contains("backend.play(") || code.contains("backend.setVolume("),
+                    code.contains("backend.stop(") || code.contains("backend.play(") ||
+                        code.contains("backend.setVolume("),
                 )
             }
         }
@@ -192,12 +205,29 @@ class AndroidSoundBackendLockOrderTest {
             )
 
             assertEquals(1, harness.pool.loadedPaths.size)
-            assertEquals(oggFile.absolutePath, harness.pool.loadedPaths.first().path)
-            assertEquals("TestCallbackThread", harness.pool.loadedPaths.first().threadName)
-            assertFalse(harness.pool.loadedPaths.first().threadName == callerThread)
+            assertEquals(
+                oggFile.absolutePath,
+                harness.pool.loadedPaths
+                    .first()
+                    .path,
+            )
+            assertEquals(
+                "TestCallbackThread",
+                harness.pool.loadedPaths
+                    .first()
+                    .threadName,
+            )
+            assertFalse(
+                harness.pool.loadedPaths
+                    .first()
+                    .threadName == callerThread,
+            )
 
             // Complete sample load on callback thread.
-            val sampleId = harness.pool.loadedPaths.first().sampleId
+            val sampleId =
+                harness.pool.loadedPaths
+                    .first()
+                    .sampleId
             harness.completeLoadOnCallbackThread(sampleId, status = 0)
             harness.drainAll()
 
@@ -297,7 +327,10 @@ class AndroidSoundBackendLockOrderTest {
             harness.backend.play(1, loadFailId, loop = false, left = 0.4f, right = 0.6f)
             harness.drainAll()
 
-            val sampleId1 = harness.pool.loadedPaths.single().sampleId
+            val sampleId1 =
+                harness.pool.loadedPaths
+                    .single()
+                    .sampleId
             assertTrue(File(harness.dir, "$loadFailId.ogg").isFile)
 
             // Evict RAM bytes from SoundFetcher before load failure fires.
@@ -328,7 +361,10 @@ class AndroidSoundBackendLockOrderTest {
 
             harness.backend.play(2, playFailId, loop = true, left = 0.7f, right = 0.2f)
             harness.drainAll()
-            val sampleId2 = harness.pool.loadedPaths.last().sampleId
+            val sampleId2 =
+                harness.pool.loadedPaths
+                    .last()
+                    .sampleId
             harness.sounds.trimMemory()
             harness.completeLoadOnCallbackThread(sampleId2, status = 0)
             harness.drainAll()
@@ -348,7 +384,8 @@ class AndroidSoundBackendLockOrderTest {
     fun `enforces MAX_LONG_PLAYERS cap across staging and active long channels`() {
         val harness = TestHarness()
         try {
-            val longOgg = fakeOggVorbis(sampleRate = 44_100, channels = 1, totalSamples = 44_100L * 10L) // 10s long sound
+            // 10s long sound
+            val longOgg = fakeOggVorbis(sampleRate = 44_100, channels = 1, totalSamples = 44_100L * 10L)
             val ids = (0 until 7).map { UUID.randomUUID() }
             ids.forEach { harness.seedSound(it, longOgg) }
 
@@ -454,7 +491,6 @@ class AndroidSoundBackendLockOrderTest {
             }
 
             // stop(1) should return immediately even though mp1 teardown blocks on IO executor.
-            val startNs = System.nanoTime()
             harness.backend.stop(1)
             assertTrue("Expected teardown to start on IO executor", teardownStarted.await(2, TimeUnit.SECONDS))
 
@@ -462,8 +498,12 @@ class AndroidSoundBackendLockOrderTest {
             harness.backend.play(2, id2, loop = true, left = 0.3f, right = 0.4f)
             harness.backend.setVolume(2, 0.9f, 0.8f)
             harness.backend.stop(2)
-            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
-            assertTrue("Expected lock operations to avoid blocking on slow teardown (took ${elapsedMs}ms)", elapsedMs < 500L)
+            assertEquals(
+                "Teardown latch must still be held after lock operations return",
+                1L,
+                allowTeardownFinish.count,
+            )
+            assertFalse("mp1 teardown must not have finished while latch is held", mp1.released)
 
             allowTeardownFinish.countDown()
             harness.drainAll()
@@ -479,57 +519,72 @@ class AndroidSoundBackendLockOrderTest {
         val dir: File = Files.createTempDirectory("android-sound-backend-test").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         private val soundPayloads = HashMap<UUID, ByteArray>()
-        private val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-                val idStr = url.substringAfter("sound_id=").substringBefore('&')
-                val bytes = soundPayloads[UUID.fromString(idStr)]
-                return if (bytes != null) HttpResponse(200, bytes) else HttpResponse(404, ByteArray(0))
-            }
+        private val fakeHttp =
+            object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    val idStr = url.substringAfter("sound_id=").substringBefore('&')
+                    val bytes = soundPayloads[UUID.fromString(idStr)]
+                    return if (bytes != null) HttpResponse(200, bytes) else HttpResponse(404, ByteArray(0))
+                }
 
-            override suspend fun post(
-                url: String,
-                body: ByteArray,
-                contentType: String,
-                headers: Map<String, String>,
-                timeoutMs: Int,
-                maxResponseBytes: Int,
-            ): HttpResponse = HttpResponse(405, ByteArray(0))
-        }
-        val sounds = SoundFetcher(
-            http = fakeHttp,
-            scope = scope,
-            capability = { "https://example.invalid/asset" },
-        )
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(405, ByteArray(0))
+            }
+        val sounds =
+            SoundFetcher(
+                http = fakeHttp,
+                scope = scope,
+                capability = { "https://example.invalid/asset" },
+            )
         val pool = FakePoolHandle()
         val players = CopyOnWriteArrayList<FakePlayerHandle>()
         val scheduler = SingleThreadCallbackScheduler()
-        val ioExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "TestIoThread").apply { isDaemon = true }
-        }
+        val ioExecutor: ExecutorService =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "TestIoThread").apply { isDaemon = true }
+            }
         val finishedChannels = CopyOnWriteArrayList<Int>()
-        val backend = AndroidSoundBackend(
-            dir = dir,
-            sounds = sounds,
-            poolFactory = { pool },
-            playerFactory = { FakePlayerHandle().also { players += it } },
-            callbackScheduler = scheduler,
-            ioExecutor = ioExecutor,
-            shutdownIoExecutorOnRelease = true,
-        ).also { b ->
-            b.onFinished = { ch -> finishedChannels += ch }
-        }
+        val backend =
+            AndroidSoundBackend(
+                dir = dir,
+                sounds = sounds,
+                poolFactory = { pool },
+                playerFactory = { FakePlayerHandle().also { players += it } },
+                callbackScheduler = scheduler,
+                ioExecutor = ioExecutor,
+                shutdownIoExecutorOnRelease = true,
+            ).also { b ->
+                b.onFinished = { ch -> finishedChannels += ch }
+            }
 
         init {
             waitForCallbackIdle()
         }
 
-        fun seedSound(id: UUID, bytes: ByteArray) {
+        fun seedSound(
+            id: UUID,
+            bytes: ByteArray,
+        ) {
             soundPayloads[id] = bytes
             sounds.request(id)
             assertNotNull("Expected SoundFetcher to cache $id", sounds.peek(id))
         }
 
-        fun completeLoadOnCallbackThread(sampleId: Int, status: Int) {
+        fun completeLoadOnCallbackThread(
+            sampleId: Int,
+            status: Int,
+        ) {
             val done = CountDownLatch(1)
             scheduler.post {
                 pool.fireLoadComplete(sampleId, status)
@@ -569,8 +624,18 @@ class AndroidSoundBackendLockOrderTest {
         }
     }
 
-    private data class LoadCall(val path: String, val sampleId: Int, val threadName: String)
-    private data class PlayCall(val sampleId: Int, val left: Float, val right: Float, val loop: Boolean)
+    private data class LoadCall(
+        val path: String,
+        val sampleId: Int,
+        val threadName: String,
+    )
+
+    private data class PlayCall(
+        val sampleId: Int,
+        val left: Float,
+        val right: Float,
+        val loop: Boolean,
+    )
 
     private class FakePoolHandle : AndroidSoundBackend.PoolHandle {
         private val nextSampleId = AtomicInteger(1)
@@ -580,8 +645,11 @@ class AndroidSoundBackendLockOrderTest {
         val unloadedSamples = CopyOnWriteArrayList<Int>()
         val unloadThreads = HashMap<Int, String>()
         val playedCalls = CopyOnWriteArrayList<PlayCall>()
+
         @Volatile var nextPlayReturnZero = false
+
         @Volatile var released = false
+
         @Volatile var releasedOnThread: String? = null
 
         override fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit) {
@@ -601,7 +669,12 @@ class AndroidSoundBackendLockOrderTest {
             }
         }
 
-        override fun play(sampleId: Int, left: Float, right: Float, loop: Boolean): Int {
+        override fun play(
+            sampleId: Int,
+            left: Float,
+            right: Float,
+            loop: Boolean,
+        ): Int {
             playedCalls += PlayCall(sampleId, left, right, loop)
             if (nextPlayReturnZero) {
                 nextPlayReturnZero = false
@@ -610,7 +683,11 @@ class AndroidSoundBackendLockOrderTest {
             return nextStreamId.getAndIncrement()
         }
 
-        override fun setVolume(streamId: Int, left: Float, right: Float) = Unit
+        override fun setVolume(
+            streamId: Int,
+            left: Float,
+            right: Float,
+        ) = Unit
 
         override fun stop(streamId: Int) = Unit
 
@@ -619,19 +696,29 @@ class AndroidSoundBackendLockOrderTest {
             releasedOnThread = Thread.currentThread().name
         }
 
-        fun fireLoadComplete(sampleId: Int, status: Int) {
+        fun fireLoadComplete(
+            sampleId: Int,
+            status: Int,
+        ) {
             listener.get()?.invoke(sampleId, status)
         }
     }
 
     private class FakePlayerHandle : AndroidSoundBackend.PlayerHandle {
         val createdOnThread: String = Thread.currentThread().name
+
         @Volatile var dataSourcePath: String? = null
+
         @Volatile var isLoopingEnabled: Boolean = false
+
         @Volatile var prepareAsyncCalled: Boolean = false
+
         @Volatile var started: Boolean = false
+
         @Volatile var released: Boolean = false
+
         @Volatile var releasedOnThread: String? = null
+
         @Volatile var onReleaseHook: (() -> Unit)? = null
         private var onPrepared: (() -> Unit)? = null
         private var onCompletion: (() -> Unit)? = null
@@ -645,7 +732,10 @@ class AndroidSoundBackendLockOrderTest {
             isLoopingEnabled = loop
         }
 
-        override fun setVolume(left: Float, right: Float) = Unit
+        override fun setVolume(
+            left: Float,
+            right: Float,
+        ) = Unit
 
         override fun setOnPreparedListener(listener: () -> Unit) {
             onPrepared = listener
@@ -683,9 +773,10 @@ class AndroidSoundBackendLockOrderTest {
     }
 
     private class SingleThreadCallbackScheduler : AndroidSoundBackend.CallbackScheduler {
-        private val executor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "TestCallbackThread").apply { isDaemon = true }
-        }
+        private val executor =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "TestCallbackThread").apply { isDaemon = true }
+            }
         private val delayed = CopyOnWriteArrayList<Runnable>()
         val shutdownCalled = AtomicBoolean(false)
 
@@ -694,7 +785,10 @@ class AndroidSoundBackendLockOrderTest {
             val _ = runCatching { executor.execute(action) }
         }
 
-        override fun postDelayed(action: Runnable, delayMs: Long) {
+        override fun postDelayed(
+            action: Runnable,
+            delayMs: Long,
+        ) {
             delayed += action
         }
 
@@ -734,7 +828,11 @@ class AndroidSoundBackendLockOrderTest {
         }
     }
 
-    private fun fakeOggVorbis(sampleRate: Int, channels: Int, totalSamples: Long): ByteArray {
+    private fun fakeOggVorbis(
+        sampleRate: Int,
+        channels: Int,
+        totalSamples: Long,
+    ): ByteArray {
         // Minimal valid single-page Ogg Vorbis identification header parsed by OggInfo.parse().
         val packetSize = 30
         val bytes = ByteArray(27 + 1 + packetSize)

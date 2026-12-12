@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  checks: write
 
 jobs:
   core-and-mockgrid:
@@ -98,9 +99,9 @@ jobs:
           echo "Running Spotless check ratcheted from ${RATCHET_FROM}"
           ./gradlew spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}" -Plinkpoint.jvmOnly=true --dependency-verification=strict --build-cache --no-daemon --stacktrace
 
-      - name: Run core unit tests and compile mockgrid
+      - name: Run core and mockgrid unit tests
         if: steps.changes.outputs.code == 'true'
-        run: ./gradlew :core:test :mockgrid:classes -Plinkpoint.jvmOnly=true --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace
+        run: ./gradlew :core:test :mockgrid:test -Plinkpoint.jvmOnly=true --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace
 
       - name: Verify MockGrid OAR archive generation
         if: steps.changes.outputs.code == 'true' && inputs.verify_mockgrid_oar
@@ -111,7 +112,20 @@ jobs:
           test -s "$OAR_OUT"
           ls -lh "$OAR_OUT"
 
-      - name: Upload core JUnit XML test reports
+      - name: Publish core & mockgrid JUnit test report
+        if: always() && steps.changes.outputs.code == 'true'
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          check_name: |
+            Core JUnit Report
+            MockGrid JUnit Report
+          report_paths: |
+            core/build/test-results/test/TEST-*.xml
+            mockgrid/build/test-results/test/TEST-*.xml
+          fail_on_failure: false
+          include_passed: false
+
+      - name: Upload core and mockgrid JUnit XML test reports
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -119,6 +133,8 @@ jobs:
           path: |
             core/build/test-results/test/**/*.xml
             core/build/reports/tests/test/**
+            mockgrid/build/test-results/test/**/*.xml
+            mockgrid/build/reports/tests/test/**
           if-no-files-found: ignore
 
   app-test-and-lint:
@@ -241,6 +257,15 @@ jobs:
           --build-cache
           --no-daemon
           --stacktrace
+
+      - name: Publish app JUnit test report
+        if: always() && steps.changes.outputs.code == 'true'
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          check_name: Android App JUnit Report
+          report_paths: app/build/test-results/testDebugUnitTest/TEST-*.xml
+          fail_on_failure: false
+          include_passed: false
 
       - name: Upload app JUnit XML and Android Lint reports
         if: failure()

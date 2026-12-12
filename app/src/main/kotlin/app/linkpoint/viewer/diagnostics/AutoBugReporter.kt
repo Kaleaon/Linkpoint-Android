@@ -26,6 +26,7 @@ import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.world.MobileMaterialCompiler
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +68,7 @@ class AutoBugReporter(
     private val downloadsExporter: ((Context?, String, String) -> BugReportSaveResult)? = null,
     private val appKey: String = BuildConfig.BUG_REPORT_KEY,
     private val reportUploader: ((endpoint: String, payload: ByteArray, headers: Map<String, String>) -> Int)? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     constructor(
         context: Context,
@@ -82,7 +84,7 @@ class AutoBugReporter(
         reportUploader = null,
     )
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val appVersion = AppVersion.read(context)
 
     private val breadcrumbLock = Any()
@@ -715,7 +717,7 @@ class AutoBugReporter(
     suspend fun uploadPendingReportsNow(): UploadBatchResult = flushPendingInternal(isManual = true)
 
     private suspend fun flushPendingInternal(isManual: Boolean): UploadBatchResult =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             uploadMutex.withLock {
                 val endpoint = uploadEndpoint.value.trim()
                 if (!isValidEndpoint(endpoint)) {
@@ -796,7 +798,7 @@ class AutoBugReporter(
      * already opened on GitHub) to the configured reporting endpoint on [Dispatchers.IO].
      */
     suspend fun uploadReportByIdNow(reportId: String): SingleUploadResult =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             uploadMutex.withLock {
                 val endpoint = uploadEndpoint.value.trim()
                 if (!isValidEndpoint(endpoint)) {

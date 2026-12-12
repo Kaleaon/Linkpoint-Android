@@ -1,3 +1,7 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.api.tasks.testing.logging.TestLogEvent
+import java.time.Duration
+
 plugins {
     alias(libs.plugins.android.application)
     // AGP 9 has built-in Kotlin support: applying the
@@ -169,7 +173,21 @@ android {
         buildConfig = true
     }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        unitTests.all { test ->
+            test.maxHeapSize = "2g"
+            test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+            test.timeout.set(Duration.ofMinutes(5))
+            test.testLogging {
+                events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+                exceptionFormat = TestExceptionFormat.FULL
+                showExceptions = true
+                showCauses = true
+                showStackTraces = true
+            }
+        }
+    }
 
     lint {
         abortOnError = true
@@ -263,6 +281,7 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(testFixtures(project(":core")))
     // Real org.json for JVM unit tests (android.jar's copy is a stub that
     // returns defaults); the app itself uses the platform's org.json.

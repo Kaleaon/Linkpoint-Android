@@ -54,14 +54,17 @@ class BackgroundFramePrepWorker(
         }
     }
 
-    private val executor: ExecutorService = Executors.newSingleThreadExecutor { r ->
-        Thread(r, threadName).apply { isDaemon = true }
-    }
+    private val executor: ExecutorService =
+        Executors.newSingleThreadExecutor { r ->
+            Thread(r, threadName).apply { isDaemon = true }
+        }
     private val busy = AtomicBoolean(false)
     private val preloadBusy = AtomicBoolean(false)
     private val preloadQueueLock = Any()
     private val queuedPreloadIds = ArrayDeque<UUID>()
+
     @Volatile private var closed = false
+
     @Volatile private var latest: PreparedScene? = null
 
     /** Submit an async octree culling job if idle; drops duplicate overlapping work. */
@@ -83,29 +86,31 @@ class BackgroundFramePrepWorker(
             executor.execute {
                 try {
                     if (closed) return@execute
-                    val result = SharedSceneCuller.collectCandidates(
-                        scene = scene,
-                        camX = camPos.x,
-                        camY = camPos.y,
-                        camZ = camPos.z,
-                        drawDistanceMeters = drawDistanceMeters,
-                        culler = culler,
-                        filter = filter,
-                        selfLocalId = selfLocalId,
-                        isMouselook = isMouselook,
-                        waterHiddenLocalIds = hiddenCopy,
-                        isJellyDolled = { id -> id in isJellyDolledSnapshot },
-                    )
-                    if (!closed) {
-                        latest = PreparedScene(
-                            sceneVersion = versionAtStart,
-                            camPos = camPos,
+                    val result =
+                        SharedSceneCuller.collectCandidates(
+                            scene = scene,
+                            camX = camPos.x,
+                            camY = camPos.y,
+                            camZ = camPos.z,
                             drawDistanceMeters = drawDistanceMeters,
-                            isMouselook = isMouselook,
+                            culler = culler,
                             filter = filter,
                             selfLocalId = selfLocalId,
-                            culling = result,
+                            isMouselook = isMouselook,
+                            waterHiddenLocalIds = hiddenCopy,
+                            isJellyDolled = { id -> id in isJellyDolledSnapshot },
                         )
+                    if (!closed) {
+                        latest =
+                            PreparedScene(
+                                sceneVersion = versionAtStart,
+                                camPos = camPos,
+                                drawDistanceMeters = drawDistanceMeters,
+                                isMouselook = isMouselook,
+                                filter = filter,
+                                selfLocalId = selfLocalId,
+                                culling = result,
+                            )
                     }
                 } finally {
                     busy.set(false)
@@ -176,21 +181,22 @@ class BackgroundFramePrepWorker(
             executor.execute {
                 try {
                     if (closed) return@execute
-                    val queued = preloader.tick(
-                        pose = pose,
-                        aspect = aspect,
-                        viewportFovDegrees = viewportFovDegrees,
-                        drawDistanceMeters = drawDistanceMeters,
-                        scene = scene,
-                        selfId = selfId,
-                        nowMs = nowMs,
-                        peekMaterial = peekMaterial,
-                        isTextureAlreadyReadyOrQueued = isTextureAlreadyReadyOrQueued,
-                        requestMip = requestMip,
-                        decodedMipsCount = decodedMipsCount,
-                        upgradedMipsCount = upgradedMipsCount,
-                        batterySaver = batterySaver,
-                    )
+                    val queued =
+                        preloader.tick(
+                            pose = pose,
+                            aspect = aspect,
+                            viewportFovDegrees = viewportFovDegrees,
+                            drawDistanceMeters = drawDistanceMeters,
+                            scene = scene,
+                            selfId = selfId,
+                            nowMs = nowMs,
+                            peekMaterial = peekMaterial,
+                            isTextureAlreadyReadyOrQueued = isTextureAlreadyReadyOrQueued,
+                            requestMip = requestMip,
+                            decodedMipsCount = decodedMipsCount,
+                            upgradedMipsCount = upgradedMipsCount,
+                            batterySaver = batterySaver,
+                        )
                     if (closed) return@execute
                     if (sharedPool != null && textureFetcher != null) {
                         sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = prepareTopDownSlab)
@@ -251,11 +257,13 @@ class BackgroundFramePrepWorker(
         executor.shutdownNow()
     }
 
-    internal fun awaitPredictivePreloadIdleForTest(timeoutMs: Long): Boolean =
+    internal fun awaitIdleForTest(timeoutMs: Long): Boolean =
         runCatching {
             executor.submit {}.get(timeoutMs, TimeUnit.MILLISECONDS)
             true
         }.getOrDefault(false)
+
+    internal fun awaitPredictivePreloadIdleForTest(timeoutMs: Long): Boolean = awaitIdleForTest(timeoutMs)
 
     internal fun awaitTerminationForTest(timeoutMs: Long): Boolean =
         executor.awaitTermination(timeoutMs, TimeUnit.MILLISECONDS)

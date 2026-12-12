@@ -1,51 +1,71 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.scene.*
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.HudLayout
+import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.Ray3
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldPicker
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import java.util.UUID
 import kotlin.math.PI
-import org.junit.Assert.*
-import org.junit.Test
 
 class WorldPickerTest {
+    private val defaultFace =
+        FaceAppearance(
+            textureId = FaceAppearance.NULL_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
 
-    private val defaultFace = FaceAppearance(
-        textureId = FaceAppearance.NULL_ID,
-        color = floatArrayOf(1f, 1f, 1f, 1f),
-        repeatU = 1f,
-        repeatV = 1f,
-        glow = 0f,
-    )
-
-    private fun sceneOf(vararg objects: SimObject): SceneStore = SceneStore().also { store ->
-        for (o in objects) store.putForTest(o)
-    }
+    private fun sceneOf(vararg objects: SimObject): SceneStore =
+        SceneStore().also { store ->
+            for (o in objects) store.putForTest(o)
+        }
 
     @Test
     fun boxFacesResolveExactFaceIndexUvAndTextureSt() {
-        val customFaceTex = FaceAppearance(
-            textureId = UUID(0, 1),
-            color = floatArrayOf(1f, 1f, 1f, 1f),
-            repeatU = 2f,
-            repeatV = 3f,
-            glow = 0f,
-            offsetU = 0.25f,
-            offsetV = -0.1f,
-            rotation = (PI / 4.0).toFloat(),
-        )
-        val textures = TextureEntry(
-            default = defaultFace,
-            faces = mapOf(2 to customFaceTex),
-        )
-        val box = SimObject(
-            localId = 101L,
-            fullId = UUID(0xABCD, 101L),
-            pcode = PCode.PRIM,
-            position = Vec3(10f, 20f, 30f),
-            rotation = Quat.IDENTITY,
-            scale = Vec3(2f, 4f, 6f),
-            params = PrimParams(),
-            textures = textures,
-        )
+        val customFaceTex =
+            FaceAppearance(
+                textureId = UUID(0, 1),
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 2f,
+                repeatV = 3f,
+                glow = 0f,
+                offsetU = 0.25f,
+                offsetV = -0.1f,
+                rotation = (PI / 4.0).toFloat(),
+            )
+        val textures =
+            TextureEntry(
+                default = defaultFace,
+                faces = mapOf(2 to customFaceTex),
+            )
+        val box =
+            SimObject(
+                localId = 101L,
+                fullId = UUID(0xABCD, 101L),
+                pcode = PCode.PRIM,
+                position = Vec3(10f, 20f, 30f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(2f, 4f, 6f),
+                params = PrimParams(),
+                textures = textures,
+            )
         val store = sceneOf(box)
 
         // Approach from -X toward +X off-center on the -X face.
@@ -81,22 +101,24 @@ class WorldPickerTest {
 
     @Test
     fun hollowPrimRayPassesThroughOpeningToObjectBehind() {
-        val frontHollow = SimObject(
-            localId = 1L,
-            fullId = UUID(1, 1),
-            pcode = PCode.PRIM,
-            position = Vec3(0f, 0f, 10f),
-            scale = Vec3(4f, 4f, 1f),
-            params = PrimParams(profileHollow = 0.70f),
-        )
-        val rearTarget = SimObject(
-            localId = 2L,
-            fullId = UUID(1, 2),
-            pcode = PCode.PRIM,
-            position = Vec3(0f, 0f, 4f),
-            scale = Vec3(2f, 2f, 1f),
-            params = PrimParams(),
-        )
+        val frontHollow =
+            SimObject(
+                localId = 1L,
+                fullId = UUID(1, 1),
+                pcode = PCode.PRIM,
+                position = Vec3(0f, 0f, 10f),
+                scale = Vec3(4f, 4f, 1f),
+                params = PrimParams(profileHollow = 0.70f),
+            )
+        val rearTarget =
+            SimObject(
+                localId = 2L,
+                fullId = UUID(1, 2),
+                pcode = PCode.PRIM,
+                position = Vec3(0f, 0f, 4f),
+                scale = Vec3(2f, 2f, 1f),
+                params = PrimParams(),
+            )
         val store = sceneOf(frontHollow, rearTarget)
 
         // Ray straight down the Z axis passes cleanly through the hollow opening of #1 and hits #2!
@@ -115,31 +137,63 @@ class WorldPickerTest {
     @Test
     fun meshTriangleHitTestDistinguishesSlopedPyramidFromBoundingBox() {
         val meshAssetId = UUID(0x5555, 1L)
-        val positions = floatArrayOf(
-            // +X sloped face: base (0.5,-0.5,-0.5), (0.5,0.5,-0.5), apex (0,0,0.5)
-            0.5f, -0.5f, -0.5f,
-            0.5f, 0.5f, -0.5f,
-            0.0f, 0.0f, 0.5f,
-            // -X sloped face
-            -0.5f, 0.5f, -0.5f,
-            -0.5f, -0.5f, -0.5f,
-            0.0f, 0.0f, 0.5f,
-        )
+        val positions =
+            floatArrayOf(
+                // +X sloped face: base (0.5,-0.5,-0.5), (0.5,0.5,-0.5), apex (0,0,0.5)
+                0.5f,
+                -0.5f,
+                -0.5f,
+                0.5f,
+                0.5f,
+                -0.5f,
+                0.0f,
+                0.0f,
+                0.5f,
+                // -X sloped face
+                -0.5f,
+                0.5f,
+                -0.5f,
+                -0.5f,
+                -0.5f,
+                -0.5f,
+                0.0f,
+                0.0f,
+                0.5f,
+            )
         val normals = FloatArray(positions.size) { if (it % 3 == 2) 1f else 0f }
-        val uvs = floatArrayOf(
-            0f, 0f, 1f, 0f, 0.5f, 1f,
-            0f, 0f, 1f, 0f, 0.5f, 1f,
-        )
-        val pyramidFace = MeshFace(faceIndex = 1, positions = positions, normals = normals, uvs = uvs, indices = intArrayOf(0, 1, 2, 3, 4, 5))
+        val uvs =
+            floatArrayOf(
+                0f,
+                0f,
+                1f,
+                0f,
+                0.5f,
+                1f,
+                0f,
+                0f,
+                1f,
+                0f,
+                0.5f,
+                1f,
+            )
+        val pyramidFace =
+            MeshFace(
+                faceIndex = 1,
+                positions = positions,
+                normals = normals,
+                uvs = uvs,
+                indices = intArrayOf(0, 1, 2, 3, 4, 5),
+            )
 
-        val meshObj = SimObject(
-            localId = 50L,
-            fullId = UUID(0x5555, 50L),
-            pcode = PCode.PRIM,
-            position = Vec3(20f, 20f, 10f),
-            scale = Vec3(4f, 4f, 4f), // spans [18..22, 18..22, 8..12]
-            sculpt = SculptInfo(meshAssetId, type = 5),
-        )
+        val meshObj =
+            SimObject(
+                localId = 50L,
+                fullId = UUID(0x5555, 50L),
+                pcode = PCode.PRIM,
+                position = Vec3(20f, 20f, 10f),
+                scale = Vec3(4f, 4f, 4f), // spans [18..22, 18..22, 8..12]
+                sculpt = SculptInfo(meshAssetId, type = 5),
+            )
         val store = sceneOf(meshObj)
         val provider: (SimObject, Float) -> List<MeshFace>? = { o, _ ->
             if (o.sculpt?.assetId == meshAssetId) listOf(pyramidFace) else WorldPicker.primFaces(o.params)
@@ -164,30 +218,33 @@ class WorldPickerTest {
 
     @Test
     fun avatarAndPendingMeshFallBackToBoundingBoxAndHudIsIgnored() {
-        val avatar = SimObject(
-            localId = 41L,
-            fullId = UUID(0x99, 41L),
-            pcode = PCode.AVATAR,
-            position = Vec3(15f, 0f, 0f),
-            scale = Vec3(0.5f, 0.6f, 1.9f),
-        )
-        val hudAttachment = SimObject(
-            localId = 42L,
-            fullId = UUID(0x99, 42L),
-            pcode = PCode.PRIM,
-            parentId = 40L,
-            attachmentPoint = 31, // HUD Center 2
-            position = Vec3(5f, 0f, 0f),
-            scale = Vec3(2f, 2f, 2f),
-        )
-        val pendingMesh = SimObject(
-            localId = 43L,
-            fullId = UUID(0x99, 43L),
-            pcode = PCode.PRIM,
-            position = Vec3(25f, 0f, 0f),
-            scale = Vec3(2f, 2f, 2f),
-            sculpt = SculptInfo(UUID(0x99, 999L), type = 5),
-        )
+        val avatar =
+            SimObject(
+                localId = 41L,
+                fullId = UUID(0x99, 41L),
+                pcode = PCode.AVATAR,
+                position = Vec3(15f, 0f, 0f),
+                scale = Vec3(0.5f, 0.6f, 1.9f),
+            )
+        val hudAttachment =
+            SimObject(
+                localId = 42L,
+                fullId = UUID(0x99, 42L),
+                pcode = PCode.PRIM,
+                parentId = 40L,
+                attachmentPoint = 31, // HUD Center 2
+                position = Vec3(5f, 0f, 0f),
+                scale = Vec3(2f, 2f, 2f),
+            )
+        val pendingMesh =
+            SimObject(
+                localId = 43L,
+                fullId = UUID(0x99, 43L),
+                pcode = PCode.PRIM,
+                position = Vec3(25f, 0f, 0f),
+                scale = Vec3(2f, 2f, 2f),
+                sculpt = SculptInfo(UUID(0x99, 999L), type = 5),
+            )
         val store = sceneOf(avatar, hudAttachment, pendingMesh)
 
         // Ray along +X passes through HUD position at x=5 (must ignore HUD) and hits avatar at x=15.
@@ -223,70 +280,81 @@ class WorldPickerTest {
                 ),
             )
         }
-        val target = SimObject(
-            localId = 99_999L,
-            fullId = UUID(0x15000L, 99_999L),
-            pcode = PCode.PRIM,
-            position = Vec3(128f, 134f, 25f),
-            scale = Vec3(1.5f, 1.5f, 1.5f),
-        )
+        val target =
+            SimObject(
+                localId = 99_999L,
+                fullId = UUID(0x15000L, 99_999L),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 134f, 25f),
+                scale = Vec3(1.5f, 1.5f, 1.5f),
+            )
         store.putForTest(target)
         assertEquals(15_001, store.size)
 
-        val ray = WorldPicker.screenToRay(
-            normX = 0.5f,
-            normY = 0.5f,
-            eye = Vec3(128f, 122f, 25f),
-            lookAt = Vec3(128f, 134f, 25f),
-            fovYDegrees = 60f,
-            aspect = 16f / 9f,
-        )
+        val ray =
+            WorldPicker.screenToRay(
+                normX = 0.5f,
+                normY = 0.5f,
+                eye = Vec3(128f, 122f, 25f),
+                lookAt = Vec3(128f, 134f, 25f),
+                fovYDegrees = 60f,
+                aspect = 16f / 9f,
+            )
 
-        // Warm up caches and JIT
-        repeat(3) {
-            val warm = WorldPicker.pick(ray, store)
-            assertEquals(99_999L, warm?.obj?.localId)
-        }
-
-        val iterations = 20
-        val startNs = System.nanoTime()
-        repeat(iterations) {
-            val hit = WorldPicker.pick(ray, store)
-            assertNotNull(hit)
-            assertEquals(99_999L, hit!!.obj.localId)
-        }
-        val avgMs = (System.nanoTime() - startNs) / 1_000_000.0 / iterations
+        var narrowphaseCalls = 0
+        val hit =
+            WorldPicker.pick(
+                ray = ray,
+                scene = store,
+                geometryProvider = { obj, dist ->
+                    narrowphaseCalls++
+                    WorldPicker.defaultGeometryProvider(obj, dist)
+                },
+            )
+        assertNotNull(hit)
+        assertEquals(99_999L, hit!!.obj.localId)
         assertTrue(
-            "15,000-object pick must stay fast off UI thread (avg=${"%.2f".format(avgMs)} ms)",
-            avgMs < 50.0,
+            "Broadphase rejection must prune >99% of 15,000 objects before narrowphase (evaluated $narrowphaseCalls)",
+            narrowphaseCalls in 1..16,
         )
     }
 
     @Test
     fun negativeScaleMeshHitsMirroredCoordinatesAndPreservesObbBounds() {
-        val asymmetricWedge = MeshFace(
-            faceIndex = 0,
-            // Wedge occupies ONLY +X side in unit space [0..0.5, -0.5..0.5, -0.5..0.5].
-            positions = floatArrayOf(
-                0.5f, -0.5f, -0.5f,
-                0.5f, 0.5f, -0.5f,
-                0.5f, 0.5f, 0.5f,
-                0.5f, -0.5f, 0.5f,
-            ),
-            normals = floatArrayOf(1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f),
-            uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f),
-            indices = intArrayOf(0, 1, 2, 0, 2, 3),
-        )
+        val asymmetricWedge =
+            MeshFace(
+                faceIndex = 0,
+                // Wedge occupies ONLY +X side in unit space [0..0.5, -0.5..0.5, -0.5..0.5].
+                positions =
+                    floatArrayOf(
+                        0.5f,
+                        -0.5f,
+                        -0.5f,
+                        0.5f,
+                        0.5f,
+                        -0.5f,
+                        0.5f,
+                        0.5f,
+                        0.5f,
+                        0.5f,
+                        -0.5f,
+                        0.5f,
+                    ),
+                normals = floatArrayOf(1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f),
+                uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f),
+                indices = intArrayOf(0, 1, 2, 0, 2, 3),
+            )
         val assetId = UUID(0x42, 7L)
         // With scale.x = -4f centered at x=10, unit x=+0.5 maps to world x = 10 + 0.5*(-4) = 8.0.
-        val mirroredMesh = SimObject(
-            localId = 88L,
-            fullId = UUID(0x42, 88L),
-            pcode = PCode.PRIM,
-            position = Vec3(10f, 0f, 0f),
-            scale = Vec3(-4f, 4f, 4f),
-            sculpt = SculptInfo(assetId, type = 5),
-        )
+        val mirroredMesh =
+            SimObject(
+                localId = 88L,
+                fullId = UUID(0x42, 88L),
+                pcode = PCode.PRIM,
+                position = Vec3(10f, 0f, 0f),
+                scale = Vec3(-4f, 4f, 4f),
+                sculpt = SculptInfo(assetId, type = 5),
+            )
         val store = sceneOf(mirroredMesh)
         val provider: (SimObject, Float) -> List<MeshFace> = { _, _ -> listOf(asymmetricWedge) }
 
