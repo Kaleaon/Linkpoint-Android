@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Badge
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
@@ -844,7 +846,7 @@ fun InventoryScreen(host: ViewerHost) {
                     item = i,
                     inv = inv,
                     showLocation = visible.isGlobalSearch,
-                    wornWearable = wornWearables.values.firstOrNull { it.itemId == i.id || it.itemId == targetId },
+                    wornWearable = wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == i.id || it.itemId == targetId },
                     onPrimaryTap = { handlePrimaryItemTap(i) },
                     onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
                 )
@@ -894,6 +896,10 @@ fun InventoryScreen(host: ViewerHost) {
             onUnpackBox = { item ->
                 activeSheetTarget = null
                 host.unpackBoxItem(item)
+            },
+            onRezItem = { item ->
+                activeSheetTarget = null
+                host.session.rezInventoryItem(item)
             },
             onAddAnimationToAo = { item ->
                 activeSheetTarget = null
@@ -1815,6 +1821,7 @@ private fun InventoryActionBottomSheet(
     onNewNotecard: (UUID) -> Unit,
     onWearFolderOutfit: (InventoryFolder) -> Unit,
     onUnpackBox: (InventoryItem) -> Unit,
+    onRezItem: (InventoryItem) -> Unit,
     onAddAnimationToAo: (InventoryItem) -> Unit,
     onCreateSubfolder: (UUID) -> Unit,
     onRename: (InventoryTarget) -> Unit,
@@ -1883,7 +1890,7 @@ private fun InventoryActionBottomSheet(
                 )
                 val wornHeaderEntry = (target as? InventoryTarget.Item)?.let { t ->
                     val targetId = inv.linkTargetId(t.item)
-                    wornWearables.values.firstOrNull { it.itemId == t.item.id || it.itemId == targetId }
+                    wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == t.item.id || it.itemId == targetId }
                 }
                 if (wornHeaderEntry != null) {
                     Surface(
@@ -1975,6 +1982,19 @@ private fun InventoryActionBottomSheet(
                     InventoryActionLogic.ASSET_OBJECT,
                     InventoryActionLogic.ASSET_MESH -> {
                         SafeListItem(
+                            headlineContent = {
+                                Text(
+                                    text = stringResource(R.string.world_inventory_rez_in_world),
+                                    modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
+                                )
+                            },
+                            supportingContent = { Text(stringResource(R.string.world_inventory_rez_in_world_desc)) },
+                            leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
+                            modifier = Modifier
+                                .clickable(role = Role.Button) { onRezItem(item) }
+                                .testTag("inventory_sheet_rez_item"),
+                        )
+                        SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
                             leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                             modifier = Modifier.clickable(role = Role.Button) {
@@ -2020,21 +2040,6 @@ private fun InventoryActionBottomSheet(
                                 .testTag("inventory_sheet_detach_item"),
                         )
                         SafeListItem(
-                            headlineContent = {
-                                Text(
-                                    text = stringResource(R.string.social_info_rez_in_world),
-                                    modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
-                                )
-                            },
-                            leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) {
-                                    onDismiss()
-                                    host.session.rezInventoryItem(item)
-                                }
-                                .testTag("inventory_sheet_rez_item"),
-                        )
-                        SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_unpack_box_rez_copy_contents)) },
                             supportingContent = { Text(stringResource(R.string.social_info_rezzes_box_copies_contents_into)) },
                             leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
@@ -2046,7 +2051,7 @@ private fun InventoryActionBottomSheet(
                     InventoryActionLogic.ASSET_CLOTHING,
                     InventoryActionLogic.ASSET_BODY_PART -> {
                         val wt = inv.resolveWearableType(item)
-                        val wornEntry = wornWearables.values.firstOrNull { it.itemId == item.id || it.itemId == targetId }
+                        val wornEntry = wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == item.id || it.itemId == targetId }
                         SafeListItem(
                             headlineContent = {
                                 Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
@@ -2064,10 +2069,23 @@ private fun InventoryActionBottomSheet(
                             modifier = Modifier
                                 .clickable(role = Role.Button) {
                                     onDismiss()
-                                    host.session.wearItem(item)
+                                    host.session.wearItem(item, replace = true)
                                 }
                                 .testTag("inventory_sheet_wear_item"),
                         )
+                        if (wt != null && wt.isStackable) {
+                            SafeListItem(
+                                headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
+                                supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
+                                leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) {
+                                        onDismiss()
+                                        host.session.wearItem(item, replace = false)
+                                    }
+                                    .testTag("inventory_sheet_add_layer"),
+                            )
+                        }
                         if (wornEntry != null) {
                             val isMandatory = wornEntry.isMandatoryBodyPart
                             SafeListItem(
@@ -2462,7 +2480,8 @@ fun GroupsScreen(host: ViewerHost) {
                             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { host.session.requestGroupNoticeBody(n.noticeId) },
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { host.session.requestGroupNoticeBody(n.noticeId) },
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -2517,7 +2536,8 @@ fun GroupsScreen(host: ViewerHost) {
                         border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedGroup = g }
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { selectedGroup = g }
                             .testTag("group_row_${g.id}"),
                     ) {
                         Row(

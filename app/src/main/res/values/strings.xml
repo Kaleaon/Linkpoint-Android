@@ -85,7 +85,11 @@
     <string name="pay_price_load_failed">The region did not report pay options for this object.</string>
     <string name="payment_notices_empty">No L$ payment notices in this session yet.</string>
     <string name="error_recovery_reconnecting">Network disconnected. Reconnecting automatically…</string>
+    <string name="error_recovery_reconnecting_attempt">Reconnecting (attempt %1$d of %2$d)…</string>
+    <string name="error_recovery_waiting_network">Waiting for network to reconnect…</string>
     <string name="error_recovery_retrying">Retrying failed requests…</string>
+    <string name="login_auto_reconnecting_title">Reconnecting automatically…</string>
+    <string name="login_auto_reconnecting_cancel">Stop reconnecting</string>
     <string name="action_retry">Retry</string>
     <string name="action_cancel">Cancel</string>
     <string name="login_disconnect_title">Session disconnected</string>
