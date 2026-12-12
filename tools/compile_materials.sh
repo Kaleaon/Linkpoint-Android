@@ -5,11 +5,11 @@ set -euo pipefail
 # bundles under app/src/main/assets/materials/.
 #
 # Required binary: Filament `matc` matching the project's Filament runtime version in
-# gradle/libs.versions.toml (1.81.0 -> matc material version 81).
-# Download from: https://github.com/google/filament/releases/tag/v1.81.0
-#   - Linux:   filament-v1.81.0-linux.tgz   -> filament/bin/matc
-#   - macOS:   filament-v1.81.0-mac.tgz     -> filament/bin/matc
-#   - Windows: filament-v1.81.0-windows.tgz -> filament/bin/matc.exe
+# gradle/libs.versions.toml.
+# Download from: https://github.com/google/filament/releases/tag/v<version>
+#   - Linux:   filament-v<version>-linux.tgz   -> filament/bin/matc (or run ./tools/ci/setup_filament_matc.sh)
+#   - macOS:   filament-v<version>-mac.tgz     -> filament/bin/matc
+#   - Windows: filament-v<version>-windows.tgz -> filament/bin/matc.exe
 #
 # Usage:
 #   MATC=/path/to/matc ./tools/compile_materials.sh
@@ -21,30 +21,62 @@ MATC_BIN="${MATC:-$(command -v matc || true)}"
 SRC_DIR="${ROOT_DIR}/materials"
 INCLUDE_DIR="${SRC_DIR}/include"
 OUT_DIR="${ROOT_DIR}/app/src/main/assets/materials"
-VERSIONS_TOML="${ROOT_DIR}/gradle/libs.versions.toml"
+VERSIONS_TOML="${VERSIONS_TOML:-${ROOT_DIR}/gradle/libs.versions.toml}"
 
-if [[ -z "${MATC_BIN}" || ! -x "${MATC_BIN}" ]]; then
-    echo "ERROR: Filament 'matc' binary not found." >&2
-    echo "Download Filament v1.81.0 tools from https://github.com/google/filament/releases/tag/v1.81.0" >&2
-    echo "and run: MATC=/path/to/filament/bin/matc ./tools/compile_materials.sh" >&2
-    exit 1
-fi
-
-# Verify matc material format version matches the pinned Filament version in gradle/libs.versions.toml.
+# Parse the pinned Filament version from gradle/libs.versions.toml before checking for matc.
 FILAMENT_VERSION="$(sed -nE 's/^[[:space:]]*filament[[:space:]]*=[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' "${VERSIONS_TOML}" | head -n 1)"
 if [[ -z "${FILAMENT_VERSION}" ]]; then
     echo "ERROR: Could not parse filament version from ${VERSIONS_TOML}" >&2
     exit 1
 fi
+
+if [[ -z "${MATC_BIN}" || ! -x "${MATC_BIN}" ]]; then
+    echo "ERROR: Filament 'matc' binary not found." >&2
+    echo "Download Filament v${FILAMENT_VERSION} tools from https://github.com/google/filament/releases/tag/v${FILAMENT_VERSION}" >&2
+    echo "(or on Linux run ./tools/ci/setup_filament_matc.sh)" >&2
+    echo "and run: MATC=/path/to/filament/bin/matc ./tools/compile_materials.sh" >&2
+    exit 1
+fi
+
+# Verify matc material format version matches the pinned Filament version in gradle/libs.versions.toml.
 EXPECTED_MATC_VERSION="$(echo "${FILAMENT_VERSION}" | cut -d. -f2)"
-ACTUAL_MATC_VERSION="$("${MATC_BIN}" --version 2>/dev/null | tr -d '[:space:]' || true)"
+MATC_VERSION_ERR="$(mktemp)"
+ACTUAL_MATC_VERSION="$("${MATC_BIN}" --version 2>"${MATC_VERSION_ERR}" | tr -d '[:space:]' || true)"
 
 if [[ "${ACTUAL_MATC_VERSION}" != "${EXPECTED_MATC_VERSION}" ]]; then
     echo "ERROR: matc version mismatch." >&2
     echo "  Expected matc material version: ${EXPECTED_MATC_VERSION} (for Filament ${FILAMENT_VERSION} in gradle/libs.versions.toml)" >&2
     echo "  Actual matc --version output:   ${ACTUAL_MATC_VERSION:-<empty>}" >&2
+    if [[ -s "${MATC_VERSION_ERR}" ]]; then
+        echo "  matc --version stderr:" >&2
+        sed 's/^/    /' "${MATC_VERSION_ERR}" >&2
+    fi
+    rm -f "${MATC_VERSION_ERR}"
     echo "Download Filament v${FILAMENT_VERSION} from https://github.com/google/filament/releases/tag/v${FILAMENT_VERSION}" >&2
     exit 1
+fi
+rm -f "${MATC_VERSION_ERR}"
+
+# If a companion .filament-version stamp exists (written by tools/ci/setup_filament_matc.sh),
+# enforce an exact major.minor.patch match so patch drift fails immediately.
+MATC_DIR="$(cd "$(dirname "${MATC_BIN}")" && pwd)"
+STAMP_FILE=""
+for candidate in "${MATC_DIR}/.filament-version" "${MATC_DIR}/../.filament-version" "${MATC_DIR}/../../.filament-version"; do
+    if [[ -f "${candidate}" ]]; then
+        STAMP_FILE="${candidate}"
+        break
+    fi
+done
+
+if [[ -n "${STAMP_FILE}" ]]; then
+    STAMPED_VERSION="$(tr -d '[:space:]' < "${STAMP_FILE}")"
+    if [[ "${STAMPED_VERSION}" != "${FILAMENT_VERSION}" ]]; then
+        echo "ERROR: Exact Filament version mismatch detected via ${STAMP_FILE}." >&2
+        echo "  Expected Filament version: ${FILAMENT_VERSION} (from gradle/libs.versions.toml)" >&2
+        echo "  Stamped matc version:      ${STAMPED_VERSION:-<empty>}" >&2
+        echo "Reinstall Filament v${FILAMENT_VERSION} (./tools/ci/setup_filament_matc.sh) and retry." >&2
+        exit 1
+    fi
 fi
 
 mkdir -p "${OUT_DIR}"
