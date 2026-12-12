@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.FaceAppearance
@@ -12,6 +15,7 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.resolveEditorState
+import java.io.File
 import java.util.UUID
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -171,5 +175,199 @@ class BuildStudioTextureLogicTest {
                 mapOf("ModifyMaterialParams" to "https://sim.example.com/cap/1234"),
             ),
         )
+    }
+
+    @Test
+    fun resolveTargetFacesRespectsObjectFaceCountAndClampsOutOfRange() {
+        assertEquals(listOf(0, 1, 2, 3, 4, 5), BuildStudioTextureLogic.resolveTargetFaces(-1, faceCount = 6))
+        assertEquals(listOf(0, 1, 2), BuildStudioTextureLogic.resolveTargetFaces(-1, faceCount = 3))
+        assertEquals(listOf(0), BuildStudioTextureLogic.resolveTargetFaces(-1, faceCount = 1))
+        assertEquals(listOf(5), BuildStudioTextureLogic.resolveTargetFaces(7, faceCount = 6))
+        assertEquals("All Faces (6 faces)", BuildStudioTextureLogic.formatTargetFaceLabel(-1, faceCount = 6))
+        assertEquals("All Faces (1 face)", BuildStudioTextureLogic.formatTargetFaceLabel(-1, faceCount = 1))
+        assertEquals("Face F3", BuildStudioTextureLogic.formatTargetFaceLabel(3, faceCount = 6))
+    }
+
+    @Test
+    fun transactionalRollbackRestoresPreviousEditorStateOnCommitFailure() {
+        val initialState = resolveEditorState(
+            base = GltfMaterial(metallicFactor = 0.25f, roughnessFactor = 0.70f),
+            override = null,
+            materialId = materialId,
+        )
+        val plan = BuildStudioTextureLogic.preparePbrCommit(
+            editorState = initialState,
+            edit = MaterialEdit.MetallicFactor(0.90f),
+            hasCapability = true,
+            commitInFlight = false,
+        ) as PbrCommitPlan.Ready
+
+        val afterSuccess = BuildStudioTextureLogic.resolvePbrCommitOutcome(
+            previousState = initialState,
+            nextState = plan.nextState,
+            succeeded = true,
+        )
+        assertEquals(0.90f, afterSuccess.material.metallicFactor, 0.001f)
+
+        val afterFailure = BuildStudioTextureLogic.resolvePbrCommitOutcome(
+            previousState = initialState,
+            nextState = plan.nextState,
+            succeeded = false,
+        )
+        assertEquals(initialState, afterFailure)
+        assertEquals(0.25f, afterFailure.material.metallicFactor, 0.001f)
+        assertEquals(0.70f, afterFailure.material.roughnessFactor, 0.001f)
+    }
+
+    @Test
+    fun inventoryAssetPickerFiltersByTypeUnwrapsLinksSearchesAndResolvesNames() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val texturesFolderId = UUID.fromString("00000000-0000-4000-8000-000000000002")
+        val materialsFolderId = UUID.fromString("00000000-0000-4000-8000-000000000003")
+        val subFolderId = UUID.fromString("00000000-0000-4000-8000-000000000004")
+
+        val texItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000001"),
+            parentId = texturesFolderId,
+            name = "Copper Albedo",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "Warm brushed copper",
+            assetId = tex1,
+        )
+        val nilTexItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000002"),
+            parentId = texturesFolderId,
+            name = "Broken Texture",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = Llsd.NIL_UUID,
+        )
+        val matItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000003"),
+            parentId = materialsFolderId,
+            name = "Brushed Copper PBR",
+            assetType = InventoryActionLogic.ASSET_MATERIAL,
+            invType = 26,
+            description = "Metallic glTF material",
+            assetId = materialId,
+        )
+        val linkedMatItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000004"),
+            parentId = subFolderId,
+            name = "Copper Material Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 26,
+            description = "",
+            assetId = matItem.id,
+        )
+        val notecardItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000005"),
+            parentId = texturesFolderId,
+            name = "ReadMe",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+            description = "",
+            assetId = tex2,
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                texturesFolderId to InventoryFolder(texturesFolderId, rootId, "Textures", 0, 1),
+                materialsFolderId to InventoryFolder(materialsFolderId, rootId, "Materials", 57, 1),
+                subFolderId to InventoryFolder(subFolderId, materialsFolderId, "Favorites", -1, 1),
+            ),
+            items = mapOf(
+                texturesFolderId to listOf(texItem, nilTexItem, notecardItem),
+                materialsFolderId to listOf(matItem),
+                subFolderId to listOf(linkedMatItem),
+            ),
+            loaded = setOf(rootId, texturesFolderId, materialsFolderId, subFolderId),
+        )
+
+        assertEquals(texturesFolderId, BuildStudioTextureLogic.defaultFolderIdForAssetType(state, InventoryActionLogic.ASSET_TEXTURE))
+        assertEquals(materialsFolderId, BuildStudioTextureLogic.defaultFolderIdForAssetType(state, InventoryActionLogic.ASSET_MATERIAL))
+        assertEquals(rootId, BuildStudioTextureLogic.defaultFolderIdForAssetType(state, InventoryActionLogic.ASSET_NOTECARD))
+
+        val texEntries = BuildStudioTextureLogic.filterPickerEntries(
+            state,
+            texturesFolderId,
+            InventoryActionLogic.ASSET_TEXTURE,
+            query = "",
+        )
+        assertFalse(texEntries.isGlobalSearch)
+        assertEquals(listOf(texItem), texEntries.items)
+
+        val matEntries = BuildStudioTextureLogic.filterPickerEntries(
+            state,
+            materialsFolderId,
+            InventoryActionLogic.ASSET_MATERIAL,
+            query = "",
+        )
+        assertEquals(listOf(state.folders[subFolderId]), matEntries.folders)
+        assertEquals(listOf(matItem), matEntries.items)
+
+        val linkEntries = BuildStudioTextureLogic.filterPickerEntries(
+            state,
+            subFolderId,
+            InventoryActionLogic.ASSET_MATERIAL,
+            query = "",
+        )
+        assertEquals(listOf(linkedMatItem), linkEntries.items)
+        assertEquals(materialId, BuildStudioTextureLogic.resolvePickerAssetId(state, linkedMatItem))
+
+        val globalSearch = BuildStudioTextureLogic.filterPickerEntries(
+            state,
+            rootId,
+            InventoryActionLogic.ASSET_MATERIAL,
+            query = "copper",
+        )
+        assertTrue(globalSearch.isGlobalSearch)
+        assertEquals(2, globalSearch.items.size)
+
+        assertEquals("Copper Albedo", BuildStudioTextureLogic.resolveAssetDisplayName(state, tex1))
+        assertEquals("Brushed Copper PBR", BuildStudioTextureLogic.resolveAssetDisplayName(state, materialId))
+        assertEquals("Blank Texture", BuildStudioTextureLogic.resolveAssetDisplayName(state, FaceAppearance.BLANK_ID))
+        assertNull(BuildStudioTextureLogic.resolveAssetDisplayName(state, Llsd.NIL_UUID))
+
+        val crumbs = BuildStudioTextureLogic.breadcrumbPath(state, subFolderId)
+        assertEquals(listOf("My Inventory", "Materials", "Favorites"), crumbs.map { it.name })
+    }
+
+    @Test
+    fun buildStudioAndInventoryPickerEnforceTransactionalBatchAndThemeContracts() {
+        val rootDir = listOf(File("."), File("app")).first {
+            File(it, "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt").exists()
+        }
+        val buildSrc = File(rootDir, "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt").readText()
+        val pickerSrc = File(rootDir, "src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt").readText()
+
+        // Batched PBR commits and snapshot rollback
+        assertTrue(buildSrc.contains("session.commitFacesMaterialEdit("))
+        assertFalse(buildSrc.contains("session.commitFaceMaterialEdit("))
+        assertTrue(buildSrc.contains("val previousState = editorState"))
+        assertTrue(buildSrc.contains("BuildStudioTextureLogic.resolvePbrCommitOutcome("))
+
+        // Dynamic face count chips instead of hardcoded 0..7
+        assertTrue(buildSrc.contains("liveObject.resolvedFaceCount("))
+        assertTrue(buildSrc.contains("for (f in 0 until faceCount)"))
+        assertFalse(buildSrc.contains("for (f in 0..7)"))
+
+        // Strict Legacy UUID validation and typed status banners
+        assertTrue(buildSrc.contains("BuildStudioTextureLogic.parseRequiredUuid(texUuidStr)"))
+        assertTrue(buildSrc.contains("cs.errorContainer"))
+        assertTrue(buildSrc.contains("cs.onErrorContainer"))
+        assertTrue(buildSrc.contains("cs.primaryContainer"))
+        assertTrue(buildSrc.contains("cs.onPrimaryContainer"))
+
+        // Picker modal guards & accessibility
+        assertTrue(pickerSrc.contains("ModalBottomSheet("))
+        assertTrue(pickerSrc.contains(".worldTextInputFocus(host.worldInput)"))
+        assertTrue(pickerSrc.contains("defaultMinSize(minHeight = 48.dp)"))
+        assertFalse(pickerSrc.contains("CircularProgressIndicator"))
+        assertFalse(Regex("""Color\s*\(\s*0x[0-9A-Fa-f]+""").containsMatchIn(pickerSrc))
     }
 }

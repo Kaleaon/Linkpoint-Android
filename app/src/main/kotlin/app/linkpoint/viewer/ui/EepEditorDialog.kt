@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
@@ -28,8 +30,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.env.Env
@@ -53,6 +54,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -347,26 +349,32 @@ fun EepEditorDialog(
         },
         modifier = modifier.testTag("eep_editor_dialog"),
     ) {
-        TabRow(selectedTabIndex = activeTab.ordinal, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             EepTab.entries.forEach { tab ->
-                Tab(
-                    selected = activeTab == tab,
-                    onClick = { activeTab = tab },
-                    text = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    icon = {
-                        Icon(
-                            imageVector = when (tab) {
-                                EepTab.SKY -> Icons.Filled.WbSunny
-                                EepTab.WATER -> Icons.Filled.Water
-                                EepTab.DAY_CYCLE -> Icons.Filled.Schedule
-                            },
-                            contentDescription = tab.label,
-                        )
+                ThemedHudChip(
+                    label = tab.label,
+                    icon = when (tab) {
+                        EepTab.SKY -> Icons.Filled.WbSunny
+                        EepTab.WATER -> Icons.Filled.Water
+                        EepTab.DAY_CYCLE -> Icons.Filled.Schedule
                     },
-                    modifier = Modifier.testTag("eep_tab_${tab.name.lowercase()}"),
+                    selected = activeTab == tab,
+                    role = Role.Tab,
+                    onClick = { activeTab = tab },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("eep_tab_${tab.name.lowercase()}"),
                 )
             }
         }
+
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
         Column(
             modifier = Modifier
