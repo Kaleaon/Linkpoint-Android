@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Close
@@ -71,6 +70,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -762,7 +762,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                     val chipHasDirty = slot in dirtySlots
                     Surface(
                         onClick = { selectedSlot = slot },
-                        shape = RoundedCornerShape(999.dp),
+                        shape = LocalLinkpointLook.current.chipShape,
                         color = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
                         contentColor = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
                         border = if (isSelected) null else BorderStroke(1.dp, cs.outlineVariant),
@@ -788,7 +788,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
         // 2. Compact Action Card (Title, Unsaved Status, Discard, Save, Save As Copy)
         item(key = "appearance_action_card") {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainer,
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier.fillMaxWidth().testTag("appearance_action_card"),
@@ -841,7 +841,6 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                     ) {
                         ThemedButton(
                             enabled = isSlotDirty && canSaveInPlace && !savingWearable && !loadingWearable,
-                            shape = RoundedCornerShape(999.dp),
                             onClick = {
                                 savingWearable = true
                                 errorMessage = null
@@ -873,7 +872,6 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                         ThemedButton(
                             enabled = !savingWearable && !loadingWearable,
                             variant = ThemedButtonVariant.OUTLINED,
-                            shape = RoundedCornerShape(999.dp),
                             onClick = {
                                 copyNameDraft = "$wearableDisplayName (Copy)".take(63)
                                 showSaveCopyDialog = true
@@ -962,7 +960,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
             } else {
                 item(key = "appearance_shape_group_${selectedShapeCategory}_$trimmedShapeQuery") {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = cs.surfaceContainer,
                         border = BorderStroke(1.dp, cs.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
@@ -997,7 +995,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                 }
                 item(key = "appearance_group_${selectedSlot.code}_$category") {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = cs.surfaceContainer,
                         border = BorderStroke(1.dp, cs.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
@@ -1034,7 +1032,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
             }
             item(key = "appearance_tex_card_${selectedSlot.code}") {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = cs.surfaceContainer,
                     border = BorderStroke(1.dp, cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth().testTag("appearance_textures_card"),
@@ -1065,9 +1063,9 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                         .size(48.dp)
                                         .background(
                                             if (hasTex) cs.surfaceContainerHigh else cs.surfaceContainerLow,
-                                            RoundedCornerShape(8.dp),
+                                            MaterialTheme.shapes.extraSmall,
                                         )
-                                        .border(1.dp, cs.outlineVariant, RoundedCornerShape(8.dp)),
+                                        .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Image,
@@ -1094,7 +1092,6 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                 }
                                 ThemedButton(
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    shape = RoundedCornerShape(999.dp),
                                     onClick = {
                                         manualTextureUuid = if (hasTex) currentTexId.toString() else ""
                                         pickingTextureSlot = slotSpec
