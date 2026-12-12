@@ -16,8 +16,6 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.LLWearableCodec
 import app.linkpoint.core.scene.LLWearablePermissions
 import app.linkpoint.core.scene.VisualParams
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +28,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class ShapeSaveSessionTest {
 
@@ -108,8 +108,7 @@ class ShapeSaveSessionTest {
         calls: MutableList<HttpCall>,
         createdShapeItems: MutableList<Map<String, Any?>> = mutableListOf(),
     ): Http = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-            request("GET", url, null, null, headers, timeoutMs)
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs)
 
         override suspend fun post(
             url: String,
@@ -140,15 +139,18 @@ class ShapeSaveSessionTest {
                     }
                     HttpResponse(200, Llsd.toXml(caps).toByteArray())
                 }
+
                 url.startsWith("http://sim.test/asset") -> {
                     HttpResponse(200, existingShapeAssetText().toByteArray(Charsets.UTF_8))
                 }
+
                 url == "http://sim.test/update_inv" -> {
                     HttpResponse(
                         200,
                         Llsd.toXml(mapOf("uploader" to "http://sim.test/uploader", "state" to "upload")).toByteArray(),
                     )
                 }
+
                 url == "http://sim.test/uploader" -> {
                     val assigned = if (createdShapeItems.isNotEmpty()) newShapeAssetId else uploadedAssetId
                     HttpResponse(
@@ -156,6 +158,7 @@ class ShapeSaveSessionTest {
                         Llsd.toXml(mapOf("state" to "complete", "new_asset" to assigned)).toByteArray(),
                     )
                 }
+
                 url == "http://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
@@ -182,6 +185,7 @@ class ShapeSaveSessionTest {
                             )
                             addAll(createdShapeItems)
                         }
+
                         cofId -> listOf(
                             mapOf<String, Any?>(
                                 "item_id" to cofShapeLinkId,
@@ -194,6 +198,7 @@ class ShapeSaveSessionTest {
                                 "linked_id" to shapeItemId,
                             ),
                         )
+
                         else -> emptyList()
                     }
                     val resp = mapOf(
@@ -207,13 +212,16 @@ class ShapeSaveSessionTest {
                     )
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
+
                 url.startsWith("http://sim.test/ais/category/") && method == "POST" -> {
                     val createdLinkId = UUID.randomUUID().toString()
                     HttpResponse(200, """{"_embedded":{"links":[{"item_id":"$createdLinkId"}]}}""".toByteArray())
                 }
+
                 url.startsWith("http://sim.test/ais/item/") && method == "DELETE" -> {
                     HttpResponse(200, ByteArray(0))
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }

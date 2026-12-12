@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui.crystal
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -35,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -47,40 +45,40 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.TeleportSessionState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 
 data class TeleportMilestone(
     val key: String,
     val label: String,
     val minPercent: Int,
-    val icon: ImageVector
+    val icon: ImageVector,
 )
 
 val TELEPORT_MILESTONES = listOf(
     TeleportMilestone("initiating", "Resolve", 15, Icons.Filled.Place),
     TeleportMilestone("contacting", "Contact", 40, Icons.Filled.Radio),
     TeleportMilestone("preparing", "Prepare", 65, Icons.Filled.Description),
-    TeleportMilestone("arriving", "Arrive", 90, Icons.Filled.Explore)
+    TeleportMilestone("arriving", "Arrive", 90, Icons.Filled.Explore),
 )
 
 object TeleportBannerTransitionDefaults {
     const val ENTER_FADE_DURATION_MS = 200
     const val EXIT_FADE_DURATION_MS = 260
 
-    fun shouldShowBanner(state: TeleportSessionState?): Boolean =
-        state != null && (
-            state.presentationMode != TeleportPresentationMode.SILENT_LOCAL ||
-                state.phase == TeleportPhase.FAILED
-            )
+    fun shouldShowBanner(state: TeleportSessionState?): Boolean = state != null && (
+        state.presentationMode != TeleportPresentationMode.SILENT_LOCAL ||
+            state.phase == TeleportPhase.FAILED
+        )
 
     fun silentLocalAnnouncement(state: TeleportSessionState?): String? {
         if (state == null) return null
@@ -96,35 +94,33 @@ object TeleportBannerTransitionDefaults {
         }
     }
 
-    fun enterTransition(reducedMotion: Boolean): EnterTransition =
-        if (reducedMotion) {
-            EnterTransition.None
-        } else {
-            slideInVertically(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
-                initialOffsetY = { fullHeight -> -fullHeight },
-            ) + fadeIn(
-                animationSpec = tween(
-                    durationMillis = ENTER_FADE_DURATION_MS,
-                    easing = FastOutSlowInEasing,
-                ),
-            )
-        }
+    fun enterTransition(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
+        EnterTransition.None
+    } else {
+        slideInVertically(
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+            initialOffsetY = { fullHeight -> -fullHeight },
+        ) + fadeIn(
+            animationSpec = tween(
+                durationMillis = ENTER_FADE_DURATION_MS,
+                easing = FastOutSlowInEasing,
+            ),
+        )
+    }
 
-    fun exitTransition(reducedMotion: Boolean): ExitTransition =
-        if (reducedMotion) {
-            ExitTransition.None
-        } else {
-            fadeOut(
-                animationSpec = tween(
-                    durationMillis = EXIT_FADE_DURATION_MS,
-                    easing = FastOutSlowInEasing,
-                ),
-            )
-        }
+    fun exitTransition(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
+        ExitTransition.None
+    } else {
+        fadeOut(
+            animationSpec = tween(
+                durationMillis = EXIT_FADE_DURATION_MS,
+                easing = FastOutSlowInEasing,
+            ),
+        )
+    }
 }
 
 /**
@@ -214,7 +210,7 @@ fun TeleportModalSheetContent(
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(horizontal = 12.dp, vertical = 8.dp),
-        contentAlignment = Alignment.TopCenter
+        contentAlignment = Alignment.TopCenter,
     ) {
         Surface(
             modifier = Modifier

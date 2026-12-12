@@ -212,14 +212,13 @@ data class InventoryItem(
     fun effectiveAllowedMask(): Long = ownerMask and baseMask
 
     /** Concise owner permission summary matching viewer conventions (e.g. `Copy · Mod · No Trans`). */
-    fun permissionSummary(): String =
-        buildString {
-            append(if (canOwnerCopy) "Copy" else "No Copy")
-            append(" · ")
-            append(if (canOwnerModify) "Mod" else "No Mod")
-            append(" · ")
-            append(if (canOwnerTransfer) "Trans" else "No Trans")
-        }
+    fun permissionSummary(): String = buildString {
+        append(if (canOwnerCopy) "Copy" else "No Copy")
+        append(" · ")
+        append(if (canOwnerModify) "Mod" else "No Mod")
+        append(" · ")
+        append(if (canOwnerTransfer) "Trans" else "No Trans")
+    }
 
     /** Classic/BoM wearable slot index (`flags and 0xFF`) when [assetType] is Clothing (5) or Bodypart (13). */
     val wearableType: WearableType?
@@ -230,27 +229,26 @@ data class InventoryItem(
         get() = if (crc32 != 0L) crc32 else computeCrc32()
 
     /** Compute the Second Life `LLInventoryItem::getCRC32()` unsigned 32-bit checksum. */
-    fun computeCrc32(): Long =
-        computeCrc32(
-            itemId = id,
-            parentId = parentId,
-            creatorId = creatorId,
-            ownerId = ownerId,
-            lastOwnerId = lastOwnerId,
-            groupId = groupId,
-            baseMask = baseMask,
-            ownerMask = ownerMask,
-            everyoneMask = everyoneMask,
-            groupMask = groupMask,
-            nextOwnerMask = nextOwnerMask,
-            assetId = assetId ?: UUID(0L, 0L),
-            assetType = assetType,
-            invType = invType,
-            flags = flags,
-            salePrice = salePrice,
-            saleType = saleType,
-            creationDate = creationDate,
-        )
+    fun computeCrc32(): Long = computeCrc32(
+        itemId = id,
+        parentId = parentId,
+        creatorId = creatorId,
+        ownerId = ownerId,
+        lastOwnerId = lastOwnerId,
+        groupId = groupId,
+        baseMask = baseMask,
+        ownerMask = ownerMask,
+        everyoneMask = everyoneMask,
+        groupMask = groupMask,
+        nextOwnerMask = nextOwnerMask,
+        assetId = assetId ?: UUID(0L, 0L),
+        assetType = assetType,
+        invType = invType,
+        flags = flags,
+        salePrice = salePrice,
+        saleType = saleType,
+        creationDate = creationDate,
+    )
 
     companion object {
         /** Official Second Life inventory permission bits (`llpermissionsflags.h`). */
@@ -648,26 +646,18 @@ data class InventoryState(
     fun resolveWearableType(item: InventoryItem): WearableType? {
         val resolved = resolveItem(item)
         return when (resolved.assetType) {
-            13 -> {
-                WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { it.isBodyPart } ?: WearableType.SHAPE
-            }
+            13 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { it.isBodyPart } ?: WearableType.SHAPE
 
-            5 -> {
-                WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { !it.isBodyPart } ?: WearableType.SHIRT
-            }
+            5 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { !it.isBodyPart } ?: WearableType.SHIRT
 
-            24 -> {
-                if (resolved.invType == 18) {
-                    val code = resolved.flags and 0xFF
-                    if (code in 0..16) WearableType.fromCode(code) else null
-                } else {
-                    null
-                }
-            }
-
-            else -> {
+            24 -> if (resolved.invType == 18) {
+                val code = resolved.flags and 0xFF
+                if (code in 0..16) WearableType.fromCode(code) else null
+            } else {
                 null
             }
+
+            else -> null
         }
     }
 
@@ -896,18 +886,13 @@ data class InventoryState(
     private fun sortItems(
         source: List<InventoryItem>,
         sortOrder: InventorySortOrder,
-    ): List<InventoryItem> =
-        when (sortOrder) {
-            InventorySortOrder.NAME_ASC -> {
-                source.sortedBy { it.name.lowercase() }
-            }
+    ): List<InventoryItem> = when (sortOrder) {
+        InventorySortOrder.NAME_ASC -> source.sortedBy { it.name.lowercase() }
 
-            InventorySortOrder.NEWEST_FIRST -> {
-                source.sortedWith(
-                    compareByDescending<InventoryItem> { it.creationDate }.thenBy { it.name.lowercase() },
-                )
-            }
-        }
+        InventorySortOrder.NEWEST_FIRST -> source.sortedWith(
+            compareByDescending<InventoryItem> { it.creationDate }.thenBy { it.name.lowercase() },
+        )
+    }
 
     /**
      * Eligible destination folders when moving an item or folder:
@@ -1300,25 +1285,24 @@ sealed class PendingOffer {
     }
 
     companion object {
-        fun assetTypeLabelFor(assetType: Int): String =
-            when (assetType) {
-                0 -> "Texture"
-                1 -> "Sound"
-                2 -> "Calling Card"
-                3 -> "Landmark"
-                5 -> "Clothing"
-                6 -> "Object"
-                7 -> "Notecard"
-                8 -> "Folder"
-                10 -> "Script"
-                13 -> "Body Part"
-                20 -> "Animation"
-                21 -> "Gesture"
-                49 -> "Mesh"
-                56 -> "Settings"
-                57 -> "Material"
-                else -> "Item"
-            }
+        fun assetTypeLabelFor(assetType: Int): String = when (assetType) {
+            0 -> "Texture"
+            1 -> "Sound"
+            2 -> "Calling Card"
+            3 -> "Landmark"
+            5 -> "Clothing"
+            6 -> "Object"
+            7 -> "Notecard"
+            8 -> "Folder"
+            10 -> "Script"
+            13 -> "Body Part"
+            20 -> "Animation"
+            21 -> "Gesture"
+            49 -> "Mesh"
+            56 -> "Settings"
+            57 -> "Material"
+            else -> "Item"
+        }
     }
 }
 
@@ -2165,8 +2149,7 @@ data class MuteEntry(
      * Returns true when this entry blocks [propertyFlag] (`llmutelist.cpp:L798-L804`).
      * Passing `0L` checks whether the entry is muted as a whole.
      */
-    fun blocksProperty(propertyFlag: Long = 0L): Boolean =
-        if (propertyFlag == 0L) true else (flags and propertyFlag) == 0L
+    fun blocksProperty(propertyFlag: Long = 0L): Boolean = if (propertyFlag == 0L) true else (flags and propertyFlag) == 0L
 }
 
 /** Cached mute list text and its `LLCRC` (CRC-32) for `MuteListRequest` / `UseCachedMuteList`. */
@@ -2641,19 +2624,18 @@ object TaskInventoryParser {
 
         fun flush() {
             val id = itemId ?: return
-            items +=
-                TaskInventoryItem(
-                    itemId = id,
-                    parentId = parentId,
-                    assetId = assetId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
-                    name = name.ifBlank { "Unnamed Item" },
-                    description = desc,
-                    assetType = assetType,
-                    invType = invType,
-                    flags = flags,
-                    ownerMask = ownerMask,
-                    nextOwnerMask = nextMask,
-                )
+            items += TaskInventoryItem(
+                itemId = id,
+                parentId = parentId,
+                assetId = assetId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                name = name.ifBlank { "Unnamed Item" },
+                description = desc,
+                assetType = assetType,
+                invType = invType,
+                flags = flags,
+                ownerMask = ownerMask,
+                nextOwnerMask = nextMask,
+            )
             itemId = null
             parentId = UUID(0, 0)
             assetId = null

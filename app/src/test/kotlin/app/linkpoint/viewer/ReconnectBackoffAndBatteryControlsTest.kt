@@ -3,8 +3,6 @@ package app.linkpoint.viewer
 import android.content.SharedPreferences
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.viewer.data.Prefs
-import java.io.File
-import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -14,6 +12,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * Unit tests for bounded exponential reconnect backoff with connectivity wake,
@@ -225,9 +225,9 @@ class ReconnectBackoffAndBatteryControlsTest {
 
         override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
         override fun getString(key: String?, defValue: String?): String? = data[key] as? String ?: defValue
+
         @Suppress("UNCHECKED_CAST")
-        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
-            (data[key] as? Set<String>)?.toMutableSet() ?: defValues
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = (data[key] as? Set<String>)?.toMutableSet() ?: defValues
         override fun getInt(key: String?, defValue: Int): Int = data[key] as? Int ?: defValue
         override fun getLong(key: String?, defValue: Long): Long = data[key] as? Long ?: defValue
         override fun getFloat(key: String?, defValue: Float): Float = data[key] as? Float ?: defValue

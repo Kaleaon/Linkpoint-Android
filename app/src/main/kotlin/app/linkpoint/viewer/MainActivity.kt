@@ -16,7 +16,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import app.linkpoint.viewer.notifications.ChatNotificationDeepLink
 import app.linkpoint.viewer.ui.LinkpointApp as Root
 
-class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
+class MainActivity :
+    ComponentActivity(),
+    InputManager.InputDeviceListener {
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private lateinit var host: ViewerHost
     private var inputManager: InputManager? = null
@@ -133,8 +135,12 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         }
         val grid = i.getStringExtra("debug_grid") ?: return
         host.login(
-            app.linkpoint.core.login.Grid.byKey(grid), i.getStringExtra("debug_name") ?: return,
-            i.getStringExtra("debug_password") ?: return, false, "last", "",
+            app.linkpoint.core.login.Grid.byKey(grid),
+            i.getStringExtra("debug_name") ?: return,
+            i.getStringExtra("debug_password") ?: return,
+            false,
+            "last",
+            "",
         )
     }
 }
@@ -174,4 +180,3 @@ internal fun wrapKeyInterceptingWindowCallback(
         baseCallback.onProvideKeyboardShortcuts(data, menu, deviceId)
     }
 }
-

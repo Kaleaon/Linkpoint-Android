@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import android.view.KeyEvent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -60,6 +57,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -73,6 +71,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.ActionCategory
 import app.linkpoint.viewer.input.GamepadButtonCatalog
 import app.linkpoint.viewer.input.GamepadButtonSpec
@@ -83,14 +82,14 @@ import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlin.math.abs
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import kotlin.math.roundToInt
 
 /** Concise 1-2 word badge names shown inside physical controller button hotspots. */
@@ -147,8 +146,7 @@ internal object ControllerMappingLabels {
 internal object ControllerMappingAccessibility {
     const val CLUSTER_STACK_BREAKPOINT_DP: Float = 420f
 
-    fun shouldStackControllerClusters(maxWidthDp: Float): Boolean =
-        maxWidthDp < CLUSTER_STACK_BREAKPOINT_DP
+    fun shouldStackControllerClusters(maxWidthDp: Float): Boolean = maxWidthDp < CLUSTER_STACK_BREAKPOINT_DP
 
     /** Quantizes a normalized trigger pull in [0, 1] to 10% steps to avoid TalkBack drift spam. */
     fun quantizePercent10(value: Float): Int {
@@ -228,10 +226,16 @@ internal object ControllerMappingAccessibility {
             return "$stickTitle, $roleLabel, centered"
         }
         val deflection = buildList {
-            if (qx < 0) add("left ${-qx}%")
-            else if (qx > 0) add("right $qx%")
-            if (qy < 0) add("up ${-qy}%")
-            else if (qy > 0) add("down $qy%")
+            if (qx < 0) {
+                add("left ${-qx}%")
+            } else if (qx > 0) {
+                add("right $qx%")
+            }
+            if (qy < 0) {
+                add("up ${-qy}%")
+            } else if (qy > 0) {
+                add("down $qy%")
+            }
         }.joinToString(", ")
         return "$stickTitle, $roleLabel, $deflection"
     }
@@ -273,8 +277,10 @@ fun VisualGameControllerPanel(
     val subtitleText = when {
         connectedGamepads.isNotEmpty() ->
             "Connected: ${connectedGamepads.joinToString(", ")} · Tap any button to bind"
+
         !config.gamepadEnabled ->
             "Controller disabled above · Tap any button to pre-configure SL bindings"
+
         else ->
             "Tap any physical button below to assign jumping, camera, or movement"
     }
@@ -304,7 +310,9 @@ fun VisualGameControllerPanel(
                     },
                     leadingIcon = if (isSelected) {
                         { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                    } else null,
+                    } else {
+                        null
+                    },
                     label = { Text(preset.label) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -1052,8 +1060,11 @@ fun AssignGamepadButtonDialog(
     var categoryFilter by remember { mutableStateOf<ActionCategory?>(null) }
 
     val filteredActions = remember(categoryFilter) {
-        if (categoryFilter == null) WorldAction.entries
-        else WorldAction.entries.filter { it.category == categoryFilter }
+        if (categoryFilter == null) {
+            WorldAction.entries
+        } else {
+            WorldAction.entries.filter { it.category == categoryFilter }
+        }
     }
 
     AlertDialog(
@@ -1229,7 +1240,13 @@ fun VisualGamepadButtonPickerGrid(
                         onClick = { onPickButtonCode(code) },
                         selected = isCurrent || isPressed,
                         role = Role.RadioButton,
-                        accent = if (isPressed) cs.primary else if (owner != null && owner != action) cs.tertiary else cs.secondary,
+                        accent = if (isPressed) {
+                            cs.primary
+                        } else if (owner != null && owner != action) {
+                            cs.tertiary
+                        } else {
+                            cs.secondary
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)

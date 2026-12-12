@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.theme
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Exhaustive JVM contract tests for Linkpoint's semantic look token architecture:
@@ -28,8 +28,7 @@ class LookTokenAndControlContractTest {
         error("Could not locate app module from ${File(".").absolutePath}")
     }
 
-    private fun readAppSource(relPath: String): String =
-        File(resolveAppDir(), relPath).readText()
+    private fun readAppSource(relPath: String): String = File(resolveAppDir(), relPath).readText()
 
     @Test
     fun all21LayoutPacksProvideValidSemanticLookTokensMatchingCanonicalDefinitions() {

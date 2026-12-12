@@ -26,8 +26,7 @@ class ShellErgonomicsAndA11yContractTest {
         return File(".")
     }
 
-    private fun uiFile(name: String): String =
-        File(repoRoot(), "app/src/main/kotlin/app/linkpoint/viewer/ui/$name").readText()
+    private fun uiFile(name: String): String = File(repoRoot(), "app/src/main/kotlin/app/linkpoint/viewer/ui/$name").readText()
 
     private fun sliceFunction(
         src: String,
@@ -148,7 +147,7 @@ class ShellErgonomicsAndA11yContractTest {
                                 timestampMs = 5L,
                             ),
                         )
-                ),
+                    ),
             )
         assertEquals(2, tracker.update(updatedLocal, updatedGroup, Tab.WORLD))
 

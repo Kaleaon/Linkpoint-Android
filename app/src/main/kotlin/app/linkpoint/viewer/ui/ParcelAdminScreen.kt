@@ -242,8 +242,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
         ThemedToolPanel(
             title = p?.name?.ifBlank { "Parcel Admin" } ?: "Land & Parcel",
             subtitle =
-                "Region: ${region?.name ?: "—"} · ${p?.areaSqm ?: 0} m² · " +
-                    "Prims ${p?.totalPrims ?: "—"}/${p?.maxPrims ?: "—"}",
+            "Region: ${region?.name ?: "—"} · ${p?.areaSqm ?: 0} m² · " +
+                "Prims ${p?.totalPrims ?: "—"}/${p?.maxPrims ?: "—"}",
             modifier = Modifier.fillMaxSize().widthIn(max = 760.dp).testTag("parcel_admin_screen"),
         ) {
             if (p == null) {
@@ -258,10 +258,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
             Row(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ThemedHudChip(
@@ -344,15 +344,15 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             color = cs.surfaceContainerLow,
                             border = BorderStroke(1.dp, cs.outlineVariant),
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .testTag("parcel_prim_usage_card"),
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("parcel_prim_usage_card"),
                         ) {
                             Column(
                                 modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Row(
@@ -362,11 +362,11 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 ) {
                                     Text(
                                         text =
-                                            stringResource(
-                                                R.string.parcel_prim_usage_label,
-                                                p.totalPrims?.toString() ?: "—",
-                                                p.maxPrims?.toString() ?: "—",
-                                            ),
+                                        stringResource(
+                                            R.string.parcel_prim_usage_label,
+                                            p.totalPrims?.toString() ?: "—",
+                                            p.maxPrims?.toString() ?: "—",
+                                        ),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         color = cs.onSurface,
@@ -380,10 +380,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 LinearProgressIndicator(
                                     progress = { primFraction },
                                     modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .height(8.dp)
-                                            .testTag("parcel_prim_usage_meter"),
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .testTag("parcel_prim_usage_meter"),
                                     color = if (primFraction >= 0.90f) cs.error else cs.primary,
                                     trackColor = cs.surfaceContainerHighest,
                                 )
@@ -396,7 +396,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 audioState.music == StreamStatus.PLAYING ||
                                     audioState.music == StreamStatus.PREPARING ||
                                     !audioState.activeMusicUrl.isNullOrBlank()
-                            )
+                                )
                         val streamDisplayName =
                             audioState.musicMeta.nowPlaying?.takeIf { it.isNotBlank() }
                                 ?: audioState.musicMeta.station?.takeIf { it.isNotBlank() }
@@ -408,15 +408,15 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             color = cs.surfaceContainerLow,
                             border = BorderStroke(1.dp, cs.outlineVariant),
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .testTag("parcel_audio_stream_card"),
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("parcel_audio_stream_card"),
                         ) {
                             Column(
                                 modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Row(
@@ -456,17 +456,17 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                             }
                                         },
                                         modifier =
-                                            Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("parcel_audio_play_stop"),
+                                        Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("parcel_audio_play_stop"),
                                     ) {
                                         Icon(
                                             imageVector =
-                                                if (isMusicActive) {
-                                                    Icons.Filled.Stop
-                                                } else {
-                                                    Icons.Filled.PlayArrow
-                                                },
+                                            if (isMusicActive) {
+                                                Icons.Filled.Stop
+                                            } else {
+                                                Icons.Filled.PlayArrow
+                                            },
                                             contentDescription = null,
                                         )
                                         Spacer(Modifier.width(4.dp))
@@ -524,10 +524,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             label = { Text(stringResource(R.string.settings_parcel_admin_parcel_name)) },
                             singleLine = true,
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .worldTextInputFocus(host.worldInput)
-                                    .testTag("parcel_name_input"),
+                            Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("parcel_name_input"),
                         )
                         ThemedTextField(
                             value = description,
@@ -536,9 +536,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             label = { Text(stringResource(R.string.settings_parcel_admin_description)) },
                             minLines = 2,
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .worldTextInputFocus(host.worldInput),
+                            Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput),
                         )
                         ThemedTextField(
                             value = musicUrl,
@@ -547,9 +547,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             label = { Text(stringResource(R.string.settings_parcel_admin_parcel_music_stream_url)) },
                             singleLine = true,
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .worldTextInputFocus(host.worldInput),
+                            Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput),
                         )
                         ThemedTextField(
                             value = mediaUrl,
@@ -558,19 +558,19 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             label = { Text(stringResource(R.string.settings_parcel_admin_parcel_media_url)) },
                             singleLine = true,
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .worldTextInputFocus(host.worldInput),
+                            Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput),
                         )
                         ThemedButton(
                             onClick = { saveParcelProperties(R.string.settings_parcel_admin_saved_confirmed) },
                             enabled = canManage && !saving,
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(
-                                        minHeight = 48.dp,
-                                    ).testTag("parcel_save_general"),
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(
+                                    minHeight = 48.dp,
+                                ).testTag("parcel_save_general"),
                         ) {
                             Text(stringResource(R.string.settings_parcel_admin_save_parcel_changes))
                         }
@@ -610,11 +610,11 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             onClick = { saveParcelProperties(R.string.settings_parcel_admin_permissions_confirmed) },
                             enabled = canManage && !saving,
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(
-                                        minHeight = 48.dp,
-                                    ).testTag("parcel_save_flags"),
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(
+                                    minHeight = 48.dp,
+                                ).testTag("parcel_save_flags"),
                         ) {
                             Text(stringResource(R.string.settings_parcel_admin_apply_permissions))
                         }
@@ -637,11 +637,11 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             supportingText = residentSearchError?.let { err -> { Text(err) } },
                             singleLine = true,
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .worldTextInputFocus(host.worldInput)
-                                    .linkpointFieldError(residentSearchError)
-                                    .testTag("parcel_resident_search_input"),
+                            Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput)
+                                .linkpointFieldError(residentSearchError)
+                                .testTag("parcel_resident_search_input"),
                         )
                         val suggestions =
                             remember(
@@ -690,7 +690,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                                 (
                                                     allowedList +
                                                         ParcelAccessEntry(suggestion.agentId, name = suggestion.name)
-                                                ).distinctBy { it.agentId },
+                                                    ).distinctBy { it.agentId },
                                             )
                                         ) {
                                             selectedResident = null
@@ -711,7 +711,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                                 (
                                                     bannedList +
                                                         ParcelAccessEntry(suggestion.agentId, name = suggestion.name)
-                                                ).distinctBy { it.agentId },
+                                                    ).distinctBy { it.agentId },
                                             )
                                         ) {
                                             selectedResident = null
@@ -744,9 +744,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             },
                             variant = ThemedButtonVariant.TEXT,
                             modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("parcel_resident_uuid_fallback"),
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("parcel_resident_uuid_fallback"),
                         ) {
                             Text(
                                 stringResource(
@@ -774,11 +774,11 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 supportingText = addUuidError?.let { err -> { Text(err) } },
                                 singleLine = true,
                                 modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .worldTextInputFocus(host.worldInput)
-                                        .linkpointFieldError(addUuidError)
-                                        .testTag("parcel_resident_uuid_input"),
+                                Modifier
+                                    .fillMaxWidth()
+                                    .worldTextInputFocus(host.worldInput)
+                                    .linkpointFieldError(addUuidError)
+                                    .testTag("parcel_resident_uuid_input"),
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -790,13 +790,13 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                             selectedResident = selectedResident,
                                             showUuidFallback = showUuidFallback,
                                             uuidText =
-                                                if (addUuidText.isNotBlank()) {
-                                                    addUuidText
-                                                } else {
-                                                    fallbackQueryUuid
-                                                        ?.toString()
-                                                        .orEmpty()
-                                                },
+                                            if (addUuidText.isNotBlank()) {
+                                                addUuidText
+                                            } else {
+                                                fallbackQueryUuid
+                                                    ?.toString()
+                                                    .orEmpty()
+                                            },
                                         )
                                     residentSearchError = validation.searchError
                                     addUuidError = validation.uuidError
@@ -807,7 +807,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                                 (
                                                     allowedList +
                                                         ParcelAccessEntry(uid, name = selectedResident?.name.orEmpty())
-                                                ).distinctBy { it.agentId },
+                                                    ).distinctBy { it.agentId },
                                             )
                                         ) {
                                             addUuidText = ""
@@ -830,13 +830,13 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                             selectedResident = selectedResident,
                                             showUuidFallback = showUuidFallback,
                                             uuidText =
-                                                if (addUuidText.isNotBlank()) {
-                                                    addUuidText
-                                                } else {
-                                                    fallbackQueryUuid
-                                                        ?.toString()
-                                                        .orEmpty()
-                                                },
+                                            if (addUuidText.isNotBlank()) {
+                                                addUuidText
+                                            } else {
+                                                fallbackQueryUuid
+                                                    ?.toString()
+                                                    .orEmpty()
+                                            },
                                         )
                                     residentSearchError = validation.searchError
                                     addUuidError = validation.uuidError
@@ -847,7 +847,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                                 (
                                                     bannedList +
                                                         ParcelAccessEntry(uid, name = selectedResident?.name.orEmpty())
-                                                ).distinctBy { it.agentId },
+                                                    ).distinctBy { it.agentId },
                                             )
                                         ) {
                                             addUuidText = ""
@@ -923,22 +923,22 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 onClick = { pendingReturnType = 8L },
                                 enabled = canManage,
                                 modifier =
-                                    Modifier
-                                        .weight(
-                                            1f,
-                                        ).defaultMinSize(minHeight = 48.dp)
-                                        .testTag("parcel_return_others"),
+                                Modifier
+                                    .weight(
+                                        1f,
+                                    ).defaultMinSize(minHeight = 48.dp)
+                                    .testTag("parcel_return_others"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) { Text(stringResource(R.string.settings_parcel_admin_return_others)) }
                             ThemedButton(
                                 onClick = { pendingReturnType = 4L },
                                 enabled = canManage,
                                 modifier =
-                                    Modifier
-                                        .weight(
-                                            1f,
-                                        ).defaultMinSize(minHeight = 48.dp)
-                                        .testTag("parcel_return_group"),
+                                Modifier
+                                    .weight(
+                                        1f,
+                                    ).defaultMinSize(minHeight = 48.dp)
+                                    .testTag("parcel_return_group"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) { Text(stringResource(R.string.settings_parcel_admin_return_group)) }
                         }
@@ -953,10 +953,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         )
                         Row(
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .selectableGroup(),
+                            Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             for (act in TerraformAction.entries) {
@@ -1008,11 +1008,11 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             },
                             enabled = canManage,
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(
-                                        minHeight = 48.dp,
-                                    ).testTag("parcel_terraform_apply"),
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(
+                                    minHeight = 48.dp,
+                                ).testTag("parcel_terraform_apply"),
                         ) {
                             Text(stringResource(R.string.settings_parcel_admin_apply_brush_here, terraformAction.label))
                         }
@@ -1035,29 +1035,29 @@ fun ParcelAdminScreen(host: ViewerHost) {
         val isOthers = returnTypeToConfirm == 8L
         ConfirmDestructiveDialog(
             title =
-                stringResource(
-                    if (isOthers) {
-                        R.string.settings_parcel_admin_confirm_return_others_title
-                    } else {
-                        R.string.settings_parcel_admin_confirm_return_group_title
-                    },
-                ),
+            stringResource(
+                if (isOthers) {
+                    R.string.settings_parcel_admin_confirm_return_others_title
+                } else {
+                    R.string.settings_parcel_admin_confirm_return_group_title
+                },
+            ),
             message =
-                stringResource(
-                    if (isOthers) {
-                        R.string.settings_parcel_admin_confirm_return_others_message
-                    } else {
-                        R.string.settings_parcel_admin_confirm_return_group_message
-                    },
-                ),
+            stringResource(
+                if (isOthers) {
+                    R.string.settings_parcel_admin_confirm_return_others_message
+                } else {
+                    R.string.settings_parcel_admin_confirm_return_group_message
+                },
+            ),
             confirmLabel =
-                stringResource(
-                    if (isOthers) {
-                        R.string.settings_parcel_admin_return_others
-                    } else {
-                        R.string.settings_parcel_admin_return_group
-                    },
-                ),
+            stringResource(
+                if (isOthers) {
+                    R.string.settings_parcel_admin_return_others
+                } else {
+                    R.string.settings_parcel_admin_return_group
+                },
+            ),
             onConfirm = {
                 pendingReturnType = null
                 if (host.session.returnParcelObjects(returnTypeToConfirm)) {

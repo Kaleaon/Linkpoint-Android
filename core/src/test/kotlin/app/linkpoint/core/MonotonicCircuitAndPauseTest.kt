@@ -3,6 +3,9 @@ package app.linkpoint.core
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import kotlinx.coroutines.*
+import org.junit.Assert.*
+import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -11,9 +14,6 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
-import kotlinx.coroutines.*
-import org.junit.Assert.*
-import org.junit.Test
 
 /**
  * Tests for monotonic-clock Circuit keepalive probing, wall-clock jump immunity,
@@ -360,10 +360,14 @@ class MonotonicCircuitAndPauseTest {
         circuit.start()
         try {
             // Reach full timeout (3 unanswered pings at 10s, 15s, 20s -> timeout at 25s).
-            fakeMono.set(11_000L); receiveMatching(peer, Msg.StartPingCheck)
-            fakeMono.set(16_000L); receiveMatching(peer, Msg.StartPingCheck)
-            fakeMono.set(21_000L); receiveMatching(peer, Msg.StartPingCheck)
-            fakeMono.set(26_000L); eventually { timeouts.get().takeIf { it == 1 } }
+            fakeMono.set(11_000L)
+            receiveMatching(peer, Msg.StartPingCheck)
+            fakeMono.set(16_000L)
+            receiveMatching(peer, Msg.StartPingCheck)
+            fakeMono.set(21_000L)
+            receiveMatching(peer, Msg.StartPingCheck)
+            fakeMono.set(26_000L)
+            eventually { timeouts.get().takeIf { it == 1 } }
             assertTrue(circuit.isTimedOut)
 
             // Rebind resets timeout flag and ping failure counters, and does NOT falsify lastReceivedAt.

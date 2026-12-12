@@ -828,13 +828,9 @@ class AccessibleControlsTest {
                         }
                     } else {
                         when (ch) {
-                            '"' -> {
-                                inStr = true
-                            }
+                            '"' -> inStr = true
 
-                            '(' -> {
-                                depth++
-                            }
+                            '(' -> depth++
 
                             ')' -> {
                                 depth--

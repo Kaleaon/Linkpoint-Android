@@ -6,8 +6,6 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.sim.LocalGridServer
-import java.io.File
-import java.nio.file.Files
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +16,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 
 class WorldChatBarTest {
 

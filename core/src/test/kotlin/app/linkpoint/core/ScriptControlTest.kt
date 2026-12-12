@@ -12,9 +12,6 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +23,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
 
 /**
  * Script control capture wire protocol (`ScriptControlChange` Low 193, `ForceScriptControlRelease`
@@ -42,8 +42,7 @@ class ScriptControlTest {
         return w.toByteArray()
     }
 
-    private fun agentUpdateFlags(body: ByteArray): Long =
-        ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
+    private fun agentUpdateFlags(body: ByteArray): Long = ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
 
     // ---- wire protocol & template vectors -------------------------------------------------------
 

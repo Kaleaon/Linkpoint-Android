@@ -87,7 +87,8 @@ enum class BakedTextureLayer(
         contributingWearables = listOf(WearableType.HAIR, WearableType.ALPHA),
         textureSlots = listOf(AvatarTextureSlots.HAIR, 24),
         baseRgba = intArrayOf(96, 72, 52, 255),
-    );
+    ),
+    ;
 
     companion object {
         fun fromBakeIndex(index: Int): BakedTextureLayer? = entries.firstOrNull { it.bakeIndex == index }
@@ -142,6 +143,7 @@ object WearableAssetParser {
                     }
                     permissionsBlock = block.toString()
                 }
+
                 line.startsWith("sale_info") -> {
                     val block = StringBuilder(line)
                     i++
@@ -159,10 +161,12 @@ object WearableAssetParser {
                     }
                     saleInfoBlock = block.toString()
                 }
+
                 line.startsWith("type ") -> {
                     typeCode = line.substringAfter("type ").trim().toIntOrNull() ?: -1
                     i++
                 }
+
                 line.startsWith("parameters ") -> {
                     val count = line.substringAfter("parameters ").trim().toIntOrNull() ?: 0
                     i++
@@ -178,6 +182,7 @@ object WearableAssetParser {
                         read++
                     }
                 }
+
                 line.startsWith("textures ") -> {
                     val count = line.substringAfter("textures ").trim().toIntOrNull() ?: 0
                     i++
@@ -195,6 +200,7 @@ object WearableAssetParser {
                         read++
                     }
                 }
+
                 else -> i++
             }
         }
@@ -433,18 +439,27 @@ object AvatarLayerCompositor {
                 when (sc) {
                     1 -> {
                         val g = sData[sIdx].toInt() and 0xFF
-                        sr = g; sg = g; sb = g; sa = 255
+                        sr = g
+                        sg = g
+                        sb = g
+                        sa = 255
                     }
+
                     2 -> {
                         val g = sData[sIdx].toInt() and 0xFF
-                        sr = g; sg = g; sb = g; sa = sData[sIdx + 1].toInt() and 0xFF
+                        sr = g
+                        sg = g
+                        sb = g
+                        sa = sData[sIdx + 1].toInt() and 0xFF
                     }
+
                     3 -> {
                         sr = sData[sIdx].toInt() and 0xFF
                         sg = sData[sIdx + 1].toInt() and 0xFF
                         sb = sData[sIdx + 2].toInt() and 0xFF
                         sa = 255
                     }
+
                     else -> {
                         sr = sData[sIdx].toInt() and 0xFF
                         sg = sData[sIdx + 1].toInt() and 0xFF

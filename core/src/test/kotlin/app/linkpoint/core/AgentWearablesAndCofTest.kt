@@ -21,13 +21,6 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +33,13 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class AgentWearablesAndCofTest {
 
@@ -67,6 +67,7 @@ class AgentWearablesAndCofTest {
         )
         val appearancePackets = CopyOnWriteArrayList<CapturedAppearance>()
         val cachedTextureRequests = CopyOnWriteArrayList<Pair<Int, List<Pair<UUID, Int>>>>()
+
         @Volatile var running = true
         private var seq = 0
         private var client: java.net.SocketAddress? = null
@@ -102,24 +103,31 @@ class AgentWearablesAndCofTest {
                             zero = true,
                         )
                     }
+
                     Msg.AgentWearablesUpdate -> {
                         val parsed = Messages.parse(Msg.AgentWearablesUpdate, p.body) as Incoming.AgentWearablesUpdate
                         wearablesUpdates += parsed
                     }
+
                     Msg.AgentIsNowWearing -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val n = r.u8()
                         nowWearing += List(n) { r.uuid() to r.u8() }
                     }
+
                     Msg.RezSingleAttachmentFromInv -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         rezzedAttachments += r.uuid()
                     }
+
                     Msg.RezMultipleAttachmentsFromInv -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid() // AgentID, SessionID
+                        r.uuid()
+                        r.uuid() // AgentID, SessionID
                         r.uuid() // CompoundMsgID
                         r.u8() // TotalObjects
                         r.bool() // FirstDetachAll
@@ -128,18 +136,25 @@ class AgentWearablesAndCofTest {
                             rezzedAttachments += r.uuid() // ItemID
                             r.uuid() // OwnerID
                             r.u8() // AttachmentPt
-                            r.u32(); r.u32(); r.u32(); r.u32() // Flags & masks
-                            r.str1(); r.str1() // Name, Description
+                            r.u32()
+                            r.u32()
+                            r.u32()
+                            r.u32() // Flags & masks
+                            r.str1()
+                            r.str1() // Name, Description
                         }
                     }
+
                     Msg.DetachAttachmentIntoInv -> {
                         val r = WireReader(p.body)
                         r.uuid()
                         detachedAttachments += r.uuid()
                     }
+
                     Msg.LinkInventoryItem -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val callbackId = r.u32()
                         val folderId = r.uuid()
                         val transactionId = r.uuid()
@@ -188,15 +203,19 @@ class AgentWearablesAndCofTest {
                             )
                         }
                     }
+
                     Msg.RemoveInventoryItem -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val count = r.u8()
                         repeat(count) { removedItems += r.uuid() }
                     }
+
                     Msg.AgentSetAppearance -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val serial = r.u32()
                         val sz = r.vec3()
                         val wdCount = r.u8()
@@ -214,14 +233,17 @@ class AgentWearablesAndCofTest {
                             visualParams = vp,
                         )
                     }
+
                     Msg.AgentCachedTexture -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val serial = r.s32()
                         val count = r.u8()
                         val entries = List(count) { r.uuid() to r.u8() }
                         cachedTextureRequests += serial to entries
                     }
+
                     Msg.LogoutRequest -> {
                         send(
                             Outgoing(
@@ -233,7 +255,10 @@ class AgentWearablesAndCofTest {
                     }
                 }
             }
-        }.apply { isDaemon = true; start() }
+        }.apply {
+            isDaemon = true
+            start()
+        }
 
         fun inject(m: Outgoing) = send(m)
 
@@ -704,8 +729,7 @@ class AgentWearablesAndCofTest {
         val fakeAisBase = "https://sim.example.test/ais"
 
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -903,8 +927,7 @@ class AgentWearablesAndCofTest {
         val fetchCalls = AtomicInteger(0)
 
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -979,8 +1002,7 @@ class AgentWearablesAndCofTest {
         val pants = InventoryItem(UUID.randomUUID(), rootId, "AIS Echo Pants", 5, 18, "", UUID.randomUUID(), flags = WearableType.PANTS.code)
 
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,

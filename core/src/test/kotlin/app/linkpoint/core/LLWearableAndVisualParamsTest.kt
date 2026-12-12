@@ -111,10 +111,10 @@ class LLWearableAndVisualParamsTest {
                 description = "Read-only wearable",
                 wearableType = WearableType.JACKET,
                 permissions =
-                    LLWearablePermissions(
-                        baseMask = LLWearablePermissions.PERM_COPY or LLWearablePermissions.PERM_TRANSFER,
-                        ownerMask = LLWearablePermissions.PERM_COPY,
-                    ),
+                LLWearablePermissions(
+                    baseMask = LLWearablePermissions.PERM_COPY or LLWearablePermissions.PERM_TRANSFER,
+                    ownerMask = LLWearablePermissions.PERM_COPY,
+                ),
                 saleInfo = LLWearableSaleInfo(saleType = "not", salePrice = 0),
                 parameters = mapOf(800 to 0.75f),
                 textures = mapOf(5 to UUID.fromString("11111111-1111-4111-8111-111111111111")),

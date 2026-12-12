@@ -204,10 +204,10 @@ fun PhototoolsDrawer(
     ) {
         Column(
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 440.dp)
-                    .verticalScroll(rememberScrollState()),
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 440.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             val capabilityLabel =
@@ -240,21 +240,21 @@ fun PhototoolsDrawer(
             Surface(
                 shape = RoundedCornerShape(50),
                 color =
-                    if (offscreenPostEnabled) {
-                        cs.primaryContainer.copy(alpha = 0.18f)
-                    } else {
-                        cs.surfaceVariant.copy(alpha = 0.7f)
-                    },
+                if (offscreenPostEnabled) {
+                    cs.primaryContainer.copy(alpha = 0.18f)
+                } else {
+                    cs.surfaceVariant.copy(alpha = 0.7f)
+                },
                 border =
-                    BorderStroke(
-                        width = 1.dp,
-                        color =
-                            if (offscreenPostEnabled) {
-                                cs.primaryContainer.copy(alpha = 0.55f)
-                            } else {
-                                cs.outlineVariant
-                            },
-                    ),
+                BorderStroke(
+                    width = 1.dp,
+                    color =
+                    if (offscreenPostEnabled) {
+                        cs.primaryContainer.copy(alpha = 0.55f)
+                    } else {
+                        cs.outlineVariant
+                    },
+                ),
                 modifier = Modifier.testTag("phototools_backend_capability_chip"),
             ) {
                 Text(
@@ -277,9 +277,9 @@ fun PhototoolsDrawer(
             }
             Row(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
@@ -315,9 +315,9 @@ fun PhototoolsDrawer(
             ) {
                 ThemedHudChip(
                     label =
-                        stringResource(
-                            if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
-                        ),
+                    stringResource(
+                        if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
+                    ),
                     icon = Icons.Filled.CameraAlt,
                     active = true,
                     onClick = { if (!capturing) onCapture2d() },
@@ -325,13 +325,13 @@ fun PhototoolsDrawer(
                 )
                 ThemedHudChip(
                     label =
-                        stringResource(
-                            if (capturing) {
-                                R.string.phototools_action_stitching
-                            } else {
-                                R.string.phototools_action_360_pano
-                            },
-                        ),
+                    stringResource(
+                        if (capturing) {
+                            R.string.phototools_action_stitching
+                        } else {
+                            R.string.phototools_action_360_pano
+                        },
+                    ),
                     icon = Icons.Filled.PanoramaPhotosphere,
                     active = true,
                     accent = cs.tertiary,
@@ -345,13 +345,13 @@ fun PhototoolsDrawer(
             ) {
                 ThemedHudChip(
                     label =
-                        stringResource(
-                            if (capturing) {
-                                R.string.snapshot_preview_capturing
-                            } else {
-                                R.string.phototools_action_upload_sl
-                            },
-                        ),
+                    stringResource(
+                        if (capturing) {
+                            R.string.snapshot_preview_capturing
+                        } else {
+                            R.string.phototools_action_upload_sl
+                        },
+                    ),
                     icon = Icons.Filled.CloudUpload,
                     onClick = { if (!capturing) onUploadSnapshotToSl() },
                     modifier = Modifier.weight(1f).testTag("phototools_upload_sl"),
@@ -375,13 +375,13 @@ fun PhototoolsDrawer(
                 ThemedSectionTitle("EEP Sky & Lighting")
                 ThemedHudChip(
                     label =
-                        stringResource(
-                            if (envLockedByRlva) {
-                                R.string.phototools_action_locked_rlva
-                            } else {
-                                R.string.phototools_action_full_eep_studio
-                            },
-                        ),
+                    stringResource(
+                        if (envLockedByRlva) {
+                            R.string.phototools_action_locked_rlva
+                        } else {
+                            R.string.phototools_action_full_eep_studio
+                        },
+                    ),
                     icon = Icons.Filled.Tune,
                     enabled = !envLockedByRlva,
                     onClick = { if (!envLockedByRlva) onOpenEepEditor() },
@@ -398,10 +398,10 @@ fun PhototoolsDrawer(
             }
             Row(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (preset in listOf("Region", "Midday", "Golden Hour", "Sunset", "Midnight")) {
@@ -479,9 +479,9 @@ fun PhototoolsDrawer(
                 onClick = { host.setAuroraSkyForcePreview(!auroraSettings.skyAuroraForcePreview) },
                 label = { Text(stringResource(R.string.world_phototools_force_sky_aurora_preview)) },
                 modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("phototools_aurora_preview"),
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("phototools_aurora_preview"),
             )
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_phototools_god_rays),
@@ -534,9 +534,9 @@ fun PhototoolsDrawer(
                     contentColor = cs.onSurfaceVariant,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .testTag("phototools_gles_notice"),
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("phototools_gles_notice"),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -569,10 +569,10 @@ fun PhototoolsDrawer(
             }
             Row(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (preset in WeatherPreset.entries) {
@@ -661,17 +661,17 @@ fun PhototoolsDrawer(
             }
             Column(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .alpha(if (offscreenPostEnabled) 1f else 0.55f),
+                Modifier
+                    .fillMaxWidth()
+                    .alpha(if (offscreenPostEnabled) 1f else 0.55f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (filter in PhotoLookFilter.entries) {
@@ -686,10 +686,10 @@ fun PhototoolsDrawer(
                 }
                 Row(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (tm in ToneMapperCurve.entries) {
@@ -767,10 +767,10 @@ fun PhototoolsDrawer(
             )
             Row(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (backdrop in StudioBackdropMode.entries) {
@@ -789,10 +789,10 @@ fun PhototoolsDrawer(
 
                 Row(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (m in CameraMode.entries) {
@@ -913,7 +913,7 @@ fun PhototoolsDrawer(
 
 private fun formatSignedDegrees(value: Float): String {
     val rounded = value.roundToInt()
-    return if (rounded > 0) "+${rounded}°" else "${rounded}°"
+    return if (rounded > 0) "+$rounded°" else "$rounded°"
 }
 
 internal fun buildPhototoolsSky(
@@ -967,57 +967,53 @@ internal fun buildPhototoolsSky(
     )
 }
 
-private fun middaySky(): Sky =
-    buildPhototoolsSky(
-        base = Env.DEFAULT_SKY,
-        azimuthDeg = 20.0,
-        elevationDeg = 76.0,
-        sunlight = doubleArrayOf(0.95, 0.96, 1.0),
-        ambient = doubleArrayOf(0.32, 0.34, 0.38),
-        blueHorizon = doubleArrayOf(0.45, 0.56, 0.78),
-        blueDensity = doubleArrayOf(0.22, 0.48, 0.84),
-        hazeHorizon = 0.14,
-        starBrightness = 0.0,
-    )
+private fun middaySky(): Sky = buildPhototoolsSky(
+    base = Env.DEFAULT_SKY,
+    azimuthDeg = 20.0,
+    elevationDeg = 76.0,
+    sunlight = doubleArrayOf(0.95, 0.96, 1.0),
+    ambient = doubleArrayOf(0.32, 0.34, 0.38),
+    blueHorizon = doubleArrayOf(0.45, 0.56, 0.78),
+    blueDensity = doubleArrayOf(0.22, 0.48, 0.84),
+    hazeHorizon = 0.14,
+    starBrightness = 0.0,
+)
 
-private fun goldenHourSky(): Sky =
-    buildPhototoolsSky(
-        base = Env.DEFAULT_SKY,
-        azimuthDeg = 245.0,
-        elevationDeg = 18.0,
-        sunlight = doubleArrayOf(1.0, 0.72, 0.42),
-        ambient = doubleArrayOf(0.28, 0.22, 0.20),
-        blueHorizon = doubleArrayOf(0.88, 0.55, 0.34),
-        blueDensity = doubleArrayOf(0.32, 0.42, 0.64),
-        hazeHorizon = 0.34,
-        starBrightness = 20.0,
-    )
+private fun goldenHourSky(): Sky = buildPhototoolsSky(
+    base = Env.DEFAULT_SKY,
+    azimuthDeg = 245.0,
+    elevationDeg = 18.0,
+    sunlight = doubleArrayOf(1.0, 0.72, 0.42),
+    ambient = doubleArrayOf(0.28, 0.22, 0.20),
+    blueHorizon = doubleArrayOf(0.88, 0.55, 0.34),
+    blueDensity = doubleArrayOf(0.32, 0.42, 0.64),
+    hazeHorizon = 0.34,
+    starBrightness = 20.0,
+)
 
-private fun sunsetSky(): Sky =
-    buildPhototoolsSky(
-        base = Env.DEFAULT_SKY,
-        azimuthDeg = 265.0,
-        elevationDeg = 6.0,
-        sunlight = doubleArrayOf(0.98, 0.44, 0.24),
-        ambient = doubleArrayOf(0.22, 0.16, 0.22),
-        blueHorizon = doubleArrayOf(0.84, 0.34, 0.28),
-        blueDensity = doubleArrayOf(0.22, 0.24, 0.48),
-        hazeHorizon = 0.46,
-        starBrightness = 120.0,
-    )
+private fun sunsetSky(): Sky = buildPhototoolsSky(
+    base = Env.DEFAULT_SKY,
+    azimuthDeg = 265.0,
+    elevationDeg = 6.0,
+    sunlight = doubleArrayOf(0.98, 0.44, 0.24),
+    ambient = doubleArrayOf(0.22, 0.16, 0.22),
+    blueHorizon = doubleArrayOf(0.84, 0.34, 0.28),
+    blueDensity = doubleArrayOf(0.22, 0.24, 0.48),
+    hazeHorizon = 0.46,
+    starBrightness = 120.0,
+)
 
-private fun midnightSky(): Sky =
-    buildPhototoolsSky(
-        base = Env.DEFAULT_SKY,
-        azimuthDeg = 180.0,
-        elevationDeg = -28.0,
-        sunlight = doubleArrayOf(0.08, 0.10, 0.16),
-        ambient = doubleArrayOf(0.08, 0.10, 0.16),
-        blueHorizon = doubleArrayOf(0.06, 0.09, 0.18),
-        blueDensity = doubleArrayOf(0.04, 0.07, 0.16),
-        hazeHorizon = 0.20,
-        starBrightness = 500.0,
-    )
+private fun midnightSky(): Sky = buildPhototoolsSky(
+    base = Env.DEFAULT_SKY,
+    azimuthDeg = 180.0,
+    elevationDeg = -28.0,
+    sunlight = doubleArrayOf(0.08, 0.10, 0.16),
+    ambient = doubleArrayOf(0.08, 0.10, 0.16),
+    blueHorizon = doubleArrayOf(0.06, 0.09, 0.18),
+    blueDensity = doubleArrayOf(0.04, 0.07, 0.16),
+    hazeHorizon = 0.20,
+    starBrightness = 500.0,
+)
 
 internal fun canOpenEepEditor(
     rlvaEnabled: Boolean,

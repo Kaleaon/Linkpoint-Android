@@ -4,7 +4,7 @@ Linkpoint-Android verifies every pull request and publishes releases automatical
 
 ## Continuous integration (`.github/workflows/ci.yml`)
 
-Every `pull_request` (and manual `workflow_dispatch`) delegates to `.github/workflows/reusable-verify.yml`, running three parallel isolated read-only jobs with per-PR concurrency cancellation. Each job first checks changed files against the PR base: if a pull request touches only `**.md` or `docs/**`, JDK, Android SDK, and Gradle steps are skipped so all required branch-protection checks still conclude with `success` immediately.
+Every `pull_request`, `merge_group` (GitHub Merge Queue), and manual `workflow_dispatch` delegates to `.github/workflows/reusable-verify.yml`, running three parallel isolated read-only jobs with per-PR concurrency cancellation. Each job first checks changed files against the PR base: if a pull request touches only `**.md` or `docs/**`, JDK, Android SDK, and Gradle steps are skipped so all required branch-protection checks still conclude with `success` immediately.
 
 1. **Core & MockGrid JVM Tests** (`verify / Core & MockGrid JVM Tests`) — runs purely on JDK 21 without setting up the Android SDK by skipping `:app` in `settings.gradle.kts` (`-Plinkpoint.jvmOnly=true`): ratcheted `spotlessCheck`, `./gradlew :core:test :mockgrid:classes -Plinkpoint.jvmOnly=true --dependency-verification=strict --continue --build-cache --no-daemon`, and `:mockgrid:runOar` archive verification
 2. **Android App Unit Tests & Lint** (`verify / Android App Unit Tests & Lint`) — compiles and checks Filament `.filamat` freshness, then runs `./gradlew :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:lintDebug --dependency-verification=strict --continue --build-cache --no-daemon`
@@ -12,20 +12,20 @@ Every `pull_request` (and manual `workflow_dispatch`) delegates to `.github/work
 
 Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `$ANDROID_HOME/platforms/android-37.0` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5` (using targeted non-recursive ownership on `platforms/android-37.0`, `build-tools/37.0.0`, and `licenses`, re-accepting SDK licenses on every run while skipping `sdkmanager` package downloads on cache hits). On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
-To enable the matching local pre-commit and pre-push guardrails in your clone:
+The `:installGitHooks` task runs automatically on the first local Gradle build (`:app:preBuild`, `:core:compileKotlin`, `:mockgrid:compileKotlin`) whenever `.git` is present and `CI` is unset, configuring `core.hooksPath = .githooks` and ensuring `gradlew` and `.githooks/*` (local pre-commit and pre-push guardrails) are executable. You can also run it manually:
 
 ```sh
 ./gradlew installGitHooks   # or: git config core.hooksPath .githooks
 ```
 
-## Branch protection ruleset (`.github/rulesets/main-protection.json`)
+## Branch protection ruleset (`.github/rulesets/main-protection.json`) & Merge Queue
 
 Server-side protection for `refs/heads/main` is defined declaratively in `.github/rulesets/main-protection.json` and complements the local `.githooks/pre-push` hook:
 
 - **No direct pushes, force pushes, or deletion** on `refs/heads/main`, enforced for all contributors including repository administrators (`bypass_actors: []`).
 - **Pull requests required** before merging to `main`.
 - **Strict up-to-date branch checks** (`strict_required_status_checks_policy: true`) so PRs must include the latest `main` commit before merging.
-- **Required status checks** (all from GitHub Actions):
+- **Required status checks** (all from GitHub Actions, each triggered on both `pull_request` and `merge_group` so GitHub Merge Queue can also be enabled on `refs/heads/main`):
   - `verify / Core & MockGrid JVM Tests` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
   - `verify / Android App Unit Tests & Lint` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
   - `verify / Android App Debug & Release APKs` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
@@ -37,6 +37,12 @@ Repository administrators can apply or verify the ruleset idempotently with GitH
 ./tools/ci/apply_main_ruleset.sh --dry-run   # validate payload locally
 ./tools/ci/apply_main_ruleset.sh             # create or update ruleset on GitHub
 ./tools/ci/apply_main_ruleset.sh --verify    # confirm active server-side enforcement
+```
+
+To also enforce **GitHub Merge Queue** in the `refs/heads/main` ruleset (preventing concurrent PR merges from clobbering each other), add a `merge_queue` rule (`grouping_strategy: "ALLGREEN"`, `merge_method: "SQUASH"`, `check_response_timeout_minutes: 60`) to the ruleset and verify active rules with:
+
+```sh
+gh api repos/Kaleaon/Linkpoint-Android/rulesets --jq '.[] | {id, name, enforcement, rules: [.rules[].type]}'
 ```
 
 ## Risk-tiered Dependabot updates (`.github/dependabot.yml`)
@@ -60,8 +66,8 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
 
 `.github/workflows/opensim-live.yml` runs with `permissions: contents: read` and per-PR concurrency cancellation to verify multi-region protocol behavior against a real two-region OpenSim `0.9.3.0` standalone grid (`Test Isle` and `Neighbour Isle`):
 
-1. **Path-aware triggers without stalled checks** — runs on `pull_request`, `push` to `main`, a nightly `schedule`, and manual `workflow_dispatch` (with a `big_oar` boolean input). Instead of top-level `paths` filters (which stall required branch checks when skipped), a `changes` job inspects changed files and enables simulator boot only when commits touch `core/`, `mockgrid/`, `tools/opensim/`, Gradle build configs, or `.github/workflows/opensim-live.yml`.
-2. **Always-running gate job (`OpenSim Live Gate`)** — `opensim-live-gate` runs with `if: always()` and reports success when `opensim-live` passes or is intentionally skipped (for `app/`-only or `docs/`-only PRs), so branch protection can safely require it.
+1. **Path-aware triggers without stalled checks** — runs on `pull_request`, `merge_group`, `push` to `main`, a nightly `schedule`, and manual `workflow_dispatch` (with a `big_oar` boolean input). Instead of top-level `paths` filters (which stall required branch checks when skipped), a `changes` job inspects changed files (diffing `pull_request.base.sha`, `merge_group.base_sha`, or `before..HEAD`) and enables simulator boot only when commits touch `core/`, `mockgrid/`, `tools/opensim/`, Gradle build configs, or `.github/workflows/opensim-live.yml`.
+2. **Always-running gate job (`OpenSim Live Gate`)** — `opensim-live-gate` runs with `if: always()` and reports success when `opensim-live` passes or is intentionally skipped (for `app/`-only or `docs/`-only PRs), so branch protection and Merge Queue can safely require it.
 3. **Simulator environment & caching** — installs JDK 21, `.NET 8`, and `libgdiplus`, caches `~/.cache/linkpoint-opensim/opensim-0.9.3.0.zip` and (on `--big` runs) `~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz` under separate `actions/cache@v5` keys, and executes `python3 tools/opensim/live.py` (or `--big` on nightly schedules and `big_oar: true` dispatches). On failure, `/tmp/linkpoint-opensim/opensim.log` and JUnit XML/HTML reports are uploaded under a unique artifact name.
 4. **Local parity** — run `python3 tools/opensim/live.py` locally (with `--big`, `--oar PATH`, `--keep`, `--no-tests`, or `--tests PATTERN`). The runner builds the test OAR via `:mockgrid:runOar` and exports `OPENSIM_LOGIN_URL`, `OPENSIM_REGION="Test Isle"`, and two test accounts so all four `*OpenSimLive*` suites execute. `SecondLifeLiveTest` is intentionally excluded from pull request workflows so untrusted forks never access Second Life credentials.
 
@@ -239,6 +245,6 @@ multi-OS `aapt2` SHA-256 digests, and re-verify with
 `--dependency-verification=strict`), or Maven Central rate-limiting on a cold
 cache (`gradle/actions/setup-gradle@v5` persists the Gradle wrapper
 distribution, Maven artifacts, and `--build-cache` task outputs across runs
-alongside `actions/cache@v5` for Android SDK `platforms;android-37.0` and
+alongside `actions/cache@v5` for Android SDK `platforms;android-37.2` and
 `build-tools;37.0.0`, while SDK licenses are re-accepted on every run;
 re-run the workflow if an initial cold populate hits HTTP 429).

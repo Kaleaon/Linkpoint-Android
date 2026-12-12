@@ -90,8 +90,7 @@ class ShapeSaveAndBakeStatusTest {
         assertTrue("Caps.WANTED must request NewFileAgentInventory", "NewFileAgentInventory" in Caps.WANTED)
         var requested: List<String> = emptyList()
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -244,6 +243,7 @@ class ShapeSaveAndBakeStatusTest {
                         ),
                     ).toByteArray(),
                 )
+
                 "http://sim.test/fetch" -> {
                     val folderMap = mapOf(
                         "folder_id" to bodyPartsId,
@@ -267,6 +267,7 @@ class ShapeSaveAndBakeStatusTest {
                     )
                     HttpResponse(200, Llsd.toXml(mapOf("folders" to listOf(folderMap))).toByteArray())
                 }
+
                 "http://sim.test/update-agent-inv" -> {
                     val req = Llsd.parseXml(body).asLlsdMap()
                     assertEquals(shapeItemId, req?.get("item_id"))
@@ -276,6 +277,7 @@ class ShapeSaveAndBakeStatusTest {
                         Llsd.toXml(mapOf("state" to "upload", "uploader" to "http://sim.test/upload-shape")).toByteArray(),
                     )
                 }
+
                 "http://sim.test/upload-shape" -> {
                     callOrder += "update_step2"
                     uploadedShapeText = body.toString(Charsets.UTF_8)
@@ -284,10 +286,12 @@ class ShapeSaveAndBakeStatusTest {
                         Llsd.toXml(mapOf("state" to "complete", "new_asset" to newAssetId)).toByteArray(),
                     )
                 }
+
                 "http://sim.test/ssa-bake" -> {
                     callOrder += "ssa_bake"
                     HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -349,8 +353,7 @@ class ShapeSaveAndBakeStatusTest {
         var bakeCount = 0
 
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -371,6 +374,7 @@ class ShapeSaveAndBakeStatusTest {
                         ),
                     ).toByteArray(),
                 )
+
                 "http://sim.test/fetch" -> {
                     val folderMap = mapOf(
                         "folder_id" to bodyPartsId,
@@ -394,10 +398,12 @@ class ShapeSaveAndBakeStatusTest {
                     )
                     HttpResponse(200, Llsd.toXml(mapOf("folders" to listOf(folderMap))).toByteArray())
                 }
+
                 "http://sim.test/update-agent-inv" -> {
                     updateCapCalled += "called"
                     HttpResponse(200, Llsd.toXml(mapOf("state" to "upload", "uploader" to "http://sim.test/bad")).toByteArray())
                 }
+
                 "http://sim.test/new-file-agent-inv" -> HttpResponse(
                     200,
                     Llsd.toXml(
@@ -408,6 +414,7 @@ class ShapeSaveAndBakeStatusTest {
                         ),
                     ).toByteArray(),
                 )
+
                 "http://sim.test/upload-new-shape" -> {
                     val uploaded = WearableAssetParser.parse(body)
                     assertNotNull("Uploaded new shape must be valid LLWearable", uploaded)
@@ -423,10 +430,12 @@ class ShapeSaveAndBakeStatusTest {
                         ).toByteArray(),
                     )
                 }
+
                 "http://sim.test/ssa-bake" -> {
                     bakeCount++
                     HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -470,8 +479,7 @@ class ShapeSaveAndBakeStatusTest {
     @Test
     fun disconnectedAndBakeFailureEmitFailedStateWithoutThrowing() = runBlocking {
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(500, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(500, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -485,7 +493,9 @@ class ShapeSaveAndBakeStatusTest {
                     200,
                     Llsd.toXml(mapOf("UpdateAvatarAppearance" to "http://sim.test/ssa-bake-fail")).toByteArray(),
                 )
+
                 "http://sim.test/ssa-bake-fail" -> HttpResponse(500, ByteArray(0))
+
                 else -> HttpResponse(500, ByteArray(0))
             }
         }

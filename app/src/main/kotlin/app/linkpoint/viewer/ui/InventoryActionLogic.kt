@@ -208,8 +208,7 @@ object InventoryActionLogic {
     }
 
     /** Returns true when [item] (or its resolved `AT_LINK` target) can be worn or attached. */
-    fun isWearableOrAttachable(state: InventoryState, item: InventoryItem): Boolean =
-        isWearable(state, item) || isAttachableObject(state, item)
+    fun isWearableOrAttachable(state: InventoryState, item: InventoryItem): Boolean = isWearable(state, item) || isAttachableObject(state, item)
 
     /** Resolves an active [WornWearable] matching [item] or its `AT_LINK` target UUID. */
     fun findWornWearable(
@@ -233,17 +232,23 @@ object InventoryActionLogic {
         successMessage: (OutfitActionResult.Success) -> String,
     ): String = when (result) {
         is OutfitActionResult.Success -> successMessage(result)
+
         OutfitActionResult.NotConnected -> "Not connected to Second Life. Connect first to make outfit changes."
+
         is OutfitActionResult.BlockedByRlva -> result.reason?.takeIf { it.isNotBlank() }
             ?: "Action is restricted by RLVa."
+
         is OutfitActionResult.MandatoryBodyPart -> {
             val label = result.wearableType?.label ?: "body part"
             "Cannot remove required $label without a replacement."
         }
+
         is OutfitActionResult.UnsupportedItem -> result.detail?.takeIf { it.isNotBlank() }
             ?: "This item type cannot be worn, attached, or rezzed."
+
         is OutfitActionResult.NotWorn -> result.detail?.takeIf { it.isNotBlank() }
             ?: "Item is not currently worn."
+
         is OutfitActionResult.Failed -> result.reason.ifBlank { "Outfit action failed." }
     }
 
@@ -477,17 +482,16 @@ object InventoryActionLogic {
         val hasExtraTypeFilter = selectedAssetTypes.isNotEmpty()
         val hasAnyItemFilter = filter.hasActiveItemFilter || hasExtraTypeFilter
 
-        fun matchesExtraTypes(item: InventoryItem): Boolean =
-            selectedAssetTypes.isEmpty() || state.effectiveAssetType(item) in selectedAssetTypes
+        fun matchesExtraTypes(item: InventoryItem): Boolean = selectedAssetTypes.isEmpty() || state.effectiveAssetType(item) in selectedAssetTypes
 
-        fun List<InventoryItem>.sortedByOrder(defaultOrder: InventorySortOrder): List<InventoryItem> =
-            when (sortOrder ?: defaultOrder) {
-                InventorySortOrder.NAME_ASC -> sortedBy { it.name.lowercase() }
-                InventorySortOrder.NEWEST_FIRST -> sortedWith(
-                    compareByDescending<InventoryItem> { it.creationDate }
-                        .thenBy { it.name.lowercase() },
-                )
-            }
+        fun List<InventoryItem>.sortedByOrder(defaultOrder: InventorySortOrder): List<InventoryItem> = when (sortOrder ?: defaultOrder) {
+            InventorySortOrder.NAME_ASC -> sortedBy { it.name.lowercase() }
+
+            InventorySortOrder.NEWEST_FIRST -> sortedWith(
+                compareByDescending<InventoryItem> { it.creationDate }
+                    .thenBy { it.name.lowercase() },
+            )
+        }
 
         return when (filter.tab) {
             InventoryTab.ALL -> {

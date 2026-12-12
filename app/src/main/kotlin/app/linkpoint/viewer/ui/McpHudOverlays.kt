@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -49,14 +47,15 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpRelayProtocol
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.delay
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 /**
  * Pure, JVM-testable announcement formatting helpers for MCP HUD overlays and approval cards
@@ -81,8 +80,7 @@ object McpHudAnnouncementDefaults {
         return "$sec seconds remaining to approve or deny $toolTitle."
     }
 
-    fun formatKillSwitchAlert(): String =
-        "MCP emergency kill switch engaged. All agent actions halted."
+    fun formatKillSwitchAlert(): String = "MCP emergency kill switch engaged. All agent actions halted."
 
     fun formatPendingCountStatus(pendingCount: Int): String = when (pendingCount) {
         0 -> "No pending MCP approvals."

@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import java.io.File
-import java.io.IOException
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -10,6 +7,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.io.File
+import java.io.IOException
+import java.util.UUID
 
 /**
  * Behavioral and source-contract tests ensuring inventory service IOExceptions (such as Issue #88's

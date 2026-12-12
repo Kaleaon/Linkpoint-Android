@@ -86,33 +86,33 @@ fun PoserDrawer(
     ThemedToolPanel(
         title = "Avatar Poser Studio",
         subtitle =
-            if (poseState.enabled) {
-                "${poseState.activeBoneCount} bones active · Local preview"
-            } else {
-                "Live joint overrides & presets"
-            },
+        if (poseState.enabled) {
+            "${poseState.activeBoneCount} bones active · Local preview"
+        } else {
+            "Live joint overrides & presets"
+        },
         accentColor = cs.secondary,
         onClose = onClose,
         modifier = modifier.testTag("poser_drawer_panel"),
     ) {
         Column(
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ThemedSwitchRow(
                 title = "Enable Local Poser",
                 summary =
-                    if (poseState.activeBoneCount >
-                        0
-                    ) {
-                        "${poseState.activeBoneCount} bones posed locally"
-                    } else {
-                        "Overrides avatar joints for photography"
-                    },
+                if (poseState.activeBoneCount >
+                    0
+                ) {
+                    "${poseState.activeBoneCount} bones posed locally"
+                } else {
+                    "Overrides avatar joints for photography"
+                },
                 checked = poseState.enabled,
                 onCheckedChange = { host.setAvatarPoserEnabled(it) },
                 modifier = Modifier.testTag("poser_enable_switch"),
@@ -130,10 +130,10 @@ fun PoserDrawer(
             ThemedSectionTitle("Quick Pose Presets")
             Row(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (preset in AvatarPoser.BUILT_IN_PRESETS) {
@@ -142,9 +142,9 @@ fun PoserDrawer(
                         onClick = { host.applyPosePreset(preset) },
                         label = { Text(preset.name) },
                         modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("poser_preset_${preset.id}"),
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("poser_preset_${preset.id}"),
                     )
                 }
             }
@@ -152,9 +152,9 @@ fun PoserDrawer(
             if (customPresets.isNotEmpty()) {
                 Row(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (preset in customPresets) {
@@ -184,10 +184,10 @@ fun PoserDrawer(
             ThemedSectionTitle("Body Group & Joint")
             Row(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (group in PoseBoneGroup.entries) {
@@ -199,18 +199,18 @@ fun PoserDrawer(
                         },
                         label = { Text(group.label) },
                         modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("poser_group_${group.name.lowercase()}"),
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("poser_group_${group.name.lowercase()}"),
                     )
                 }
             }
             Row(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (joint in selectedGroup.joints) {
@@ -219,9 +219,9 @@ fun PoserDrawer(
                         onClick = { selectedBone = joint.boneName },
                         label = { Text(joint.displayName) },
                         modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("poser_joint_${joint.boneName}"),
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("poser_joint_${joint.boneName}"),
                     )
                 }
             }
@@ -293,10 +293,10 @@ fun PoserDrawer(
                     label = { Text(stringResource(R.string.world_poser_save_pose_name)) },
                     singleLine = true,
                     modifier =
-                        Modifier
-                            .weight(1f)
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("poser_save_name_input"),
+                    Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("poser_save_name_input"),
                 )
                 ThemedButton(
                     onClick = {
@@ -305,9 +305,9 @@ fun PoserDrawer(
                     },
                     enabled = saveName.isNotBlank() && poseState.rotations.isNotEmpty(),
                     modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("poser_save_preset_button"),
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("poser_save_preset_button"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))

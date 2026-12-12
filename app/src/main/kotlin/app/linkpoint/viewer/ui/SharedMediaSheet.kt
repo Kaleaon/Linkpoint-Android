@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.view.ViewGroup
-import androidx.core.net.toUri
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -88,6 +87,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -116,15 +116,15 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import java.util.Locale
-import java.util.UUID
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /**
  * Pure, unit-testable rules for resolving per-face Shared Media (MOAP) entries, enforcing
@@ -142,10 +142,9 @@ object SharedMediaLogic {
     )
 
     /** Returns every face on [obj] that carries a non-null [MediaEntry], in face-index order. */
-    fun listMediaFaces(obj: SimObject): List<Pair<Int, MediaEntry>> =
-        obj.mediaEntries.mapIndexedNotNull { index, entry ->
-            entry?.let { index to it }
-        }
+    fun listMediaFaces(obj: SimObject): List<Pair<Int, MediaEntry>> = obj.mediaEntries.mapIndexedNotNull { index, entry ->
+        entry?.let { index to it }
+    }
 
     /**
      * Resolves the best Shared Media face for a picked prim: prefers [pickedFaceIndex] when that
@@ -197,19 +196,16 @@ object SharedMediaLogic {
     }
 
     /** True when the actor satisfies [MediaEntry.permsControl] for this media face. */
-    fun canControlMedia(entry: MediaEntry, isOwner: Boolean, isGroupMember: Boolean): Boolean =
-        ObjectMediaPlayback.permitsInteract(entry.permsControl, isOwner, isGroupMember)
+    fun canControlMedia(entry: MediaEntry, isOwner: Boolean, isGroupMember: Boolean): Boolean = ObjectMediaPlayback.permitsInteract(entry.permsControl, isOwner, isGroupMember)
 
     /**
      * True when URL editing and navigation controls (Back, Forward, Home, Reload) should be
      * interactive: requires `controls == CONTROLS_STANDARD` AND [canControlMedia].
      */
-    fun canEditUrlOrNavigate(entry: MediaEntry, isOwner: Boolean, isGroupMember: Boolean): Boolean =
-        entry.controls == CONTROLS_STANDARD && canControlMedia(entry, isOwner, isGroupMember)
+    fun canEditUrlOrNavigate(entry: MediaEntry, isOwner: Boolean, isGroupMember: Boolean): Boolean = entry.controls == CONTROLS_STANDARD && canControlMedia(entry, isOwner, isGroupMember)
 
     /** Active URL to display/load: live impl URL when present, else [ObjectMediaPlayback.effectiveUrl]. */
-    fun activeUrlFor(entry: MediaEntry, mediaImpl: MediaImplState?): String =
-        mediaImpl?.currentUrl?.takeIf { it.isNotBlank() } ?: ObjectMediaPlayback.effectiveUrl(entry)
+    fun activeUrlFor(entry: MediaEntry, mediaImpl: MediaImplState?): String = mediaImpl?.currentUrl?.takeIf { it.isNotBlank() } ?: ObjectMediaPlayback.effectiveUrl(entry)
 
     /**
      * Normalizes user-typed URLs: trims whitespace and prepends `https://` when no scheme is
@@ -242,7 +238,9 @@ object SharedMediaLogic {
             "application/vnd.apple.mpegurl",
             "application/x-mpegurl",
             -> "video/x-mpegurl"
+
             "application/xhtml+xml" -> "text/html"
+
             else -> rawContentType
         }
     }
@@ -257,8 +255,10 @@ object SharedMediaLogic {
         return when {
             path.endsWith(".mp4") || path.endsWith(".webm") || path.endsWith(".m3u8") ||
                 path.endsWith(".mov") || path.endsWith(".mkv") || path.endsWith(".m4v") -> "video/mp4"
+
             path.endsWith(".mp3") || path.endsWith(".ogg") || path.endsWith(".aac") ||
                 path.endsWith(".flac") || path.endsWith(".wav") || path.endsWith(".m4a") -> "audio/mpeg"
+
             else -> "text/html"
         }
     }
@@ -299,8 +299,7 @@ object SharedMediaLogic {
     }
 
     /** Display URL stripped of scheme prefix for compact address bar readouts. */
-    fun formatDisplayUrl(url: String): String =
-        url.removePrefix("https://").removePrefix("http://").ifBlank { "—" }
+    fun formatDisplayUrl(url: String): String = url.removePrefix("https://").removePrefix("http://").ifBlank { "—" }
 
     /** True if [url] uses an allowed WebView navigation scheme (blocks `file://`, `content://`, `intent://`). */
     fun isAllowedWebViewScheme(url: String): Boolean {
@@ -435,8 +434,11 @@ fun SharedMediaSheet(
     val mediaFaces = remember(liveObj.mediaEntries) { SharedMediaLogic.listMediaFaces(liveObj) }
     var activeFaceIndex by remember(targetId, initialFaceIndex) {
         mutableIntStateOf(
-            if (liveObj.mediaEntries.getOrNull(initialFaceIndex) != null) initialFaceIndex
-            else mediaFaces.firstOrNull()?.first ?: initialFaceIndex,
+            if (liveObj.mediaEntries.getOrNull(initialFaceIndex) != null) {
+                initialFaceIndex
+            } else {
+                mediaFaces.firstOrNull()?.first ?: initialFaceIndex
+            },
         )
     }
     val activeEntry = liveObj.mediaEntries.getOrNull(activeFaceIndex)
@@ -452,8 +454,11 @@ fun SharedMediaSheet(
     val displayName = resolveObjectDisplayName(liveObj, props, knownNames)
     val ownerName = resolveObjectOwnerName(liveObj, props, knownNames)
     val creatorName = creatorId?.let { id ->
-        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) "—"
-        else knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
+        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
+            "—"
+        } else {
+            knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
+        }
     } ?: "—"
 
     var implState by remember(targetId, activeFaceIndex) {
@@ -604,6 +609,7 @@ fun SharedMediaSheet(
                     reloadNonce++
                     refreshImpl()
                 }
+
                 is ViewerSession.MediaNavigateResult.BounceBack -> {
                     lastBounceBackUrl = res.url
                     isErrorStatus = true
@@ -613,6 +619,7 @@ fun SharedMediaSheet(
                     webViewRef?.loadUrl(res.url)
                     refreshImpl()
                 }
+
                 ViewerSession.MediaNavigateResult.Failed -> {
                     isErrorStatus = true
                     statusMessage = "Navigation blocked by media permissions or whitelist"
@@ -840,6 +847,7 @@ fun SharedMediaSheet(
                             color = cs.onSurfaceVariant,
                         )
                     }
+
                     probing -> {
                         LinkpointLoadingState(
                             layout = LinkpointLoadingLayout.Block,
@@ -847,6 +855,7 @@ fun SharedMediaSheet(
                             label = stringResource(R.string.world_shared_media_probing),
                         )
                     }
+
                     resolvedPlugin == MediaPlugin.WEB -> {
                         SharedMediaWebViewCanvas(
                             url = activeUrl,
@@ -879,6 +888,7 @@ fun SharedMediaSheet(
                                         refreshImpl()
                                         false
                                     }
+
                                     is ViewerSession.MediaNavigateResult.BounceBack -> {
                                         lastBounceBackUrl = result.url
                                         isErrorStatus = true
@@ -889,6 +899,7 @@ fun SharedMediaSheet(
                                         refreshImpl()
                                         true
                                     }
+
                                     ViewerSession.MediaNavigateResult.Failed -> {
                                         isErrorStatus = true
                                         statusMessage = "Navigation blocked by media permissions or whitelist"
@@ -904,6 +915,7 @@ fun SharedMediaSheet(
                             },
                         )
                     }
+
                     resolvedPlugin == MediaPlugin.VIDEO -> {
                         SharedMediaExoPlayerCanvas(
                             host = host,
@@ -1000,6 +1012,7 @@ fun SharedMediaSheet(
                             }
                         }
                     }
+
                     else -> {
                         Text(
                             text = statusMessage ?: stringResource(R.string.world_shared_media_unsupported),
@@ -1384,8 +1397,11 @@ private fun SharedMediaExoPlayerCanvas(
                             cur = cur.cause
                         }
                         onError(
-                            if (code != null) "Media stream unavailable (HTTP $code)"
-                            else "Media playback error: ${error.errorCodeName}",
+                            if (code != null) {
+                                "Media stream unavailable (HTTP $code)"
+                            } else {
+                                "Media playback error: ${error.errorCodeName}"
+                            },
                         )
                     }
                 })

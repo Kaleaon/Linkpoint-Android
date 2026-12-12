@@ -1,10 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Unit and source-contract tests for WCAG 2.2 SC 1.4.4 (Resize Text) and SC 1.4.10 (Reflow)

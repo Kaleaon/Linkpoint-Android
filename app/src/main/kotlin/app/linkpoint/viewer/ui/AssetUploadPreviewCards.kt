@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -25,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
@@ -54,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -63,16 +61,17 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import java.util.Locale
 import java.util.UUID
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 /** Record of a completed upload in the current studio session. */
 internal data class UploadedAssetReceipt(
@@ -104,9 +103,11 @@ internal fun ColladaToGltfPipelineCard(
     var showGltfJson by remember(fileName) { mutableStateOf(false) }
 
     val isCollada = meshInspection?.isColladaSource
-        ?: (stage == MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION ||
-            stage == MeshConversionStage.CONVERTING_COLLADA_TO_GLTF ||
-            fileName.lowercase().endsWith(".dae"))
+        ?: (
+            stage == MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION ||
+                stage == MeshConversionStage.CONVERTING_COLLADA_TO_GLTF ||
+                fileName.lowercase().endsWith(".dae")
+            )
 
     val accent = when (stage) {
         MeshConversionStage.GLTF_READY, MeshConversionStage.DIRECT_GLTF_READY -> lp.ok
@@ -483,7 +484,13 @@ private fun PipelineStepPill(
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                 ),
-                color = if (done) lp.ok else if (active) cs.primary else cs.onSurfaceVariant,
+                color = if (done) {
+                    lp.ok
+                } else if (active) {
+                    cs.primary
+                } else {
+                    cs.onSurfaceVariant
+                },
             )
             Text(
                 text = label,
@@ -620,7 +627,16 @@ internal fun NonMeshAssetInspectionCard(
                     ThemedSectionTitle("Sound On-Device Transcoder")
                     TelemetryStatRow("Format", inspection.formatLabel)
                     inspection.channels?.let { ch ->
-                        TelemetryStatRow("Source Channels", if (ch == 1) "Mono (1)" else if (ch == 2) "Stereo (2)" else "$ch")
+                        TelemetryStatRow(
+                            "Source Channels",
+                            if (ch == 1) {
+                                "Mono (1)"
+                            } else if (ch == 2) {
+                                "Stereo (2)"
+                            } else {
+                                "$ch"
+                            },
+                        )
                     }
                     inspection.sampleRateHz?.let { TelemetryStatRow("Source Sample Rate", "$it Hz") }
                     inspection.bitsPerSample?.let { TelemetryStatRow("Bit Depth", "$it-bit") }
@@ -907,15 +923,21 @@ internal fun ServerFeeQuoteTray(
                 )
                 val (badgeLabel, badgeTint) = when (quoteState) {
                     UploadQuoteState.Idle -> "Unquoted" to cs.onSurfaceVariant
+
                     UploadQuoteState.Quoting -> "Quoting…" to cs.primary
+
                     is UploadQuoteState.Quoted -> if (quoteState.quote.uploadPrice == 0) {
                         "Free Upload" to lp.ok
                     } else {
                         "Quoted" to lp.ok
                     }
+
                     is UploadQuoteState.Confirming -> "Confirming…" to cs.primary
+
                     is UploadQuoteState.Uploading -> "Uploading…" to cs.primary
+
                     is UploadQuoteState.Expired -> "Quote Expired" to cs.error
+
                     is UploadQuoteState.Failed -> "Quote Failed" to cs.error
                 }
                 Surface(

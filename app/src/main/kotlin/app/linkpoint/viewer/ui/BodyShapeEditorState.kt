@@ -96,22 +96,20 @@ internal data class BodyShapeEditorState(
     }
 
     companion object {
-        fun initial(appearance: AvatarAppearanceState?): BodyShapeEditorState =
-            BodyShapeEditorState().onAppearanceUpdate(appearance)
+        fun initial(appearance: AvatarAppearanceState?): BodyShapeEditorState = BodyShapeEditorState().onAppearanceUpdate(appearance)
     }
 }
 
 /** Pad [raw] VisualParams to [VisualParams.STANDARD_PARAM_COUNT] (249 bytes) with neutral defaults. */
-internal fun padVisualParams(raw: ByteArray): ByteArray =
-    if (raw.size >= VisualParams.STANDARD_PARAM_COUNT) {
-        raw.copyOf()
-    } else {
-        VisualParams.defaultParams().also { padded ->
-            if (raw.isNotEmpty()) {
-                raw.copyInto(padded, endIndex = minOf(raw.size, padded.size))
-            }
+internal fun padVisualParams(raw: ByteArray): ByteArray = if (raw.size >= VisualParams.STANDARD_PARAM_COUNT) {
+    raw.copyOf()
+} else {
+    VisualParams.defaultParams().also { padded ->
+        if (raw.isNotEmpty()) {
+            raw.copyInto(padded, endIndex = minOf(raw.size, padded.size))
         }
     }
+}
 
 /** Filter [sliders] by [query] (matching label or category case-insensitively) and group by category. */
 internal fun filterShapeSliders(

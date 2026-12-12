@@ -1,18 +1,13 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.os.Build
 import android.os.PersistableBundle
-import app.linkpoint.core.diagnostics.BugReportSanitizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -26,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CenterFocusStrong
@@ -56,12 +52,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.diagnostics.BugReportSanitizer
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
@@ -70,34 +68,35 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectCategory
-import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
-import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
-import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.WorldRenderEngine
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.launch
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedTextField
 
 enum class DiagnosticsTab(val label: String) {
     OBJECTS("Objects"),
@@ -221,11 +220,13 @@ fun WorldDiagnosticsPanel(
                         performHaptic(HapticEffect.CONFIRM)
                         statusNotice = "Saved full 3D scene ${res.locationLabel} (${finalSnap.inSightTotalCount} scene objs, $suspectCount suspects)"
                     }
+
                     is BugReportSaveResult.NeedsDocumentPicker -> {
                         pendingSafExport = res
                         createDocLauncher.launch(res.suggestedFileName)
                         statusNotice = "Choose folder to save (${finalSnap.inSightTotalCount} scene objs, $suspectCount suspects)"
                     }
+
                     is BugReportSaveResult.Failed -> {
                         copyToClipboard("Linkpoint 3D Diagnostics", markdown)
                         performHaptic(HapticEffect.REJECT)
@@ -288,6 +289,7 @@ fun WorldDiagnosticsPanel(
                             statusNotice = res.message
                         }
                     }
+
                     "github" -> {
                         val payload = host.bugReporter.createAndSendManualBugReportToGitHub(
                             ctx = ctx,
@@ -309,6 +311,7 @@ fun WorldDiagnosticsPanel(
                             if (bundle.snapshot != null) append(" · Snapshot saved locally for Share")
                         }
                     }
+
                     "downloads" -> {
                         val (_, res) = host.bugReporter.createAndSaveManualReportToDownloads(
                             ctx = ctx,
@@ -328,11 +331,13 @@ fun WorldDiagnosticsPanel(
                                 performHaptic(HapticEffect.CONFIRM)
                                 statusNotice = "Saved ${res.locationLabel}"
                             }
+
                             is BugReportSaveResult.NeedsDocumentPicker -> {
                                 pendingSafExport = res
                                 createDocLauncher.launch(res.suggestedFileName)
                                 statusNotice = "Choose folder to save 3D scene bug report."
                             }
+
                             is BugReportSaveResult.Failed -> {
                                 performHaptic(HapticEffect.REJECT)
                                 statusNotice = "Downloads export failed: ${res.reason}"
@@ -360,9 +365,13 @@ fun WorldDiagnosticsPanel(
         val filtered = raw.filter { obj ->
             val catOk = when (categoryFilter) {
                 ObjectCategoryFilter.ALL -> true
+
                 ObjectCategoryFilter.SUSPECTS -> obj.labels.any { it.isSuspect }
-                ObjectCategoryFilter.ATTACHMENTS -> obj.category == SceneObjectCategory.SELF_ATTACHMENT ||
-                    obj.category == SceneObjectCategory.OTHER_ATTACHMENT
+
+                ObjectCategoryFilter.ATTACHMENTS ->
+                    obj.category == SceneObjectCategory.SELF_ATTACHMENT ||
+                        obj.category == SceneObjectCategory.OTHER_ATTACHMENT
+
                 ObjectCategoryFilter.CULLED_OR_FILTERED -> obj.renderState != "DRAWN"
             }
             if (!catOk) return@filter false
@@ -660,6 +669,7 @@ fun WorldDiagnosticsPanel(
                         }
                     }
                 }
+
                 DiagnosticsTab.LAYERS -> {
                     item(key = "diag_layers") {
                         LayersTabContent(
@@ -670,6 +680,7 @@ fun WorldDiagnosticsPanel(
                         )
                     }
                 }
+
                 DiagnosticsTab.INSPECT -> {
                     item(key = "diag_inspect") {
                         InspectTabContent(

@@ -24,7 +24,6 @@ import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.net.BlockedMediaTargetException
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
-import java.net.UnknownHostException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,6 +33,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.ResponseBody
+import java.net.UnknownHostException
 
 enum class StreamStatus { IDLE, PREPARING, PLAYING, PAUSED, ERROR }
 
@@ -82,11 +82,10 @@ internal class StreamPlayer(
     internal val okHttp: OkHttpClient = cacheController?.directOkHttpClient
         ?: ParcelMediaHttpGuard.newMediaOkHttpClientBuilder().build()
 
-    private fun currentDataSourceFactory() =
-        cacheController?.buildMediaDataSourceFactory(USER_AGENT)
-            ?: OkHttpDataSource.Factory(okHttp)
-                .setUserAgent(USER_AGENT)
-                .setDefaultRequestProperties(mapOf("Icy-MetaData" to "1"))
+    private fun currentDataSourceFactory() = cacheController?.buildMediaDataSourceFactory(USER_AGENT)
+        ?: OkHttpDataSource.Factory(okHttp)
+            .setUserAgent(USER_AGENT)
+            .setDefaultRequestProperties(mapOf("Icy-MetaData" to "1"))
 
     fun update(url: String?, play: Boolean, loop: Boolean, volume: Float) {
         val cleanUrl = url?.trim()?.takeIf { it.isNotEmpty() }
@@ -187,6 +186,7 @@ internal class StreamPlayer(
                         )
                         openCurrentCandidate()
                     }
+
                     is ProbeOutcome.Failed -> {
                         candidates = emptyList()
                         candidateIndex = 0
@@ -375,6 +375,7 @@ internal class StreamPlayer(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
                     Player.STATE_BUFFERING -> emit(StreamStatus.PREPARING, null, meta)
+
                     Player.STATE_READY -> {
                         reconnectAttempt = 0
                         pendingSeekMs?.let { pos ->
@@ -383,9 +384,11 @@ internal class StreamPlayer(
                         }
                         emit(if (exo.playWhenReady) StreamStatus.PLAYING else StreamStatus.PAUSED, null, meta)
                     }
+
                     Player.STATE_ENDED -> {
                         if (!wantLoop) emit(StreamStatus.PAUSED, null, meta)
                     }
+
                     Player.STATE_IDLE -> Unit
                 }
             }
@@ -407,6 +410,7 @@ internal class StreamPlayer(
                             val title = entry.title?.trim()?.takeIf { it.isNotEmpty() }
                             if (title != null) next = next.copy(nowPlaying = title)
                         }
+
                         is IcyHeaders -> {
                             val name = entry.name?.trim()?.takeIf { it.isNotEmpty() }
                             val kbps = if (entry.bitrate > 0) entry.bitrate / 1000 else null

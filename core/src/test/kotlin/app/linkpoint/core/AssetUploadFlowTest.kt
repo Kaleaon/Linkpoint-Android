@@ -11,11 +11,6 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshUploadEncoder
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +23,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class AssetUploadFlowTest {
 
@@ -55,8 +55,12 @@ class AssetUploadFlowTest {
                 val b = a + 1
                 val c = a + vertsPerSide
                 val d = c + 1
-                indices[cursor++] = a; indices[cursor++] = b; indices[cursor++] = d
-                indices[cursor++] = a; indices[cursor++] = d; indices[cursor++] = c
+                indices[cursor++] = a
+                indices[cursor++] = b
+                indices[cursor++] = d
+                indices[cursor++] = a
+                indices[cursor++] = d
+                indices[cursor++] = c
             }
         }
         return MeshUploadEncoder.ParsedModel(
@@ -163,6 +167,7 @@ class AssetUploadFlowTest {
                     200,
                     Llsd.toXml(mapOf("NewFileAgentInventory" to capUrl)).toByteArray(Charsets.UTF_8),
                 )
+
                 capUrl -> {
                     val map = Llsd.parseXml(body).asLlsdMap().orEmpty()
                     step1Requests += map
@@ -181,6 +186,7 @@ class AssetUploadFlowTest {
                         ).toByteArray(Charsets.UTF_8),
                     )
                 }
+
                 uploaderUrl -> {
                     step2Calls.incrementAndGet()
                     step2Payloads += body.copyOf()
@@ -195,6 +201,7 @@ class AssetUploadFlowTest {
                         ).toByteArray(Charsets.UTF_8),
                     )
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -331,6 +338,7 @@ class AssetUploadFlowTest {
                     200,
                     Llsd.toXml(mapOf("NewFileAgentInventory" to capUrl)).toByteArray(Charsets.UTF_8),
                 )
+
                 capUrl -> {
                     val map = Llsd.parseXml(body).asLlsdMap().orEmpty()
                     step1Requests += map
@@ -345,6 +353,7 @@ class AssetUploadFlowTest {
                         ).toByteArray(Charsets.UTF_8),
                     )
                 }
+
                 uploaderUrl -> {
                     step2Calls.incrementAndGet()
                     step2Payloads += body.copyOf()
@@ -359,6 +368,7 @@ class AssetUploadFlowTest {
                         ).toByteArray(Charsets.UTF_8),
                     )
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }

@@ -118,13 +118,12 @@ internal fun resolveObjectOwnerName(
     return knownNames[ownerId]?.takeIf { it.isNotBlank() } ?: "—"
 }
 
-internal fun objectGeometryKindLabel(obj: SimObject): String =
-    when {
-        obj.sculpt?.kind == SculptKind.MESH -> "Mesh"
-        obj.sculpt != null -> "Sculpt"
-        obj.pcode == PCode.PRIM -> "Prim"
-        else -> "Object (pcode ${obj.pcode})"
-    }
+internal fun objectGeometryKindLabel(obj: SimObject): String = when {
+    obj.sculpt?.kind == SculptKind.MESH -> "Mesh"
+    obj.sculpt != null -> "Sculpt"
+    obj.pcode == PCode.PRIM -> "Prim"
+    else -> "Object (pcode ${obj.pcode})"
+}
 
 /** True when [obj] is a non-avatar world object that the local resident can attach directly. */
 internal fun canAttachWorldObject(
@@ -250,26 +249,26 @@ fun WorldActionSheet(
     ThemedToolPanel(
         title = displayName,
         subtitle =
-            buildString {
-                if (hit.isAvatar) {
-                    append("Resident · %.1f m".format(hit.distance))
-                } else {
-                    append("Owner: $ownerName · %.1f m · Face ${hit.faceIndex}".format(hit.distance))
-                    if (props?.isForSale == true) {
-                        append(" · For Sale L$${props.salePrice} (${props.saleTypeLabel})")
-                    }
+        buildString {
+            if (hit.isAvatar) {
+                append("Resident · %.1f m".format(hit.distance))
+            } else {
+                append("Owner: $ownerName · %.1f m · Face ${hit.faceIndex}".format(hit.distance))
+                if (props?.isForSale == true) {
+                    append(" · For Sale L$${props.salePrice} (${props.saleTypeLabel})")
                 }
-            },
+            }
+        },
         accentColor = if (hit.isAvatar) cs.secondary else cs.primary,
         onClose = onDismiss,
         modifier = modifier.testTag("world_action_sheet"),
     ) {
         Column(
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+            Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (!obj.text.isNullOrBlank()) {
@@ -406,16 +405,16 @@ fun WorldActionSheet(
                         shape = MaterialTheme.shapes.small,
                         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("world_action_media_url_badge"),
+                        Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("world_action_media_url_badge"),
                     ) {
                         Row(
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -435,11 +434,11 @@ fun WorldActionSheet(
                             )
                             Text(
                                 text =
-                                    stringResource(
-                                        R.string.world_shared_media_badge_status,
-                                        mediaFace.faceIndex,
-                                        stateLabel,
-                                    ),
+                                stringResource(
+                                    R.string.world_shared_media_badge_status,
+                                    mediaFace.faceIndex,
+                                    stateLabel,
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.primary,
                             )
@@ -751,10 +750,10 @@ fun WorldActionSheet(
                                     onDismiss()
                                 },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(
-                                            minHeight = 48.dp,
-                                        ).testTag("world_delete_move_to_trash"),
+                                Modifier
+                                    .defaultMinSize(
+                                        minHeight = 48.dp,
+                                    ).testTag("world_delete_move_to_trash"),
                             ) { Text(stringResource(R.string.world_world_action_move_to_trash)) }
                             ThemedButton(
                                 onClick = {
@@ -762,15 +761,15 @@ fun WorldActionSheet(
                                     showPermanentDeleteDialog = true
                                 },
                                 colors =
-                                    ButtonDefaults.buttonColors(
-                                        containerColor = cs.error,
-                                        contentColor = cs.onError,
-                                    ),
+                                ButtonDefaults.buttonColors(
+                                    containerColor = cs.error,
+                                    contentColor = cs.onError,
+                                ),
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(
-                                            minHeight = 48.dp,
-                                        ).testTag("world_delete_permanently"),
+                                Modifier
+                                    .defaultMinSize(
+                                        minHeight = 48.dp,
+                                    ).testTag("world_delete_permanently"),
                             ) { Text(stringResource(R.string.world_world_action_delete_permanently)) }
                             ThemedButton(
                                 onClick = { showDeleteConfirm = false },
@@ -823,9 +822,9 @@ fun WorldActionSheet(
                                     )
                                 },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("world_details_owner_profile"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_details_owner_profile"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.world_world_action_owner_profile))
@@ -840,9 +839,9 @@ fun WorldActionSheet(
                                     )
                                 },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("world_details_creator_profile"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_details_creator_profile"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.world_world_action_creator_profile))
@@ -862,10 +861,10 @@ fun WorldActionSheet(
                     label = { Text(stringResource(R.string.world_world_action_object_name)) },
                     singleLine = true,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("world_edit_name_input"),
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("world_edit_name_input"),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -878,10 +877,10 @@ fun WorldActionSheet(
                         label = { Text(stringResource(R.string.world_build_studio_description)) },
                         singleLine = true,
                         modifier =
-                            Modifier
-                                .weight(1f)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("world_edit_desc_input"),
+                        Modifier
+                            .weight(1f)
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("world_edit_desc_input"),
                     )
                     ThemedButton(
                         onClick = {
@@ -966,9 +965,9 @@ internal fun ObjectDetailsSummary(
                 ThemedButton(
                     onClick = onEditPermissions,
                     modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("world_details_edit_permissions"),
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("world_details_edit_permissions"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text(stringResource(R.string.world_build_studio_edit_permissions))

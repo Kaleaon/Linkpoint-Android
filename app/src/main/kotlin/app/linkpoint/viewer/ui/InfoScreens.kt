@@ -112,7 +112,6 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.tools.Ics
-import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -120,25 +119,26 @@ import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.time.ZoneId
 import java.util.Date
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedSwitch
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 
 private val UuidListSaver = listSaver<List<UUID>, String>(
     save = { list -> list.map(UUID::toString) },
@@ -218,10 +218,12 @@ fun InventoryScreen(host: ViewerHost) {
     BackHandler(enabled = !showAssetUpload && (filterState.tab != InventoryTab.ALL || hasActiveSearch || path.isNotEmpty())) {
         when {
             hasActiveSearch -> clearSearchAndFilters()
+
             filterState.tab != InventoryTab.ALL -> {
                 filterState = filterState.copy(tab = InventoryTab.ALL)
                 sortOrder = InventorySortOrder.NAME_ASC
             }
+
             else -> path = path.dropLast(1)
         }
     }
@@ -239,7 +241,10 @@ fun InventoryScreen(host: ViewerHost) {
         )
         return
     }
-    if (root == null) { Empty("The grid sent no inventory."); return }
+    if (root == null) {
+        Empty("The grid sent no inventory.")
+        return
+    }
     if (showAssetUpload) {
         val currentFolderId = path.lastOrNull() ?: root
         AssetUploadScreen(
@@ -430,11 +435,14 @@ fun InventoryScreen(host: ViewerHost) {
         val resolved = inv.resolveItem(item)
         when (InventoryActionLogic.primaryTapDecision(inv, item)) {
             InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> confirmLandmarkTeleport = resolved
+
             InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> {
                 notecardReloadNonce = 0
                 readingNotecard = resolved
             }
+
             InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> previewingTexture = resolved
+
             InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER -> {
                 val targetFolderId = inv.resolveLinkedFolderId(item)
                 if (targetFolderId != null) {
@@ -444,7 +452,9 @@ fun InventoryScreen(host: ViewerHost) {
                     activeSheetTarget = InventoryTarget.Item(item)
                 }
             }
+
             InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> editingScript = resolved
+
             InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> activeSheetTarget = InventoryTarget.Item(item)
         }
     }
@@ -487,9 +497,12 @@ fun InventoryScreen(host: ViewerHost) {
                 Text(
                     text = when {
                         visible.isRecentView -> "Recent Items"
+
                         filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch && path.isNotEmpty() ->
                             currentFolder?.name ?: "Inventory"
+
                         visible.isGlobalSearch && filterQuery.isNotBlank() -> "Search Results"
+
                         else -> "Inventory"
                     },
                     style = MaterialTheme.typography.titleMedium,
@@ -939,8 +952,11 @@ fun InventoryScreen(host: ViewerHost) {
         }
         InventoryUnpackStatusBanner(host = host)
         val wearableCountInFolder = remember(inv, items, visible.isGlobalSearch, visible.isRecentView) {
-            if (visible.isGlobalSearch || visible.isRecentView) 0
-            else items.count { InventoryActionLogic.isWearableOrAttachable(inv, it) }
+            if (visible.isGlobalSearch || visible.isRecentView) {
+                0
+            } else {
+                items.count { InventoryActionLogic.isWearableOrAttachable(inv, it) }
+            }
         }
         if (wearableCountInFolder > 0 && !isInTrashSubtree) {
             Row(
@@ -1031,9 +1047,13 @@ fun InventoryScreen(host: ViewerHost) {
             val emptyMessage = when {
                 q.isNotEmpty() || filterState.hasActiveItemFilter || selectedAssetTypes.isNotEmpty() ->
                     stringResource(R.string.inventory_empty_filtered)
+
                 filterState.tab == InventoryTab.RECENT -> stringResource(R.string.inventory_empty_recent)
+
                 filterState.tab == InventoryTab.WORN -> stringResource(R.string.inventory_empty_worn)
+
                 filterState.tab == InventoryTab.INBOX -> stringResource(R.string.inventory_empty_inbox)
+
                 else -> stringResource(R.string.inventory_folder_empty)
             }
             Empty(emptyMessage)
@@ -1753,6 +1773,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 label = "Loading notecard…",
                             )
                         }
+
                         notecardError != null -> {
                             Column(
                                 modifier = Modifier
@@ -1767,6 +1788,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 )
                             }
                         }
+
                         else -> {
                             val body = notecardBody.orEmpty()
                             val embeddedSlurls = remember(body) { ToolsNotecardParser.extractSlurls(body) }
@@ -1883,6 +1905,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 label = "Loading notecard…",
                             )
                         }
+
                         editingNotecardError != null -> {
                             Column(
                                 modifier = Modifier
@@ -2071,14 +2094,23 @@ private fun ItemRow(
     val effectiveType = remember(inv, item) { inv.effectiveAssetType(item) }
     val leadingIcon = when (effectiveType) {
         InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
+
         InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
+
         InventoryActionLogic.ASSET_TEXTURE -> Icons.Filled.Image
+
         InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
+
         InventoryActionLogic.ASSET_CLOTHING,
-        InventoryActionLogic.ASSET_BODY_PART -> Icons.Filled.Checkroom
+        InventoryActionLogic.ASSET_BODY_PART,
+        -> Icons.Filled.Checkroom
+
         InventoryActionLogic.ASSET_OBJECT,
-        InventoryActionLogic.ASSET_MESH -> Icons.Filled.Inventory2
+        InventoryActionLogic.ASSET_MESH,
+        -> Icons.Filled.Inventory2
+
         InventoryActionLogic.ASSET_LINK_FOLDER -> Icons.Filled.Folder
+
         else -> null
     }
     SafeListItem(
@@ -2171,16 +2203,24 @@ private fun InventoryActionBottomSheet(
     } ?: false
     val headerIcon = when (target) {
         is InventoryTarget.Folder -> Icons.Filled.Folder
+
         is InventoryTarget.Item -> when (inv.effectiveAssetType(target.item)) {
             InventoryActionLogic.ASSET_TEXTURE -> Icons.Filled.Image
+
             InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
+
             InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
+
             InventoryActionLogic.ASSET_ANIMATION,
-            InventoryActionLogic.ASSET_GESTURE -> Icons.Filled.Animation
+            InventoryActionLogic.ASSET_GESTURE,
+            -> Icons.Filled.Animation
+
             InventoryActionLogic.ASSET_CLOTHING,
             InventoryActionLogic.ASSET_BODY_PART,
             InventoryActionLogic.ASSET_OBJECT,
-            InventoryActionLogic.ASSET_MESH -> Icons.Filled.Checkroom
+            InventoryActionLogic.ASSET_MESH,
+            -> Icons.Filled.Checkroom
+
             else -> Icons.Filled.Inventory2
         }
     }
@@ -2239,6 +2279,7 @@ private fun InventoryActionBottomSheet(
                                 "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
                             }
                         }
+
                         is InventoryTarget.Item -> {
                             val resolvedItem = inv.resolveItem(target.item)
                             val wt = inv.resolveWearableType(target.item)
@@ -2345,6 +2386,7 @@ private fun InventoryActionBottomSheet(
                                     .testTag("inventory_sheet_preview_texture"),
                             )
                         }
+
                         InventoryActionLogic.ASSET_LANDMARK -> {
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
@@ -2354,6 +2396,7 @@ private fun InventoryActionBottomSheet(
                                     .clickable(role = Role.Button) { onPrimaryLandmarkTeleport(resolved) },
                             )
                         }
+
                         InventoryActionLogic.ASSET_NOTECARD -> {
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_read_notecard)) },
@@ -2371,8 +2414,10 @@ private fun InventoryActionBottomSheet(
                                     .testTag("inventory_sheet_edit_notecard"),
                             )
                         }
+
                         InventoryActionLogic.ASSET_OBJECT,
-                        InventoryActionLogic.ASSET_MESH -> {
+                        InventoryActionLogic.ASSET_MESH,
+                        -> {
                             SafeListItem(
                                 headlineContent = {
                                     Text(
@@ -2536,8 +2581,10 @@ private fun InventoryActionBottomSheet(
                                 )
                             }
                         }
+
                         InventoryActionLogic.ASSET_CLOTHING,
-                        InventoryActionLogic.ASSET_BODY_PART -> {
+                        InventoryActionLogic.ASSET_BODY_PART,
+                        -> {
                             val wt = inv.resolveWearableType(item)
                             val wornEntry = InventoryActionLogic.findWornWearable(inv, item, wornWearables)
                             SafeListItem(
@@ -2616,6 +2663,7 @@ private fun InventoryActionBottomSheet(
                                 )
                             }
                         }
+
                         InventoryActionLogic.ASSET_ANIMATION -> {
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_add_to_client_side_ao)) },
@@ -2627,6 +2675,7 @@ private fun InventoryActionBottomSheet(
                                     .testTag("inventory_sheet_add_to_ao"),
                             )
                         }
+
                         InventoryActionLogic.ASSET_GESTURE -> {
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
@@ -2755,10 +2804,13 @@ private fun InventoryActionBottomSheet(
                 if (target is InventoryTarget.Item || caps.canShare) {
                     val shareSubtitle = when {
                         caps.canShare -> stringResource(R.string.inventory_action_share_subtitle)
+
                         target is InventoryTarget.Item && inv.isItemInTrash(target.item) ->
                             stringResource(R.string.inventory_action_share_disabled_trash)
+
                         target is InventoryTarget.Item && target.item.isLink ->
                             stringResource(R.string.inventory_action_share_disabled_link)
+
                         else -> stringResource(R.string.inventory_action_share_disabled_no_transfer)
                     }
                     val shareTint = if (caps.canShare) {
@@ -3351,8 +3403,11 @@ fun GroupsScreen(host: ViewerHost) {
                             pluralStringResource(R.plurals.group_member_count, profile.memberCount, profile.memberCount),
                             pluralStringResource(R.plurals.group_role_count_badge, profile.roleCount, profile.roleCount),
                             stringResource(
-                                if (profile.openEnrollment) R.string.group_enrollment_open
-                                else R.string.group_enrollment_invite_only,
+                                if (profile.openEnrollment) {
+                                    R.string.group_enrollment_open
+                                } else {
+                                    R.string.group_enrollment_invite_only
+                                },
                             ),
                         )
                     } else {
@@ -4620,11 +4675,13 @@ internal fun GroupNoticeCard(
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
+
                                 NoticeAttachmentState.DECLINED -> Text(
                                     stringResource(R.string.social_info_declined),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+
                                 NoticeAttachmentState.AVAILABLE -> Unit
                             }
                         }
@@ -4706,13 +4763,17 @@ fun ProfileDialog(host: ViewerHost, id: UUID, name: String, onDismiss: () -> Uni
                 onDismiss()
                 host.imTarget.value = id to name.ifBlank { "—" }
             }
-        } else null,
+        } else {
+            null
+        },
         onPayResident = if (canContactOther) {
             {
                 onDismiss()
                 host.openPaymentModal(PaymentTarget.Resident(id, name.ifBlank { "—" }))
             }
-        } else null,
+        } else {
+            null
+        },
         onDismiss = onDismiss,
     )
 }
@@ -4736,8 +4797,7 @@ fun OffersBanner(host: ViewerHost) {
         rlvaEnabled && first is PendingOffer.Lure &&
             !host.session.rlva.canAcceptTeleportLure(first.fromAgentId)
     }
-    fun senderDisplayName(name: String): String =
-        if (showNames) name.ifBlank { "—" } else "—"
+    fun senderDisplayName(name: String): String = if (showNames) name.ifBlank { "—" } else "—"
     val blockableSenderId = if (first is PendingOffer.GroupInvitation) {
         null
     } else {
@@ -4882,7 +4942,9 @@ fun OffersBanner(host: ViewerHost) {
             val acceptLabel = when (first) {
                 is PendingOffer.GroupInvitation ->
                     if (first.membershipFee > 0) "Pay L$${first.membershipFee} & Join" else "Join Group"
+
                 is PendingOffer.TeleportRequest -> "Send Teleport"
+
                 else -> "Accept"
             }
 
@@ -4947,6 +5009,8 @@ fun OffersBanner(host: ViewerHost) {
 internal fun offerBlockMuteType(offer: PendingOffer): MuteType = when {
     offer is PendingOffer.InventoryOffer && offer.isTaskOffer ->
         if (offer.fromGroup) MuteType.GROUP else MuteType.AGENT
+
     offer is PendingOffer.GroupInvitation -> MuteType.GROUP
+
     else -> MuteType.AGENT
 }

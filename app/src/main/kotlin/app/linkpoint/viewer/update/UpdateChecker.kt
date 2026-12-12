@@ -28,23 +28,22 @@ class UpdateChecker(
     }
 
     /** The latest published release, or null when unreachable / unparsable. */
-    suspend fun fetchLatest(): ReleaseInfo? =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val request =
-                    Request
-                        .Builder()
-                        .url(latestUrl)
-                        .header("User-Agent", userAgent)
-                        .header("Accept", "application/vnd.github+json")
-                        .build()
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@runCatching null
-                    val body = response.body.string()
-                    parseReleaseJson(body)
-                }
-            }.getOrNull()
-        }
+    suspend fun fetchLatest(): ReleaseInfo? = withContext(Dispatchers.IO) {
+        runCatching {
+            val request =
+                Request
+                    .Builder()
+                    .url(latestUrl)
+                    .header("User-Agent", userAgent)
+                    .header("Accept", "application/vnd.github+json")
+                    .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@runCatching null
+                val body = response.body.string()
+                parseReleaseJson(body)
+            }
+        }.getOrNull()
+    }
 
     /**
      * Download [asset] into [destFile], reporting `(downloaded, total)`
@@ -57,46 +56,45 @@ class UpdateChecker(
         asset: ReleaseAsset,
         destFile: File,
         onProgress: (downloaded: Long, total: Long) -> Unit,
-    ): Result<File> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val request =
-                    Request
-                        .Builder()
-                        .url(asset.downloadUrl)
-                        .header("User-Agent", userAgent)
-                        .build()
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) error("Download failed (HTTP ${response.code})")
-                    val body = response.body
-                    val total = if (asset.sizeBytes > 0) asset.sizeBytes else body.contentLength()
-                    destFile.parentFile?.mkdirs()
-                    val digest = asset.sha256?.let { MessageDigest.getInstance("SHA-256") }
-                    var written = 0L
-                    body.byteStream().use { input ->
-                        destFile.outputStream().use { out ->
-                            val buffer = ByteArray(64 * 1024)
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                out.write(buffer, 0, read)
-                                digest?.update(buffer, 0, read)
-                                written += read
-                                onProgress(written, total)
-                            }
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request =
+                Request
+                    .Builder()
+                    .url(asset.downloadUrl)
+                    .header("User-Agent", userAgent)
+                    .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("Download failed (HTTP ${response.code})")
+                val body = response.body
+                val total = if (asset.sizeBytes > 0) asset.sizeBytes else body.contentLength()
+                destFile.parentFile?.mkdirs()
+                val digest = asset.sha256?.let { MessageDigest.getInstance("SHA-256") }
+                var written = 0L
+                body.byteStream().use { input ->
+                    destFile.outputStream().use { out ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            out.write(buffer, 0, read)
+                            digest?.update(buffer, 0, read)
+                            written += read
+                            onProgress(written, total)
                         }
                     }
-                    if (asset.sizeBytes > 0 && written != asset.sizeBytes) {
-                        error("Download incomplete: got $written of ${asset.sizeBytes} bytes")
-                    }
-                    if (digest != null) {
-                        val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                        if (!actual.equals(asset.sha256, ignoreCase = true)) {
-                            error("Download failed its SHA-256 checksum check")
-                        }
-                    }
-                    destFile
                 }
-            }.onFailure { destFile.delete() }
-        }
+                if (asset.sizeBytes > 0 && written != asset.sizeBytes) {
+                    error("Download incomplete: got $written of ${asset.sizeBytes} bytes")
+                }
+                if (digest != null) {
+                    val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (!actual.equals(asset.sha256, ignoreCase = true)) {
+                        error("Download failed its SHA-256 checksum check")
+                    }
+                }
+                destFile
+            }
+        }.onFailure { destFile.delete() }
+    }
 }

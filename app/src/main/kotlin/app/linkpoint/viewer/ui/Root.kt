@@ -222,10 +222,10 @@ fun LinkpointApp(host: ViewerHost) {
                 if (mcpPending.isNotEmpty() && !inOwnMcpCard) {
                     Box(
                         modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .systemBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier
+                            .fillMaxSize()
+                            .systemBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         McpApprovalOverlayCard(
@@ -271,13 +271,13 @@ private fun ConnectingScreen(
         LinkpointLoadingState(
             layout = LinkpointLoadingLayout.Inline,
             label =
-                stringResource(
-                    if (state == ConnectionState.LOGGING_OUT) {
-                        R.string.shell_root_logging_out
-                    } else {
-                        R.string.shell_root_connecting
-                    },
-                ),
+            stringResource(
+                if (state == ConnectionState.LOGGING_OUT) {
+                    R.string.shell_root_logging_out
+                } else {
+                    R.string.shell_root_connecting
+                },
+            ),
             labelStyle = MaterialTheme.typography.titleMedium,
             labelColor = MaterialTheme.colorScheme.onBackground,
             contentPadding = PaddingValues(0.dp),
@@ -296,9 +296,9 @@ private fun ConnectingScreen(
             onClick = { host.cancelLogin() },
             shape = MaterialTheme.shapes.small,
             modifier =
-                Modifier
-                    .defaultMinSize(minWidth = 140.dp, minHeight = 48.dp)
-                    .testTag("connecting_cancel_button"),
+            Modifier
+                .defaultMinSize(minWidth = 140.dp, minHeight = 48.dp)
+                .testTag("connecting_cancel_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Text(stringResource(R.string.shell_login_cancel))
@@ -421,12 +421,10 @@ private fun Main(
     LaunchedEffect(session) {
         session.notices.collect { n ->
             when (n) {
-                is ViewerNotice.Teleport -> {}
+                is ViewerNotice.Teleport -> Unit
 
                 // Presented in branded TeleportModalSheet
-                is ViewerNotice.Disconnected -> {
-                    snack.showSnackbar("Disconnected: ${n.reason}")
-                }
+                is ViewerNotice.Disconnected -> snack.showSnackbar("Disconnected: ${n.reason}")
 
                 is ViewerNotice.Error -> {
                     if (session.teleportSession.value == null) {
@@ -578,18 +576,18 @@ private fun Main(
                                                 FilledTonalIconButton(
                                                     onClick = { splitCockpitEnabled = true },
                                                     modifier =
-                                                        Modifier
-                                                            .align(Alignment.CenterEnd)
-                                                            .padding(8.dp)
-                                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                            .testTag("split_cockpit_expand"),
+                                                    Modifier
+                                                        .align(Alignment.CenterEnd)
+                                                        .padding(8.dp)
+                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                        .testTag("split_cockpit_expand"),
                                                 ) {
                                                     Icon(
                                                         Icons.AutoMirrored.Filled.ViewSidebar,
                                                         contentDescription =
-                                                            stringResource(
-                                                                R.string.shell_root_open_split_cockpit,
-                                                            ),
+                                                        stringResource(
+                                                            R.string.shell_root_open_split_cockpit,
+                                                        ),
                                                     )
                                                 }
                                             }
@@ -882,10 +880,10 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
             accentColor = cs.primary,
             onClose = host::dismissPendingChatCommand,
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-                    .testTag("uri_chat_command_confirm_dialog"),
+            Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .testTag("uri_chat_command_confirm_dialog"),
         ) {
             Text(
                 text = stringResource(R.string.uri_chat_confirm_body, cmd.channel),
@@ -948,10 +946,10 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                     accentColor = cs.primary,
                     onClose = host::dismissGroupInspector,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 460.dp)
-                            .testTag("uri_group_inspector_dialog"),
+                    Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_group_inspector_dialog"),
                 ) {
                     Text(
                         text = stringResource(R.string.uri_group_inspector_loading),
@@ -969,10 +967,10 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                     accentColor = cs.error,
                     onClose = host::dismissGroupInspector,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 460.dp)
-                            .testTag("uri_group_inspector_dialog"),
+                    Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_group_inspector_dialog"),
                 ) {
                     Text(
                         text = current.message.ifBlank { stringResource(R.string.uri_group_inspector_unavailable) },
@@ -1000,18 +998,18 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                 ThemedToolPanel(
                     title = profile.name.ifBlank { stringResource(R.string.uri_group_inspector_title) },
                     subtitle =
-                        buildString {
-                            append("${profile.memberCount} members · ${profile.roleCount} roles · ")
-                            append(if (profile.openEnrollment) "Open enrollment" else "Invite only")
-                            append(if (profile.membershipFee > 0) " · Fee: L$${profile.membershipFee}" else " · Free")
-                        },
+                    buildString {
+                        append("${profile.memberCount} members · ${profile.roleCount} roles · ")
+                        append(if (profile.openEnrollment) "Open enrollment" else "Invite only")
+                        append(if (profile.membershipFee > 0) " · Fee: L$${profile.membershipFee}" else " · Free")
+                    },
                     accentColor = cs.primary,
                     onClose = host::dismissGroupInspector,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 460.dp)
-                            .testTag("uri_group_inspector_dialog"),
+                    Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_group_inspector_dialog"),
                 ) {
                     Text(
                         text = profile.charter.ifBlank { stringResource(R.string.uri_group_inspector_no_charter) },
@@ -1030,9 +1028,9 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                                 },
                                 variant = ThemedButtonVariant.PRIMARY,
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("uri_group_inspector_chat"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("uri_group_inspector_chat"),
                             ) {
                                 Text(stringResource(R.string.commerce_grid_search_group_chat))
                             }
@@ -1053,9 +1051,9 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                                     }
                                 },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("uri_group_inspector_join"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("uri_group_inspector_join"),
                             ) {
                                 Text(
                                     if (profile.membershipFee > 0) {
@@ -1097,10 +1095,10 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                     accentColor = cs.primary,
                     onClose = host::dismissParcelInspector,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 460.dp)
-                            .testTag("uri_parcel_inspector_dialog"),
+                    Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_parcel_inspector_dialog"),
                 ) {
                     Text(
                         text = stringResource(R.string.uri_parcel_inspector_loading),
@@ -1118,10 +1116,10 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                     accentColor = cs.error,
                     onClose = host::dismissParcelInspector,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 460.dp)
-                            .testTag("uri_parcel_inspector_dialog"),
+                    Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_parcel_inspector_dialog"),
                 ) {
                     Text(
                         text = current.message.ifBlank { stringResource(R.string.uri_parcel_inspector_unavailable) },
@@ -1148,26 +1146,26 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                 ThemedToolPanel(
                     title = info.name.ifBlank { stringResource(R.string.uri_parcel_inspector_title) },
                     subtitle =
-                        buildString {
-                            append(info.simName.ifBlank { "Region ${info.gridX}, ${info.gridY}" })
-                            append(" (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})")
-                            append(" · ${info.maturityLabel}")
-                        },
+                    buildString {
+                        append(info.simName.ifBlank { "Region ${info.gridX}, ${info.gridY}" })
+                        append(" (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})")
+                        append(" · ${info.maturityLabel}")
+                    },
                     accentColor = cs.primary,
                     onClose = host::dismissParcelInspector,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 460.dp)
-                            .testTag("uri_parcel_inspector_dialog"),
+                    Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_parcel_inspector_dialog"),
                 ) {
                     Text(
                         text =
-                            info.description.ifBlank {
-                                stringResource(
-                                    R.string.uri_parcel_inspector_no_description,
-                                )
-                            },
+                        info.description.ifBlank {
+                            stringResource(
+                                R.string.uri_parcel_inspector_no_description,
+                            )
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurface,
                     )
@@ -1185,9 +1183,9 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                                 },
                                 variant = ThemedButtonVariant.OUTLINED,
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("uri_parcel_inspector_owner"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("uri_parcel_inspector_owner"),
                             ) {
                                 Text(stringResource(R.string.commerce_grid_search_owner_profile))
                             }
@@ -1207,9 +1205,9 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                                 },
                                 variant = ThemedButtonVariant.PRIMARY,
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("uri_parcel_inspector_teleport"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("uri_parcel_inspector_teleport"),
                             ) {
                                 Text(stringResource(R.string.shell_root_teleport))
                             }
@@ -1231,16 +1229,16 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
         ThemedToolPanel(
             title = stringResource(R.string.shell_root_teleport_to_slurl),
             subtitle =
-                dest.gridHost?.let {
-                    stringResource(R.string.shell_root_external_link_host, it)
-                } ?: stringResource(R.string.shell_root_external_link),
+            dest.gridHost?.let {
+                stringResource(R.string.shell_root_external_link_host, it)
+            } ?: stringResource(R.string.shell_root_external_link),
             accentColor = cs.primary,
             onClose = host::dismissPendingTeleport,
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-                    .testTag("external_teleport_confirm_dialog"),
+            Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .testTag("external_teleport_confirm_dialog"),
         ) {
             Text(
                 text = dest.toDisplayLabel(),
@@ -1284,10 +1282,7 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
     }
 }
 
-internal fun shouldCollapseHeaderActions(
-    screenWidthDp: Int,
-    fontScale: Float,
-): Boolean = screenWidthDp < 420 || fontScale > 1.3f
+internal fun shouldCollapseHeaderActions(screenWidthDp: Int, fontScale: Float): Boolean = screenWidthDp < 420 || fontScale > 1.3f
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -1322,9 +1317,9 @@ internal fun HeaderActionIcons(
             muted = audioSettings.masterMuted,
             onToggle = host::toggleMasterMute,
             modifier =
-                Modifier
-                    .padding(end = 2.dp)
-                    .testTag("topbar_master_mute_button"),
+            Modifier
+                .padding(end = 2.dp)
+                .testTag("topbar_master_mute_button"),
         )
     }
 
@@ -1334,15 +1329,15 @@ internal fun HeaderActionIcons(
         color = lp.hudScrim,
         border = BorderStroke(1.dp, cs.primary),
         modifier =
-            Modifier
-                .padding(end = 2.dp)
-                .minimumInteractiveComponentSize()
-                .clip(MaterialTheme.shapes.extraLarge)
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = stringResource(R.string.shell_root_refresh_balance),
-                    onClick = onOpenBalance,
-                ).testTag("topbar_balance_pill"),
+        Modifier
+            .padding(end = 2.dp)
+            .minimumInteractiveComponentSize()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.shell_root_refresh_balance),
+                onClick = onOpenBalance,
+            ).testTag("topbar_balance_pill"),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1464,9 +1459,9 @@ internal fun HeaderActionIcons(
         IconButton(
             onClick = { showAccountHub = true },
             modifier =
-                Modifier
-                    .testTag("topbar_account_hub_button")
-                    .minimumInteractiveComponentSize(),
+            Modifier
+                .testTag("topbar_account_hub_button")
+                .minimumInteractiveComponentSize(),
         ) {
             Box(contentAlignment = Alignment.BottomEnd) {
                 Icon(
@@ -1475,11 +1470,11 @@ internal fun HeaderActionIcons(
                 )
                 Box(
                     modifier =
-                        Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(presenceDotColor)
-                            .border(1.5.dp, cs.surface, CircleShape),
+                    Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(presenceDotColor)
+                        .border(1.5.dp, cs.surface, CircleShape),
                 )
             }
         }
@@ -1497,11 +1492,11 @@ internal fun HeaderActionIcons(
         ) {
             Column(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 24.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Resident Header
@@ -1527,11 +1522,11 @@ internal fun HeaderActionIcons(
                         )
                         Box(
                             modifier =
-                                Modifier
-                                    .size(11.dp)
-                                    .clip(CircleShape)
-                                    .background(presenceDotColor)
-                                    .border(1.5.dp, cs.surfaceContainerLow, CircleShape),
+                            Modifier
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(presenceDotColor)
+                                .border(1.5.dp, cs.surfaceContainerLow, CircleShape),
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -1557,9 +1552,9 @@ internal fun HeaderActionIcons(
                         },
                         shape = MaterialTheme.shapes.small,
                         modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("topbar_my_profile_button"),
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("topbar_my_profile_button"),
                         variant = ThemedButtonVariant.TONAL,
                     ) {
                         Text(stringResource(R.string.shell_root_my_profile))
@@ -1589,9 +1584,9 @@ internal fun HeaderActionIcons(
                     }
                     FlowRow(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .selectableGroup(),
+                        Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -1624,9 +1619,9 @@ internal fun HeaderActionIcons(
                                 enabled = teleportHistory.canGoBack,
                                 shape = MaterialTheme.shapes.small,
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("topbar_teleport_back_button"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("topbar_teleport_back_button"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Icon(
@@ -1645,9 +1640,9 @@ internal fun HeaderActionIcons(
                                 enabled = teleportHistory.canGoForward,
                                 shape = MaterialTheme.shapes.small,
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("topbar_teleport_forward_button"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("topbar_teleport_forward_button"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.shell_root_tp_forward))
@@ -1693,11 +1688,11 @@ internal fun HeaderActionIcons(
                                     )
                                 },
                                 modifier =
-                                    Modifier
-                                        .clickable(role = Role.Button) {
-                                            showAccountHub = false
-                                            showAltSwitcher = true
-                                        }.testTag("topbar_alt_switcher_button"),
+                                Modifier
+                                    .clickable(role = Role.Button) {
+                                        showAccountHub = false
+                                        showAltSwitcher = true
+                                    }.testTag("topbar_alt_switcher_button"),
                             )
                         }
                     }
@@ -1715,10 +1710,10 @@ internal fun HeaderActionIcons(
                     border = BorderStroke(1.dp, cs.error.copy(alpha = 0.65f)),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("topbar_logout_button"),
+                    Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("topbar_logout_button"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1774,12 +1769,11 @@ internal fun rememberImeVisible(): Boolean {
  * double-counted, and applies [imePadding] so chat composers and text boxes ALWAYS remain
  * visibly above the on-screen soft keyboard in edge-to-edge mode.
  */
-internal fun Modifier.keyboardSafeScaffoldBody(scaffoldPadding: PaddingValues): Modifier =
-    this
-        .padding(scaffoldPadding)
-        .consumeWindowInsets(scaffoldPadding)
-        .imePadding()
-        .fillMaxSize()
+internal fun Modifier.keyboardSafeScaffoldBody(scaffoldPadding: PaddingValues): Modifier = this
+    .padding(scaffoldPadding)
+    .consumeWindowInsets(scaffoldPadding)
+    .imePadding()
+    .fillMaxSize()
 
 @Composable
 internal fun HeaderActionIcons(state: ShellChromeState) {
@@ -1880,9 +1874,9 @@ private fun PolishedGlassShell(
             ) {
                 Column(
                     modifier =
-                        Modifier
-                            .verticalScroll(rememberScrollState())
-                            .selectableGroup(),
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .selectableGroup(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Spacer(Modifier.height(8.dp))
@@ -1926,11 +1920,11 @@ private fun PolishedGlassShell(
                     TopAppBar(
                         windowInsets = WindowInsets(0, 0, 0, 0),
                         colors =
-                            TopAppBarDefaults.topAppBarColors(
-                                containerColor = cs.surfaceContainer,
-                                titleContentColor = cs.onSurface,
-                                actionIconContentColor = cs.onSurface,
-                            ),
+                        TopAppBarDefaults.topAppBarColors(
+                            containerColor = cs.surfaceContainer,
+                            titleContentColor = cs.onSurface,
+                            actionIconContentColor = cs.onSurface,
+                        ),
                         title = {
                             Column {
                                 ShellTitleHeading(
@@ -1955,17 +1949,17 @@ private fun PolishedGlassShell(
             bottomBar = {
                 Box(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .background(cs.background)
-                            .navigationBarsPadding()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .background(cs.background)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
                     Surface(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .testTag("shell_polished_dock"),
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("shell_polished_dock"),
                         shape = MaterialTheme.shapes.large,
                         color = cs.surfaceContainerHigh,
                         contentColor = cs.onSurface,
@@ -1974,10 +1968,10 @@ private fun PolishedGlassShell(
                     ) {
                         Row(
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                                    .selectableGroup(),
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 4.dp)
+                                .selectableGroup(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -1988,18 +1982,18 @@ private fun PolishedGlassShell(
                                 val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
                                 Column(
                                     modifier =
-                                        Modifier
-                                            .weight(1f)
-                                            .minimumInteractiveComponentSize()
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                            .clip(MaterialTheme.shapes.medium)
-                                            .background(pillBg)
-                                            .selectable(
-                                                selected = active,
-                                                onClick = { state.onSelectDestination(dest) },
-                                                role = Role.Tab,
-                                            ).padding(vertical = 6.dp, horizontal = 2.dp)
-                                            .testTag("nav_tab_${dest.testTagKey}"),
+                                    Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                                        .clip(MaterialTheme.shapes.medium)
+                                        .background(pillBg)
+                                        .selectable(
+                                            selected = active,
+                                            onClick = { state.onSelectDestination(dest) },
+                                            role = Role.Tab,
+                                        ).padding(vertical = 6.dp, horizontal = 2.dp)
+                                        .testTag("nav_tab_${dest.testTagKey}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
@@ -2040,11 +2034,11 @@ private fun TerminalWireframeShell(
         if (state.isWide) {
             ScrollableShellRail(
                 modifier =
-                    Modifier
-                        .width(124.dp)
-                        .fillMaxHeight()
-                        .background(cs.surface)
-                        .testTag("shell_terminal_rail"),
+                Modifier
+                    .width(124.dp)
+                    .fillMaxHeight()
+                    .background(cs.surface)
+                    .testTag("shell_terminal_rail"),
                 contentPadding = PaddingValues(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -2060,18 +2054,18 @@ private fun TerminalWireframeShell(
                     val tabFg = if (active) cs.onPrimaryContainer else cs.onSurface
                     Row(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .border(1.dp, if (active) cs.primary else cs.outlineVariant, MaterialTheme.shapes.small)
-                                .background(if (active) cs.primaryContainer else cs.surface, MaterialTheme.shapes.small)
-                                .selectable(
-                                    selected = active,
-                                    onClick = { state.onSelectDestination(dest) },
-                                    role = Role.Tab,
-                                ).padding(horizontal = 8.dp, vertical = 8.dp)
-                                .testTag("nav_tab_${dest.testTagKey}"),
+                        Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .border(1.dp, if (active) cs.primary else cs.outlineVariant, MaterialTheme.shapes.small)
+                            .background(if (active) cs.primaryContainer else cs.surface, MaterialTheme.shapes.small)
+                            .selectable(
+                                selected = active,
+                                onClick = { state.onSelectDestination(dest) },
+                                role = Role.Tab,
+                            ).padding(horizontal = 8.dp, vertical = 8.dp)
+                            .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -2110,11 +2104,11 @@ private fun TerminalWireframeShell(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         titleText = "[ ${state.title} ]",
                         subtitleText =
-                            if (state.subtitle.isNotBlank()) {
-                                stringResource(R.string.shell_root_uid, state.subtitle.uppercase())
-                            } else {
-                                ""
-                            },
+                        if (state.subtitle.isNotBlank()) {
+                            stringResource(R.string.shell_root_uid, state.subtitle.uppercase())
+                        } else {
+                            ""
+                        },
                         titleStyle = MaterialTheme.typography.titleSmall,
                         titleColor = cs.primary,
                     )
@@ -2124,19 +2118,19 @@ private fun TerminalWireframeShell(
             bottomBar = {
                 Column(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .background(cs.surface)
-                            .navigationBarsPadding()
-                            .testTag("shell_terminal_bar"),
+                    Modifier
+                        .fillMaxWidth()
+                        .background(cs.surface)
+                        .navigationBarsPadding()
+                        .testTag("shell_terminal_bar"),
                 ) {
                     HorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.65f))
                     Row(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 4.dp)
-                                .selectableGroup(),
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                            .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         for (dest in NavDestination.COMPACT_ITEMS) {
@@ -2145,23 +2139,23 @@ private fun TerminalWireframeShell(
                             val tabFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
                             Column(
                                 modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .minimumInteractiveComponentSize()
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .border(
-                                            1.dp,
-                                            if (active) cs.primary else cs.outlineVariant,
-                                            MaterialTheme.shapes.small,
-                                        ).background(
-                                            if (active) cs.primaryContainer else Color.Transparent,
-                                            MaterialTheme.shapes.small,
-                                        ).selectable(
-                                            selected = active,
-                                            onClick = { state.onSelectDestination(dest) },
-                                            role = Role.Tab,
-                                        ).padding(vertical = 5.dp, horizontal = 2.dp)
-                                        .testTag("nav_tab_${dest.testTagKey}"),
+                                Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .border(
+                                        1.dp,
+                                        if (active) cs.primary else cs.outlineVariant,
+                                        MaterialTheme.shapes.small,
+                                    ).background(
+                                        if (active) cs.primaryContainer else Color.Transparent,
+                                        MaterialTheme.shapes.small,
+                                    ).selectable(
+                                        selected = active,
+                                        onClick = { state.onSelectDestination(dest) },
+                                        role = Role.Tab,
+                                    ).padding(vertical = 5.dp, horizontal = 2.dp)
+                                    .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -2237,14 +2231,14 @@ private fun LcarsSplitFrameShell(
     ) { pad ->
         Column(
             modifier =
-                Modifier
-                    .padding(pad)
-                    .consumeWindowInsets(pad)
-                    .fillMaxSize()
-                    .background(cs.background)
-                    .statusBarsPadding()
-                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                    .testTag("shell_lcars_frame"),
+            Modifier
+                .padding(pad)
+                .consumeWindowInsets(pad)
+                .fillMaxSize()
+                .background(cs.background)
+                .statusBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .testTag("shell_lcars_frame"),
         ) {
             ShellTopBarFrame(
                 host = state.host,
@@ -2253,19 +2247,19 @@ private fun LcarsSplitFrameShell(
                 // Top LCARS authentic swept concave-inner-radius elbow bar
                 Row(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 58.dp)
-                            .height(IntrinsicSize.Min)
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 58.dp)
+                        .height(IntrinsicSize.Min)
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
                     // Swept LCARS elbow (outer top-left arc + inner concave quarter-arc cut)
                     Box(
                         modifier =
-                            Modifier
-                                .width(spineWidth + 20.dp)
-                                .fillMaxHeight(),
+                        Modifier
+                            .width(spineWidth + 20.dp)
+                            .fillMaxHeight(),
                     ) {
                         Canvas(Modifier.fillMaxSize()) {
                             val spineW = spineWidth.toPx()
@@ -2305,26 +2299,26 @@ private fun LcarsSplitFrameShell(
                             color = cs.onPrimary,
                             maxLines = 1,
                             modifier =
-                                Modifier
-                                    .align(Alignment.BottomStart)
-                                    .width(spineWidth)
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                .width(spineWidth)
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
                         )
                     }
                     Spacer(Modifier.width(3.dp))
                     // Horizontal sweep bar + live title
                     Column(
                         modifier =
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Row(
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(16.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .height(16.dp),
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             Box(
@@ -2367,16 +2361,16 @@ private fun LcarsSplitFrameShell(
             // Split-frame body: left colour-blocked LCARS numeric spine + pure-black framed viewport
             Row(
                 modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
             ) {
                 ScrollableShellRail(
                     modifier =
-                        Modifier
-                            .width(spineWidth)
-                            .fillMaxHeight(),
+                    Modifier
+                        .width(spineWidth)
+                        .fillMaxHeight(),
                     applySystemBarPadding = false,
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
@@ -2398,18 +2392,18 @@ private fun LcarsSplitFrameShell(
                             )
                         Column(
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .minimumInteractiveComponentSize()
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                    .clip(shape)
-                                    .background(bg)
-                                    .selectable(
-                                        selected = active,
-                                        onClick = { state.onSelectDestination(dest) },
-                                        role = Role.Tab,
-                                    ).padding(horizontal = 6.dp, vertical = 5.dp)
-                                    .testTag("nav_tab_${dest.testTagKey}"),
+                            Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                                .clip(shape)
+                                .background(bg)
+                                .selectable(
+                                    selected = active,
+                                    onClick = { state.onSelectDestination(dest) },
+                                    role = Role.Tab,
+                                ).padding(horizontal = 6.dp, vertical = 5.dp)
+                                .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.End,
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -2443,25 +2437,18 @@ private fun LcarsSplitFrameShell(
                             )
                         }
                         if (active) {
-                            val subViewKey =
-                                when {
-                                    dest == NavDestination.OUTFITS ||
-                                        (dest == NavDestination.MORE && activeMoreSubscreen == "OUTFITS") -> {
-                                        ScreenSubViewRegistry.SCREEN_OUTFITS
-                                    }
+                            val subViewKey = when {
+                                dest == NavDestination.OUTFITS ||
+                                    (dest == NavDestination.MORE && activeMoreSubscreen == "OUTFITS") ->
+                                    ScreenSubViewRegistry.SCREEN_OUTFITS
 
-                                    dest == NavDestination.WORLD && activeWorldToolName == "BUILD_STUDIO" -> {
-                                        ScreenSubViewRegistry.SCREEN_BUILD
-                                    }
+                                dest == NavDestination.WORLD && activeWorldToolName == "BUILD_STUDIO" ->
+                                    ScreenSubViewRegistry.SCREEN_BUILD
 
-                                    dest == NavDestination.FRIENDS -> {
-                                        ScreenSubViewRegistry.SCREEN_PEOPLE
-                                    }
+                                dest == NavDestination.FRIENDS -> ScreenSubViewRegistry.SCREEN_PEOPLE
 
-                                    else -> {
-                                        dest.name
-                                    }
-                                }
+                                else -> dest.name
+                            }
                             val subEntries = host.subViews.entriesFor(subViewKey)
                             if (subEntries.isNotEmpty()) {
                                 val selectedSubId = subViewSelections[subViewKey] ?: subEntries.first().id
@@ -2475,11 +2462,11 @@ private fun LcarsSplitFrameShell(
                                     )
                                 Column(
                                     modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 10.dp)
-                                            .selectableGroup()
-                                            .testTag("lcars_subview_group_${subViewKey.lowercase()}"),
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 10.dp)
+                                        .selectableGroup()
+                                        .testTag("lcars_subview_group_${subViewKey.lowercase()}"),
                                     verticalArrangement = Arrangement.spacedBy(3.dp),
                                 ) {
                                     subEntries.forEach { entry ->
@@ -2488,23 +2475,23 @@ private fun LcarsSplitFrameShell(
                                         val segFg = if (isSubActive) activeSubFg else cs.onSurfaceVariant
                                         Row(
                                             modifier =
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .clip(
-                                                        RoundedCornerShape(
-                                                            topStart = 2.dp,
-                                                            bottomStart = 2.dp,
-                                                            topEnd = 14.dp,
-                                                            bottomEnd = 14.dp,
-                                                        ),
-                                                    ).background(segBg)
-                                                    .selectable(
-                                                        selected = isSubActive,
-                                                        onClick = { host.subViews.select(subViewKey, entry.id) },
-                                                        role = Role.Tab,
-                                                    ).padding(horizontal = 6.dp, vertical = 4.dp)
-                                                    .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .clip(
+                                                    RoundedCornerShape(
+                                                        topStart = 2.dp,
+                                                        bottomStart = 2.dp,
+                                                        topEnd = 14.dp,
+                                                        bottomEnd = 14.dp,
+                                                    ),
+                                                ).background(segBg)
+                                                .selectable(
+                                                    selected = isSubActive,
+                                                    onClick = { host.subViews.select(subViewKey, entry.id) },
+                                                    role = Role.Tab,
+                                                ).padding(horizontal = 6.dp, vertical = 4.dp)
+                                                .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
@@ -2536,18 +2523,18 @@ private fun LcarsSplitFrameShell(
                     // Decorative LCARS lower spine fill block anchoring the vertical column
                     Box(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .height(22.dp)
-                                .clip(
-                                    RoundedCornerShape(
-                                        topStart = 2.dp,
-                                        bottomStart = 18.dp,
-                                        topEnd = 6.dp,
-                                        bottomEnd = 6.dp,
-                                    ),
-                                ).background(cs.tertiary.copy(alpha = 0.72f))
-                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .height(22.dp)
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = 2.dp,
+                                    bottomStart = 18.dp,
+                                    topEnd = 6.dp,
+                                    bottomEnd = 6.dp,
+                                ),
+                            ).background(cs.tertiary.copy(alpha = 0.72f))
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
                         contentAlignment = Alignment.BottomEnd,
                     ) {
                         Text(
@@ -2565,16 +2552,16 @@ private fun LcarsSplitFrameShell(
                 // Main content viewport nestled inside the LCARS elbow
                 Surface(
                     modifier =
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
                     shape =
-                        RoundedCornerShape(
-                            topStart = 18.dp,
-                            bottomStart = 18.dp,
-                            topEnd = 6.dp,
-                            bottomEnd = 6.dp,
-                        ),
+                    RoundedCornerShape(
+                        topStart = 18.dp,
+                        bottomStart = 18.dp,
+                        topEnd = 6.dp,
+                        bottomEnd = 6.dp,
+                    ),
                     color = cs.surface,
                     contentColor = cs.onSurface,
                 ) {
@@ -2604,9 +2591,9 @@ private fun MetroPivotShell(
             ShellTopBarFrame(
                 host = state.host,
                 modifier =
-                    Modifier
-                        .background(cs.background)
-                        .testTag("shell_metro_pivot"),
+                Modifier
+                    .background(cs.background)
+                    .testTag("shell_metro_pivot"),
             ) {
                 // Crisp WP7/Zune uppercase app eyebrow row
                 ShellHeaderRow(
@@ -2622,11 +2609,11 @@ private fun MetroPivotShell(
                 // Oversized Zune/WP7 horizontal panorama pivot strip (30sp Light lowercase, 0dp accent rule)
                 Row(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(start = 16.dp, end = 24.dp, top = 0.dp, bottom = 4.dp)
-                            .selectableGroup(),
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(start = 16.dp, end = 24.dp, top = 0.dp, bottom = 4.dp)
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
@@ -2635,15 +2622,15 @@ private fun MetroPivotShell(
                         val badgeCount = state.badgeCount(dest)
                         Column(
                             modifier =
-                                Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .selectable(
-                                        selected = active,
-                                        onClick = { state.onSelectDestination(dest) },
-                                        role = Role.Tab,
-                                    ).padding(top = 2.dp, bottom = 4.dp)
-                                    .testTag("nav_tab_${dest.testTagKey}"),
+                            Modifier
+                                .minimumInteractiveComponentSize()
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .selectable(
+                                    selected = active,
+                                    onClick = { state.onSelectDestination(dest) },
+                                    role = Role.Tab,
+                                ).padding(top = 2.dp, bottom = 4.dp)
+                                .testTag("nav_tab_${dest.testTagKey}"),
                             verticalArrangement = Arrangement.Bottom,
                         ) {
                             Row(
@@ -2669,10 +2656,10 @@ private fun MetroPivotShell(
                             Spacer(Modifier.height(3.dp))
                             Box(
                                 modifier =
-                                    Modifier
-                                        .width(if (active) 44.dp else 0.dp)
-                                        .height(3.dp)
-                                        .background(if (active) cs.primary else Color.Transparent),
+                                Modifier
+                                    .width(if (active) 44.dp else 0.dp)
+                                    .height(3.dp)
+                                    .background(if (active) cs.primary else Color.Transparent),
                             )
                         }
                     }
@@ -2683,12 +2670,12 @@ private fun MetroPivotShell(
             // Authentic WP7 minimalist application bar strip with right-aligned ellipsis cue
             Row(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(cs.surfaceContainerLow)
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .testTag("shell_metro_appbar"),
+                Modifier
+                    .fillMaxWidth()
+                    .background(cs.surfaceContainerLow)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("shell_metro_appbar"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -2724,26 +2711,26 @@ private fun RuleAndRailShell(
 
     Row(
         modifier =
-            Modifier
-                .fillMaxSize()
-                .background(cs.background)
-                .testTag("shell_rule_rail"),
+        Modifier
+            .fillMaxSize()
+            .background(cs.background)
+            .testTag("shell_rule_rail"),
     ) {
         ScrollableShellRail(
             modifier =
-                Modifier
-                    .width(railWidth)
-                    .fillMaxHeight()
-                    .background(cs.surfaceContainerLow),
+            Modifier
+                .width(railWidth)
+                .fillMaxHeight()
+                .background(cs.surfaceContainerLow),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(10.dp))
             Box(
                 modifier =
-                    Modifier
-                        .width(24.dp)
-                        .height(2.dp)
-                        .background(cs.primary),
+                Modifier
+                    .width(24.dp)
+                    .height(2.dp)
+                    .background(cs.primary),
             )
             Spacer(Modifier.height(10.dp))
             for (dest in NavDestination.ALL_ITEMS) {
@@ -2751,30 +2738,30 @@ private fun RuleAndRailShell(
                 val badgeCount = state.badgeCount(dest)
                 Row(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 56.dp)
-                            .background(if (active) cs.surfaceContainerHigh else Color.Transparent)
-                            .selectable(
-                                selected = active,
-                                onClick = { state.onSelectDestination(dest) },
-                                role = Role.Tab,
-                            ).testTag("nav_tab_${dest.testTagKey}"),
+                    Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 56.dp)
+                        .background(if (active) cs.surfaceContainerHigh else Color.Transparent)
+                        .selectable(
+                            selected = active,
+                            onClick = { state.onSelectDestination(dest) },
+                            role = Role.Tab,
+                        ).testTag("nav_tab_${dest.testTagKey}"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier =
-                            Modifier
-                                .width(3.dp)
-                                .height(32.dp)
-                                .background(if (active) cs.primary else Color.Transparent),
+                        Modifier
+                            .width(3.dp)
+                            .height(32.dp)
+                            .background(if (active) cs.primary else Color.Transparent),
                     )
                     Column(
                         modifier =
-                            Modifier
-                                .weight(1f)
-                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                        Modifier
+                            .weight(1f)
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         ShellBadgedTabIcon(
@@ -2837,11 +2824,11 @@ private fun PressEditorialShell(
         if (state.isWide) {
             ScrollableShellRail(
                 modifier =
-                    Modifier
-                        .width(116.dp)
-                        .fillMaxHeight()
-                        .background(cs.background)
-                        .testTag("shell_press_rail"),
+                Modifier
+                    .width(116.dp)
+                    .fillMaxHeight()
+                    .background(cs.background)
+                    .testTag("shell_press_rail"),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -2860,16 +2847,16 @@ private fun PressEditorialShell(
                     val badgeCount = state.badgeCount(dest)
                     Row(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .selectable(
-                                    selected = active,
-                                    onClick = { state.onSelectDestination(dest) },
-                                    role = Role.Tab,
-                                ).padding(vertical = 8.dp, horizontal = 4.dp)
-                                .testTag("nav_tab_${dest.testTagKey}"),
+                        Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .selectable(
+                                selected = active,
+                                onClick = { state.onSelectDestination(dest) },
+                                role = Role.Tab,
+                            ).padding(vertical = 8.dp, horizontal = 4.dp)
+                            .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -2920,18 +2907,18 @@ private fun PressEditorialShell(
             bottomBar = {
                 Column(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .background(cs.surface)
-                            .navigationBarsPadding()
-                            .testTag("shell_press_bar"),
+                    Modifier
+                        .fillMaxWidth()
+                        .background(cs.surface)
+                        .navigationBarsPadding()
+                        .testTag("shell_press_bar"),
                 ) {
                     HorizontalDivider(thickness = 1.dp, color = cs.outlineVariant)
                     Row(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .selectableGroup(),
+                        Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
                         for (dest in NavDestination.COMPACT_ITEMS) {
@@ -2939,23 +2926,23 @@ private fun PressEditorialShell(
                             val badgeCount = state.badgeCount(dest)
                             Column(
                                 modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .minimumInteractiveComponentSize()
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                        .selectable(
-                                            selected = active,
-                                            onClick = { state.onSelectDestination(dest) },
-                                            role = Role.Tab,
-                                        ).testTag("nav_tab_${dest.testTagKey}"),
+                                Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                                    .selectable(
+                                        selected = active,
+                                        onClick = { state.onSelectDestination(dest) },
+                                        role = Role.Tab,
+                                    ).testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Box(
                                     modifier =
-                                        Modifier
-                                            .fillMaxWidth(0.7f)
-                                            .height(2.5.dp)
-                                            .background(if (active) cs.primary else Color.Transparent),
+                                    Modifier
+                                        .fillMaxWidth(0.7f)
+                                        .height(2.5.dp)
+                                        .background(if (active) cs.primary else Color.Transparent),
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 ShellBadgedTabIcon(
@@ -2996,11 +2983,11 @@ private fun OrbitalHudShell(
         if (state.isWide) {
             ScrollableShellRail(
                 modifier =
-                    Modifier
-                        .width(88.dp)
-                        .fillMaxHeight()
-                        .background(cs.surfaceContainer)
-                        .testTag("shell_orbital_rail"),
+                Modifier
+                    .width(88.dp)
+                    .fillMaxHeight()
+                    .background(cs.surfaceContainer)
+                    .testTag("shell_orbital_rail"),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -3016,23 +3003,23 @@ private fun OrbitalHudShell(
                     val badgeCount = state.badgeCount(dest)
                     Column(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .border(
-                                    width = if (active) 1.5.dp else 1.dp,
-                                    color = if (active) cs.primary else cs.outlineVariant,
-                                    shape = RoundedCornerShape(999.dp),
-                                ).background(
-                                    if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f),
-                                ).selectable(
-                                    selected = active,
-                                    onClick = { state.onSelectDestination(dest) },
-                                    role = Role.Tab,
-                                ).padding(vertical = 8.dp, horizontal = 4.dp)
-                                .testTag("nav_tab_${dest.testTagKey}"),
+                        Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .border(
+                                width = if (active) 1.5.dp else 1.dp,
+                                color = if (active) cs.primary else cs.outlineVariant,
+                                shape = RoundedCornerShape(999.dp),
+                            ).background(
+                                if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f),
+                            ).selectable(
+                                selected = active,
+                                onClick = { state.onSelectDestination(dest) },
+                                role = Role.Tab,
+                            ).padding(vertical = 8.dp, horizontal = 4.dp)
+                            .testTag("nav_tab_${dest.testTagKey}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
@@ -3095,17 +3082,17 @@ private fun OrbitalHudShell(
             bottomBar = {
                 Box(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .background(cs.background)
-                            .navigationBarsPadding()
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .background(cs.background)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
                 ) {
                     Surface(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .testTag("shell_orbital_dock"),
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("shell_orbital_dock"),
                         shape = RoundedCornerShape(999.dp),
                         color = cs.surfaceContainerHigh.copy(alpha = 0.92f),
                         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
@@ -3113,10 +3100,10 @@ private fun OrbitalHudShell(
                     ) {
                         Row(
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                                    .selectableGroup(),
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .selectableGroup(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -3125,18 +3112,18 @@ private fun OrbitalHudShell(
                                 val badgeCount = state.badgeCount(dest)
                                 Column(
                                     modifier =
-                                        Modifier
-                                            .weight(1f)
-                                            .minimumInteractiveComponentSize()
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(if (active) cs.primaryContainer else Color.Transparent)
-                                            .selectable(
-                                                selected = active,
-                                                onClick = { state.onSelectDestination(dest) },
-                                                role = Role.Tab,
-                                            ).padding(vertical = 6.dp, horizontal = 2.dp)
-                                            .testTag("nav_tab_${dest.testTagKey}"),
+                                    Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (active) cs.primaryContainer else Color.Transparent)
+                                        .selectable(
+                                            selected = active,
+                                            onClick = { state.onSelectDestination(dest) },
+                                            role = Role.Tab,
+                                        ).padding(vertical = 6.dp, horizontal = 2.dp)
+                                        .testTag("nav_tab_${dest.testTagKey}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
@@ -3176,11 +3163,11 @@ private fun CompactDockShell(
         if (state.isWide) {
             ScrollableShellRail(
                 modifier =
-                    Modifier
-                        .width(68.dp)
-                        .fillMaxHeight()
-                        .background(cs.surfaceContainerLow)
-                        .testTag("shell_compact_rail"),
+                Modifier
+                    .width(68.dp)
+                    .fillMaxHeight()
+                    .background(cs.surfaceContainerLow)
+                    .testTag("shell_compact_rail"),
                 contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -3190,18 +3177,18 @@ private fun CompactDockShell(
                     val badgeCount = state.badgeCount(dest)
                     Column(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(MaterialTheme.shapes.small)
-                                .background(if (active) cs.primaryContainer else Color.Transparent)
-                                .selectable(
-                                    selected = active,
-                                    onClick = { state.onSelectDestination(dest) },
-                                    role = Role.Tab,
-                                ).padding(vertical = 6.dp, horizontal = 2.dp)
-                                .testTag("nav_tab_${dest.testTagKey}"),
+                        Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(if (active) cs.primaryContainer else Color.Transparent)
+                            .selectable(
+                                selected = active,
+                                onClick = { state.onSelectDestination(dest) },
+                                role = Role.Tab,
+                            ).padding(vertical = 6.dp, horizontal = 2.dp)
+                            .testTag("nav_tab_${dest.testTagKey}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
@@ -3245,19 +3232,19 @@ private fun CompactDockShell(
             bottomBar = {
                 Column(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .background(cs.surfaceContainerLow)
-                            .navigationBarsPadding()
-                            .testTag("shell_compact_bar"),
+                    Modifier
+                        .fillMaxWidth()
+                        .background(cs.surfaceContainerLow)
+                        .navigationBarsPadding()
+                        .testTag("shell_compact_bar"),
                 ) {
                     HorizontalDivider(thickness = 0.75.dp, color = cs.outlineVariant)
                     Row(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                                .selectableGroup(),
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                            .selectableGroup(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
                         for (dest in NavDestination.COMPACT_ITEMS) {
@@ -3265,18 +3252,18 @@ private fun CompactDockShell(
                             val badgeCount = state.badgeCount(dest)
                             Column(
                                 modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .minimumInteractiveComponentSize()
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(MaterialTheme.shapes.small)
-                                        .background(if (active) cs.primaryContainer else Color.Transparent)
-                                        .selectable(
-                                            selected = active,
-                                            onClick = { state.onSelectDestination(dest) },
-                                            role = Role.Tab,
-                                        ).padding(vertical = 4.dp, horizontal = 2.dp)
-                                        .testTag("nav_tab_${dest.testTagKey}"),
+                                Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(MaterialTheme.shapes.small)
+                                    .background(if (active) cs.primaryContainer else Color.Transparent)
+                                    .selectable(
+                                        selected = active,
+                                        onClick = { state.onSelectDestination(dest) },
+                                        role = Role.Tab,
+                                    ).padding(vertical = 4.dp, horizontal = 2.dp)
+                                    .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -3352,10 +3339,10 @@ fun ScriptDialogCard(host: ViewerHost) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
                 modifier =
-                    Modifier
-                        .size(1.dp)
-                        .linkpointPoliteStatus(announcement = dialogAnnouncement)
-                        .testTag("script_dialog_live_status"),
+                Modifier
+                    .size(1.dp)
+                    .linkpointPoliteStatus(announcement = dialogAnnouncement)
+                    .testTag("script_dialog_live_status"),
             )
             Row(
                 Modifier.fillMaxWidth(),
@@ -3366,10 +3353,10 @@ fun ScriptDialogCard(host: ViewerHost) {
                     objectLabel,
                     style = MaterialTheme.typography.titleSmall,
                     modifier =
-                        Modifier
-                            .focusRequester(headerFocusRequester)
-                            .focusable()
-                            .semantics { heading() },
+                    Modifier
+                        .focusRequester(headerFocusRequester)
+                        .focusable()
+                        .semantics { heading() },
                 )
                 if (dialogs.size > 1) {
                     Text(
@@ -3397,27 +3384,27 @@ fun ScriptDialogCard(host: ViewerHost) {
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions =
-                        KeyboardActions(
-                            onSend = {
-                                if (typed.isNotEmpty() && session.answerDialogText(dialog, typed)) {
-                                    typed = ""
-                                }
-                            },
-                        ),
+                    KeyboardActions(
+                        onSend = {
+                            if (typed.isNotEmpty() && session.answerDialogText(dialog, typed)) {
+                                typed = ""
+                            }
+                        },
+                    ),
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("script_dialog_textbox_input"),
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("script_dialog_textbox_input"),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemedButton(
                         onClick = { if (session.answerDialogText(dialog, typed)) typed = "" },
                         enabled = typed.isNotEmpty(),
                         modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("script_dialog_textbox_submit"),
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("script_dialog_textbox_submit"),
                     ) {
                         Text(stringResource(R.string.shell_notification_center_submit))
                     }

@@ -21,10 +21,10 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * Dedicated Android notification channels for background Linkpoint events.
@@ -71,11 +71,11 @@ enum class NotificationDestination(val wireValue: String) {
     PRIVATE_IM("private_im"),
     GROUP_CHAT("group_chat"),
     LOCAL_CHAT("local_chat"),
-    WORLD_ALERTS("world_alerts");
+    WORLD_ALERTS("world_alerts"),
+    ;
 
     companion object {
-        fun fromWireValue(raw: String?): NotificationDestination? =
-            entries.firstOrNull { it.wireValue.equals(raw?.trim(), ignoreCase = true) }
+        fun fromWireValue(raw: String?): NotificationDestination? = entries.firstOrNull { it.wireValue.equals(raw?.trim(), ignoreCase = true) }
     }
 }
 
@@ -290,8 +290,7 @@ internal class UnreadNotificationStore(
     }
 
     @Synchronized
-    fun clearConversation(conversationKey: String): Int? =
-        conversations.remove(conversationKey)?.notificationId
+    fun clearConversation(conversationKey: String): Int? = conversations.remove(conversationKey)?.notificationId
 
     @Synchronized
     fun clearAll(): Set<Int> {
@@ -304,8 +303,7 @@ internal class UnreadNotificationStore(
     }
 
     @Synchronized
-    fun activeConversations(): List<UnreadConversationSnapshot> =
-        conversations.values.map { it.toSnapshot() }
+    fun activeConversations(): List<UnreadConversationSnapshot> = conversations.values.map { it.toSnapshot() }
 
     @Synchronized
     fun summarySnapshot(): UnreadSummarySnapshot? {
@@ -490,7 +488,11 @@ private class AndroidBackgroundNotificationPoster(
     override fun cancel(notificationId: Int) {
         if (notificationId == NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        val _ = runCatching { nm.cancel(notificationId) }
+        try {
+            nm.cancel(notificationId)
+        } catch (_: Exception) {
+            // Ignore notification cancellation failures on restricted OEM ROMs.
+        }
     }
 
     private fun buildContentIntent(requestCode: Int, deepLink: NotificationDeepLink): PendingIntent {
@@ -526,13 +528,13 @@ private class AndroidBackgroundNotificationPoster(
         }
     }
 
-    private fun summaryFooterFor(channel: BackgroundNotificationChannel, count: Int): String =
-        when (channel) {
-            BackgroundNotificationChannel.WORLD_ALERTS ->
-                if (count == 1) "1 pending alert" else "$count pending alerts"
-            else ->
-                if (count == 1) "1 unread message" else "$count unread messages"
-        }
+    private fun summaryFooterFor(channel: BackgroundNotificationChannel, count: Int): String = when (channel) {
+        BackgroundNotificationChannel.WORLD_ALERTS ->
+            if (count == 1) "1 pending alert" else "$count pending alerts"
+
+        else ->
+            if (count == 1) "1 unread message" else "$count unread messages"
+    }
 }
 
 /**
@@ -572,6 +574,7 @@ class BackgroundNotificationManager internal constructor(
     )
 
     private val seenWorldAlertKeys = LinkedHashSet<String>()
+
     @Volatile
     private var started = false
 
@@ -656,6 +659,7 @@ class BackgroundNotificationManager internal constructor(
                 poster.postConversation(snapshot)
                 syncSummary()
             }
+
             ChatKind.OBJECT_IM -> {
                 if (!notifyPrivateIm.value) return
                 val objectName = entry.fromName.ifBlank { "Scripted Object" }
@@ -676,6 +680,7 @@ class BackgroundNotificationManager internal constructor(
                 poster.postConversation(snapshot)
                 syncSummary()
             }
+
             ChatKind.LOCAL -> {
                 if (!notifyLocalChat.value) return
                 val senderName = entry.fromName.ifBlank { "Nearby" }
@@ -693,6 +698,7 @@ class BackgroundNotificationManager internal constructor(
                 poster.postConversation(snapshot)
                 syncSummary()
             }
+
             ChatKind.SYSTEM -> Unit
         }
     }
@@ -914,29 +920,35 @@ class BackgroundNotificationManager internal constructor(
 
         internal fun offerAlertKey(offer: PendingOffer): String = "offer:${offer.id}"
 
-        internal fun dialogAlertKey(dialog: ScriptDialog): String =
-            "dlg:${dialog.objectId}:${dialog.channel}:${dialog.receivedAt}"
+        internal fun dialogAlertKey(dialog: ScriptDialog): String = "dlg:${dialog.objectId}:${dialog.channel}:${dialog.receivedAt}"
 
-        internal fun permissionAlertKey(prompt: ScriptPermissionPrompt): String =
-            "perm:${prompt.taskId}:${prompt.itemId}:${prompt.questions}"
+        internal fun permissionAlertKey(prompt: ScriptPermissionPrompt): String = "perm:${prompt.taskId}:${prompt.itemId}:${prompt.questions}"
 
         internal fun recordAlertKey(record: NotificationRecord): String = when (record.kind) {
             NotificationKind.OFFER -> "offer:${record.referenceId ?: record.id}"
+
             NotificationKind.SCRIPT_DIALOG -> record.referenceId ?: "notif:${record.id}"
+
             NotificationKind.SCRIPT_PERMISSION -> record.referenceId ?: "notif:${record.id}"
+
             NotificationKind.SIMULATOR_ALERT,
-            NotificationKind.WEB_LINK -> "notif:${record.id}"
+            NotificationKind.WEB_LINK,
+            -> "notif:${record.id}"
         }
 
         internal fun formatOfferLine(offer: PendingOffer): String = when (offer) {
             is PendingOffer.Lure ->
                 "Teleport lure from ${offer.fromName.ifBlank { "Resident" }}: ${offer.text.ifBlank { "Offered a teleport" }}"
+
             is PendingOffer.TeleportRequest ->
                 "Teleport request from ${offer.fromName.ifBlank { "Resident" }}: ${offer.text.ifBlank { "Requested a teleport" }}"
+
             is PendingOffer.Friend ->
                 "Friend request from ${offer.fromName.ifBlank { "Resident" }}"
+
             is PendingOffer.InventoryOffer ->
                 "${offer.assetTypeLabel} from ${offer.fromName.ifBlank { "Resident" }}: ${offer.text.ifBlank { "Item" }}"
+
             is PendingOffer.GroupInvitation ->
                 "Group invite to ${offer.groupName.ifBlank { "Group" }} from ${offer.fromName.ifBlank { "Resident" }}"
         }
@@ -969,10 +981,9 @@ class BackgroundNotificationManager internal constructor(
         }
 
         /** Builds an Android intent that opens system notification settings for [channel]. */
-        fun buildChannelSettingsIntent(packageName: String, channel: BackgroundNotificationChannel): Intent =
-            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
-                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                putExtra(Settings.EXTRA_CHANNEL_ID, channel.channelId)
-            }
+        fun buildChannelSettingsIntent(packageName: String, channel: BackgroundNotificationChannel): Intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            putExtra(Settings.EXTRA_CHANNEL_ID, channel.channelId)
+        }
     }
 }

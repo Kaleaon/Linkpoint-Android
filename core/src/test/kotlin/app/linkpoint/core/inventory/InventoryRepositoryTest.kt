@@ -72,21 +72,11 @@ class InventoryRepositoryTest {
     @Test
     fun testFallbackToUdpWhenAisCapabilityUnavailableExceptionOccurs() = runBlocking {
         val mockAis = object : AisOperations {
-            override suspend fun copyCategory(folderId: String, targetFolderId: String): String {
-                throw AisCapabilityUnavailableException(405, "Method Not Allowed")
-            }
-            override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
-                throw AisCapabilityUnavailableException(501, "Not Implemented")
-            }
-            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String {
-                throw AisCapabilityUnavailableException(405, "Method Not Allowed")
-            }
-            override suspend fun deleteFolder(folderId: String): Boolean {
-                throw AisCapabilityUnavailableException(405, "Method Not Allowed")
-            }
-            override suspend fun deleteItem(itemId: String): Boolean {
-                throw AisCapabilityUnavailableException(405, "Method Not Allowed")
-            }
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = throw AisCapabilityUnavailableException(405, "Method Not Allowed")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = throw AisCapabilityUnavailableException(501, "Not Implemented")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = throw AisCapabilityUnavailableException(405, "Method Not Allowed")
+            override suspend fun deleteFolder(folderId: String): Boolean = throw AisCapabilityUnavailableException(405, "Method Not Allowed")
+            override suspend fun deleteItem(itemId: String): Boolean = throw AisCapabilityUnavailableException(405, "Method Not Allowed")
             override suspend fun postInventory(folderId: String, jsonPayload: String): String = "ais-posted"
         }
 
@@ -157,9 +147,7 @@ class InventoryRepositoryTest {
         val partialAis = object : AisOperations {
             override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
             override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
-            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String {
-                throw AisHttpException(405, "Method Not Allowed")
-            }
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = throw AisHttpException(405, "Method Not Allowed")
             override suspend fun deleteFolder(folderId: String): Boolean = true
             override suspend fun deleteItem(itemId: String): Boolean = true
             override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
@@ -226,22 +214,28 @@ class InventoryRepositoryTest {
             val udp = UdpInventoryDataSource()
             val failingAis = object : AisOperations {
                 override suspend fun copyCategory(folderId: String, targetFolderId: String): String {
-                    aisCalls++; failure()
+                    aisCalls++
+                    failure()
                 }
                 override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
-                    aisCalls++; failure()
+                    aisCalls++
+                    failure()
                 }
                 override suspend fun createFolder(parentId: String, name: String, folderType: Int): String {
-                    aisCalls++; failure()
+                    aisCalls++
+                    failure()
                 }
                 override suspend fun deleteFolder(folderId: String): Boolean {
-                    aisCalls++; failure()
+                    aisCalls++
+                    failure()
                 }
                 override suspend fun deleteItem(itemId: String): Boolean {
-                    aisCalls++; failure()
+                    aisCalls++
+                    failure()
                 }
                 override suspend fun postInventory(folderId: String, jsonPayload: String): String {
-                    aisCalls++; failure()
+                    aisCalls++
+                    failure()
                 }
             }
             val repository = InventoryRepository(failingAis, udp)
@@ -299,9 +293,7 @@ class InventoryRepositoryTest {
 
         // HTTP 405 fallback must invoke UdpInventoryDataSource.deleteItem sequentially in order
         val failingAis = object : AisOperations by concurrentAis {
-            override suspend fun deleteItem(itemId: String): Boolean {
-                throw AisCapabilityUnavailableException(405, "Method Not Allowed")
-            }
+            override suspend fun deleteItem(itemId: String): Boolean = throw AisCapabilityUnavailableException(405, "Method Not Allowed")
         }
         val fallbackRepo = InventoryRepository(failingAis, udpDataSource)
         val fallbackIds = listOf("u-1", "u-2", "u-3", "u-4")
@@ -360,18 +352,12 @@ class InventoryRepositoryTest {
         for (status in listOf(400, 415)) {
             val localUdp = UdpInventoryDataSource()
             val rejectingAis = object : AisOperations {
-                override suspend fun copyCategory(folderId: String, targetFolderId: String): String =
-                    throw AisHttpException(status, "HTTP $status")
-                override suspend fun moveCategory(folderId: String, targetFolderId: String): String =
-                    throw AisHttpException(status, "HTTP $status")
-                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String =
-                    throw AisHttpException(status, "HTTP $status")
-                override suspend fun renameFolder(folderId: String, newName: String): String =
-                    throw AisHttpException(status, "HTTP $status")
-                override suspend fun renameItem(itemId: String, newName: String): String =
-                    throw AisHttpException(status, "HTTP $status")
-                override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String =
-                    throw AisHttpException(status, "HTTP $status")
+                override suspend fun copyCategory(folderId: String, targetFolderId: String): String = throw AisHttpException(status, "HTTP $status")
+                override suspend fun moveCategory(folderId: String, targetFolderId: String): String = throw AisHttpException(status, "HTTP $status")
+                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = throw AisHttpException(status, "HTTP $status")
+                override suspend fun renameFolder(folderId: String, newName: String): String = throw AisHttpException(status, "HTTP $status")
+                override suspend fun renameItem(itemId: String, newName: String): String = throw AisHttpException(status, "HTTP $status")
+                override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = throw AisHttpException(status, "HTTP $status")
                 override suspend fun createLink(
                     folderId: String,
                     targetId: String,
@@ -380,12 +366,9 @@ class InventoryRepositoryTest {
                     name: String,
                     description: String,
                 ): String = throw AisHttpException(status, "HTTP $status")
-                override suspend fun deleteFolder(folderId: String): Boolean =
-                    throw AisHttpException(status, "HTTP $status")
-                override suspend fun deleteItem(itemId: String): Boolean =
-                    throw AisHttpException(status, "HTTP $status")
-                override suspend fun postInventory(folderId: String, jsonPayload: String): String =
-                    throw AisHttpException(status, "HTTP $status")
+                override suspend fun deleteFolder(folderId: String): Boolean = throw AisHttpException(status, "HTTP $status")
+                override suspend fun deleteItem(itemId: String): Boolean = throw AisHttpException(status, "HTTP $status")
+                override suspend fun postInventory(folderId: String, jsonPayload: String): String = throw AisHttpException(status, "HTTP $status")
             }
 
             val repository = InventoryRepository(rejectingAis, localUdp)

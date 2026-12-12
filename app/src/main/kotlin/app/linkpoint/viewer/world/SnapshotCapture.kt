@@ -21,6 +21,9 @@ import app.linkpoint.core.image.EquirectangularStitcher
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.viewer.ui.AssetUploadLogic
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -29,9 +32,6 @@ import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 
 enum class SnapshotFormat(val label: String, val mime: String, val ext: String) {
     JPEG("JPEG", "image/jpeg", "jpg"),
@@ -91,8 +91,7 @@ object SnapshotCapture {
     private const val ASPECT_EPSILON = 1e-3
 
     /** Default inventory/file name for a newly captured snapshot (`Linkpoint Snapshot yyyyMMdd_HHmmss`). */
-    fun defaultSnapshotName(now: Date = Date()): String =
-        "Linkpoint Snapshot ${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(now)}"
+    fun defaultSnapshotName(now: Date = Date()): String = "Linkpoint Snapshot ${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(now)}"
 
     /** Resolve the pixel dimensions for [resolution] given a source viewport size. */
     fun computeTargetDimensions(
@@ -237,6 +236,7 @@ object SnapshotCapture {
                 }
                 scaled
             }
+
             SnapshotFramingMode.FIT -> {
                 val fit = computeFitPlacement(srcW, srcH, targetWidth, targetHeight)
                 val scaled = if (srcW == fit.width && srcH == fit.height) {
@@ -710,6 +710,5 @@ object SnapshotCapture {
         return fileName
     }
 
-    private fun timestamp(): String =
-        SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    private fun timestamp(): String = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
 }

@@ -3,13 +3,13 @@ package app.linkpoint.viewer.voice
 import android.content.pm.ServiceInfo
 import android.os.Build
 import app.linkpoint.viewer.ViewerService
-import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 class VoiceForegroundServiceAndCallNotificationTest {
 

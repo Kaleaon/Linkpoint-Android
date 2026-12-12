@@ -4,7 +4,6 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.net.Http
-import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -20,6 +19,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.util.UUID
 
 open class AisHttpException(
     val statusCode: Int,
@@ -123,8 +123,7 @@ interface AisOperations {
     suspend fun renameFolder(
         folderId: String,
         newName: String,
-    ): String =
-        throw AisCapabilityUnavailableException(501, "renameFolder not implemented by ${this::class.simpleName}")
+    ): String = throw AisCapabilityUnavailableException(501, "renameFolder not implemented by ${this::class.simpleName}")
 
     suspend fun renameItem(
         itemId: String,
@@ -134,11 +133,10 @@ interface AisOperations {
     suspend fun updateItemProperties(
         itemId: String,
         update: InventoryItemPropertiesUpdate,
-    ): String =
-        throw AisCapabilityUnavailableException(
-            501,
-            "updateItemProperties not implemented by ${this::class.simpleName}",
-        )
+    ): String = throw AisCapabilityUnavailableException(
+        501,
+        "updateItemProperties not implemented by ${this::class.simpleName}",
+    )
 
     suspend fun moveItem(
         itemId: String,
@@ -152,8 +150,7 @@ interface AisOperations {
         newName: String = "",
     ): String = throw AisCapabilityUnavailableException(501, "copyItem not implemented by ${this::class.simpleName}")
 
-    suspend fun purgeFolder(folderId: String): Boolean =
-        throw AisCapabilityUnavailableException(501, "purgeFolder not implemented by ${this::class.simpleName}")
+    suspend fun purgeFolder(folderId: String): Boolean = throw AisCapabilityUnavailableException(501, "purgeFolder not implemented by ${this::class.simpleName}")
 
     suspend fun createLink(
         folderId: String,
@@ -162,13 +159,9 @@ interface AisOperations {
         invType: Int = 18,
         name: String,
         description: String = "",
-    ): String? {
-        throw AisCapabilityUnavailableException(501, "createLink not implemented by ${this::class.simpleName}")
-    }
+    ): String? = throw AisCapabilityUnavailableException(501, "createLink not implemented by ${this::class.simpleName}")
 
-    suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> {
-        throw AisCapabilityUnavailableException(501, "createLinks not implemented by ${this::class.simpleName}")
-    }
+    suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> = throw AisCapabilityUnavailableException(501, "createLinks not implemented by ${this::class.simpleName}")
 
     suspend fun createLinksWithVersions(
         folderId: String,
@@ -179,12 +172,9 @@ interface AisOperations {
         usedAis = true,
     )
 
-    suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> =
-        AisMutationResult(value = deleteItem(itemId), categoryVersions = emptyMap(), usedAis = true)
+    suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> = AisMutationResult(value = deleteItem(itemId), categoryVersions = emptyMap(), usedAis = true)
 
-    suspend fun getItem(itemId: String): String {
-        throw AisCapabilityUnavailableException(501, "getItem not implemented by ${this::class.simpleName}")
-    }
+    suspend fun getItem(itemId: String): String = throw AisCapabilityUnavailableException(501, "getItem not implemented by ${this::class.simpleName}")
     suspend fun createLinkWithVersions(
         folderId: String,
         targetId: String,
@@ -299,12 +289,10 @@ class AisClient(
             isLenient = true
         }
 
-    override suspend fun copyCategory(folderId: String, targetFolderId: String): String {
-        throw AisCapabilityUnavailableException(
-            501,
-            "AISv3 does not support copying inventory categories ($folderId -> $targetFolderId).",
-        )
-    }
+    override suspend fun copyCategory(folderId: String, targetFolderId: String): String = throw AisCapabilityUnavailableException(
+        501,
+        "AISv3 does not support copying inventory categories ($folderId -> $targetFolderId).",
+    )
 
     override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
         val bodyPayload = Llsd.toXml(
@@ -441,7 +429,7 @@ class AisClient(
         val response = transport.execute(
             method = "COPY",
             url = "$baseUrl/item/$itemId",
-            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
+            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId"),
         )
         notifyFolderVersions(response.body, targetFolderId)
         val copiedId = extractIdFromResponse(response.body, "")
@@ -455,7 +443,7 @@ class AisClient(
     override suspend fun deleteFolder(folderId: String): Boolean {
         val response = transport.execute(
             method = "DELETE",
-            url = "$baseUrl/category/$folderId"
+            url = "$baseUrl/category/$folderId",
         )
         notifyFolderVersions(response.body, folderId)
         return response.statusCode in 200..299
@@ -464,14 +452,13 @@ class AisClient(
     override suspend fun purgeFolder(folderId: String): Boolean {
         val response = transport.execute(
             method = "DELETE",
-            url = "$baseUrl/category/$folderId/children"
+            url = "$baseUrl/category/$folderId/children",
         )
         notifyFolderVersions(response.body, folderId)
         return response.statusCode in 200..299
     }
 
-    override suspend fun deleteItem(itemId: String): Boolean =
-        deleteItemWithVersions(itemId).value
+    override suspend fun deleteItem(itemId: String): Boolean = deleteItemWithVersions(itemId).value
 
     override suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> {
         val response = transport.execute(
@@ -490,7 +477,7 @@ class AisClient(
         val response = transport.execute(
             method = "GET",
             url = "$baseUrl/item/$itemId",
-            headers = mapOf("Accept" to "application/llsd+xml")
+            headers = mapOf("Accept" to "application/llsd+xml"),
         )
         return response.body
     }
@@ -547,8 +534,7 @@ class AisClient(
         return AisMutationResult(value = linkId, categoryVersions = result.updatedCategoryVersions, usedAis = true)
     }
 
-    override suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> =
-        createLinksWithVersions(folderId, links).value
+    override suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> = createLinksWithVersions(folderId, links).value
 
     override suspend fun createLinksWithVersions(
         folderId: String,
@@ -623,8 +609,7 @@ class AisClient(
      * Extract folder UUID -> version mappings from an AISv3 JSON or LLSD XML response body.
      * Delegates to [extractCategoryVersions].
      */
-    fun extractFolderVersions(responseBody: String, fallbackFolderId: String? = null): Map<String, Int> =
-        extractCategoryVersions(responseBody, defaultFolderId = fallbackFolderId)
+    fun extractFolderVersions(responseBody: String, fallbackFolderId: String? = null): Map<String, Int> = extractCategoryVersions(responseBody, defaultFolderId = fallbackFolderId)
 
     private fun notifyFolderVersions(responseBody: String, fallbackFolderId: String? = null) {
         val cb = onFolderVersionsUpdated ?: return
@@ -660,6 +645,7 @@ class AisClient(
                     extractJsonCategoryVersion(obj, null)?.let { (id, ver) -> result[id] = ver }
                 }
             }
+
             is JsonObject -> {
                 for ((key, entry) in categories) {
                     val obj = entry as? JsonObject ?: continue
@@ -674,6 +660,7 @@ class AisClient(
                     }
                 }
             }
+
             else -> Unit
         }
         result
@@ -718,6 +705,7 @@ class AisClient(
                     }
                 }
             }
+
             is Map<*, *> -> {
                 for ((key, entry) in categories) {
                     val cm = entry.asLlsdMap() ?: continue
@@ -846,6 +834,7 @@ class AisClient(
                             }
                         }
                     }
+
                     is Map<*, *> -> {
                         for ((mapKey, entryVal) in group) {
                             val entry = entryVal.asLlsdMap()
@@ -877,10 +866,9 @@ class AisClient(
         if (requests.isEmpty()) return emptyList()
         if (responseBody.isBlank()) return List(requests.size) { null }
 
-        fun isValidLinkId(candidate: String?, targetId: String): Boolean =
-            !candidate.isNullOrBlank() &&
-                !candidate.equals(folderId, ignoreCase = true) &&
-                !candidate.equals(targetId, ignoreCase = true)
+        fun isValidLinkId(candidate: String?, targetId: String): Boolean = !candidate.isNullOrBlank() &&
+            !candidate.equals(folderId, ignoreCase = true) &&
+            !candidate.equals(targetId, ignoreCase = true)
 
         val trimmed = responseBody.trimStart()
         val parsed = if (trimmed.startsWith("<")) {
@@ -943,10 +931,9 @@ class AisClient(
         if (entries.isNotEmpty()) return entries
 
         // Handle _embedded.links represented as a UUID-keyed JSON object map (HAL/AISv3 format)
-        val _ = runCatching {
+        try {
             val mapResponse = json.decodeFromString<AisItemEmbeddedMap>(responseBody)
-            val linksElem = mapResponse._embedded?.get("links") ?: return@runCatching
-            when (linksElem) {
+            when (val linksElem = mapResponse._embedded?.get("links")) {
                 is JsonArray -> {
                     for (item in linksElem) {
                         val obj = item as? JsonObject ?: continue
@@ -958,6 +945,7 @@ class AisClient(
                         entries += ParsedLinkEntry(linkId = linkId, targetId = targetId)
                     }
                 }
+
                 is JsonObject -> {
                     for ((key, child) in linksElem) {
                         val obj = child as? JsonObject ?: continue
@@ -970,8 +958,11 @@ class AisClient(
                         entries += ParsedLinkEntry(linkId = linkId, targetId = targetId)
                     }
                 }
+
                 else -> Unit
             }
+        } catch (_: Exception) {
+            // Fall through with any entries parsed above.
         }
         return entries
     }
@@ -993,6 +984,7 @@ class AisClient(
                     entries += ParsedLinkEntry(linkId = linkId, targetId = targetId)
                 }
             }
+
             is Map<*, *> -> {
                 for ((mapKey, entryVal) in linksGroup) {
                     val map = entryVal.asLlsdMap()
@@ -1015,8 +1007,7 @@ class AisClient(
         defaultFolderId: String? = null,
     ): Map<String, Int> = extractCategoryVersions(responseBody, defaultFolderId)
 
-    private fun parseUuidOrString(value: String): Any =
-        runCatching { UUID.fromString(value) }.getOrDefault(value)
+    private fun parseUuidOrString(value: String): Any = runCatching { UUID.fromString(value) }.getOrDefault(value)
 
     private fun normalizePayloadToLlsdXml(payload: String): String {
         val trimmed = payload.trimStart()
@@ -1031,6 +1022,7 @@ class AisClient(
 
     private fun jsonElementToLlsd(element: JsonElement): Any? = when (element) {
         is JsonNull -> null
+
         is JsonPrimitive -> {
             if (element.isString) {
                 element.content
@@ -1042,7 +1034,9 @@ class AisClient(
                     ?: element.content
             }
         }
+
         is JsonArray -> element.map { jsonElementToLlsd(it) }
+
         is JsonObject -> element.entries.associate { (k, v) -> k to jsonElementToLlsd(v) }
     }
 

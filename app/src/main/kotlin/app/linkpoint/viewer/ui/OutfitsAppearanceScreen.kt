@@ -132,33 +132,32 @@ internal suspend fun executeOutfitWearAction(
     folderName: String,
     replace: Boolean,
     action: suspend () -> Any,
-): String =
-    try {
-        when (val res = action()) {
-            is OutfitActionResult -> {
-                InventoryActionLogic.formatOutfitActionResult(res) {
-                    if (replace) "Wearing $folderName" else "Added $folderName"
-                }
-            }
-
-            true -> {
+): String = try {
+    when (val res = action()) {
+        is OutfitActionResult -> {
+            InventoryActionLogic.formatOutfitActionResult(res) {
                 if (replace) "Wearing $folderName" else "Added $folderName"
             }
-
-            false -> {
-                "Blocked by RLVa"
-            }
-
-            else -> {
-                if (replace) "Could not wear $folderName" else "Could not add $folderName"
-            }
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        e.message?.takeIf { it.isNotBlank() }
-            ?: if (replace) "Could not wear $folderName" else "Could not add $folderName"
+
+        true -> {
+            if (replace) "Wearing $folderName" else "Added $folderName"
+        }
+
+        false -> {
+            "Blocked by RLVa"
+        }
+
+        else -> {
+            if (replace) "Could not wear $folderName" else "Could not add $folderName"
+        }
     }
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    e.message?.takeIf { it.isNotBlank() }
+        ?: if (replace) "Could not wear $folderName" else "Could not add $folderName"
+}
 
 /**
  * Runs an inventory folder fetch at the UI boundary, rethrowing [CancellationException] and
@@ -167,15 +166,14 @@ internal suspend fun executeOutfitWearAction(
 internal suspend fun executeInventoryFolderFetch(
     fallbackError: String = "Could not load inventory folder.",
     fetch: suspend () -> Unit,
-): String? =
-    try {
-        fetch()
-        null
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        e.message?.takeIf { it.isNotBlank() } ?: fallbackError
-    }
+): String? = try {
+    fetch()
+    null
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    e.message?.takeIf { it.isNotBlank() } ?: fallbackError
+}
 
 /**
  * Batches the Current Outfit and My Outfits folder fetches into a single `FetchInventoryDescendents2`
@@ -208,19 +206,18 @@ internal suspend fun executeShapeSyncAction(
     isConnected: Boolean,
     disconnectedError: String = "Disconnected from grid. Reconnect to save and sync your shape.",
     action: suspend () -> Boolean,
-): String? =
-    if (!isConnected) {
-        disconnectedError
-    } else {
-        try {
-            val _ = action()
-            null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            e.message?.takeIf { it.isNotBlank() } ?: "Shape sync failed."
-        }
+): String? = if (!isConnected) {
+    disconnectedError
+} else {
+    try {
+        val _ = action()
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        e.message?.takeIf { it.isNotBlank() } ?: "Shape sync failed."
     }
+}
 
 /**
  * Runs a BoM / avatar rebake or wearable action safely at the UI boundary without throwing
@@ -230,17 +227,16 @@ internal fun executeRebakeAction(
     isConnected: Boolean,
     disconnectedError: String = "Not connected to a grid.",
     action: () -> Unit,
-): String? =
-    if (!isConnected) {
-        disconnectedError
-    } else {
-        try {
-            action()
-            null
-        } catch (e: Exception) {
-            e.message?.takeIf { it.isNotBlank() } ?: "Rebake unavailable."
-        }
+): String? = if (!isConnected) {
+    disconnectedError
+} else {
+    try {
+        action()
+        null
+    } catch (e: Exception) {
+        e.message?.takeIf { it.isNotBlank() } ?: "Rebake unavailable."
     }
+}
 
 /**
  * **Outfits & Appearance Editor**:
@@ -302,35 +298,27 @@ fun OutfitsAppearanceScreen(
             },
         )
         when (activeSubView) {
-            "outfits" -> {
-                OutfitsAndWornTab(
-                    host = host,
-                    onOpenBodyShape = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "shape") },
-                )
-            }
+            "outfits" -> OutfitsAndWornTab(
+                host = host,
+                onOpenBodyShape = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "shape") },
+            )
 
-            "shape" -> {
-                BodyShapeSlidersTab(
-                    host = host,
-                    pendingTabSwitch = pendingTabSwitch,
-                    onDirtyChanged = { shapeHasUnsavedChanges = it },
-                    onCompleteTabSwitch = { targetIndex ->
-                        pendingTabSwitch = null
-                        shapeHasUnsavedChanges = false
-                        val targetId = outfitEntries.getOrNull(targetIndex)?.id ?: "outfits"
-                        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, targetId)
-                    },
-                    onCancelTabSwitch = { pendingTabSwitch = null },
-                )
-            }
+            "shape" -> BodyShapeSlidersTab(
+                host = host,
+                pendingTabSwitch = pendingTabSwitch,
+                onDirtyChanged = { shapeHasUnsavedChanges = it },
+                onCompleteTabSwitch = { targetIndex ->
+                    pendingTabSwitch = null
+                    shapeHasUnsavedChanges = false
+                    val targetId = outfitEntries.getOrNull(targetIndex)?.id ?: "outfits"
+                    host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, targetId)
+                },
+                onCancelTabSwitch = { pendingTabSwitch = null },
+            )
 
-            "appearance" -> {
-                AppearanceEditorTab(host)
-            }
+            "appearance" -> AppearanceEditorTab(host)
 
-            else -> {
-                BodyShapeStudioTab(host)
-            }
+            else -> BodyShapeStudioTab(host)
         }
     }
 }
@@ -413,11 +401,11 @@ private fun OutfitsAndWornTab(
                     IconButton(
                         onClick = { showSaveOutfit = true },
                         modifier =
-                            Modifier
-                                .defaultMinSize(
-                                    minWidth = 48.dp,
-                                    minHeight = 48.dp,
-                                ).testTag("outfits_save_as_button"),
+                        Modifier
+                            .defaultMinSize(
+                                minWidth = 48.dp,
+                                minHeight = 48.dp,
+                            ).testTag("outfits_save_as_button"),
                     ) {
                         Icon(
                             Icons.Filled.Save,
@@ -445,11 +433,11 @@ private fun OutfitsAndWornTab(
                             }
                         },
                         modifier =
-                            Modifier
-                                .defaultMinSize(
-                                    minWidth = 48.dp,
-                                    minHeight = 48.dp,
-                                ).testTag("outfits_refresh_button"),
+                        Modifier
+                            .defaultMinSize(
+                                minWidth = 48.dp,
+                                minHeight = 48.dp,
+                            ).testTag("outfits_refresh_button"),
                     ) {
                         Icon(
                             Icons.Filled.Refresh,
@@ -554,10 +542,10 @@ private fun OutfitsAndWornTab(
                             icon = Icons.Filled.Checkroom,
                             active = true,
                             accessibilityLabel =
-                                AccessibleControlsDefaults.formatEntityActionLabel(
-                                    "Wear",
-                                    folder.name,
-                                ),
+                            AccessibleControlsDefaults.formatEntityActionLabel(
+                                "Wear",
+                                folder.name,
+                            ),
                             onClick = {
                                 scope.launch {
                                     status =
@@ -588,11 +576,11 @@ private fun OutfitsAndWornTab(
                             iconSize = 18.dp,
                             onClick = { renameTarget = folder },
                             modifier =
-                                Modifier
-                                    .defaultMinSize(
-                                        minWidth = 48.dp,
-                                        minHeight = 48.dp,
-                                    ).testTag("outfit_rename_${folder.id}"),
+                            Modifier
+                                .defaultMinSize(
+                                    minWidth = 48.dp,
+                                    minHeight = 48.dp,
+                                ).testTag("outfit_rename_${folder.id}"),
                         )
                         ThemedEntityIconButton(
                             icon = Icons.Filled.Delete,
@@ -602,11 +590,11 @@ private fun OutfitsAndWornTab(
                             iconSize = 18.dp,
                             onClick = { deleteTarget = folder },
                             modifier =
-                                Modifier
-                                    .defaultMinSize(
-                                        minWidth = 48.dp,
-                                        minHeight = 48.dp,
-                                    ).testTag("outfit_delete_${folder.id}"),
+                            Modifier
+                                .defaultMinSize(
+                                    minWidth = 48.dp,
+                                    minHeight = 48.dp,
+                                ).testTag("outfit_delete_${folder.id}"),
                         )
                     }
                 }
@@ -677,10 +665,10 @@ private fun OutfitsAndWornTab(
                             status = if (ok) "Took off $label" else "Cannot remove ${worn.wearableType.label}"
                         },
                         modifier =
-                            Modifier
-                                .defaultMinSize(
-                                    minHeight = 48.dp,
-                                ).testTag("worn_takeoff_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
+                        Modifier
+                            .defaultMinSize(
+                                minHeight = 48.dp,
+                            ).testTag("worn_takeoff_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                     )
                 }
             }
@@ -899,9 +887,7 @@ private fun BodyShapeSlidersTab(
     fun finishPendingActionIfNeeded(action: PendingShapeLeaveAction?) {
         pendingLeaveAction = null
         when (action) {
-            is PendingShapeLeaveAction.SwitchTab -> {
-                onCompleteTabSwitch(action.targetTab)
-            }
+            is PendingShapeLeaveAction.SwitchTab -> onCompleteTabSwitch(action.targetTab)
 
             PendingShapeLeaveAction.ResetNeutral -> {
                 applyLocalParams(VisualParams.defaultParams())
@@ -909,7 +895,7 @@ private fun BodyShapeSlidersTab(
                 statusMessage = ctx.getString(R.string.settings_outfits_appearance_shape_reset_status)
             }
 
-            null -> {}
+            null -> Unit
         }
     }
 
@@ -1067,22 +1053,21 @@ private fun BodyShapeSlidersTab(
                         onClick = { executeSaveInPlace() },
                         enabled = saveEnabled,
                         modifier =
-                            Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("shape_save_button"),
+                        Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("shape_save_button"),
                     ) {
                         Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
                         Text(
-                            text =
-                                stringResource(
-                                    if (saving) {
-                                        R.string.settings_outfits_appearance_shape_saving
-                                    } else {
-                                        R.string.settings_outfits_appearance_shape_save
-                                    },
-                                ),
+                            text = stringResource(
+                                if (saving) {
+                                    R.string.settings_outfits_appearance_shape_saving
+                                } else {
+                                    R.string.settings_outfits_appearance_shape_save
+                                },
+                            ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1092,9 +1077,9 @@ private fun BodyShapeSlidersTab(
                         enabled = !saving,
                         variant = if (highlightSaveAs) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
                         modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("shape_save_as_button"),
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("shape_save_as_button"),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_outfits_appearance_shape_save_as),
@@ -1114,9 +1099,9 @@ private fun BodyShapeSlidersTab(
                         enabled = !saving,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("shape_reset_defaults"),
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("shape_reset_defaults"),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_outfits_appearance_shape_reset),
@@ -1128,10 +1113,10 @@ private fun BodyShapeSlidersTab(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("shape_search"),
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("shape_search"),
                     singleLine = true,
                     placeholder = {
                         Text(
@@ -1150,22 +1135,22 @@ private fun BodyShapeSlidersTab(
                         )
                     },
                     trailingIcon =
-                        if (searchQuery.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(
-                                        Icons.Filled.Close,
-                                        contentDescription =
-                                            stringResource(
-                                                R.string.settings_outfits_appearance_shape_search_clear_cd,
-                                            ),
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
+                    if (searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription =
+                                    stringResource(
+                                        R.string.settings_outfits_appearance_shape_search_clear_cd,
+                                    ),
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
-                        } else {
-                            null
-                        },
+                        }
+                    } else {
+                        null
+                    },
                 )
                 if (!canModifyShape && wornShapeName != null) {
                     Text(
@@ -1180,9 +1165,9 @@ private fun BodyShapeSlidersTab(
                         style = MaterialTheme.typography.labelMedium,
                         color = if (statusIsError) cs.error else cs.primary,
                         modifier =
-                            Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("shape_status_banner"),
+                        Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("shape_status_banner"),
                     )
                 }
             }
@@ -1190,9 +1175,9 @@ private fun BodyShapeSlidersTab(
         item(key = "shape_categories") {
             LazyRow(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .testTag("shape_category_row"),
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("shape_category_row"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(categories, key = { it }) { category ->
@@ -1206,9 +1191,9 @@ private fun BodyShapeSlidersTab(
                             if (searchQuery.isNotEmpty()) searchQuery = ""
                         },
                         modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 44.dp)
-                                .testTag("shape_cat_chip_$category"),
+                        Modifier
+                            .defaultMinSize(minHeight = 44.dp)
+                            .testTag("shape_cat_chip_$category"),
                     )
                 }
             }
@@ -1271,10 +1256,10 @@ private fun BodyShapeSlidersTab(
                         label = { Text(stringResource(R.string.settings_outfits_appearance_shape_name_label)) },
                         singleLine = true,
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("shape_save_as_input"),
+                        Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("shape_save_as_input"),
                     )
                 }
             },
@@ -1321,9 +1306,9 @@ private fun BodyShapeSlidersTab(
                                 onClick = { executeSaveInPlace(afterSuccess = pendingAction) },
                                 enabled = !saving,
                                 modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .testTag("shape_unsaved_save"),
+                                Modifier
+                                    .weight(1f)
+                                    .testTag("shape_unsaved_save"),
                             ) {
                                 Text(stringResource(R.string.settings_outfits_appearance_shape_save))
                             }
@@ -1333,9 +1318,9 @@ private fun BodyShapeSlidersTab(
                             enabled = !saving,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .testTag("shape_unsaved_save_as"),
+                            Modifier
+                                .weight(1f)
+                                .testTag("shape_unsaved_save_as"),
                         ) {
                             Text(stringResource(R.string.settings_outfits_appearance_shape_save_as))
                         }
@@ -1758,9 +1743,9 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                             contentColor = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             border = if (isSelected) null else BorderStroke(1.dp, cs.outlineVariant),
                             modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("appearance_slot_${slot.name.lowercase()}"),
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("appearance_slot_${slot.name.lowercase()}"),
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -1809,11 +1794,11 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                     text = subtitleText,
                                     style = MaterialTheme.typography.bodySmall,
                                     color =
-                                        when {
-                                            errorMessage != null -> cs.error
-                                            isSlotDirty -> cs.primary
-                                            else -> cs.onSurfaceVariant
-                                        },
+                                    when {
+                                        errorMessage != null -> cs.error
+                                        isSlotDirty -> cs.primary
+                                        else -> cs.onSurfaceVariant
+                                    },
                                     modifier = Modifier.linkpointPoliteStatus().testTag("appearance_status_text"),
                                 )
                             }
@@ -1822,9 +1807,9 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                 variant = ThemedButtonVariant.TEXT,
                                 onClick = { discardCurrentSlot() },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("appearance_discard"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("appearance_discard"),
                             ) {
                                 Text(stringResource(R.string.settings_outfits_appearance_discard))
                             }
@@ -1841,17 +1826,17 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                 ) {
                                     Row(
                                         modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                                                .linkpointPoliteStatus(
-                                                    if (syncState is AppearanceSyncState.Uploading) {
-                                                        (syncState as AppearanceSyncState.Uploading).message
-                                                    } else {
-                                                        (syncState as AppearanceSyncState.Baking).message
-                                                    },
-                                                    mergeDescendants = true,
-                                                ),
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                                            .linkpointPoliteStatus(
+                                                if (syncState is AppearanceSyncState.Uploading) {
+                                                    (syncState as AppearanceSyncState.Uploading).message
+                                                } else {
+                                                    (syncState as AppearanceSyncState.Baking).message
+                                                },
+                                                mergeDescendants = true,
+                                            ),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
@@ -1861,11 +1846,11 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                         )
                                         Text(
                                             text =
-                                                if (syncState is AppearanceSyncState.Uploading) {
-                                                    stringResource(R.string.settings_outfits_appearance_shape_uploading)
-                                                } else {
-                                                    stringResource(R.string.settings_outfits_appearance_shape_baking)
-                                                },
+                                            if (syncState is AppearanceSyncState.Uploading) {
+                                                stringResource(R.string.settings_outfits_appearance_shape_uploading)
+                                            } else {
+                                                stringResource(R.string.settings_outfits_appearance_shape_baking)
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = cs.primary,
                                         )
@@ -1901,10 +1886,10 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                             ThemedButton(
                                                 onClick = { showSaveAsDialog = true },
                                                 modifier =
-                                                    Modifier
-                                                        .defaultMinSize(
-                                                            minHeight = 48.dp,
-                                                        ).testTag("shape_error_save_as_new"),
+                                                Modifier
+                                                    .defaultMinSize(
+                                                        minHeight = 48.dp,
+                                                    ).testTag("shape_error_save_as_new"),
                                                 variant = ThemedButtonVariant.TEXT,
                                             ) {
                                                 Text(
@@ -1929,10 +1914,10 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                                     }
                                                 },
                                                 modifier =
-                                                    Modifier
-                                                        .defaultMinSize(
-                                                            minHeight = 48.dp,
-                                                        ).testTag("shape_sync_retry_button"),
+                                                Modifier
+                                                    .defaultMinSize(
+                                                        minHeight = 48.dp,
+                                                    ).testTag("shape_sync_retry_button"),
                                                 variant = ThemedButtonVariant.TEXT,
                                             ) {
                                                 Text(stringResource(R.string.settings_outfits_appearance_retry))
@@ -1980,10 +1965,10 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                 ) {
                                     Row(
                                         modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                                .linkpointPoliteStatus(succeeded.message, mergeDescendants = true),
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                                            .linkpointPoliteStatus(succeeded.message, mergeDescendants = true),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
@@ -2008,8 +1993,8 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                         ) {
                             ThemedButton(
                                 enabled =
-                                    isSlotDirty && canSaveInPlace && !savingWearable && !isSyncActive &&
-                                        !loadingWearable,
+                                isSlotDirty && canSaveInPlace && !savingWearable && !isSyncActive &&
+                                    !loadingWearable,
                                 onClick = {
                                     if (selectedSlot == WearableType.SHAPE && !hasUpdateCap) {
                                         launchShapeSync(saveAsNew = false)
@@ -2038,10 +2023,10 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                     }
                                 },
                                 modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("appearance_save"),
+                                Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("appearance_save"),
                             ) {
                                 Text(stringResource(R.string.settings_outfits_appearance_save))
                             }
@@ -2057,18 +2042,18 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                     }
                                 },
                                 modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag(
-                                            if (selectedSlot ==
-                                                WearableType.SHAPE
-                                            ) {
-                                                "shape_save_as_new"
-                                            } else {
-                                                "appearance_save_as_copy"
-                                            },
-                                        ),
+                                Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag(
+                                        if (selectedSlot ==
+                                            WearableType.SHAPE
+                                        ) {
+                                            "shape_save_as_new"
+                                        } else {
+                                            "appearance_save_as_copy"
+                                        },
+                                    ),
                             ) {
                                 Icon(
                                     Icons.Filled.ContentCopy,
@@ -2077,11 +2062,11 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                 )
                                 Text(
                                     text =
-                                        if (selectedSlot == WearableType.SHAPE) {
-                                            stringResource(R.string.settings_outfits_appearance_save_as_new_shape)
-                                        } else {
-                                            stringResource(R.string.settings_outfits_appearance_save_as_copy)
-                                        },
+                                    if (selectedSlot == WearableType.SHAPE) {
+                                        stringResource(R.string.settings_outfits_appearance_save_as_new_shape)
+                                    } else {
+                                        stringResource(R.string.settings_outfits_appearance_save_as_copy)
+                                    },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -2105,10 +2090,10 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                         ) {
                             Text(
                                 text =
-                                    stringResource(
-                                        R.string.world_quick_prefs_hover_height,
-                                        String.format(Locale.US, "%+.2f m", hoverHeight),
-                                    ),
+                                stringResource(
+                                    R.string.world_quick_prefs_hover_height,
+                                    String.format(Locale.US, "%+.2f m", hoverHeight),
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = cs.onSurface,
                             )
@@ -2116,9 +2101,9 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                 onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
                                 enabled = abs(hoverHeight) > 0.004f,
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("shape_hover_reset"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("shape_hover_reset"),
                                 variant = ThemedButtonVariant.TEXT,
                             ) {
                                 Text(stringResource(R.string.world_quick_prefs_reset_0_00m))
@@ -2144,11 +2129,11 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                         value = shapeSearchQuery,
                         onValueChange = { shapeSearchQuery = it },
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .worldTextInputFocus(
-                                    host.worldInput,
-                                ).testTag("appearance_shape_search"),
+                        Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(
+                                host.worldInput,
+                            ).testTag("appearance_shape_search"),
                         singleLine = true,
                         placeholder = {
                             Text(
@@ -2167,22 +2152,22 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                             )
                         },
                         trailingIcon =
-                            if (shapeSearchQuery.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = { shapeSearchQuery = "" }) {
-                                        Icon(
-                                            Icons.Filled.Close,
-                                            contentDescription =
-                                                stringResource(
-                                                    R.string.settings_outfits_appearance_shape_search_clear_cd,
-                                                ),
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
+                        if (shapeSearchQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { shapeSearchQuery = "" }) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription =
+                                        stringResource(
+                                            R.string.settings_outfits_appearance_shape_search_clear_cd,
+                                        ),
+                                        modifier = Modifier.size(18.dp),
+                                    )
                                 }
-                            } else {
-                                null
-                            },
+                            }
+                        } else {
+                            null
+                        },
                     )
                 }
                 item(key = "shape_category_chips") {
@@ -2270,10 +2255,10 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                     item(key = "shape_empty_search") {
                         Text(
                             text =
-                                stringResource(
-                                    R.string.settings_outfits_appearance_shape_search_empty,
-                                    trimmedShapeQuery,
-                                ),
+                            stringResource(
+                                R.string.settings_outfits_appearance_shape_search_empty,
+                                trimmedShapeQuery,
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 12.dp),
@@ -2295,11 +2280,11 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                     val value = activeWearable.readSliderNormalized(spec)
                                     ThemedLabeledSlider(
                                         label =
-                                            if (trimmedShapeQuery.isNotEmpty()) {
-                                                "${spec.label} (${spec.category})"
-                                            } else {
-                                                spec.label
-                                            },
+                                        if (trimmedShapeQuery.isNotEmpty()) {
+                                            "${spec.label} (${spec.category})"
+                                        } else {
+                                            spec.label
+                                        },
                                         value = value,
                                         onValueChange = { nextVal ->
                                             val updatedWearable = activeWearable.withSliderNormalized(spec, nextVal)
@@ -2381,22 +2366,22 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                     }
                                 Row(
                                     modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 72.dp)
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 72.dp)
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier =
-                                            Modifier
-                                                .size(48.dp)
-                                                .background(
-                                                    if (hasTex) cs.surfaceContainerHigh else cs.surfaceContainerLow,
-                                                    MaterialTheme.shapes.extraSmall,
-                                                ).border(1.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
+                                        Modifier
+                                            .size(48.dp)
+                                            .background(
+                                                if (hasTex) cs.surfaceContainerHigh else cs.surfaceContainerLow,
+                                                MaterialTheme.shapes.extraSmall,
+                                            ).border(1.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Image,
@@ -2428,9 +2413,9 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                             pickingTextureSlot = slotSpec
                                         },
                                         modifier =
-                                            Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("appearance_pick_texture_${slotSpec.teIndex}"),
+                                        Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("appearance_pick_texture_${slotSpec.teIndex}"),
                                     ) {
                                         Text(stringResource(R.string.settings_outfits_appearance_pick))
                                     }
@@ -2476,10 +2461,10 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                     label = { Text(stringResource(R.string.settings_outfits_appearance_wearable_name_label)) },
                     singleLine = true,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("appearance_copy_name_input"),
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("appearance_copy_name_input"),
                 )
             },
             confirmButton = {
@@ -2570,14 +2555,14 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                         )
                                     },
                                     modifier =
-                                        Modifier.clickable {
-                                            val chosenUuid = texItem.assetId ?: return@clickable
-                                            applyPreview(
-                                                activeWearable.withTexture(activeTextureSlot.teIndex, chosenUuid),
-                                                params,
-                                            )
-                                            pickingTextureSlot = null
-                                        },
+                                    Modifier.clickable {
+                                        val chosenUuid = texItem.assetId ?: return@clickable
+                                        applyPreview(
+                                            activeWearable.withTexture(activeTextureSlot.teIndex, chosenUuid),
+                                            params,
+                                        )
+                                        pickingTextureSlot = null
+                                    },
                                 )
                             }
                         }
@@ -2588,10 +2573,10 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                         label = { Text(stringResource(R.string.settings_outfits_appearance_texture_uuid_label)) },
                         singleLine = true,
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("appearance_texture_uuid_input"),
+                        Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("appearance_texture_uuid_input"),
                     )
                 }
             },

@@ -60,18 +60,18 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
-import java.text.NumberFormat
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import kotlinx.coroutines.withTimeoutOrNull
+import java.text.NumberFormat
+import java.util.Locale
 
 /** Pure logic helpers for [ObjectBuySheet] affordability, permissions, and delivery copy. */
 object ObjectBuySheetLogic {
@@ -444,6 +444,7 @@ fun ObjectBuySheet(
                             }
                         }
                     }
+
                     contents == null -> {
                         Box(
                             modifier = Modifier
@@ -457,6 +458,7 @@ fun ObjectBuySheet(
                             )
                         }
                     }
+
                     contents.isEmpty() -> {
                         Text(
                             text = if (props.saleType == 3) {
@@ -469,6 +471,7 @@ fun ObjectBuySheet(
                             modifier = Modifier.padding(vertical = 14.dp),
                         )
                     }
+
                     else -> {
                         Column(
                             modifier = Modifier
@@ -695,6 +698,7 @@ fun ObjectBuySheet(
                                         )
                                         onDismiss()
                                     }
+
                                     is BuyObjectResult.InsufficientBalance -> {
                                         feedbackError = resources.getString(
                                             R.string.commerce_object_buy_insufficient_balance_short,
@@ -702,9 +706,11 @@ fun ObjectBuySheet(
                                             result.price,
                                         )
                                     }
+
                                     is BuyObjectResult.InvalidSale -> {
                                         feedbackError = result.reason
                                     }
+
                                     BuyObjectResult.Disconnected -> {
                                         feedbackError = resources.getString(R.string.commerce_object_buy_disconnected)
                                     }
