@@ -356,11 +356,14 @@ object LoginClient {
     }
 
     /**
-     * Maximum XML-RPC login response size (16 MiB). Standard Second Life logins—especially for new
-     * users—return large `inventory-skeleton` and `inventory-skel-lib` trees that routinely exceed
-     * 1 MiB, while still requiring an upper bound to prevent unbounded memory allocation.
+     * Maximum XML-RPC login response size (16 MiB). The login response carries account-scaled
+     * payloads (`inventory-skeleton`, `inventory-skel-lib`, buddy list, gestures) that routinely
+     * exceed 1 MiB for both new users and large-inventory accounts, while still requiring an upper
+     * bound matching [Http.DEFAULT_MAX_RESPONSE_BYTES].
      */
     const val MAX_XMLRPC_RESPONSE_BYTES: Int = 16 * 1024 * 1024
+
+    // /get_grid_info is a small fixed-shape document; keep it tightly capped.
     private const val MAX_GRID_INFO_RESPONSE_BYTES: Int = 1 * 1024 * 1024
 
     private val MULTI_LABEL_PUBLIC_SUFFIXES = setOf(

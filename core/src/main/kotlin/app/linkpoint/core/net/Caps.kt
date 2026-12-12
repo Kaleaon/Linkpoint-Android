@@ -98,14 +98,23 @@ object Caps {
         val simulatorFeatures: Map<String, Any?>? = null,
     )
 
-    const val MAX_CAPABILITY_RESPONSE_BYTES: Int = 4 * 1024 * 1024
+    // Small fixed-shape capability replies (SetDisplayName, SimulatorFeatures,
+    // GetDisplayNames, legacy material) stay tightly capped.
+    const val MAX_CAPABILITY_RESPONSE_BYTES: Int = 1 * 1024 * 1024
+
+    // The seed reply embeds the full capability map plus inline
+    // SimulatorFeatures, and an EventQueueGet batch scales with queued
+    // activity; neither is a small fixed-shape document, and capping either
+    // at 1 MiB can break connect/session outright. Still bounded.
+    const val MAX_SEED_RESPONSE_BYTES: Int = 8 * 1024 * 1024
+    const val MAX_EVENT_QUEUE_RESPONSE_BYTES: Int = 8 * 1024 * 1024
 
     suspend fun fetchWithFeatures(
         http: Http,
         seedUrl: String,
         names: List<String> = WANTED,
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
-        maxResponseBytes: Int = MAX_CAPABILITY_RESPONSE_BYTES,
+        maxResponseBytes: Int = MAX_SEED_RESPONSE_BYTES,
     ): SeedResult {
         endpointPolicy.validateUrl(seedUrl, allowUnresolvedHost = true)
         val r = http.post(
@@ -131,7 +140,7 @@ object Caps {
         seedUrl: String,
         names: List<String> = WANTED,
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
-        maxResponseBytes: Int = MAX_CAPABILITY_RESPONSE_BYTES,
+        maxResponseBytes: Int = MAX_SEED_RESPONSE_BYTES,
     ): Map<String, String> = fetchWithFeatures(http, seedUrl, names, endpointPolicy, maxResponseBytes).caps
 }
 
@@ -152,7 +161,7 @@ class EventQueue(
     private val initialAck: Int? = null,
     private val onAckUpdated: (Int) -> Unit = {},
     private val pollTimeoutMs: Int = 45_000,
-    private val maxResponseBytes: Int = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+    private val maxResponseBytes: Int = Caps.MAX_EVENT_QUEUE_RESPONSE_BYTES,
 ) {
     suspend fun run(
         scope: CoroutineScope,
