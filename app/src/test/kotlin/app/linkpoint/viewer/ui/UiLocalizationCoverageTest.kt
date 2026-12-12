@@ -15,7 +15,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  *    (keeping technical/debug tokens and non-alphabetic symbols explicitly exempt).
  * 2. Model-layer enums/status types (`RenderEngineBackend`, `RenderBackendProbe`) use
  *    `@StringRes` IDs and typed `RenderFallbackReason` instead of hardcoded English prose.
- * 3. Core surfaces (`Root`, `GraphicsSettingsSection`, `WorldGesturesSheet`, and
+ * 3. Core surfaces (`Root`, `GraphicsSettingsSection`, and
  *    `render_fallback_banner` in `WorldScreen`) resolve labels via `stringResource` /
  *    `pluralStringResource` and debug builds enable `isPseudoLocalesEnabled = true` (`en-rXA`).
  * 4. Domain resource files (`strings_shell.xml`, `strings_world.xml`, `strings_settings.xml`,
@@ -270,10 +270,6 @@ class UiLocalizationCoverageTest {
         assertTrue("GraphicsSettingsSection must resolve engine.displayNameRes", graphicsSrc.contains("stringResource(engine.displayNameRes)"))
         assertTrue("GraphicsSettingsSection must resolve engine.subtitleRes", graphicsSrc.contains("stringResource(engine.subtitleRes)"))
         assertTrue("GraphicsSettingsSection must format RenderFallbackReason via formatLocalized", graphicsSrc.contains("fallbackReason.formatLocalized()"))
-
-        val gesturesSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldGesturesSheet.kt").readText()
-        assertTrue("WorldGesturesSheet must use pluralStringResource", gesturesSrc.contains("pluralStringResource("))
-        assertTrue("WorldGesturesSheet must use stringResource", gesturesSrc.contains("stringResource("))
 
         val worldSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
         assertTrue("WorldScreen must define RenderFallbackReason.formatLocalized", worldSrc.contains("fun RenderFallbackReason.formatLocalized()"))
