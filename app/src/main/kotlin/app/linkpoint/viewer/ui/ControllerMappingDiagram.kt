@@ -119,6 +119,7 @@ internal object ControllerMappingLabels {
         WorldAction.PRIMARY_FIRE -> "Fire"
         WorldAction.RELEASE_CONTROLS -> "Release Keys"
         WorldAction.SIT_OR_STAND -> "Sit / Stand"
+        WorldAction.SIT_ON_GROUND -> "Ground Sit"
         WorldAction.TOGGLE_VOICE_MUTE -> "Voice Mic"
         WorldAction.FOCUS_CHAT -> "Local Chat"
         WorldAction.TOGGLE_ZEN_HUD -> "Hide HUD"

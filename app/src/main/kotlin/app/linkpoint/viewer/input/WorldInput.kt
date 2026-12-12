@@ -51,6 +51,7 @@ enum class WorldAction(
     PRIMARY_FIRE("Primary Fire / Trigger", ActionCategory.INTERACTION, isHold = true),
     RELEASE_CONTROLS("Release Script Controls", ActionCategory.INTERACTION),
     SIT_OR_STAND("Sit / Stand", ActionCategory.INTERACTION),
+    SIT_ON_GROUND("Sit on Ground", ActionCategory.INTERACTION),
     TOGGLE_VOICE_MUTE("Toggle Voice Mic", ActionCategory.INTERACTION),
 
     FOCUS_CHAT("Focus Local Chat", ActionCategory.INTERFACE),
@@ -407,6 +408,7 @@ data class InputConfig(
             WorldAction.PRIMARY_FIRE to listOf(KeyChord(KeyEvent.KEYCODE_SPACE)),
             WorldAction.RELEASE_CONTROLS to listOf(KeyChord(KeyEvent.KEYCODE_ESCAPE, shift = true)),
             WorldAction.SIT_OR_STAND to listOf(KeyChord(KeyEvent.KEYCODE_S, shift = true, ctrl = true)),
+            WorldAction.SIT_ON_GROUND to listOf(KeyChord(KeyEvent.KEYCODE_S, shift = true, alt = true)),
             WorldAction.TOGGLE_VOICE_MUTE to listOf(KeyChord(KeyEvent.KEYCODE_V, alt = true)),
             WorldAction.FOCUS_CHAT to listOf(KeyChord(KeyEvent.KEYCODE_ENTER)),
             WorldAction.TOGGLE_ZEN_HUD to listOf(KeyChord(KeyEvent.KEYCODE_H, ctrl = true, alt = true)),
