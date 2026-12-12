@@ -371,6 +371,7 @@ class GlesWorldRenderer(
     private var targetX = 128f
     private var targetY = 128f
     private var targetZ = 30f
+    private var lastAvatarEyeHeight: Float = AvatarRig.eyeOffsetZ(AvatarRig.REST_HEIGHT)
     private val camPos = FloatArray(3)
 
     @Volatile private var lastCameraPose: CameraPose =
@@ -878,10 +879,16 @@ class GlesWorldRenderer(
         val selfAv = selfId?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar } }
         ownLocalId = selfAv?.localId
         if (selfAv != null) {
-            session.scene.worldTransform(selfAv)?.first?.let { pos ->
+            session.scene.interpolatedWorldTransform(selfAv, nowNanos)?.first?.let { pos ->
                 targetX = pos.x
                 targetY = pos.y
-                targetZ = pos.z + 0.6f
+                targetZ = pos.z
+            }
+        } else {
+            session.agentPosition.value?.let { rp ->
+                targetX = rp.x
+                targetY = rp.y
+                targetZ = rp.z
             }
         }
         cameraRig.applyDistanceLimits(
@@ -889,7 +896,9 @@ class GlesWorldRenderer(
             maxMeters = session.rlva.maxCameraDistanceMeters(),
         )
         val avatarPos = Vec3(targetX, targetY, targetZ)
-        val pose = cameraRig.resolveMono(avatarPos)
+        val eyeHeight = avatarTracker.eyeOffsetZ(selfAv, session.scene, session.isSeated.value)
+        lastAvatarEyeHeight = eyeHeight
+        val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
         lastCameraPose = pose
         camPos[0] = pose.eye.x
         camPos[1] = pose.eye.y
@@ -948,14 +957,16 @@ class GlesWorldRenderer(
             lastSyncNanos = nowNanos
             forceSync = false
             syncSceneObjects(selfAv?.localId, nowNanos)
+            patchActiveMovingTransforms(nowNanos)
             updateWornHuds()
             syncLights(pose.eye)
             syncWaterPrims(waterHeight)
             textures?.pruneMediaTextures(System.currentTimeMillis())
         } else {
             if (motionBatch.localIds.isNotEmpty()) {
-                patchMovedDrawnTransforms(motionBatch.localIds)
+                patchMovedDrawnTransforms(motionBatch.localIds, nowNanos)
             }
+            patchActiveMovingTransforms(nowNanos, skipIds = motionBatch.localIds)
             if (currentBudget.predictivePreloadsAllowed &&
                 nowNanos - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS
             ) {
@@ -963,7 +974,7 @@ class GlesWorldRenderer(
             }
         }
 
-        stepDynamicGeometry(dt)
+        stepDynamicGeometry(dt, nowNanos)
         stepParticles(dt)
     }
 
@@ -973,16 +984,21 @@ class GlesWorldRenderer(
      * cached [GlesDrawItem.modelMatrix]) and invalidates [retainedDrawCache] only when a moved
      * object has transparent faces (depth-sort order) or changes mesh LOD.
      */
-    private fun patchMovedDrawnTransforms(movedIds: LongArray) {
+    private fun patchMovedDrawnTransforms(movedIds: LongArray, nowNanos: Long, skipIds: LongArray? = null) {
         var invalidateDrawCache = false
         val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
         for (i in movedIds.indices) {
             val localId = movedIds[i]
+            if (skipIds != null && skipIds.isNotEmpty() && localId in skipIds) continue
             val d = drawn[localId] ?: continue
             val o = session.scene.get(localId) ?: continue
-            val wt = session.scene.worldTransform(o) ?: continue
             val ownerAv = d.ownerAvatarLocalId?.let { session.scene.get(it) }
             val attachRoot = if (ownerAv != null) session.scene.attachmentRoot(o) else null
+            val wt = if (ownerAv != null && attachRoot != null) {
+                session.scene.interpolatedWorldTransform(ownerAv, nowNanos)
+            } else {
+                session.scene.interpolatedWorldTransform(o, nowNanos)
+            } ?: continue
             updateObjectTransform(d, o, wt.first, wt.second, ownerAv, attachRoot)
             if (d.hasTransparentFace) {
                 invalidateDrawCache = true
@@ -1002,6 +1018,13 @@ class GlesWorldRenderer(
             }
         }
         if (invalidateDrawCache) retainedDrawCache.invalidate()
+    }
+
+    private fun patchActiveMovingTransforms(nowNanos: Long, skipIds: LongArray? = null) {
+        val activeIds = session.scene.activeMovingLocalIds(nowNanos)
+        if (activeIds.isNotEmpty()) {
+            patchMovedDrawnTransforms(activeIds, nowNanos, skipIds = skipIds)
+        }
     }
 
     internal fun evaluateWeatherForFrame(
@@ -1835,7 +1858,7 @@ class GlesWorldRenderer(
         val sz: Float,
     )
 
-    private fun stepDynamicGeometry(dt: Float) {
+    private fun stepDynamicGeometry(dt: Float, nowNanos: Long) {
         var drawCacheInvalidated = false
 
         fun reskinRiggedIfNeeded(
@@ -1866,7 +1889,7 @@ class GlesWorldRenderer(
         for ((localId, d) in drawn.entries) {
             val o = session.scene.get(localId) ?: continue
             if (o.isAvatar) {
-                session.scene.worldTransform(o)?.let { wt ->
+                session.scene.interpolatedWorldTransform(o, nowNanos)?.let { wt ->
                     updateObjectTransform(d, o, wt.first, wt.second, null, null)
                 }
                 val st = avatarTracker.stateFor(localId) ?: continue
@@ -1896,7 +1919,7 @@ class GlesWorldRenderer(
                 val ownerAv = session.scene.get(d.ownerAvatarLocalId)
                 val attachRoot = session.scene.attachmentRoot(o)
                 if (ownerAv != null && attachRoot != null) {
-                    session.scene.worldTransform(ownerAv)?.let { avWt ->
+                    session.scene.interpolatedWorldTransform(ownerAv, nowNanos)?.let { avWt ->
                         updateObjectTransform(d, o, avWt.first, avWt.second, ownerAv, attachRoot)
                     }
                 }
@@ -2204,6 +2227,7 @@ class GlesWorldRenderer(
             val (leftEye, rightEye) =
                 cameraRig.resolveStereoEyes(
                     Vec3(targetX, targetY, targetZ),
+                    avatarEyeHeight = lastAvatarEyeHeight,
                     headTrackingPaused = stereoHeadTrackingPaused,
                 )
             lastStereoEyes = leftEye to rightEye
