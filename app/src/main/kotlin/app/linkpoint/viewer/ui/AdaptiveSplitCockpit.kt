@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Inventory2
@@ -42,14 +43,20 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 enum class SplitCockpitPane(val label: String, val icon: ImageVector) {
     CHAT("Chat", Icons.AutoMirrored.Filled.Chat),
     PEOPLE("People", Icons.Filled.People),
+    INVENTORY("Inventory", Icons.Filled.Inventory2),
+    MAP("Map", Icons.Filled.Map),
     SEARCH("Search", Icons.Filled.Search),
     OUTFITS("Outfits", Icons.Filled.Checkroom),
     VOICE("Voice", Icons.Filled.RecordVoiceOver),
-    INVENTORY("Inventory", Icons.Filled.Inventory2),
     OBJECTS("Objects", Icons.Filled.ViewInAr),
     PARCEL("Parcel", Icons.Filled.Landscape),
-    MAP("Map", Icons.Filled.Map),
+    SOUND("Sound", Icons.AutoMirrored.Filled.VolumeUp),
 }
+
+internal fun shouldRouteChatTriggerToDockedCockpit(
+    currentTab: Tab,
+    splitCockpitAvailable: Boolean,
+): Boolean = currentTab == Tab.WORLD && splitCockpitAvailable
 
 /**
  * Adaptive Tablet & Foldable Split-Screen Cockpit supporting pane docked beside the live 3D
@@ -114,13 +121,14 @@ fun AdaptiveSplitCockpitPane(
             when (selected) {
                 SplitCockpitPane.CHAT -> ChatScreen(host)
                 SplitCockpitPane.PEOPLE -> PeopleHubScreen(host)
+                SplitCockpitPane.INVENTORY -> InventoryScreen(host)
+                SplitCockpitPane.MAP -> MapScreen(host)
                 SplitCockpitPane.SEARCH -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
                 SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)
                 SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }
-                SplitCockpitPane.INVENTORY -> InventoryScreen(host)
                 SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
                 SplitCockpitPane.PARCEL -> ParcelAdminScreen(host)
-                SplitCockpitPane.MAP -> MapScreen(host)
+                SplitCockpitPane.SOUND -> SoundScreen(host)
             }
         }
     }

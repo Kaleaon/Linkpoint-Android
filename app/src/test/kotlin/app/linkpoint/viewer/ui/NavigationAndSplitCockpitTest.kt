@@ -119,18 +119,19 @@ class NavigationAndSplitCockpitTest {
 
     @Test
     fun splitCockpitPane_exposesUnifiedPeopleAndExpandedCompanionPanes() {
-        assertEquals(9, SplitCockpitPane.entries.size)
+        assertEquals(10, SplitCockpitPane.entries.size)
         assertEquals(
             listOf(
                 SplitCockpitPane.CHAT,
                 SplitCockpitPane.PEOPLE,
+                SplitCockpitPane.INVENTORY,
+                SplitCockpitPane.MAP,
                 SplitCockpitPane.SEARCH,
                 SplitCockpitPane.OUTFITS,
                 SplitCockpitPane.VOICE,
-                SplitCockpitPane.INVENTORY,
                 SplitCockpitPane.OBJECTS,
                 SplitCockpitPane.PARCEL,
-                SplitCockpitPane.MAP,
+                SplitCockpitPane.SOUND,
             ),
             SplitCockpitPane.entries,
         )
@@ -150,7 +151,10 @@ class NavigationAndSplitCockpitTest {
             val src = uiSource(fileName)
             assertTrue("$fileName must iterate NavDestination.ALL_ITEMS", src.contains("NavDestination.ALL_ITEMS"))
             assertTrue("$fileName must project compact bars with NavDestination.COMPACT_ITEMS", src.contains("NavDestination.COMPACT_ITEMS"))
-            assertTrue("$fileName must enable verticalScroll on wide rails", src.contains("verticalScroll(rememberScrollState())"))
+            assertTrue(
+                "$fileName must enable verticalScroll or ScrollableShellRail on wide rails",
+                src.contains("verticalScroll(rememberScrollState())") || src.contains("ScrollableShellRail("),
+            )
             assertFalse("$fileName must not iterate legacy Tab.entries in shells", src.contains("Tab.entries"))
         }
     }
