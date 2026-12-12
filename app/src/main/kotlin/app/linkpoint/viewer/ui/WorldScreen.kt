@@ -170,12 +170,17 @@ import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderBackendProbe
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.StagedMaterialPreloader
 import app.linkpoint.viewer.world.WorldRenderEngine
+import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import java.text.SimpleDateFormat
@@ -224,44 +229,84 @@ fun WorldScreen(
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val engineHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
-    val engineSelection = remember(renderEngineBackend) {
-        val previous = engineHolder[0]
-        RenderBackendProbe.createEngineWithFallback(
-            requested = renderEngineBackend,
-            context = ctx,
-            session = host.session,
-            meshes = host.meshes,
-            textureFetcher = host.textures,
-            sculpts = host.sculpts,
-            materialFetcher = host.materials,
-            legacyMaterialFetcher = host.legacyMaterials,
-            animFetcher = host.animations,
-            predictivePreloader = host.predictivePreloader,
-            sharedResourcePool = host.sharedRenderPool,
-        ).also { (engine, _) ->
-            engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
-                host.soundController.updateCameraPose(eye, center, avatarPos)
-                host.session.updateCameraPose(eye, center)
+    val composedRendererHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
+    var engineSelection by remember { mutableStateOf<Pair<WorldRenderEngine, RenderBackendStatus>?>(null) }
+
+    LaunchedEffect(renderEngineBackend) {
+        val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
+        val preFlight = RenderBackendProbe.evaluatePreFlight(renderEngineBackend, glesMajor, glesMinor)
+        val needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
+        StagedMaterialPreloader.initializeAndStageOptional<Pair<WorldRenderEngine, RenderBackendStatus>>(
+            needsCorePreload = needsCorePreload,
+            preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx) },
+            createEngine = { corePayloads ->
+                val previous = engineHolder[0]
+                RenderBackendProbe.createEngineWithFallback(
+                    requested = renderEngineBackend,
+                    context = ctx,
+                    session = host.session,
+                    meshes = host.meshes,
+                    textureFetcher = host.textures,
+                    sculpts = host.sculpts,
+                    materialFetcher = host.materials,
+                    legacyMaterialFetcher = host.legacyMaterials,
+                    animFetcher = host.animations,
+                    predictivePreloader = host.predictivePreloader,
+                    sharedResourcePool = host.sharedRenderPool,
+                    preloadedCorePayloads = corePayloads,
+                    deferOptionalMaterials = corePayloads != null,
+                ).also { (engine, _) ->
+                    engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
+                        host.soundController.updateCameraPose(eye, center, avatarPos)
+                        host.session.updateCameraPose(eye, center)
+                    }
+                    if (previous != null) {
+                        engine.cameraRig.copyFrom(previous.cameraRig)
+                        engine.restoreHudLayout(
+                            displayedHudId = previous.displayedHudId,
+                            scaleFactor = previous.hudScaleFactor,
+                            offsetX = previous.hudOffsetX,
+                            offsetY = previous.hudOffsetY,
+                            visibleHudIds = previous.visibleHudIds,
+                            layouts = previous.hudLayoutSnapshots(),
+                            knownWornHudIds = previous.wornHuds.map { it.localId },
+                        )
+                        engine.hudEditLayoutMode = previous.hudEditLayoutMode
+                        engine.renderDebugFilter = previous.renderDebugFilter
+                    }
+                    engineHolder[0] = engine
+                }
+            },
+            onEngineReady = { selection ->
+                engineSelection = selection
+            },
+            shouldStageOptional = { (engine, _) -> engine is WorldRenderer },
+            prepareOptional = { name -> MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name) },
+            attachOptional = { (engine, _), name, payload ->
+                (engine as? WorldRenderer)?.attachOptionalMaterial(name, payload) == true
+            },
+        )
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            val latest = engineHolder[0]
+            if (latest != null && latest !== composedRendererHolder[0]) {
+                latest.destroy()
             }
-            if (previous != null) {
-                engine.cameraRig.copyFrom(previous.cameraRig)
-                engine.restoreHudLayout(
-                    displayedHudId = previous.displayedHudId,
-                    scaleFactor = previous.hudScaleFactor,
-                    offsetX = previous.hudOffsetX,
-                    offsetY = previous.hudOffsetY,
-                    visibleHudIds = previous.visibleHudIds,
-                    layouts = previous.hudLayoutSnapshots(),
-                    knownWornHudIds = previous.wornHuds.map { it.localId },
-                )
-                engine.hudEditLayoutMode = previous.hudEditLayoutMode
-                engine.renderDebugFilter = previous.renderDebugFilter
-            }
-            engineHolder[0] = engine
+            engineHolder[0] = null
+            composedRendererHolder[0] = null
         }
     }
-    val renderer: WorldRenderEngine = engineSelection.first
-    val initialBackendStatus = engineSelection.second
+
+    val selection = engineSelection
+    if (selection == null) {
+        Box(Modifier.fillMaxSize())
+        return
+    }
+    val renderer: WorldRenderEngine = selection.first
+    val initialBackendStatus = selection.second
+    composedRendererHolder[0] = renderer
     LaunchedEffect(renderer, initialBackendStatus) {
         host.updateRenderBackendStatus(initialBackendStatus)
     }
@@ -812,6 +857,12 @@ fun WorldScreen(
             renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
             renderer.destroy()
+            if (engineHolder[0] === renderer) {
+                engineHolder[0] = null
+            }
+            if (composedRendererHolder[0] === renderer) {
+                composedRendererHolder[0] = null
+            }
         }
     }
 
@@ -1380,58 +1431,60 @@ fun WorldScreen(
 
     Box(Modifier.fillMaxSize()) {
         key(renderEngineBackend) {
-            AndroidView(
-                factory = { c ->
-                    WorldSurfaceView(c).also { sv ->
-                        sv.visibility = if (isActive) View.VISIBLE else View.GONE
-                        surfaceViewRef = sv
-                        sv.onViewportFocusChanged = { gained ->
-                            surfaceHasViewFocus = gained
-                        }
-                        sv.onWindowFocusStateChanged = { newFocus ->
-                            surfaceHasViewFocus = newFocus == null || newFocus === sv
-                        }
-                        sv.onViewportTouchDown = {
-                            requestViewportFocus(clearComposeFocus = true)
-                        }
-                        renderer.attach(sv)
-                        if (isActive && !anyOverlayOpen) {
-                            sv.post {
-                                if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
-                                    sv.requestFocus()
+            if (selection.second.requestedBackend == renderEngineBackend) {
+                AndroidView(
+                    factory = { c ->
+                        WorldSurfaceView(c).also { sv ->
+                            sv.visibility = if (isActive) View.VISIBLE else View.GONE
+                            surfaceViewRef = sv
+                            sv.onViewportFocusChanged = { gained ->
+                                surfaceHasViewFocus = gained
+                            }
+                            sv.onWindowFocusStateChanged = { newFocus ->
+                                surfaceHasViewFocus = newFocus == null || newFocus === sv
+                            }
+                            sv.onViewportTouchDown = {
+                                requestViewportFocus(clearComposeFocus = true)
+                            }
+                            renderer.attach(sv)
+                            if (isActive && !anyOverlayOpen) {
+                                sv.post {
+                                    if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                        sv.requestFocus()
+                                    }
                                 }
                             }
                         }
-                    }
-                },
-                update = { sv ->
-                    val desiredVisibility = if (isActive) View.VISIBLE else View.GONE
-                    if (sv.visibility != desiredVisibility) {
-                        sv.visibility = desiredVisibility
-                        if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
-                            sv.post {
-                                if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
-                                    sv.requestFocus()
+                    },
+                    update = { sv ->
+                        val desiredVisibility = if (isActive) View.VISIBLE else View.GONE
+                        if (sv.visibility != desiredVisibility) {
+                            sv.visibility = desiredVisibility
+                            if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                sv.post {
+                                    if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                        sv.requestFocus()
+                                    }
                                 }
                             }
                         }
-                    }
-                    if (isActive) {
-                        val currentFocus = hostWindowView.findFocus()
-                        if (currentFocus == null || currentFocus === sv) {
-                            surfaceHasViewFocus = true
+                        if (isActive) {
+                            val currentFocus = hostWindowView.findFocus()
+                            if (currentFocus == null || currentFocus === sv) {
+                                surfaceHasViewFocus = true
+                            }
                         }
-                    }
-                },
-                onRelease = { sv ->
-                    if (surfaceViewRef === sv) {
-                        surfaceViewRef = null
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("world_surface_view"),
-            )
+                    },
+                    onRelease = { sv ->
+                        if (surfaceViewRef === sv) {
+                            surfaceViewRef = null
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("world_surface_view"),
+                )
+            }
         }
 
         if (isActive) {
