@@ -794,6 +794,8 @@ class ViewerHost(
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
     val pendingTeleportPrompt = MutableStateFlow<SlurlDestination?>(null)
+    /** SLurl destination queued from chat or social cards to prefill and view on the World Map tab. */
+    val pendingMapDestination = MutableStateFlow<SlurlDestination?>(null)
     /** Pending `secondlife:///app/chat/<channel>/<text>` command awaiting explicit user confirmation. */
     val pendingChatCommandPrompt = MutableStateFlow<PendingChatCommand?>(null)
     /** In-app group profile inspector opened via a `secondlife:///app/group/<uuid>/about` URI. */
@@ -1040,6 +1042,7 @@ class ViewerHost(
                     hoverSyncJob?.cancel()
                     localHoverHeight.value = 0f
                     pendingTeleportPrompt.value = null
+                    pendingMapDestination.value = null
                     pendingChatCommandPrompt.value = null
                     groupInspectorJob?.cancel()
                     groupInspectorState.value = null
@@ -2128,6 +2131,7 @@ class ViewerHost(
             profileTarget.value = null
             peopleHubTab.value = null
             pendingTeleportPrompt.value = null
+            pendingMapDestination.value = null
             pendingChatCommandPrompt.value = null
             groupInspectorJob?.cancel()
             groupInspectorState.value = null
@@ -2198,6 +2202,35 @@ class ViewerHost(
     fun clearRecentTeleportLocations() {
         prefs.clearRecentTeleportLocations(prefs.gridKey)
         recentTeleportLocations.value = emptyList()
+    }
+
+    /** Switch to the Map tab and prefill [dest] so the resident can inspect or teleport from the map. */
+    fun openLocationOnMap(dest: SlurlDestination) {
+        pendingMapDestination.value = dest
+        requestAppNavigation(tab = "MAP")
+    }
+
+    fun consumePendingMapDestination() {
+        pendingMapDestination.value = null
+    }
+
+    /** Save an explicit SLurl destination into persisted recent teleport locations for quick access. */
+    fun saveLandmarkDestination(dest: SlurlDestination) {
+        val activeGrid = prefs.gridKey
+        val entry = TeleportHistoryEntry(
+            regionName = dest.region,
+            regionHandle = 0L,
+            x = dest.x.toFloat(),
+            y = dest.y.toFloat(),
+            z = dest.z.toFloat(),
+            timestampMs = System.currentTimeMillis(),
+        )
+        val merged = TeleportHistoryFilter.mergeRecent(
+            incoming = listOf(entry),
+            existing = prefs.loadRecentTeleportLocations(activeGrid),
+        )
+        prefs.saveRecentTeleportLocations(activeGrid, merged)
+        recentTeleportLocations.value = merged
     }
 
     /** Central URI router shared by external `ACTION_VIEW` intents and inline chat/notice links. */
@@ -3739,6 +3772,7 @@ class ViewerHost(
                 paymentTarget.value = null
                 profileTarget.value = null
                 pendingTeleportPrompt.value = null
+                pendingMapDestination.value = null
                 session.logout()
                 stopSessionForegroundService()
                 repeat(40) {
