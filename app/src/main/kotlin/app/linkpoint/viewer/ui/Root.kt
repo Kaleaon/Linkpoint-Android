@@ -1265,7 +1265,9 @@ internal fun HeaderActionIcons(
                         }
                     }
                     FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -1273,7 +1275,8 @@ internal fun HeaderActionIcons(
                             ThemedHudChip(
                                 label = st.shortLabel,
                                 icon = st.icon(),
-                                active = presenceStatus == st,
+                                selected = presenceStatus == st,
+                                role = Role.RadioButton,
                                 onClick = { host.setPresenceStatus(st) },
                                 modifier = Modifier.testTag("account_hub_presence_${st.name.lowercase()}"),
                             )
