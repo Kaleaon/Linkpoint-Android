@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -71,7 +72,10 @@ import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
+import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -1010,6 +1014,9 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
     }
 }
 
+internal fun shouldCollapseHeaderActions(screenWidthDp: Int, fontScale: Float): Boolean =
+    screenWidthDp < 420 || fontScale > 1.3f
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun HeaderActionIcons(
@@ -1022,6 +1029,9 @@ internal fun HeaderActionIcons(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val density = LocalDensity.current
+    val windowWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
+    val collapseSecondary = shouldCollapseHeaderActions(windowWidthDp, density.fontScale)
     var showAccountHub by rememberSaveable { mutableStateOf(false) }
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
@@ -1069,23 +1079,6 @@ internal fun HeaderActionIcons(
         }
     }
 
-    // Anchor 1b: Notification Center Bell with unread badge across all shells
-    if (host != null) {
-        NotificationBellButton(
-            host = host,
-            onClick = host::openNotificationDrawer,
-        )
-    }
-
-    // Anchor 2: Theme & Layout selector
-    IconButton(
-        onClick = onOpenAppearance,
-        modifier = Modifier.testTag("topbar_appearance_button").minimumInteractiveComponentSize(),
-    ) {
-        Icon(Icons.Filled.Palette, contentDescription = stringResource(R.string.shell_root_theme_and_layout))
-    }
-
-    // Anchor 3: Unified Account Hub (Avatar + Presence dot -> Profile, Presence, TP History, Alts, Log Out)
     val presenceStatus = if (host != null) {
         host.session.presenceConfig.collectAsState().value.status
     } else {
@@ -1096,24 +1089,104 @@ internal fun HeaderActionIcons(
         PresenceStatus.AWAY -> cs.tertiary
         PresenceStatus.BUSY -> cs.error
     }
-    IconButton(
-        onClick = { showAccountHub = true },
-        modifier = Modifier
-            .testTag("topbar_account_hub_button")
-            .minimumInteractiveComponentSize(),
-    ) {
-        Box(contentAlignment = Alignment.BottomEnd) {
-            Icon(
-                imageVector = Icons.Filled.AccountCircle,
-                contentDescription = stringResource(R.string.shell_root_account_menu, presenceStatus.label),
+
+    if (collapseSecondary) {
+        val unreadCount = if (host != null) {
+            host.session.unreadNotificationCount.collectAsState().value
+        } else {
+            0
+        }
+        val teleportHistory = host?.session?.teleportHistory?.collectAsState()?.value
+        val overflowActions = buildList {
+            if (host != null) {
+                add(
+                    OverflowMenuAction(
+                        label = if (unreadCount > 0) "Notifications ($unreadCount)" else "Notifications",
+                        icon = Icons.Filled.Notifications,
+                        onClick = host::openNotificationDrawer,
+                        testTag = "topbar_notifications_menu_item",
+                    ),
+                )
+            }
+            add(
+                OverflowMenuAction(
+                    label = "Theme & Layout",
+                    icon = Icons.Filled.Palette,
+                    onClick = onOpenAppearance,
+                    testTag = "topbar_appearance_button",
+                ),
             )
-            Box(
-                modifier = Modifier
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(presenceDotColor)
-                    .border(1.5.dp, cs.surface, CircleShape),
+            add(
+                OverflowMenuAction(
+                    label = "Account Hub (${presenceStatus.label})",
+                    icon = Icons.Filled.AccountCircle,
+                    onClick = { showAccountHub = true },
+                    testTag = "topbar_account_hub_button",
+                ),
             )
+            if (host != null && teleportHistory != null && teleportHistory.canGoBack) {
+                add(
+                    OverflowMenuAction(
+                        label = "Teleport Back",
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        onClick = { host.session.teleportBack() },
+                        testTag = "topbar_overflow_tp_back",
+                    ),
+                )
+            }
+            if (host != null && teleportHistory != null && teleportHistory.canGoForward) {
+                add(
+                    OverflowMenuAction(
+                        label = "Teleport Forward",
+                        icon = Icons.AutoMirrored.Filled.ArrowForward,
+                        onClick = { host.session.teleportForward() },
+                        testTag = "topbar_overflow_tp_forward",
+                    ),
+                )
+            }
+        }
+        ThemedOverflowActionMenu(
+            actions = overflowActions,
+            contentDescription = "More actions",
+            triggerTestTag = "topbar_more_actions_button",
+        )
+    } else {
+        // Anchor 1b: Notification Center Bell with unread badge across all shells
+        if (host != null) {
+            NotificationBellButton(
+                host = host,
+                onClick = host::openNotificationDrawer,
+            )
+        }
+
+        // Anchor 2: Theme & Layout selector
+        IconButton(
+            onClick = onOpenAppearance,
+            modifier = Modifier.testTag("topbar_appearance_button").minimumInteractiveComponentSize(),
+        ) {
+            Icon(Icons.Filled.Palette, contentDescription = stringResource(R.string.shell_root_theme_and_layout))
+        }
+
+        // Anchor 3: Unified Account Hub (Avatar + Presence dot -> Profile, Presence, TP History, Alts, Log Out)
+        IconButton(
+            onClick = { showAccountHub = true },
+            modifier = Modifier
+                .testTag("topbar_account_hub_button")
+                .minimumInteractiveComponentSize(),
+        ) {
+            Box(contentAlignment = Alignment.BottomEnd) {
+                Icon(
+                    imageVector = Icons.Filled.AccountCircle,
+                    contentDescription = stringResource(R.string.shell_root_account_menu, presenceStatus.label),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(presenceDotColor)
+                        .border(1.5.dp, cs.surface, CircleShape),
+                )
+            }
         }
     }
 
@@ -1130,6 +1203,7 @@ internal fun HeaderActionIcons(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1167,14 +1241,14 @@ internal fun HeaderActionIcons(
                             text = residentName,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "$gridLabel · ${presenceStatus.label} · $balance",
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -1237,9 +1311,10 @@ internal fun HeaderActionIcons(
                     val teleportHistory by host.session.teleportHistory.collectAsState()
                     if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
                         ThemedSectionTitle(stringResource(R.string.shell_root_teleport_history))
-                        Row(
+                        ThemedFlowActionRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalSpacing = 8.dp,
+                            verticalSpacing = 8.dp,
                         ) {
                             ThemedButton(
                                 onClick = {
@@ -1249,7 +1324,6 @@ internal fun HeaderActionIcons(
                                 enabled = teleportHistory.canGoBack,
                                 shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
-                                    .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("topbar_teleport_back_button"),
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -1266,7 +1340,6 @@ internal fun HeaderActionIcons(
                                 enabled = teleportHistory.canGoForward,
                                 shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
-                                    .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("topbar_teleport_forward_button"),
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -1491,7 +1564,7 @@ private fun PolishedGlassShell(
                                     active = active,
                                 )
                             },
-                            label = { Text(localizedTabLabel(t), maxLines = 1) },
+                            label = { Text(localizedTabLabel(t), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier.testTag("nav_tab_${t.name.lowercase()}"),
                         )
                     }
@@ -1665,7 +1738,7 @@ private fun TerminalWireframeShell(
                             text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
                             style = MaterialTheme.typography.labelMedium,
                             color = tabFg,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
@@ -1810,7 +1883,8 @@ private fun LcarsSplitFrameShell(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(58.dp)
+                        .heightIn(min = 58.dp)
+                        .height(IntrinsicSize.Min)
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
@@ -1984,7 +2058,7 @@ private fun LcarsSplitFrameShell(
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 0.8.sp,
                                 color = fg,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -2294,7 +2368,7 @@ private fun RuleAndRailShell(
                             text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (active) cs.onSurface else cs.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -2374,7 +2448,7 @@ private fun PressEditorialShell(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                             color = if (active) cs.primary else cs.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
@@ -2532,7 +2606,7 @@ private fun OrbitalHudShell(
                             text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -2696,7 +2770,7 @@ private fun CompactDockShell(
                             text = localizedTabLabel(t),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
