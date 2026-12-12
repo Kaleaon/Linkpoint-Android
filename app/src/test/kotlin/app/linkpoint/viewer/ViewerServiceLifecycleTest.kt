@@ -349,7 +349,210 @@ class ViewerServiceLifecycleTest {
 
         assertTrue(handled)
         assertEquals("Background sync must not call startForeground again", 1, service.startedForegroundTypes.size)
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, service.currentFgsType)
         assertEquals(listOf("Connected • Voice active • Ambient Radio"), service.inPlaceNotifications)
+    }
+
+    @Test
+    fun `background hang up demotes microphone FGS to base remoteMessaging immediately`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasMicPerm = true)
+        val startIntent = FakeIntent(
+            booleans = mapOf(
+                ViewerService.EXTRA_ACTIVE_SESSION to true,
+                ViewerService.EXTRA_VOICE_ACTIVE to true,
+                ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+            ),
+            strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+        )
+        service.onStartCommand(startIntent, 0, 32)
+        val initialType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        assertEquals(initialType, service.currentFgsType)
+
+        val handled = ViewerService.syncMediaAndVoice(
+            context = service,
+            statusText = "Connected",
+            voiceActive = false,
+            mediaActive = false,
+            nowPlaying = null,
+            foregroundEligible = false,
+        )
+
+        assertTrue(handled)
+        assertEquals(
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
+            service.currentFgsType,
+        )
+        assertEquals(0, service.currentFgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        assertEquals(
+            listOf(initialType, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING),
+            service.startedForegroundTypes,
+        )
+        assertTrue(service.inPlaceNotifications.isEmpty())
+    }
+
+    @Test
+    fun `background hang up retains mediaPlayback when parcel media is still playing`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasMicPerm = true)
+        val startIntent = FakeIntent(
+            booleans = mapOf(
+                ViewerService.EXTRA_ACTIVE_SESSION to true,
+                ViewerService.EXTRA_VOICE_ACTIVE to true,
+                ViewerService.EXTRA_MEDIA_ACTIVE to true,
+                ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+            ),
+            strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+        )
+        service.onStartCommand(startIntent, 0, 33)
+        val initialType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        assertEquals(initialType, service.currentFgsType)
+
+        val handled = ViewerService.syncMediaAndVoice(
+            context = service,
+            statusText = "Connected",
+            voiceActive = false,
+            mediaActive = true,
+            nowPlaying = "SomaFM Groove Salad",
+            foregroundEligible = false,
+        )
+
+        val expectedDemoted = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        assertTrue(handled)
+        assertEquals(expectedDemoted, service.currentFgsType)
+        assertEquals(0, service.currentFgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        assertEquals(listOf(initialType, expectedDemoted), service.startedForegroundTypes)
+    }
+
+    @Test
+    fun `stopping parcel media in background demotes mediaPlayback FGS immediately`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasMicPerm = true)
+        val startIntent = FakeIntent(
+            booleans = mapOf(
+                ViewerService.EXTRA_ACTIVE_SESSION to true,
+                ViewerService.EXTRA_MEDIA_ACTIVE to true,
+                ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+            ),
+            strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+        )
+        service.onStartCommand(startIntent, 0, 34)
+        val initialType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        assertEquals(initialType, service.currentFgsType)
+
+        val handled = ViewerService.syncMediaAndVoice(
+            context = service,
+            statusText = "Connected",
+            voiceActive = false,
+            mediaActive = false,
+            nowPlaying = null,
+            foregroundEligible = false,
+        )
+
+        assertTrue(handled)
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, service.currentFgsType)
+        assertEquals(0, service.currentFgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        assertEquals(
+            listOf(initialType, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING),
+            service.startedForegroundTypes,
+        )
+    }
+
+    @Test
+    fun `background mute update while voice call remains active keeps microphone FGS and posts in place`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasMicPerm = true)
+        val startIntent = FakeIntent(
+            booleans = mapOf(
+                ViewerService.EXTRA_ACTIVE_SESSION to true,
+                ViewerService.EXTRA_VOICE_ACTIVE to true,
+                ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+            ),
+            strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+        )
+        service.onStartCommand(startIntent, 0, 35)
+        val initialType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        assertEquals(initialType, service.currentFgsType)
+
+        val handled = ViewerService.syncMediaAndVoice(
+            context = service,
+            statusText = "Connected",
+            voiceActive = true,
+            voiceMuted = true,
+            mediaActive = false,
+            nowPlaying = null,
+            foregroundEligible = false,
+        )
+
+        assertTrue(handled)
+        assertEquals(initialType, service.currentFgsType)
+        assertEquals(listOf(initialType), service.startedForegroundTypes)
+        assertEquals(listOf("Connected • Voice active"), service.inPlaceNotifications)
+    }
+
+    @Test
+    fun `foreground return re-syncs ViewerService and promotes deferred voice and media types`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasMicPerm = true)
+        val startIntent = FakeIntent(
+            booleans = mapOf(
+                ViewerService.EXTRA_ACTIVE_SESSION to true,
+                ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+            ),
+            strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+        )
+        service.onStartCommand(startIntent, 0, 36)
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, service.currentFgsType)
+
+        // Voice and media became active while backgrounded -> blocked from promoting FGS.
+        ViewerService.syncMediaAndVoice(
+            context = service,
+            statusText = "Connected",
+            voiceActive = true,
+            mediaActive = true,
+            nowPlaying = "Ambient Radio",
+            foregroundEligible = false,
+        )
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, service.currentFgsType)
+
+        // Returning to foreground when DISCONNECTED or LOGGING_OUT must not sync.
+        assertFalse(
+            reconcileForegroundServiceOnForegroundReturn(app.linkpoint.core.model.ConnectionState.DISCONNECTED) {
+                error("Disconnected session must not sync")
+            },
+        )
+        assertFalse(
+            reconcileForegroundServiceOnForegroundReturn(app.linkpoint.core.model.ConnectionState.LOGGING_OUT) {
+                error("Logging out session must not sync")
+            },
+        )
+
+        // Returning to foreground when CONNECTED promotes both MICROPHONE and MEDIA_PLAYBACK.
+        val synced = reconcileForegroundServiceOnForegroundReturn(app.linkpoint.core.model.ConnectionState.CONNECTED) { statusText ->
+            ViewerService.syncMediaAndVoice(
+                context = service,
+                statusText = statusText,
+                voiceActive = true,
+                mediaActive = true,
+                nowPlaying = "Ambient Radio",
+                foregroundEligible = true,
+            )
+        }
+        assertTrue(synced)
+        val expectedPromoted = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        assertEquals(expectedPromoted, service.currentFgsType)
+
+        // Returning to foreground when RECONNECTING passes "Reconnecting…" status.
+        val reconnectStatuses = mutableListOf<String>()
+        assertTrue(
+            reconcileForegroundServiceOnForegroundReturn(app.linkpoint.core.model.ConnectionState.RECONNECTING) { statusText ->
+                reconnectStatuses += statusText
+            },
+        )
+        assertEquals(listOf("Reconnecting…"), reconnectStatuses)
     }
 
     @Test

@@ -56,6 +56,23 @@ object VoiceCallNotifications {
         )
     }
 
+    fun acceptIncomingCallPendingIntent(
+        context: Context,
+        callId: String? = null,
+    ): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = ACTION_ACCEPT_INCOMING_CALL
+            if (callId != null) putExtra(EXTRA_CALL_ID, callId)
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            REQUEST_CODE_ACCEPT_CALL,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
     fun actionBroadcastPendingIntent(
         context: Context,
         action: String,
@@ -125,9 +142,8 @@ object VoiceCallNotifications {
         } else {
             context.getString(R.string.voice_incoming_call_title)
         }
-        val acceptPending = actionBroadcastPendingIntent(
+        val acceptPending = acceptIncomingCallPendingIntent(
             context = context,
-            action = ACTION_ACCEPT_INCOMING_CALL,
             callId = call.callId,
         )
         val rejectPending = actionBroadcastPendingIntent(
