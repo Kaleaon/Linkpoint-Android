@@ -161,11 +161,17 @@ internal fun handleWindowFocusChanged(
 
 internal fun wrapKeyInterceptingWindowCallback(
     baseCallback: Window.Callback,
+    onGenericMotionEvent: (MotionEvent) -> Boolean = { false },
     onKeyEvent: (KeyEvent) -> Boolean,
 ): Window.Callback = object : Window.Callback by baseCallback {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (onKeyEvent(event)) return true
         return baseCallback.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (onGenericMotionEvent(event)) return true
+        return baseCallback.dispatchGenericMotionEvent(event)
     }
 
     override fun onPointerCaptureChanged(hasCapture: Boolean) {
