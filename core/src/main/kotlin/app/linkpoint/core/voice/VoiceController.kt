@@ -293,6 +293,7 @@ class VoiceController(
             spatialJoinDesired = false
             pendingParcelForRejoin = null
             pendingMultiagentForRejoin = null
+            _activeCallLabel.value = null
         }
         cachedIceServers = emptyList()
         clearIncomingCall()
@@ -316,10 +317,15 @@ class VoiceController(
     /**
      * Reset grid-scoped voice state when switching grids so cached ICE servers, region
      * availability, parcel voice info, and active sessions from the prior grid never leak.
+     * Same-grid reconnects preserve saved voice rejoin intent.
      */
     fun resetForGridSwitch(newGridKey: String?) {
+        val previous = gridKey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val next = newGridKey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         gridKey = newGridKey
-        onDisconnected()
+        if (previous != null && previous != next) {
+            onDisconnected(preserveIntent = false)
+        }
     }
 
     // ------------------------------------------------------------------

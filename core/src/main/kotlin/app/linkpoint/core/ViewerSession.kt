@@ -1144,7 +1144,18 @@ class ViewerSession(
         val profile = capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
         _capabilities.value = emptyMap()
         _gridCapabilityProfile.value = profile
-        voice.resetForGridSwitch(grid.key)
+        resetVoiceForGrid(grid.key)
+    }
+
+    private fun resetVoiceForGrid(newGridKey: String) {
+        val previousGridKey = voice.gridKey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val targetGridKey = newGridKey.trim().lowercase().takeIf { it.isNotEmpty() }
+        voice.resetForGridSwitch(newGridKey)
+        if (previousGridKey != null && previousGridKey != targetGridKey) {
+            pendingOutgoingVoiceCall = null
+            _activeVoiceChannelLabel.value = null
+            _activeMultiagentCall.value = null
+        }
     }
 
     /**
@@ -1615,7 +1626,7 @@ class ViewerSession(
         seedCapabilityConsumed = false
         environmentBaseUrl = null
         val baselineProfile = if (grid != null) {
-            voice.resetForGridSwitch(grid.key)
+            resetVoiceForGrid(grid.key)
             capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
         } else {
             capabilitySeparator.clearActiveCapabilities()
@@ -1666,14 +1677,7 @@ class ViewerSession(
         _parcelAllowedList.value = emptyList()
         _parcelBannedList.value = emptyList()
         requestedObjectProps.clear()
-        pendingSitState = null
-        pendingSitUntilMs = 0L
-        standUpLatchUntilMs = 0L
-        sitOnGroundLatchUntilMs = 0L
-        pendingSitRequest = null
-        _isSeated.value = false
-        _isGroundSitting.value = false
-        _sitCamera.value = null
+        resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
         _activeGroupId.value = null
         _groupProfiles.value = emptyMap()
         _groupNoticeSummaries.value = emptyMap()
@@ -2233,10 +2237,7 @@ class ViewerSession(
         mediaFrameQueue.clear()
         startedGroupSessions.clear()
         resetInventoryRepository()
-        if (clearFlight) {
-            clearFlightState(clearPending = true)
-            clearReconciledPosture()
-        }
+        resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
 
         if (initialPosition != null && initialPosition.size >= 3) {
             _agentPosition.value = Vec3(initialPosition[0], initialPosition[1], initialPosition[2])
@@ -2573,7 +2574,7 @@ class ViewerSession(
                             if (goneRefreshes >= MAX_CAP_REFRESHES || seed.isBlank()) {
                                 _capabilities.value = emptyMap()
                                 environmentBaseUrl = null
-                                teardown()
+                                teardown(preserveVoiceIntent = true)
                                 _notices.tryEmit(
                                     ViewerNotice.Disconnected(
                                         "The region's event queue expired (HTTP 404)",
@@ -3151,17 +3152,13 @@ class ViewerSession(
                 val port = (rd["SimPort"] as? Number)?.toInt() ?: return
                 val pos = parseLlsdVec3(info?.get("Position")) ?: parseLlsdVec3(rd["Position"])
                 val lookAt = parseLlsdVec3(info?.get("LookAt")) ?: parseLlsdVec3(rd["LookAt"])
-                try {
-                    enterSimulator(
-                        ip = ip,
-                        port = port,
-                        seedCapability = rd["SeedCapability"]?.toString() ?: "",
-                        initialPosition = pos,
-                        initialLookAt = lookAt,
-                    )
-                } catch (ex: Exception) {
-                    _notices.tryEmit(ViewerNotice.Error("Crossing into the next region failed: ${ex.message}"))
-                }
+                handleCrossedRegion(
+                    ip = ip,
+                    port = port,
+                    seedCapability = rd["SeedCapability"]?.toString() ?: "",
+                    initialPosition = pos,
+                    initialLookAt = lookAt,
+                )
             }
 
             "AlertMessage" -> {
@@ -3611,8 +3608,7 @@ class ViewerSession(
                 }
                 AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
                 agentUpdateCoordinator.clearCameraPose()
-                clearFlightState(clearPending = true)
-                clearReconciledPosture()
+                resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
                 sendAgentUpdate()
                 if (_teleportSession.value != null) {
                     completeTeleportSession()
@@ -3623,18 +3619,13 @@ class ViewerSession(
 
             is Incoming.CrossedRegion -> {
                 scope.launch {
-                    try {
-                        enterSimulator(
-                            ip = m.ip,
-                            port = m.port,
-                            seedCapability = m.seedCap,
-                            initialPosition = m.position,
-                            initialLookAt = m.lookAt,
-                            clearFlight = false,
-                        )
-                    } catch (ex: Exception) {
-                        _notices.tryEmit(ViewerNotice.Error("Crossing into the next region failed: ${ex.message}"))
-                    }
+                    handleCrossedRegion(
+                        ip = m.ip,
+                        port = m.port,
+                        seedCapability = m.seedCap,
+                        initialPosition = m.position,
+                        initialLookAt = m.lookAt,
+                    )
                 }
             }
 
@@ -4116,7 +4107,7 @@ class ViewerSession(
                         )
                     }
                     val replaceIds = LinkedHashSet<UUID>()
-                    val completedCreations = ArrayList<Pair<CompletableDeferred<InventoryItem>, InventoryItem>>()
+                    val matchedCompletions = ArrayList<Pair<CompletableDeferred<InventoryItem>, InventoryItem>>()
                     for ((index, item) in m.items.withIndex()) {
                         val cbId = m.callbackIds.getOrNull(index) ?: 0L
                         val matched = pendingCreations.firstOrNull { pending ->
@@ -4128,7 +4119,7 @@ class ViewerSession(
                             if (matched.syntheticItemId != item.id) {
                                 replaceIds += matched.syntheticItemId
                             }
-                            matched.deferred?.let { completedCreations += it to item }
+                            matched.deferred?.let { matchedCompletions += it to item }
                         }
                     }
                     mergeLiveInventoryUpdate(
@@ -4136,7 +4127,7 @@ class ViewerSession(
                         items = m.items,
                         replaceItemIds = replaceIds,
                     )
-                    for ((deferred, item) in completedCreations) {
+                    for ((deferred, item) in matchedCompletions) {
                         deferred.complete(item)
                     }
                 }
@@ -6250,6 +6241,319 @@ class ViewerSession(
         }
     }
 
+    private fun shouldThrottleBulkUdp(): Boolean {
+        val aisUrl = _capabilities.value["InventoryAPIv3"]?.takeIf { it.isNotBlank() }
+        return aisUrl == null || inventoryRepository().isAisDisabled
+    }
+
+    /**
+     * Move multiple inventory folders and/or items to [destinationFolderId], rate-limiting
+     * sequential UDP fallback calls to avoid flooding the simulator circuit on large selections.
+     */
+    suspend fun moveInventoryTargetsBulkAsync(
+        folderIds: List<UUID>,
+        itemIds: List<UUID>,
+        destinationFolderId: UUID,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        requireConnected()
+        val uniqueFolders = folderIds.distinct()
+        val uniqueItems = itemIds.distinct()
+        val total = uniqueFolders.size + uniqueItems.size
+        if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
+
+        var succeeded = 0
+        var failed = 0
+        val failedIds = LinkedHashSet<UUID>()
+        val errors = ArrayList<String>()
+        var done = 0
+
+        for (folderId in uniqueFolders) {
+            try {
+                moveInventoryFolderAsync(folderId, destinationFolderId)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(folderId)
+                errors.add(e.message ?: "Could not move folder")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total && shouldThrottleBulkUdp()) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        for (itemId in uniqueItems) {
+            try {
+                moveInventoryItemAsync(itemId, destinationFolderId)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(itemId)
+                errors.add(e.message ?: "Could not move item")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total && shouldThrottleBulkUdp()) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        return BulkInventoryResult(
+            succeeded = succeeded,
+            failed = failed,
+            failedIds = failedIds,
+            errors = errors,
+        )
+    }
+
+    /**
+     * Move multiple inventory folders and/or items to Trash, strictly guarding against
+     * protected system folders and Trash/Lost and Found roots while rate-limiting UDP fallbacks.
+     */
+    suspend fun trashInventoryTargetsBulkAsync(
+        folderIds: List<UUID>,
+        itemIds: List<UUID>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        requireConnected()
+        val trash = trashFolderId()
+            ?: throw IllegalStateException("This grid has no Trash folder.")
+        val uniqueFolders = folderIds.distinct()
+        val uniqueItems = itemIds.distinct()
+        val total = uniqueFolders.size + uniqueItems.size
+        if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
+
+        var succeeded = 0
+        var failed = 0
+        val failedIds = LinkedHashSet<UUID>()
+        val errors = ArrayList<String>()
+        var done = 0
+
+        for (folderId in uniqueFolders) {
+            try {
+                val state = _inventory.value
+                val folder = state.folders[folderId]
+                if (folder == null || state.isProtectedFolder(folderId) || folder.id == trash || folder.typeDefault == 14 || folder.typeDefault == 16) {
+                    throw IllegalArgumentException("Protected system folders cannot be moved to Trash.")
+                }
+                moveInventoryFolderAsync(folderId, trash)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(folderId)
+                errors.add(e.message ?: "Could not move folder to Trash")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total && shouldThrottleBulkUdp()) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        for (itemId in uniqueItems) {
+            try {
+                moveInventoryItemAsync(itemId, trash)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(itemId)
+                errors.add(e.message ?: "Could not move item to Trash")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total && shouldThrottleBulkUdp()) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        return BulkInventoryResult(
+            succeeded = succeeded,
+            failed = failed,
+            failedIds = failedIds,
+            errors = errors,
+        )
+    }
+
+    /**
+     * Wear/add multiple wearable or attachable inventory items together, rate-limiting
+     * UDP attachment/wearable calls to avoid flooding the simulator circuit.
+     */
+    suspend fun wearOrAddItemsBulkAsync(
+        items: List<InventoryItem>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        requireConnected()
+        val uniqueItems = items.distinctBy { it.id }
+        val total = uniqueItems.size
+        if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
+
+        var succeeded = 0
+        var failed = 0
+        val failedIds = LinkedHashSet<UUID>()
+        val errors = ArrayList<String>()
+        var done = 0
+
+        for (item in uniqueItems) {
+            val state = _inventory.value
+            val effType = state.effectiveAssetType(item)
+            val result = try {
+                when (effType) {
+                    5, 13 -> wearItemResult(item, replace = false)
+                    6, 49 -> attachInventoryItemResult(item, attachmentPt = 0, add = true)
+                    else -> OutfitActionResult.UnsupportedItem(effType, "Item cannot be worn or attached.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                OutfitActionResult.Failed(e.message ?: "Could not wear item")
+            }
+            if (result.isSuccess) {
+                succeeded++
+            } else {
+                failed++
+                failedIds.add(item.id)
+                errors.add(result.toString())
+            }
+            done++
+            onProgress(done, total)
+            if (done < total) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        return BulkInventoryResult(
+            succeeded = succeeded,
+            failed = failed,
+            failedIds = failedIds,
+            errors = errors,
+        )
+    }
+
+    /**
+     * Take off or detach multiple worn/attached inventory items, rate-limiting UDP packets.
+     */
+    suspend fun detachItemsBulkAsync(
+        items: List<InventoryItem>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        requireConnected()
+        val uniqueItems = items.distinctBy { it.id }
+        val total = uniqueItems.size
+        if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
+
+        var succeeded = 0
+        var failed = 0
+        val failedIds = LinkedHashSet<UUID>()
+        val errors = ArrayList<String>()
+        var done = 0
+
+        for (item in uniqueItems) {
+            val result = try {
+                takeOffOrDetachItemResult(item)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                OutfitActionResult.Failed(e.message ?: "Could not detach item")
+            }
+            if (result.isSuccess) {
+                succeeded++
+            } else {
+                failed++
+                failedIds.add(item.id)
+                errors.add(result.toString())
+            }
+            done++
+            onProgress(done, total)
+            if (done < total) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        return BulkInventoryResult(
+            succeeded = succeeded,
+            failed = failed,
+            failedIds = failedIds,
+            errors = errors,
+        )
+    }
+
+    /**
+     * Offer multiple transferable items and/or non-protected folders to [recipientId],
+     * rate-limiting outbound `ImprovedInstantMessage` inventory offers.
+     */
+    suspend fun shareInventoryTargetsBulkAsync(
+        folderIds: List<UUID>,
+        itemIds: List<UUID>,
+        recipientId: UUID,
+        recipientName: String = "",
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        requireConnected()
+        val uniqueFolders = folderIds.distinct()
+        val uniqueItems = itemIds.distinct()
+        val total = uniqueFolders.size + uniqueItems.size
+        if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
+
+        var succeeded = 0
+        var failed = 0
+        val failedIds = LinkedHashSet<UUID>()
+        val errors = ArrayList<String>()
+        var done = 0
+
+        for (folderId in uniqueFolders) {
+            try {
+                shareInventoryFolder(folderId, recipientId, recipientName)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(folderId)
+                errors.add(e.message ?: "Could not share folder")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        for (itemId in uniqueItems) {
+            try {
+                shareInventoryItem(itemId, recipientId, recipientName)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(itemId)
+                errors.add(e.message ?: "Could not share item")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        return BulkInventoryResult(
+            succeeded = succeeded,
+            failed = failed,
+            failedIds = failedIds,
+            errors = errors,
+        )
+    }
+
     /**
      * Offer [item] from local inventory to [toAgentId] using `ImprovedInstantMessage`
      * with `ImDialog.INVENTORY_OFFERED` and the `[assetType][itemId]` binary bucket.
@@ -7041,6 +7345,11 @@ class ViewerSession(
         c.send(Messages.agentSit(agentId, sessionId))
     }
 
+    private fun monotonicLatchDeadline(durationMs: Long): Long {
+        val deadline = monotonicClock() + durationMs
+        return if (deadline == 0L) 1L else deadline
+    }
+
     private fun standUpInternal() {
         lovense.onSafetyStop("Stand up")
         cancelPendingSit(stopWalkToSitAutoPilot = true)
@@ -7049,7 +7358,7 @@ class ViewerSession(
         pendingSitState = false
         pendingSitUntilMs = now + SIT_TRANSITION_GRACE_MS
         sitOnGroundLatchUntilMs = 0L
-        standUpLatchUntilMs = now + STAND_UP_LATCH_MS
+        standUpLatchUntilMs = monotonicLatchDeadline(STAND_UP_LATCH_MS)
         _isSeated.value = false
         _isGroundSitting.value = false
         if (_locomotion.value.isSeated || _locomotion.value.isGroundSitting) {
@@ -7092,7 +7401,7 @@ class ViewerSession(
         pendingSitState = true
         pendingSitUntilMs = now + SIT_TRANSITION_GRACE_MS
         standUpLatchUntilMs = 0L
-        sitOnGroundLatchUntilMs = now + SIT_ON_GROUND_LATCH_MS
+        sitOnGroundLatchUntilMs = monotonicLatchDeadline(SIT_ON_GROUND_LATCH_MS)
         _isSeated.value = true
         _isGroundSitting.value = true
         clearFlightState(clearPending = true)
@@ -7971,14 +8280,22 @@ class ViewerSession(
             }
         }
 
-        val hasSkirt = !wearablesSnapshot[WearableType.SKIRT].isNullOrEmpty()
+        val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         val wearableTexturesByAsset = HashMap<UUID, Map<Int, UUID>>()
+        val hasSkirt = !wearablesSnapshot[WearableType.SKIRT].isNullOrEmpty() ||
+            hasValidTextureForLayer(BakedTextureLayer.SKIRT, WearableType.UNIVERSAL, wearablesSnapshot, wearableTexturesByAsset, viewerAssetCap)
         val resolvedBaked = LinkedHashMap<Int, UUID>()
 
         for ((bakeIdx, hashId) in hashes) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val layer = BakedTextureLayer.fromBakeIndex(bakeIdx) ?: continue
             if (layer == BakedTextureLayer.SKIRT && !hasSkirt) {
+                resolvedBaked[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+                lastBakedTextures[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+                lastBakeCacheHashes[bakeIdx] = hashId
+                continue
+            }
+            if (layer.isBomOnly && !hasValidTextureForLayer(layer, WearableType.UNIVERSAL, wearablesSnapshot, wearableTexturesByAsset, viewerAssetCap)) {
                 resolvedBaked[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
                 lastBakedTextures[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
                 lastBakeCacheHashes[bakeIdx] = hashId
@@ -7995,6 +8312,12 @@ class ViewerSession(
 
             // Cache miss or forced rebake: composite wearable textures off UI thread and upload baked J2K.
             val layerInputs = collectWearableLayerInputs(layer, wearablesSnapshot, wearableTexturesByAsset)
+            if (layer.isBomOnly && layerInputs.isEmpty()) {
+                resolvedBaked[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+                lastBakedTextures[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+                lastBakeCacheHashes[bakeIdx] = hashId
+                continue
+            }
             val j2kBytes = AvatarLayerCompositor.compositeToJ2k(layer, layerInputs)
             val uploadedId = uploadLegacyBakedTexture(layer, j2kBytes, hashId)
             resolvedBaked[bakeIdx] = uploadedId
@@ -8019,6 +8342,34 @@ class ViewerSession(
         )
     }
 
+    private suspend fun hasValidTextureForLayer(
+        layer: BakedTextureLayer,
+        wearableType: WearableType,
+        wearables: Map<WearableType, List<WornWearable>>,
+        parsedCache: MutableMap<UUID, Map<Int, UUID>>,
+        viewerAssetCap: String?,
+    ): Boolean {
+        val wornList = wearables[wearableType].orEmpty()
+        if (wornList.isEmpty()) return false
+        val slots = layer.textureSlotsFor(wearableType)
+        if (slots.isEmpty()) return false
+        for (worn in wornList) {
+            val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
+            val textures = parsedCache.getOrPut(cacheKey) {
+                fetchWearableTextures(worn, viewerAssetCap)
+            }
+            for (slotEntry in slots) {
+                val texId = textures[slotEntry.teIndex] ?: continue
+                if (!app.linkpoint.core.scene.AvatarTextureSlots.isUnsetTexture(texId) &&
+                    !app.linkpoint.core.scene.AvatarTextureSlots.isInvisibleTexture(texId)
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     private suspend fun collectWearableLayerInputs(
         layer: BakedTextureLayer,
         wearables: Map<WearableType, List<WornWearable>>,
@@ -8028,20 +8379,22 @@ class ViewerSession(
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         val textureCap = (_capabilities.value["GetTexture"] ?: viewerAssetCap)?.takeIf { it.isNotBlank() }
         for (wType in layer.contributingWearables) {
+            val slotsForWearable = layer.textureSlotsFor(wType)
+            if (slotsForWearable.isEmpty()) continue
             for (worn in wearables[wType].orEmpty()) {
                 val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
                 val textures = parsedCache.getOrPut(cacheKey) {
                     fetchWearableTextures(worn, viewerAssetCap)
                 }
                 if (textures.isEmpty() || textureCap == null) continue
-                for (teSlot in layer.textureSlots) {
-                    val texId = textures[teSlot] ?: continue
-                    if (texId == Messages.NULL_UUID || texId == app.linkpoint.core.scene.AvatarTextureSlots.IMG_DEFAULT_AVATAR) continue
+                for (slotEntry in slotsForWearable) {
+                    val texId = textures[slotEntry.teIndex] ?: continue
+                    if (app.linkpoint.core.scene.AvatarTextureSlots.isUnsetTexture(texId)) continue
                     val j2k = fetchRawTextureBytes(textureCap, texId) ?: continue
                     val decoded = AvatarLayerCompositor.decodeBounded(j2k) ?: continue
                     inputs += AvatarLayerCompositor.LayerInput(
                         image = decoded,
-                        isAlphaMask = wType == WearableType.ALPHA,
+                        isAlphaMask = slotEntry.isAlphaMask,
                     )
                 }
             }
@@ -15815,9 +16168,9 @@ class ViewerSession(
         if (_autoPilot.value is AutoPilotState.Idle) return
         _autoPilot.value = AutoPilotState.Idle
         if (_state.value == ConnectionState.CONNECTED) {
-            setMovement(0, 0, 0, fly = false, fromAutoPilot = true)
+            setMovement(0, 0, 0, fly = _isFlying.value, fromAutoPilot = true)
         } else {
-            controlFlags = 0L
+            controlFlags = if (_isFlying.value) AgentControl.FLY else 0L
             transientRunActive = false
         }
         if (!reason.isNullOrBlank()) {
@@ -15928,7 +16281,7 @@ class ViewerSession(
             horizDist
         }
         val yaw = if (horizDist > 0.05f) kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat() else bodyYaw
-        val wasFlying = (controlFlags and AgentControl.FLY) != 0L
+        val wasFlying = _isFlying.value || (controlFlags and AgentControl.FLY) != 0L
         val verticalArrived = !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
 
         when (ap) {
@@ -15958,7 +16311,7 @@ class ViewerSession(
             }
         }
 
-        val shouldFly = hasTargetZ && (wasFlying || kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE)
+        val shouldFly = wasFlying || (hasTargetZ && kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE)
         val up = when {
             shouldFly && dz > AUTOPILOT_VERTICAL_THRUST_Z -> 1
             shouldFly && dz < -AUTOPILOT_VERTICAL_THRUST_Z -> -1
@@ -15992,6 +16345,9 @@ class ViewerSession(
         flushPendingObjectMetadata()
         if (_state.value == ConnectionState.DISCONNECTED) {
             voice.onDisconnected(preserveIntent = false)
+            pendingOutgoingVoiceCall = null
+            _activeVoiceChannelLabel.value = null
+            _activeMultiagentCall.value = null
             return
         }
         _state.value = ConnectionState.LOGGING_OUT
@@ -16013,8 +16369,10 @@ class ViewerSession(
         appearanceBakeCoordinator.onDisconnected()
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         pendingOutgoingVoiceCall = null
-        _activeVoiceChannelLabel.value = null
-        _activeMultiagentCall.value = null
+        if (!preserveVoiceIntent) {
+            _activeVoiceChannelLabel.value = null
+            _activeMultiagentCall.value = null
+        }
         teleportDeadlineJob?.cancel()
         teleportHandoffJob?.cancel()
         teleportCancelled = false
@@ -16080,14 +16438,7 @@ class ViewerSession(
         _parcelAllowedList.value = emptyList()
         _parcelBannedList.value = emptyList()
         requestedObjectProps.clear()
-        pendingSitState = null
-        pendingSitUntilMs = 0L
-        standUpLatchUntilMs = 0L
-        sitOnGroundLatchUntilMs = 0L
-        pendingSitRequest = null
-        _sitCamera.value = null
-        pendingFlyState = null
-        pendingFlyUntilMs = 0L
+        resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
         _activeGroupId.value = null
         _groupProfiles.value = emptyMap()
         _groupNoticeSummaries.value = emptyMap()
@@ -16284,6 +16635,66 @@ class ViewerSession(
             )
         }
         if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
+    }
+
+    private suspend fun handleCrossedRegion(
+        ip: String,
+        port: Int,
+        seedCapability: String,
+        initialPosition: FloatArray?,
+        initialLookAt: FloatArray?,
+    ) {
+        try {
+            enterSimulator(
+                ip = ip,
+                port = port,
+                seedCapability = seedCapability,
+                initialPosition = initialPosition,
+                initialLookAt = initialLookAt,
+                clearFlight = false,
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (ex: Exception) {
+            _notices.tryEmit(ViewerNotice.Error("Crossing into the next region failed: ${ex.message}"))
+        }
+    }
+
+    private fun resetNavigationAndSitState(
+        clearFlight: Boolean,
+        clearSeatedState: Boolean,
+    ) {
+        if (_autoPilot.value !is AutoPilotState.Idle) {
+            _autoPilot.value = AutoPilotState.Idle
+            controlFlags = if (!clearFlight && _isFlying.value) AgentControl.FLY else 0L
+            transientRunActive = false
+            _locomotion.update { cur ->
+                cur.copy(
+                    forward = 0,
+                    strafe = 0,
+                    up = 0,
+                    turn = 0,
+                    isRunning = false,
+                )
+            }
+        }
+        pendingSitRequest = null
+        pendingSitState = null
+        pendingSitUntilMs = 0L
+        standUpLatchUntilMs = 0L
+        sitOnGroundLatchUntilMs = 0L
+        if (clearSeatedState) {
+            _sitCamera.value = null
+            _isSeated.value = false
+            _isGroundSitting.value = false
+            if (_locomotion.value.isSeated || _locomotion.value.isGroundSitting) {
+                _locomotion.update { it.copy(isSeated = false, isGroundSitting = false) }
+            }
+        }
+        if (clearFlight) {
+            clearFlightState(clearPending = true)
+            clearReconciledPosture()
+        }
     }
 
     private fun clearReconciledPosture() {
@@ -16494,11 +16905,13 @@ class ViewerSession(
     }
 
     private fun effectiveControlFlags(): Long {
-        val now = clock()
+        val now = monotonicClock()
         var effectiveFlags = controlFlags
-        if (now < standUpLatchUntilMs) {
+        val standUpUntil = standUpLatchUntilMs
+        val sitOnGroundUntil = sitOnGroundLatchUntilMs
+        if (standUpUntil != 0L && now < standUpUntil) {
             effectiveFlags = effectiveFlags or AgentControl.STAND_UP
-        } else if (now < sitOnGroundLatchUntilMs) {
+        } else if (sitOnGroundUntil != 0L && now < sitOnGroundUntil) {
             effectiveFlags = effectiveFlags or AgentControl.SIT_ON_GROUND
         }
         val fireUp = pendingFireUpFlags
@@ -16584,9 +16997,8 @@ class ViewerSession(
                 _isGroundSitting.value = simGroundSitting
             } else if (now >= pendingSitUntilMs) {
                 pendingSitState = null
-                if (!simSeated) {
-                    standUpLatchUntilMs = 0L
-                }
+                standUpLatchUntilMs = 0L
+                sitOnGroundLatchUntilMs = 0L
                 if (!parented) {
                     _sitCamera.value = null
                 }
@@ -16596,6 +17008,9 @@ class ViewerSession(
         } else {
             if (!simSeated && standUpLatchUntilMs != 0L) {
                 standUpLatchUntilMs = 0L
+            }
+            if (simGroundSitting && sitOnGroundLatchUntilMs != 0L) {
+                sitOnGroundLatchUntilMs = 0L
             }
             if (!parented && _sitCamera.value != null) {
                 _sitCamera.value = null
@@ -16654,6 +17069,9 @@ class ViewerSession(
 
         /** Maximum number of folder IDs batched into a single `FetchInventoryDescendents2` POST. */
         const val INVENTORY_FETCH_BATCH_SIZE = 12
+
+        /** Inter-packet pacing delay (ms) for sequential bulk UDP inventory operations. */
+        const val UDP_BULK_THROTTLE_MS = 50L
 
         /** Second Life limit on total simultaneously worn wearables per avatar. */
         const val MAX_WORN_WEARABLES = 60
@@ -16814,11 +17232,13 @@ class ViewerSession(
 
     internal fun agentUpdateDelayMs(): Long {
         val now = monotonicClock()
+        val standUpUntil = standUpLatchUntilMs
+        val sitOnGroundUntil = sitOnGroundLatchUntilMs
         return if (
             controlFlags != 0L ||
             _autoPilot.value !is AutoPilotState.Idle ||
-            now < standUpLatchUntilMs ||
-            now < sitOnGroundLatchUntilMs
+            (standUpUntil != 0L && now < standUpUntil) ||
+            (sitOnGroundUntil != 0L && now < sitOnGroundUntil)
         ) {
             AGENT_UPDATE_ACTIVE_MS
         } else {

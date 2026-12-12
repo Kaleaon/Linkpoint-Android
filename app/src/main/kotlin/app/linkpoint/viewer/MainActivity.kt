@@ -21,6 +21,7 @@ class MainActivity :
     InputManager.InputDeviceListener {
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private lateinit var host: ViewerHost
+    private var voiceCallAcceptCoordinator: IncomingVoiceCallAcceptCoordinator? = null
     private var inputManager: InputManager? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,6 +31,7 @@ class MainActivity :
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         host = (application as app.linkpoint.viewer.LinkpointApp).host
+        ensureVoiceCallAcceptCoordinator(host)
         installKeyInterceptingWindowCallback()
         inputManager = getSystemService(InputManager::class.java)
         inputManager?.registerInputDeviceListener(this, null)
@@ -42,12 +44,16 @@ class MainActivity :
 
     override fun onStart() {
         super.onStart()
-        if (::host.isInitialized) host.onActivityStarted()
+        if (::host.isInitialized) {
+            host.onActivityStarted()
+            ensureVoiceCallAcceptCoordinator(host).onActivityStarted()
+        }
     }
 
     override fun onStop() {
         // Session stays alive in ViewerService; IMs/groups/local chat/alerts notify from there and
         // AgentPause throttles background simulator traffic after ~10s with no visible activities.
+        voiceCallAcceptCoordinator?.onActivityStopped()
         if (::host.isInitialized) host.onActivityStopped()
         super.onStop()
     }
@@ -99,9 +105,24 @@ class MainActivity :
         handleIncomingIntent(h, intent)
     }
 
+    private fun ensureVoiceCallAcceptCoordinator(host: ViewerHost): IncomingVoiceCallAcceptCoordinator = voiceCallAcceptCoordinator ?: IncomingVoiceCallAcceptCoordinator(
+        dismissIncomingNotification = {
+            app.linkpoint.viewer.voice.VoiceCallNotifications.dismissIncomingCall(this)
+        },
+        openVoiceCallUi = { host.openVoiceCallUi() },
+        acceptIncomingVoiceCall = { callId -> host.acceptIncomingVoiceCall(callId) },
+    ).also { voiceCallAcceptCoordinator = it }
+
     private fun handleIncomingIntent(host: ViewerHost, intent: android.content.Intent?) {
         if (intent == null) return
         if (BuildConfig.DEBUG) handleDebugIntent(host, intent)
+        if (intent.action == app.linkpoint.viewer.voice.VoiceCallNotifications.ACTION_ACCEPT_INCOMING_CALL) {
+            val callId = intent.getStringExtra(app.linkpoint.viewer.voice.VoiceCallNotifications.EXTRA_CALL_ID)
+            intent.action = null
+            intent.removeExtra(app.linkpoint.viewer.voice.VoiceCallNotifications.EXTRA_CALL_ID)
+            ensureVoiceCallAcceptCoordinator(host).onAcceptIntent(callId)
+            return
+        }
         if (intent.action == app.linkpoint.viewer.voice.VoiceCallNotifications.ACTION_OPEN_VOICE_UI ||
             intent.getBooleanExtra(app.linkpoint.viewer.voice.VoiceCallNotifications.EXTRA_OPEN_VOICE_UI, false)
         ) {
@@ -142,6 +163,41 @@ class MainActivity :
             "last",
             "",
         )
+    }
+}
+
+internal class IncomingVoiceCallAcceptCoordinator(
+    private val dismissIncomingNotification: () -> Unit,
+    private val openVoiceCallUi: () -> Unit,
+    private val acceptIncomingVoiceCall: (callId: String?) -> Unit,
+) {
+    private var started: Boolean = false
+    private var hasPendingAccept: Boolean = false
+    private var pendingCallId: String? = null
+
+    fun onAcceptIntent(callId: String?) {
+        dismissIncomingNotification()
+        openVoiceCallUi()
+        if (started) {
+            acceptIncomingVoiceCall(callId)
+        } else {
+            hasPendingAccept = true
+            pendingCallId = callId
+        }
+    }
+
+    fun onActivityStarted() {
+        started = true
+        if (hasPendingAccept) {
+            val callId = pendingCallId
+            hasPendingAccept = false
+            pendingCallId = null
+            acceptIncomingVoiceCall(callId)
+        }
+    }
+
+    fun onActivityStopped() {
+        started = false
     }
 }
 
