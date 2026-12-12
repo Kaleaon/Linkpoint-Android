@@ -27,10 +27,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -61,6 +58,7 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import java.util.Locale
 import java.util.UUID
+import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
 /**
@@ -516,22 +514,77 @@ fun Modifier.linkpointAssertiveAlert(
 )
 
 /**
- * Tracks focus on a Compose text input and updates [WorldInputController.textInputFocused] so
- * typing never triggers 3D movement keys (WASD / Space / E / C), while guaranteeing cleanup via
- * [DisposableEffect] if the field leaves composition while focused.
+ * Per-field reference-counted focus handle backing [Modifier.worldTextInputFocus].
+ *
+ * Ensures [WorldInputController.textInputFocused] remains `true` while any tracked text field is
+ * focused (including overlapping focus transfers where the next field focuses before the previous
+ * field blurs or leaves composition), and immediately clears it once the last focused field blurs
+ * or is disposed.
  */
-fun Modifier.worldTextInputFocus(worldInput: WorldInputController): Modifier = composed {
-    var isFieldFocused by remember { mutableStateOf(false) }
-    DisposableEffect(worldInput) {
-        onDispose {
-            if (isFieldFocused) {
-                worldInput.textInputFocused = false
+internal class WorldTextInputFocusHandle(
+    private val worldInput: WorldInputController,
+) {
+    private var focused: Boolean = false
+
+    fun onFocusChanged(isFocused: Boolean) {
+        if (isFocused == focused) return
+        focused = isFocused
+        if (isFocused) {
+            acquire(worldInput)
+        } else {
+            release(worldInput)
+        }
+    }
+
+    fun onDispose() {
+        if (!focused) return
+        focused = false
+        release(worldInput)
+    }
+
+    companion object {
+        private val lock = Any()
+        private val activeCounts = WeakHashMap<WorldInputController, Int>()
+
+        internal fun activeFocusCount(worldInput: WorldInputController): Int =
+            synchronized(lock) { activeCounts[worldInput] ?: 0 }
+
+        private fun acquire(worldInput: WorldInputController) {
+            synchronized(lock) {
+                val next = (activeCounts[worldInput] ?: 0) + 1
+                activeCounts[worldInput] = next
+                worldInput.textInputFocused = true
+            }
+        }
+
+        private fun release(worldInput: WorldInputController) {
+            synchronized(lock) {
+                val next = ((activeCounts[worldInput] ?: 0) - 1).coerceAtLeast(0)
+                if (next == 0) {
+                    activeCounts.remove(worldInput)
+                    worldInput.textInputFocused = false
+                } else {
+                    activeCounts[worldInput] = next
+                    worldInput.textInputFocused = true
+                }
             }
         }
     }
+}
+
+/**
+ * Tracks focus on a Compose text input and updates [WorldInputController.textInputFocused] so
+ * typing never triggers 3D movement keys (WASD / Space / E / C), while guaranteeing cleanup via
+ * [DisposableEffect] if the field leaves composition while focused and guarding multi-field focus
+ * handoffs with a reference counter.
+ */
+fun Modifier.worldTextInputFocus(worldInput: WorldInputController): Modifier = composed {
+    val handle = remember(worldInput) { WorldTextInputFocusHandle(worldInput) }
+    DisposableEffect(handle) {
+        onDispose { handle.onDispose() }
+    }
     onFocusChanged { focusState ->
-        isFieldFocused = focusState.isFocused
-        worldInput.textInputFocused = focusState.isFocused
+        handle.onFocusChanged(focusState.isFocused)
     }
 }
 
