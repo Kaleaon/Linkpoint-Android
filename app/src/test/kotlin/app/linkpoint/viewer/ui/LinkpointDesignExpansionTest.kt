@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.ui
 
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Contract & guardrail tests for the linkpoint-design D219/D220 expansion:
@@ -15,11 +15,11 @@ import org.junit.Test
  * - World HUD, Radar sweep, Login screen, and More hub adaptation
  */
 class LinkpointDesignExpansionTest {
-
     private fun readAppSource(relPath: String): String {
         val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
+        val file =
+            candidates.firstOrNull { it.exists() }
+                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         return file.readText()
     }
 
@@ -53,7 +53,10 @@ class LinkpointDesignExpansionTest {
         assertTrue("Prefs must persist crtEffectsEnabled", prefs.contains("var crtEffectsEnabled: Boolean"))
 
         val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
-        assertTrue("ViewerHost must expose crtEffectsEnabled StateFlow", host.contains("val crtEffectsEnabled = MutableStateFlow("))
+        assertTrue(
+            "ViewerHost must expose crtEffectsEnabled StateFlow",
+            host.contains("val crtEffectsEnabled = MutableStateFlow("),
+        )
         assertTrue("ViewerHost must expose setCrtEffectsEnabled", host.contains("fun setCrtEffectsEnabled("))
 
         val theme = readAppSource("src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt")
@@ -61,10 +64,22 @@ class LinkpointDesignExpansionTest {
 
         val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
         assertTrue("Root must collect host.crtEffectsEnabled", root.contains("host.crtEffectsEnabled.collectAsState()"))
-        assertTrue("Root must route NavChrome.PIP_BOY", root.contains("NavChrome.PIP_BOY -> PipBoyConsoleShell("))
-        assertTrue("Root must route NavChrome.STARGATE_COMMAND", root.contains("NavChrome.STARGATE_COMMAND -> StargateCommandShell("))
-        assertTrue("Root must route NavChrome.LIQUID_GLASS", root.contains("NavChrome.LIQUID_GLASS -> LiquidGlassShell("))
-        assertTrue("Root must route NavChrome.M3_EXPRESSIVE", root.contains("NavChrome.M3_EXPRESSIVE -> M3ExpressiveShell("))
+        assertTrue(
+            "Root must route NavChrome.PIP_BOY",
+            Regex("""NavChrome\.PIP_BOY\s*->\s*\{?\s*PipBoyConsoleShell\(""").containsMatchIn(root),
+        )
+        assertTrue(
+            "Root must route NavChrome.STARGATE_COMMAND",
+            Regex("""NavChrome\.STARGATE_COMMAND\s*->\s*\{?\s*StargateCommandShell\(""").containsMatchIn(root),
+        )
+        assertTrue(
+            "Root must route NavChrome.LIQUID_GLASS",
+            Regex("""NavChrome\.LIQUID_GLASS\s*->\s*\{?\s*LiquidGlassShell\(""").containsMatchIn(root),
+        )
+        assertTrue(
+            "Root must route NavChrome.M3_EXPRESSIVE",
+            Regex("""NavChrome\.M3_EXPRESSIVE\s*->\s*\{?\s*M3ExpressiveShell\(""").containsMatchIn(root),
+        )
     }
 
     @Test
@@ -93,7 +108,10 @@ class LinkpointDesignExpansionTest {
         assertTrue("LoginScreen must adapt header for STARGATE_COMMAND", login.contains("login_header_stargate"))
         assertTrue("LoginScreen must adapt header for LIQUID_GLASS", login.contains("login_header_liquid_glass"))
         assertTrue("LoginScreen must adapt header for M3_EXPRESSIVE", login.contains("login_header_m3_expressive"))
-        assertTrue("LoginScreen must apply CrtScanlineOverlay for Pip-Boy", login.contains("CrtScanlineOverlay(enabled = crtEnabled)"))
+        assertTrue(
+            "LoginScreen must apply CrtScanlineOverlay for Pip-Boy",
+            login.contains("CrtScanlineOverlay(enabled = crtEnabled)"),
+        )
 
         val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
         assertTrue("MoreScreen must adapt cards for PIP_BOY", more.contains("NavChrome.PIP_BOY"))
@@ -116,9 +134,18 @@ class LinkpointDesignExpansionTest {
     @Test
     fun liquidGlassAgslShadersAndToggleAreWiredWithoutHardcodedHex() {
         val shaders = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaders.kt")
-        assertTrue("Must define REFRACTIVE_GLASS_AGSL shader source", shaders.contains("const val REFRACTIVE_GLASS_AGSL"))
-        assertTrue("Must define FRUTIGER_AERO_GLOSS_AGSL shader source", shaders.contains("const val FRUTIGER_AERO_GLOSS_AGSL"))
-        assertTrue("Must guard AGSL RuntimeShader behind API 33 (TIRAMISU)", shaders.contains("Build.VERSION_CODES.TIRAMISU"))
+        assertTrue(
+            "Must define REFRACTIVE_GLASS_AGSL shader source",
+            shaders.contains("const val REFRACTIVE_GLASS_AGSL"),
+        )
+        assertTrue(
+            "Must define FRUTIGER_AERO_GLOSS_AGSL shader source",
+            shaders.contains("const val FRUTIGER_AERO_GLOSS_AGSL"),
+        )
+        assertTrue(
+            "Must guard AGSL RuntimeShader behind API 33 (TIRAMISU)",
+            shaders.contains("Build.VERSION_CODES.TIRAMISU"),
+        )
         assertTrue("Must define themedLiquidGlass modifier", shaders.contains("fun Modifier.themedLiquidGlass("))
         assertTrue("Must define frutigerAeroGloss modifier", shaders.contains("fun Modifier.frutigerAeroGloss("))
         assertTrue("Must define bevel3DFrame modifier", shaders.contains("fun Modifier.bevel3DFrame("))
@@ -134,14 +161,20 @@ class LinkpointDesignExpansionTest {
         assertTrue("Prefs must persist glassEffectsEnabled", prefs.contains("var glassEffectsEnabled: Boolean"))
 
         val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
-        assertTrue("ViewerHost must expose glassEffectsEnabled StateFlow", host.contains("val glassEffectsEnabled = MutableStateFlow("))
+        assertTrue(
+            "ViewerHost must expose glassEffectsEnabled StateFlow",
+            host.contains("val glassEffectsEnabled = MutableStateFlow("),
+        )
         assertTrue("ViewerHost must expose setGlassEffectsEnabled", host.contains("fun setGlassEffectsEnabled("))
 
         val theme = readAppSource("src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt")
         assertTrue("Theme must provide LocalGlassEffectsEnabled", theme.contains("val LocalGlassEffectsEnabled"))
 
         val picker = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt")
-        assertTrue("Appearance Studio must expose appearance_glass_effects_switch", picker.contains("appearance_glass_effects_switch"))
+        assertTrue(
+            "Appearance Studio must expose appearance_glass_effects_switch",
+            picker.contains("appearance_glass_effects_switch"),
+        )
     }
 
     @Test
@@ -167,11 +200,26 @@ class LinkpointDesignExpansionTest {
         )
 
         val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
-        assertTrue("Root must route WINAMP_CLASSIC", root.contains("NavChrome.WINAMP_CLASSIC -> WinampClassicShell("))
-        assertTrue("Root must route WIN95_CLASSIC", root.contains("NavChrome.WIN95_CLASSIC -> Win95ClassicShell("))
-        assertTrue("Root must route FRUTIGER_AERO", root.contains("NavChrome.FRUTIGER_AERO -> FrutigerAeroShell("))
-        assertTrue("Root must route PSP_XMB", root.contains("NavChrome.PSP_XMB -> PspXmbShell("))
-        assertTrue("Root must route MAC_AQUA", root.contains("NavChrome.MAC_AQUA -> MacAquaShell("))
+        assertTrue(
+            "Root must route WINAMP_CLASSIC",
+            Regex("""NavChrome\.WINAMP_CLASSIC\s*->\s*\{?\s*WinampClassicShell\(""").containsMatchIn(root),
+        )
+        assertTrue(
+            "Root must route WIN95_CLASSIC",
+            Regex("""NavChrome\.WIN95_CLASSIC\s*->\s*\{?\s*Win95ClassicShell\(""").containsMatchIn(root),
+        )
+        assertTrue(
+            "Root must route FRUTIGER_AERO",
+            Regex("""NavChrome\.FRUTIGER_AERO\s*->\s*\{?\s*FrutigerAeroShell\(""").containsMatchIn(root),
+        )
+        assertTrue(
+            "Root must route PSP_XMB",
+            Regex("""NavChrome\.PSP_XMB\s*->\s*\{?\s*PspXmbShell\(""").containsMatchIn(root),
+        )
+        assertTrue(
+            "Root must route MAC_AQUA",
+            Regex("""NavChrome\.MAC_AQUA\s*->\s*\{?\s*MacAquaShell\(""").containsMatchIn(root),
+        )
 
         val controls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
         assertTrue("Must define SkinSwitchIndicator", controls.contains("fun SkinSwitchIndicator("))
@@ -184,8 +232,14 @@ class LinkpointDesignExpansionTest {
         )
 
         val accessible = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt")
-        assertTrue("AccessibleControls must delegate to SkinSwitchIndicator", accessible.contains("SkinSwitchIndicator("))
-        assertTrue("AccessibleControls must delegate to SkinCheckboxIndicator", accessible.contains("SkinCheckboxIndicator("))
+        assertTrue(
+            "AccessibleControls must delegate to SkinSwitchIndicator",
+            accessible.contains("SkinSwitchIndicator("),
+        )
+        assertTrue(
+            "AccessibleControls must delegate to SkinCheckboxIndicator",
+            accessible.contains("SkinCheckboxIndicator("),
+        )
         assertTrue("AccessibleControls must delegate to SkinRadioIndicator", accessible.contains("SkinRadioIndicator("))
         assertTrue("AccessibleControls must delegate to SkinSlider", accessible.contains("SkinSlider("))
 

@@ -160,6 +160,7 @@
     <string name="settings_outfits_appearance_save">Save</string>
     <string name="settings_outfits_appearance_save_as_copy">Save As Copy</string>
     <string name="settings_outfits_appearance_discard">Discard</string>
+    <string name="settings_outfits_appearance_reset_neutral">Reset Neutral</string>
     <string name="settings_outfits_appearance_pick">Pick</string>
     <string name="settings_outfits_appearance_unsaved_changes">Unsaved changes</string>
     <string name="settings_outfits_appearance_saved">Saved</string>
@@ -222,7 +223,6 @@
     <string name="settings_outfits_appearance_shape_baking">Requesting grid bake…</string>
     <string name="settings_outfits_appearance_shape_disconnected">Disconnected from grid. Reconnect to save and sync your shape.</string>
     <string name="settings_outfits_appearance_retry">Retry</string>
-    <string name="settings_outfits_appearance_reset_neutral">Reset Neutral</string>
     <string name="settings_outfits_appearance_revert">Revert</string>
     <string name="settings_outfits_appearance_sync_to_grid">Sync to Grid</string>
     <string name="settings_outfits_appearance_live_shape_subtitle">Updates fitted-mesh collision volumes locally &amp; syncs VisualParams to the grid</string>
@@ -347,6 +347,31 @@
     <string name="settings_lovense_no_toys_yet">No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).</string>
     <string name="settings_lovense_active_objects_header">Active Scripted Objects (%1$d)</string>
     <string name="settings_lovense_disable_action">Disable Lovense</string>
+    <string name="settings_parcel_admin_readonly_notice">Read-only: only the parcel owner or authorized group officers can modify parcel settings or return objects.</string>
+    <string name="settings_parcel_admin_confirm_return_others_title">Return Non-Owner Objects?</string>
+    <string name="settings_parcel_admin_confirm_return_others_message">Returns all objects on this parcel owned by other residents back to their owners\' inventories. This cannot be undone.</string>
+    <string name="settings_parcel_admin_confirm_return_group_title">Return Group Objects?</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">Returns all group-owned or group-set objects on this parcel back to their owners\' inventories. This cannot be undone.</string>
+    <string name="settings_parcel_admin_saving_changes">Waiting for simulator confirmation…</string>
+    <string name="settings_parcel_admin_saved_confirmed">Saved parcel properties (confirmed by simulator).</string>
+    <string name="settings_parcel_admin_permissions_confirmed">Applied parcel permissions (confirmed by simulator).</string>
+    <string name="settings_parcel_admin_save_timeout">Update sent, but no simulator confirmation arrived yet.</string>
+    <string name="settings_parcel_admin_not_authorized">You do not have permission to edit this parcel.</string>
+    <string name="settings_cache_confirm_switch_root_title">Switch Cache Location &amp; Wipe Old Root?</string>
+    <string name="settings_cache_confirm_switch_root_message">Moving caches to %1$s clears active streaming buffers and deletes the previous cache root directory.</string>
+    <string name="settings_cache_confirm_switch_root_action">Switch &amp; Wipe</string>
+    <string name="settings_cache_confirm_clear_bucket_title">Clear %1$s Cache?</string>
+    <string name="settings_cache_confirm_clear_bucket_message">Deletes all cached files in %1$s. Assets will be re-downloaded as needed.</string>
+    <string name="settings_controls_reset_defaults_undo">Reset keyboard and gamepad bindings to defaults</string>
+    <string name="settings_controls_clear_pad_undo">Cleared all gamepad bindings</string>
+    <string name="settings_outfits_reset_shape_undo">Reset body shape sliders to neutral</string>
+    <string name="settings_mcp_confirm_rotate_token_title">Rotate MCP Bearer Token?</string>
+    <string name="settings_mcp_confirm_rotate_token_message">Immediately invalidates the current Bearer token. Connected MCP clients will need the new token to reconnect.</string>
+    <string name="settings_mcp_confirm_clear_audit_title">Clear MCP Audit Log?</string>
+    <plurals name="settings_mcp_confirm_clear_audit_message">
+        <item quantity="one">Permanently removes %1$d recorded MCP tool-call audit entry.</item>
+        <item quantity="other">Permanently removes all %1$d recorded MCP tool-call audit entries.</item>
+    </plurals>
     <string name="settings_notification_channel_shortcut">Android channel settings (%1$s)</string>
     <string name="settings_notify_private_im_title">Private IM Notifications in Background</string>
     <string name="settings_notify_private_im_summary_on">Active — direct IMs and object IMs notify on the Private IMs channel while backgrounded</string>

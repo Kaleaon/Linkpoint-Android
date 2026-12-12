@@ -3352,6 +3352,10 @@ class ViewerHost(
         avatarPoseState.value = AvatarPoseState.INACTIVE
     }
 
+    fun restoreAvatarPose(state: AvatarPoseState) {
+        avatarPoseState.value = state
+    }
+
     fun saveCurrentPosePreset(name: String) {
         val clean = name.trim().take(32)
         val current = avatarPoseState.value
