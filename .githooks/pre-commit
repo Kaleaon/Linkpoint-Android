@@ -119,3 +119,12 @@ if ! ./gradlew \
     echo "[pre-commit] Checks failed. If Spotless reported formatting violations, run './gradlew spotlessApply' and re-stage your changes." >&2
     exit 1
 fi
+
+PRECOMMIT_OAR_DIR="$(mktemp -d "${TMPDIR:-/tmp}/linkpoint-precommit-oar.XXXXXX")"
+trap 'rm -rf "${PRECOMMIT_OAR_DIR:-}"' EXIT
+PRECOMMIT_OAR_OUT="${PRECOMMIT_OAR_DIR}/linkpoint-test.oar"
+echo "[pre-commit] Verifying MockGrid OAR archive generation..."
+if ! ./gradlew :mockgrid:runOar "--args=${PRECOMMIT_OAR_OUT}" -Plinkpoint.jvmOnly=true --dependency-verification=strict --build-cache || ! test -s "$PRECOMMIT_OAR_OUT"; then
+    echo "[pre-commit] MockGrid OAR generation check failed." >&2
+    exit 1
+fi
