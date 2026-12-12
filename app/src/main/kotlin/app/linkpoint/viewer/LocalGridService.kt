@@ -14,6 +14,7 @@ import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.viewer.data.Prefs
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.security.SecureRandom
 import java.util.Collections
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,8 +29,12 @@ sealed interface LocalGridStatus {
 object LocalGridRuntime {
     private val mutableStatus = MutableStateFlow<LocalGridStatus>(LocalGridStatus.Stopped)
     val status: StateFlow<LocalGridStatus> = mutableStatus
+    @Volatile private var secret: String? = null
 
-    internal fun update(status: LocalGridStatus) {
+    internal fun activeSecret(): String? = secret
+
+    internal fun update(status: LocalGridStatus, secret: String? = null) {
+        this.secret = if (status is LocalGridStatus.Hosting) secret else null
         mutableStatus.value = status
     }
 }
@@ -58,15 +63,16 @@ class LocalGridService : Service() {
 
         try {
             val host = if (shareable) lanAddress() else "127.0.0.1"
-            val inviteCode = if (shareable) prefs.localGridAccessCode else null
+            val serverSecret = if (shareable) prefs.localGridAccessCode else generateLocalSecret()
+            val inviteCode = if (shareable) serverSecret else null
             val grid = LocalGridServer(
                 storageFile = java.io.File(filesDir, "local-grid/residents.properties"),
                 advertisedHost = host,
-                bindAddress = if (shareable) "0.0.0.0" else "127.0.0.1",
-                inviteCode = inviteCode,
+                bindAddress = host,
+                inviteCode = serverSecret,
             ).start()
             server = grid
-            LocalGridRuntime.update(LocalGridStatus.Hosting(grid.endpoint.loginUrl, shareable, inviteCode))
+            LocalGridRuntime.update(LocalGridStatus.Hosting(grid.endpoint.loginUrl, shareable, inviteCode), secret = serverSecret)
             updateNotification(if (shareable) "LAN visitors can join at ${grid.endpoint.loginUrl}" else "Available on this device only")
         } catch (e: Exception) {
             prefs.localGridEnabled = false
@@ -160,5 +166,14 @@ class LocalGridService : Service() {
         const val EXTRA_SHAREABLE = "local_grid_shareable"
         private const val CHANNEL_ID = "local_grid"
         private const val NOTIFICATION_ID = 2
+        private const val LOCAL_SECRET_LENGTH = 16
+        private const val LOCAL_SECRET_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+        internal fun generateLocalSecret(random: SecureRandom = SecureRandom()): String =
+            buildString(LOCAL_SECRET_LENGTH) {
+                repeat(LOCAL_SECRET_LENGTH) {
+                    append(LOCAL_SECRET_ALPHABET[random.nextInt(LOCAL_SECRET_ALPHABET.length)])
+                }
+            }
     }
 }
