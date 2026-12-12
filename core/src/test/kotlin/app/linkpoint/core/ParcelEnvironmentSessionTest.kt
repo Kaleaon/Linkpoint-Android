@@ -30,10 +30,10 @@ class ParcelEnvironmentSessionTest {
 
     @Test fun sessionFetchesRegionThenParcelEnvironment() = runBlocking {
         MockGrid().start().use { grid ->
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val result = LoginClient.login(http, LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "t"))
-            val s = ViewerSession(http, scope)
+            val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(result)
             // The region environment arrives (the grid's day cycle replaces the estimate)…
             eventually(what = "region environment") { s.environment.value.takeIf { !it.estimated } }
