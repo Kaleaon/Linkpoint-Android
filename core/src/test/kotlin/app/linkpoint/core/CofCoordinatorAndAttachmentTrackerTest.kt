@@ -523,9 +523,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     )
                     url == "http://sim.test/fetch" -> HttpResponse(200, llsdFolderResponse(cofId, listOf(existingCofLink)))
                     method == "POST" && url.startsWith("http://sim.test/ais/category/") ->
-                        if (failCreate.get()) HttpResponse(500, "Server error".toByteArray()) else HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray())
+                        if (failCreate.get()) HttpResponse(403, "Forbidden".toByteArray()) else HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray())
                     method == "DELETE" && url.startsWith("http://sim.test/ais/item/") ->
-                        if (failDelete.get()) HttpResponse(500, "Delete error".toByteArray()) else HttpResponse(200, ByteArray(0))
+                        if (failDelete.get()) HttpResponse(403, "Forbidden".toByteArray()) else HttpResponse(200, ByteArray(0))
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }

@@ -327,7 +327,9 @@ class AisClient(
                 "categories" to listOf(
                     mapOf(
                         "name" to name,
+                        "folder_type" to folderType,
                         "type_default" to folderType,
+                        "parent_id" to parseUuidOrString(parentId),
                     ),
                 ),
             ),
@@ -941,7 +943,7 @@ class AisClient(
         if (entries.isNotEmpty()) return entries
 
         // Handle _embedded.links represented as a UUID-keyed JSON object map (HAL/AISv3 format)
-        runCatching {
+        val _ = runCatching {
             val mapResponse = json.decodeFromString<AisItemEmbeddedMap>(responseBody)
             val linksElem = mapResponse._embedded?.get("links") ?: return@runCatching
             when (linksElem) {

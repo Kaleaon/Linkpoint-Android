@@ -95,7 +95,9 @@ import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -161,6 +163,28 @@ internal suspend fun executeInventoryFolderFetch(
 }
 
 /**
+ * Batches the Current Outfit and My Outfits folder fetches into a single `FetchInventoryDescendents2`
+ * request. When [loadedFolders] is provided, already-loaded folders are skipped; when `null`, all
+ * non-null folders are refreshed.
+ */
+internal suspend fun fetchOutfitScreenFolders(
+    cofId: UUID?,
+    myOutfitsId: UUID?,
+    loadedFolders: Set<UUID>?,
+    fallbackError: String = "Could not load outfit folders.",
+    fetchFolders: suspend (List<UUID>) -> Unit,
+): String? {
+    val folderIds = buildList {
+        if (cofId != null && (loadedFolders == null || cofId !in loadedFolders)) add(cofId)
+        if (myOutfitsId != null && (loadedFolders == null || myOutfitsId !in loadedFolders)) add(myOutfitsId)
+    }
+    if (folderIds.isEmpty()) return null
+    return executeInventoryFolderFetch(fallbackError) {
+        fetchFolders(folderIds)
+    }
+}
+
+/**
  * Runs a Shape save-and-sync coroutine action at the UI boundary so disconnected states or
  * unexpected exceptions never crash the main thread while [CancellationException] still propagates.
  */
@@ -172,7 +196,7 @@ internal suspend fun executeShapeSyncAction(
     disconnectedError
 } else {
     try {
-        action()
+        val _ = action()
         null
     } catch (e: CancellationException) {
         throw e
@@ -270,18 +294,13 @@ private fun OutfitsAndWornTab(
     LaunchedEffect(cofId, myOutfitsId) {
         loading = true
         try {
-            var fetchError: String? = null
-            if (cofId != null && cofId !in inv.loaded) {
-                fetchError = executeInventoryFolderFetch("Could not load Current Outfit folder.") {
-                    host.session.fetchInventoryFolder(cofId)
-                }
-            }
-            if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
-                val outfitsErr = executeInventoryFolderFetch("Could not load My Outfits folder.") {
-                    host.session.fetchInventoryFolder(myOutfitsId)
-                }
-                if (fetchError == null) fetchError = outfitsErr
-            }
+            val fetchError = fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = inv.loaded,
+                fallbackError = "Could not load outfit folders.",
+                fetchFolders = host.session::fetchInventoryFolders,
+            )
             if (fetchError != null) status = fetchError
         } finally {
             loading = false
@@ -334,18 +353,13 @@ private fun OutfitsAndWornTab(
                             scope.launch {
                                 loading = true
                                 try {
-                                    var fetchError: String? = null
-                                    if (cofId != null) {
-                                        fetchError = executeInventoryFolderFetch("Could not refresh Current Outfit folder.") {
-                                            host.session.fetchInventoryFolder(cofId)
-                                        }
-                                    }
-                                    if (myOutfitsId != null) {
-                                        val outfitsErr = executeInventoryFolderFetch("Could not refresh My Outfits folder.") {
-                                            host.session.fetchInventoryFolder(myOutfitsId)
-                                        }
-                                        if (fetchError == null) fetchError = outfitsErr
-                                    }
+                                    val fetchError = fetchOutfitScreenFolders(
+                                        cofId = cofId,
+                                        myOutfitsId = myOutfitsId,
+                                        loadedFolders = null,
+                                        fallbackError = "Could not refresh outfit folders.",
+                                        fetchFolders = host.session::fetchInventoryFolders,
+                                    )
                                     if (fetchError != null) status = fetchError
                                 } finally {
                                     loading = false
@@ -695,6 +709,11 @@ private fun AppearanceEditorTab(host: ViewerHost) {
     val hostSnack = LocalSnackbarHostState.current
     val fallbackSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: fallbackSnack
+    val appearanceVersion by host.session.scene.avatarAppearanceVersion.collectAsState()
+    val hoverHeight by host.localHoverHeight.collectAsState()
+    val liveAppearance = remember(selfId, appearanceVersion) {
+        host.session.scene.avatarAppearance(selfId)
+    }
     val connState by host.session.state.collectAsState()
     val syncState by host.session.appearanceSyncState.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
@@ -730,7 +749,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
     var draftBySlot by remember(selfId) { mutableStateOf<Map<WearableType, LLWearable>>(emptyMap()) }
     var dirtySlots by remember(selfId) { mutableStateOf<Set<WearableType>>(emptySet()) }
     var savedVisualParams by remember(selfId) {
-        val current = host.session.scene.avatarAppearance(selfId)?.visualParams
+        val current = liveAppearance?.visualParams
         val initial = if (current != null && current.size >= VisualParams.STANDARD_PARAM_COUNT) {
             current.copyOf()
         } else {
@@ -743,6 +762,20 @@ private fun AppearanceEditorTab(host: ViewerHost) {
         mutableStateOf(initial)
     }
     var params by remember(selfId) { mutableStateOf(savedVisualParams.copyOf()) }
+    LaunchedEffect(selfId, liveAppearance?.revision) {
+        val incoming = liveAppearance?.visualParams
+        if (incoming != null && incoming.isNotEmpty() && dirtySlots.isEmpty() && !params.contentEquals(incoming)) {
+            val normalized = if (incoming.size >= VisualParams.STANDARD_PARAM_COUNT) {
+                incoming.copyOf()
+            } else {
+                VisualParams.defaultParams().also { padded ->
+                    incoming.copyInto(padded, endIndex = minOf(incoming.size, padded.size))
+                }
+            }
+            savedVisualParams = normalized
+            params = normalized.copyOf()
+        }
+    }
     val shapeCategories = remember { VisualParams.SHAPE_CATEGORIES }
     var selectedShapeCategory by rememberSaveable { mutableStateOf(shapeCategories.firstOrNull() ?: "Body") }
     var shapeSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -836,6 +869,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                 appearanceVersion = prev?.appearanceVersion ?: 1,
                 cofVersion = prev?.cofVersion ?: 1,
                 hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+                authoritative = false,
             )
         }
     }
@@ -1247,6 +1281,50 @@ private fun AppearanceEditorTab(host: ViewerHost) {
 
         // 3. Curated Parameter Sliders Grouped by Category (with search + category filter for 83 Shape params)
         if (selectedSlot == WearableType.SHAPE) {
+            item(key = "shape_hover_height") {
+                ThemedToolPanel(
+                    title = "Hover Height",
+                    subtitle = "Adjusts ground clearance via AgentPreferences without modifying shape bytes",
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.world_quick_prefs_hover_height,
+                                String.format(Locale.US, "%+.2f m", hoverHeight),
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurface,
+                        )
+                        ThemedButton(
+                            onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
+                            enabled = abs(hoverHeight) > 0.004f,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("shape_hover_reset"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Text(stringResource(R.string.world_quick_prefs_reset_0_00m))
+                        }
+                    }
+                    ThemedLabeledSlider(
+                        label = "Hover Height",
+                        value = hoverHeight,
+                        onValueChange = { next ->
+                            val snapped = if (abs(next) < 0.015f) 0f else next
+                            host.setLocalHoverHeight(snapped)
+                        },
+                        valueRange = -0.50f..0.50f,
+                        unit = SliderValueUnit.METERS,
+                        valueFormatter = { String.format(Locale.US, "%+.2f m", it) },
+                        showHeader = false,
+                        sliderModifier = Modifier.testTag("shape_hover_slider"),
+                    )
+                }
+            }
             item(key = "shape_search_box") {
                 ThemedTextField(
                     value = shapeSearchQuery,

@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -573,6 +574,7 @@ internal fun GraphicsSettingsPanel(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .linkpointPoliteStatus(mergeDescendants = true)
                         .testTag("settings_render_engine_status"),
                 ) {
                     Column(
@@ -682,7 +684,7 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.PRIVATE_IM,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        runCatching {
+                        val _ = runCatching {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
@@ -703,7 +705,7 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.GROUP_CHAT,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        runCatching {
+                        val _ = runCatching {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
@@ -724,7 +726,7 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.LOCAL_CHAT,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        runCatching {
+                        val _ = runCatching {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
@@ -745,7 +747,7 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.WORLD_ALERTS,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        runCatching {
+                        val _ = runCatching {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
