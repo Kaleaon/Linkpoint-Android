@@ -82,7 +82,6 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
-import kotlin.experimental.ExperimentalTypeInference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -97,35 +96,15 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 internal suspend fun executeOutfitWearAction(
     folderName: String,
     replace: Boolean,
-    action: suspend () -> Boolean,
+    action: suspend () -> Any,
 ): String = try {
-    val ok = action()
-    if (ok) {
-        if (replace) "Wearing $folderName" else "Added $folderName"
-    } else {
-        "Blocked by RLVa"
-    }
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Exception) {
-    e.message?.takeIf { it.isNotBlank() }
-        ?: if (replace) "Could not wear $folderName" else "Could not add $folderName"
-}
-
-/**
- * Runs a typed [OutfitActionResult] Wear/Add coroutine action at the UI boundary so recoverable
- * inventory or network failures surface a clean status message instead of crashing the main thread.
- */
-@OptIn(ExperimentalTypeInference::class)
-@OverloadResolutionByLambdaReturnType
-@JvmName("executeOutfitWearResultAction")
-internal suspend fun executeOutfitWearAction(
-    folderName: String,
-    replace: Boolean,
-    action: suspend () -> OutfitActionResult,
-): String = try {
-    InventoryActionLogic.formatOutfitActionResult(action()) {
-        if (replace) "Wearing $folderName" else "Added $folderName"
+    when (val res = action()) {
+        is OutfitActionResult -> InventoryActionLogic.formatOutfitActionResult(res) {
+            if (replace) "Wearing $folderName" else "Added $folderName"
+        }
+        true -> if (replace) "Wearing $folderName" else "Added $folderName"
+        false -> "Blocked by RLVa"
+        else -> if (replace) "Could not wear $folderName" else "Could not add $folderName"
     }
 } catch (e: CancellationException) {
     throw e
@@ -534,10 +513,17 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             initialName = pendingRename.name,
             onDismiss = { renameTarget = null },
             onRename = { newName ->
+                val target = pendingRename
                 renameTarget = null
                 scope.launch {
-                    val res = host.session.renameInventoryFolderResult(pendingRename.id, newName)
-                    status = InventoryActionLogic.formatOutfitActionResult(res) { "Renamed outfit to \"$newName\"" }
+                    try {
+                        val res = host.session.renameInventoryFolderResult(target.id, newName)
+                        status = InventoryActionLogic.formatOutfitActionResult(res) { "Renamed outfit to \"$newName\"" }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        status = e.message?.takeIf { it.isNotBlank() } ?: "Could not rename outfit"
+                    }
                 }
             },
         )
@@ -552,10 +538,17 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             confirmButton = {
                 ThemedButton(
                     onClick = {
+                        val target = pendingDelete
                         deleteTarget = null
                         scope.launch {
-                            val res = host.session.deleteInventoryFolderResult(pendingDelete.id)
-                            status = InventoryActionLogic.formatOutfitActionResult(res) { "Deleted outfit \"${pendingDelete.name}\"" }
+                            try {
+                                val res = host.session.deleteInventoryFolderResult(target.id)
+                                status = InventoryActionLogic.formatOutfitActionResult(res) { "Deleted outfit \"${target.name}\"" }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                status = e.message?.takeIf { it.isNotBlank() } ?: "Could not delete outfit \"${target.name}\""
+                            }
                         }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("delete_outfit_confirm"),

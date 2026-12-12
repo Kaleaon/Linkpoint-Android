@@ -753,6 +753,10 @@ fun InventoryScreen(host: ViewerHost) {
                 activeSheetTarget = null
                 host.unpackBoxItem(item)
             },
+            onRezItem = { item ->
+                activeSheetTarget = null
+                host.session.rezInventoryItem(item)
+            },
             onAddAnimationToAo = { item ->
                 activeSheetTarget = null
                 addToAoItem = item
@@ -1634,6 +1638,7 @@ private fun InventoryActionBottomSheet(
     onOpenAttachmentPicker: (InventoryItem) -> Unit,
     onOutfitNotice: (String) -> Unit,
     onUnpackBox: (InventoryItem) -> Unit,
+    onRezItem: (InventoryItem) -> Unit,
     onAddAnimationToAo: (InventoryItem) -> Unit,
     onCreateSubfolder: (UUID) -> Unit,
     onRename: (InventoryTarget) -> Unit,
@@ -1766,8 +1771,7 @@ private fun InventoryActionBottomSheet(
             if (target is InventoryTarget.Item) {
                 val item = target.item
                 val resolvedItem = inv.resolveItem(item)
-                val effectiveType = inv.effectiveAssetType(item)
-                when (effectiveType) {
+                when (inv.effectiveAssetType(item)) {
                     InventoryActionLogic.ASSET_TEXTURE -> {
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_preview_texture)) },
@@ -1806,6 +1810,20 @@ private fun InventoryActionBottomSheet(
                     }
                     InventoryActionLogic.ASSET_OBJECT,
                     InventoryActionLogic.ASSET_MESH -> {
+                        SafeListItem(
+                            headlineContent = {
+                                Text(
+                                    text = stringResource(R.string.world_inventory_rez_in_world),
+                                    modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
+                                )
+                            },
+                            supportingContent = { Text(stringResource(R.string.world_inventory_rez_in_world_desc)) },
+                            leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { onRezItem(item) }
+                                .testTag("inventory_sheet_rez_item"),
+                        )
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
                             supportingContent = { Text(stringResource(R.string.social_info_choose_attachment_point_mode)) },
@@ -1867,26 +1885,6 @@ private fun InventoryActionBottomSheet(
                                     )
                                 }
                                 .testTag("inventory_sheet_detach_item"),
-                        )
-                        SafeListItem(
-                            headlineContent = {
-                                Text(
-                                    stringResource(R.string.social_info_rez_in_world),
-                                    modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
-                                )
-                            },
-                            supportingContent = { Text(stringResource(R.string.social_info_rez_in_world_desc)) },
-                            leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) {
-                                    onDismiss()
-                                    val res = host.session.rezInventoryItemResult(item)
-                                    onOutfitNotice(
-                                        InventoryActionLogic.formatOutfitActionResult(res) { "Rezzed ${item.name} in front of avatar." },
-                                    )
-                                }
-                                .testTag("inventory_sheet_rez_item"),
                         )
                         Text(
                             text = stringResource(R.string.social_info_attach_to_slot),
