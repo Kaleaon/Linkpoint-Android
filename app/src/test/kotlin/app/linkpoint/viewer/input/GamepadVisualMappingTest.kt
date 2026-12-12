@@ -22,6 +22,12 @@ class GamepadVisualMappingTest {
         assertEquals(KeyEvent.KEYCODE_BUTTON_B, cfg.gamepadBindings[WorldAction.CROUCH_FLY_DOWN])
         assertEquals(KeyEvent.KEYCODE_BUTTON_X, cfg.gamepadBindings[WorldAction.INTERACT_RETICLE])
         assertEquals(KeyEvent.KEYCODE_BUTTON_Y, cfg.gamepadBindings[WorldAction.TOGGLE_FLY])
+        assertEquals(KeyEvent.KEYCODE_BUTTON_L1, cfg.gamepadBindings[WorldAction.SIT_OR_STAND])
+        assertEquals(KeyEvent.KEYCODE_BUTTON_L1, GamepadPreset.SL_STANDARD.bindings[WorldAction.SIT_OR_STAND])
+        assertTrue(
+            "L1 catalog hint should reference Sit / Stand",
+            GamepadButtonCatalog.byKeyCode(KeyEvent.KEYCODE_BUTTON_L1)?.secondLifeHint?.contains("Sit", ignoreCase = true) == true,
+        )
 
         // Camera rotation / zoom / mouselook / reset
         assertEquals(KeyEvent.KEYCODE_BUTTON_R1, cfg.gamepadBindings[WorldAction.TOGGLE_MOUSELOOK])
