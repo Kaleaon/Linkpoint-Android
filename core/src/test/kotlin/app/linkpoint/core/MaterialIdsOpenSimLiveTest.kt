@@ -63,9 +63,9 @@ class MaterialIdsOpenSimLiveTest {
 
     @Test fun renderMaterialParamEchoesFromOpenSim() = runBlocking {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val s = ViewerSession(http, scope)
+        val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val result = loginPatiently(http)
         val agentId = UUID.fromString(result.agentId)
         val sessionId = UUID.fromString(result.sessionId)
