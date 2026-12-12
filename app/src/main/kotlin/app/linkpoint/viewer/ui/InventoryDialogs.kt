@@ -85,11 +85,13 @@ private data class ShareRecipientOption(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ResidentPickerDialog(
-    target: InventoryTarget,
+    target: InventoryTarget?,
     requiresNoCopyConfirm: Boolean,
     host: ViewerHost,
     onDismiss: () -> Unit,
     onConfirmShare: (recipientId: UUID, recipientName: String) -> Unit,
+    dialogTitleOverride: String? = null,
+    noCopyNameOverride: String? = null,
 ) {
     val friends by host.session.friends.collectAsState()
     val nearby by host.session.nearby.collectAsState()
@@ -152,7 +154,7 @@ internal fun ResidentPickerDialog(
                 Text(
                     stringResource(
                         R.string.inventory_share_nocopy_body,
-                        target.name,
+                        noCopyNameOverride ?: target?.name.orEmpty(),
                         recipient.displayName,
                     ),
                 )
@@ -184,7 +186,7 @@ internal fun ResidentPickerDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = stringResource(R.string.inventory_share_dialog_title, target.name),
+                text = dialogTitleOverride ?: stringResource(R.string.inventory_share_dialog_title, target?.name.orEmpty()),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
