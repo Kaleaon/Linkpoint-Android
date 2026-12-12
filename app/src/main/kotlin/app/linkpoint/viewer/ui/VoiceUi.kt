@@ -152,9 +152,13 @@ fun VoiceCockpitPill(
     val activeSpeakers = participants.values.count { it.speaking }
     val label = when (voiceState) {
         VoiceSessionState.IDLE, VoiceSessionState.CLOSED -> stringResource(R.string.social_voice_pill_idle)
+
         VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_pill_joining)
+
         VoiceSessionState.CLOSING -> stringResource(R.string.social_voice_pill_leaving)
+
         VoiceSessionState.FAILED -> stringResource(R.string.social_voice_pill_error)
+
         VoiceSessionState.CONNECTED -> when {
             !activeCallLabel.isNullOrBlank() -> activeCallLabel.orEmpty()
             moderatorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
@@ -171,7 +175,9 @@ fun VoiceCockpitPill(
             micMuted || listenOnly || moderatorMuted -> Icons.Filled.MicOff
             else -> Icons.Filled.Mic
         }
+
         VoiceSessionState.CONNECTING -> Icons.Filled.GraphicEq
+
         else -> Icons.Filled.RecordVoiceOver
     }
 
@@ -213,7 +219,9 @@ fun VoiceCockpitPill(
                                     micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 }
                             }
+
                             moderatorMuted -> Unit
+
                             pttEnabled -> {
                                 if (pttToggleMode) {
                                     voice.toggleUserPttState()
@@ -221,10 +229,13 @@ fun VoiceCockpitPill(
                                     onOpenControls()
                                 }
                             }
+
                             else -> voice.setMicrophoneMuted(!micMuted)
                         }
                     }
+
                     VoiceSessionState.CONNECTING -> Unit
+
                     else -> {
                         val hasMic = ContextCompat.checkSelfPermission(
                             ctx,
@@ -474,8 +485,10 @@ fun VoiceControlsSheet(
                 when {
                     !isSpatialChannel && activeMultiagentCall?.isGroupCall == true ->
                         pluralStringResource(R.plurals.social_voice_status_group_connected, participants.size, participants.size)
+
                     !isSpatialChannel ->
                         pluralStringResource(R.plurals.social_voice_status_call_connected, participants.size, participants.size)
+
                     else ->
                         pluralStringResource(R.plurals.social_voice_status_spatial_connected, participants.size, participants.size)
                 },
@@ -483,8 +496,11 @@ fun VoiceControlsSheet(
             if (listenOnly) append(listenOnlySuffix)
             if (moderatorMuted) append(modMutedSuffix)
         }
+
         VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_status_connecting)
+
         VoiceSessionState.FAILED -> failure ?: stringResource(R.string.social_voice_status_failed)
+
         else -> when (val av = availability) {
             is VoiceAvailability.WebRtc -> stringResource(R.string.social_voice_status_ready_webrtc)
             is VoiceAvailability.Unavailable -> stringResource(R.string.social_voice_status_unavailable, av.reason)
@@ -712,7 +728,9 @@ fun VoiceControlsSheet(
                                     micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 }
                             }
+
                             moderatorMuted -> Unit
+
                             else -> voice.setMicrophoneMuted(!micMuted)
                         }
                     },
@@ -899,8 +917,11 @@ fun VoiceControlsSheet(
                                 { shouldMute ->
                                     scope.launch {
                                         try {
-                                            if (shouldMute) voice.moderateMute(p.agentId)
-                                            else voice.moderateUnmute(p.agentId)
+                                            if (shouldMute) {
+                                                voice.moderateMute(p.agentId)
+                                            } else {
+                                                voice.moderateUnmute(p.agentId)
+                                            }
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (_: Exception) {
@@ -1017,8 +1038,11 @@ private fun ParticipantMixerRow(
                         .size(36.dp)
                         .clip(CircleShape)
                         .background(
-                            if (participant.speaking) cs.primaryContainer.copy(alpha = 0.25f)
-                            else cs.surfaceContainerHigh,
+                            if (participant.speaking) {
+                                cs.primaryContainer.copy(alpha = 0.25f)
+                            } else {
+                                cs.surfaceContainerHigh
+                            },
                         )
                         .border(
                             width = if (participant.speaking) 2.dp else 1.dp,

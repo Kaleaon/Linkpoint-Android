@@ -28,9 +28,6 @@ import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
-import java.io.File
-import java.nio.ByteBuffer
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -39,6 +36,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.ByteBuffer
+import java.util.UUID
 
 /**
  * Unit tests for the OpenGL ES -> Filament improvements and unified rendering core:

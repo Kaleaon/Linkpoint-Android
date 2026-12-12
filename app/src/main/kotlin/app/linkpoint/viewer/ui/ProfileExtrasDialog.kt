@@ -24,9 +24,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.*
@@ -57,18 +57,18 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import java.util.UUID
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import java.util.UUID
 
 private enum class ProfileTab(@StringRes val labelRes: Int) {
     ABOUT(R.string.social_profile_tab_about),
@@ -203,12 +203,14 @@ fun ProfileExtrasDialog(
                 picksLoaded = true
                 picksLoading = false
             }
+
             ProfileTab.CLASSIFIEDS -> if (!classifiedsLoaded) {
                 classifiedsLoading = true
                 classifieds = runCatching { host.session.requestAvatarClassifieds(id) }.getOrDefault(emptyList())
                 classifiedsLoaded = true
                 classifiedsLoading = false
             }
+
             ProfileTab.NOTES -> if (!notesLoaded) {
                 notesLoading = true
                 val loadedNotes = runCatching { host.session.requestAvatarNotes(id) }.getOrNull().orEmpty()
@@ -217,6 +219,7 @@ fun ProfileExtrasDialog(
                 notesLoaded = true
                 notesLoading = false
             }
+
             ProfileTab.ABOUT, ProfileTab.GROUPS -> Unit
         }
     }
@@ -300,7 +303,10 @@ fun ProfileExtrasDialog(
                         icon = Icons.Filled.Person,
                         selected = tab == ProfileTab.ABOUT,
                         role = Role.Tab,
-                        onClick = { tab = ProfileTab.ABOUT; statusText = null },
+                        onClick = {
+                            tab = ProfileTab.ABOUT
+                            statusText = null
+                        },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_about"),
                     )
                     ThemedHudChip(
@@ -308,7 +314,10 @@ fun ProfileExtrasDialog(
                         icon = Icons.Filled.Groups,
                         selected = tab == ProfileTab.GROUPS,
                         role = Role.Tab,
-                        onClick = { tab = ProfileTab.GROUPS; statusText = null },
+                        onClick = {
+                            tab = ProfileTab.GROUPS
+                            statusText = null
+                        },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_groups"),
                     )
                     ThemedHudChip(
@@ -316,7 +325,10 @@ fun ProfileExtrasDialog(
                         icon = Icons.Filled.Star,
                         selected = tab == ProfileTab.PICKS,
                         role = Role.Tab,
-                        onClick = { tab = ProfileTab.PICKS; statusText = null },
+                        onClick = {
+                            tab = ProfileTab.PICKS
+                            statusText = null
+                        },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_picks"),
                     )
                     ThemedHudChip(
@@ -324,7 +336,10 @@ fun ProfileExtrasDialog(
                         icon = Icons.Filled.Campaign,
                         selected = tab == ProfileTab.CLASSIFIEDS,
                         role = Role.Tab,
-                        onClick = { tab = ProfileTab.CLASSIFIEDS; statusText = null },
+                        onClick = {
+                            tab = ProfileTab.CLASSIFIEDS
+                            statusText = null
+                        },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_classifieds"),
                     )
                     ThemedHudChip(
@@ -332,7 +347,10 @@ fun ProfileExtrasDialog(
                         icon = Icons.Filled.EditNote,
                         selected = tab == ProfileTab.NOTES,
                         role = Role.Tab,
-                        onClick = { tab = ProfileTab.NOTES; statusText = null },
+                        onClick = {
+                            tab = ProfileTab.NOTES
+                            statusText = null
+                        },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_notes"),
                     )
                 }
@@ -363,10 +381,12 @@ fun ProfileExtrasDialog(
                                     layout = LinkpointLoadingLayout.Block,
                                     label = loadingLabel,
                                 )
+
                                 profileFailed && !isOwnProfile -> Text(
                                     text = stringResource(R.string.profile_load_failed),
                                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                 )
+
                                 else -> {
                                     // Portrait & metadata header
                                     Row(
@@ -779,7 +799,10 @@ fun ProfileExtrasDialog(
                                                     .testTag("profile_save_own_btn"),
                                             ) { Text(stringResource(R.string.social_profile_extras_save_profile)) }
                                             ThemedButton(
-                                                onClick = { editingBio = false; statusText = null },
+                                                onClick = {
+                                                    editingBio = false
+                                                    statusText = null
+                                                },
                                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                                 variant = ThemedButtonVariant.TEXT,
                                             ) { Text(stringResource(R.string.social_info_cancel)) }
@@ -797,12 +820,14 @@ fun ProfileExtrasDialog(
                                     layout = LinkpointLoadingLayout.Block,
                                     label = loadingLabel,
                                 )
+
                                 publicGroups.isEmpty() -> Text(
                                     text = stringResource(R.string.social_profile_groups_empty),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
                                     modifier = Modifier.testTag("profile_groups_empty"),
                                 )
+
                                 else -> {
                                     for (group in publicGroups) {
                                         Surface(
@@ -928,7 +953,9 @@ fun ProfileExtrasDialog(
                                                 val existing = selectedPick?.takeIf { it.pickId == targetPickId }
                                                 val preservedPos = if (isEditingPick && !pickUseCurrentLoc && existing != null) {
                                                     Triple(existing.posGlobalX, existing.posGlobalY, existing.posGlobalZ)
-                                                } else null
+                                                } else {
+                                                    null
+                                                }
                                                 val result = runCatching {
                                                     host.session.savePick(
                                                         name = pickTitleInput,
@@ -968,7 +995,10 @@ fun ProfileExtrasDialog(
                                                 .testTag("profile_save_pick_btn"),
                                         ) { Text(if (isEditingPick) "Update Pick" else "Save Pick") }
                                         ThemedButton(
-                                            onClick = { showPickForm = false; editingPickId = null },
+                                            onClick = {
+                                                showPickForm = false
+                                                editingPickId = null
+                                            },
                                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                             variant = ThemedButtonVariant.TEXT,
                                         ) { Text(stringResource(R.string.social_info_cancel)) }
@@ -982,11 +1012,13 @@ fun ProfileExtrasDialog(
                                     layout = LinkpointLoadingLayout.Block,
                                     label = "Loading picks…",
                                 )
+
                                 picks.isEmpty() -> Text(
                                     stringResource(R.string.social_profile_extras_no_picks_listed),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
                                 )
+
                                 else -> {
                                     for (pk in picks) {
                                         Surface(
@@ -1242,7 +1274,9 @@ fun ProfileExtrasDialog(
                                                 val existing = selectedClassified?.takeIf { it.classifiedId == targetAdId }
                                                 val preservedPos = if (isEditingAd && !adUseCurrentLoc && existing != null) {
                                                     Triple(existing.posGlobalX, existing.posGlobalY, existing.posGlobalZ)
-                                                } else null
+                                                } else {
+                                                    null
+                                                }
                                                 val flags = (if (adMature) ProfileFlagBits.CLASSIFIED_MATURE else 0) or
                                                     (if (adAutoRenew) ProfileFlagBits.CLASSIFIED_AUTO_RENEW else 0)
                                                 val result = runCatching {
@@ -1290,7 +1324,10 @@ fun ProfileExtrasDialog(
                                                 .testTag("profile_save_classified_btn"),
                                         ) { Text(if (isEditingAd) "Update Classified" else "Publish Classified") }
                                         ThemedButton(
-                                            onClick = { showAdForm = false; editingAdId = null },
+                                            onClick = {
+                                                showAdForm = false
+                                                editingAdId = null
+                                            },
                                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                             variant = ThemedButtonVariant.TEXT,
                                         ) { Text(stringResource(R.string.social_info_cancel)) }
@@ -1304,11 +1341,13 @@ fun ProfileExtrasDialog(
                                     layout = LinkpointLoadingLayout.Block,
                                     label = "Loading classifieds…",
                                 )
+
                                 classifieds.isEmpty() -> Text(
                                     stringResource(R.string.social_profile_extras_no_classifieds_listed),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
                                 )
+
                                 else -> {
                                     for (ad in classifieds) {
                                         Surface(
@@ -1472,8 +1511,11 @@ fun ProfileExtrasDialog(
                                     label = { Text(stringResource(R.string.social_profile_extras_private_grid_notes_1023, notes.length)) },
                                     supportingText = {
                                         Text(
-                                            if (notesDirty) "Unsaved changes · visible only to you"
-                                            else "Private notes stored on the grid (visible only to you)",
+                                            if (notesDirty) {
+                                                "Unsaved changes · visible only to you"
+                                            } else {
+                                                "Private notes stored on the grid (visible only to you)"
+                                            },
                                         )
                                     },
                                     minLines = 4,
@@ -1536,8 +1578,11 @@ fun ProfileExtrasDialog(
                         ThemedButton(
                             onClick = {
                                 val res = runCatching { host.session.offerTeleport(id) }
-                                if (res.isSuccess) setStatus("Sent teleport offer to $resolvedTitle.")
-                                else setStatus(res.exceptionOrNull()?.message ?: "Could not send teleport offer.", isError = true)
+                                if (res.isSuccess) {
+                                    setStatus("Sent teleport offer to $resolvedTitle.")
+                                } else {
+                                    setStatus(res.exceptionOrNull()?.message ?: "Could not send teleport offer.", isError = true)
+                                }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_offer_tp_btn"),
                             variant = ThemedButtonVariant.OUTLINED,
@@ -1550,8 +1595,11 @@ fun ProfileExtrasDialog(
                             ThemedButton(
                                 onClick = {
                                     val res = runCatching { host.session.sendFriendRequest(id) }
-                                    if (res.isSuccess) setStatus("Sent friend request to $resolvedTitle.")
-                                    else setStatus(res.exceptionOrNull()?.message ?: "Could not send friend request.", isError = true)
+                                    if (res.isSuccess) {
+                                        setStatus("Sent friend request to $resolvedTitle.")
+                                    } else {
+                                        setStatus(res.exceptionOrNull()?.message ?: "Could not send friend request.", isError = true)
+                                    }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_add_friend_btn"),
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -1564,8 +1612,11 @@ fun ProfileExtrasDialog(
                         ThemedButton(
                             onClick = {
                                 val res = runCatching {
-                                    if (isBlocked) host.session.unmuteEntity(id, resolvedTitle)
-                                    else host.session.muteEntity(id, resolvedTitle, isObject = false)
+                                    if (isBlocked) {
+                                        host.session.unmuteEntity(id, resolvedTitle)
+                                    } else {
+                                        host.session.muteEntity(id, resolvedTitle, isObject = false)
+                                    }
                                 }
                                 if (res.isSuccess) {
                                     setStatus(if (isBlocked) "Unblocked $resolvedTitle." else "Blocked $resolvedTitle.")

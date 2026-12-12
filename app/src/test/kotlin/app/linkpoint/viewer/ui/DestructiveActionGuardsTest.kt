@@ -39,53 +39,51 @@ class DestructiveActionGuardsTest {
     }
 
     @Test
-    fun undoSnackbarTimeoutIsFiveSecondsAndInvokesOnUndoWhenActionPerformed() =
-        runBlocking {
-            assertEquals(5_000L, UNDO_SNACKBAR_TIMEOUT_MS)
-            val hostState = SnackbarHostState()
-            var undone = false
-            val job =
-                launch {
-                    val result =
-                        showUndoSnackbar(
-                            hostState = hostState,
-                            message = "Reset completed",
-                            undoLabel = "Undo",
-                            timeoutMs = 2_000L,
-                            onUndo = { undone = true },
-                        )
-                    assertTrue("showUndoSnackbar must return true when Undo is tapped", result)
-                }
-
-            // Wait until snackbar becomes active, then perform the Undo action.
-            var attempts = 0
-            while (hostState.currentSnackbarData == null && attempts < 100) {
-                delay(10)
-                attempts++
+    fun undoSnackbarTimeoutIsFiveSecondsAndInvokesOnUndoWhenActionPerformed() = runBlocking {
+        assertEquals(5_000L, UNDO_SNACKBAR_TIMEOUT_MS)
+        val hostState = SnackbarHostState()
+        var undone = false
+        val job =
+            launch {
+                val result =
+                    showUndoSnackbar(
+                        hostState = hostState,
+                        message = "Reset completed",
+                        undoLabel = "Undo",
+                        timeoutMs = 2_000L,
+                        onUndo = { undone = true },
+                    )
+                assertTrue("showUndoSnackbar must return true when Undo is tapped", result)
             }
-            val current = hostState.currentSnackbarData
-            assertTrue("Snackbar should be visible", current != null)
-            current!!.performAction()
-            job.join()
-            assertTrue("onUndo callback must run when Undo action is performed", undone)
+
+        // Wait until snackbar becomes active, then perform the Undo action.
+        var attempts = 0
+        while (hostState.currentSnackbarData == null && attempts < 100) {
+            delay(10)
+            attempts++
         }
+        val current = hostState.currentSnackbarData
+        assertTrue("Snackbar should be visible", current != null)
+        current!!.performAction()
+        job.join()
+        assertTrue("onUndo callback must run when Undo action is performed", undone)
+    }
 
     @Test
-    fun undoSnackbarDismissesOnTimeoutWithoutCallingOnUndo() =
-        runBlocking {
-            val hostState = SnackbarHostState()
-            var undone = false
-            val result =
-                showUndoSnackbar(
-                    hostState = hostState,
-                    message = "Reset completed",
-                    undoLabel = "Undo",
-                    timeoutMs = 60L,
-                    onUndo = { undone = true },
-                )
-            assertFalse("showUndoSnackbar must return false on timeout", result)
-            assertFalse("onUndo must not run when snackbar times out", undone)
-        }
+    fun undoSnackbarDismissesOnTimeoutWithoutCallingOnUndo() = runBlocking {
+        val hostState = SnackbarHostState()
+        var undone = false
+        val result =
+            showUndoSnackbar(
+                hostState = hostState,
+                message = "Reset completed",
+                undoLabel = "Undo",
+                timeoutMs = 60L,
+                onUndo = { undone = true },
+            )
+        assertFalse("showUndoSnackbar must return false on timeout", result)
+        assertFalse("onUndo must not run when snackbar times out", undone)
+    }
 
     @Test
     fun irreversibleServerSessionAndCacheActionsUseConfirmDestructiveDialog() {

@@ -215,9 +215,8 @@ open class ViewerService : Service() {
         super.onDestroy()
     }
 
-    private fun isSessionActive(): Boolean =
-        lastConnectionState != ConnectionState.DISCONNECTED &&
-            lastConnectionState != ConnectionState.LOGGING_OUT
+    private fun isSessionActive(): Boolean = lastConnectionState != ConnectionState.DISCONNECTED &&
+        lastConnectionState != ConnectionState.LOGGING_OUT
 
     private fun ensureWifiLockController(): WifiLockController {
         wifiLockController?.let { return it }
@@ -243,8 +242,7 @@ open class ViewerService : Service() {
         ).also { wifiLockController = it }
     }
 
-    private fun resolveHost(): ViewerHost? =
-        (application as? LinkpointApp)?.takeIf { runCatching { it.host }.isSuccess }?.host
+    private fun resolveHost(): ViewerHost? = (application as? LinkpointApp)?.takeIf { runCatching { it.host }.isSuccess }?.host
 
     private fun resolveLockManager(): PowerAndWifiLockManager? {
         resolveHost()?.let { return it.powerAndWifiLocks }
@@ -255,8 +253,7 @@ open class ViewerService : Service() {
 
     internal open fun currentSdkInt(): Int = Build.VERSION.SDK_INT
 
-    internal open fun hasRecordAudioPermission(): Boolean =
-        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    internal open fun hasRecordAudioPermission(): Boolean = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     internal open fun startForegroundCompat(notification: Notification, fgsType: Int) {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
@@ -404,9 +401,11 @@ open class ViewerService : Service() {
 
         if (intent?.action == ACTION_TOGGLE_MASTER_MUTE) {
             val host = resolveHost()
-            val sessionActive = isRunning || (host?.session?.state?.value?.let {
-                it != ConnectionState.DISCONNECTED && it != ConnectionState.LOGGING_OUT
-            } == true)
+            val sessionActive = isRunning || (
+                host?.session?.state?.value?.let {
+                    it != ConnectionState.DISCONNECTED && it != ConnectionState.LOGGING_OUT
+                } == true
+                )
             if (!sessionActive) {
                 isRunning = false
                 if (activeInstance === this) {
@@ -567,12 +566,11 @@ open class ViewerService : Service() {
         }
 
         @SuppressLint("InlinedApi")
-        internal fun computeBaseForegroundServiceType(sdkInt: Int): Int =
-            if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
-            } else {
-                0
-            }
+        internal fun computeBaseForegroundServiceType(sdkInt: Int): Int = if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+        } else {
+            0
+        }
 
         @SuppressLint("InlinedApi")
         internal fun computeForegroundServiceType(

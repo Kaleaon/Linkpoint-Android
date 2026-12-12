@@ -4,22 +4,22 @@ import android.content.SharedPreferences
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
-import java.io.File
-import java.nio.file.Files
-import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
 
 private class InMemorySharedPreferences : SharedPreferences {
     private val store = LinkedHashMap<String, Any?>()
 
     override fun getAll(): MutableMap<String, *> = LinkedHashMap(store)
     override fun getString(key: String?, defValue: String?): String? = (store[key] as? String) ?: defValue
+
     @Suppress("UNCHECKED_CAST")
-    override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
-        (store[key] as? Set<String>)?.toMutableSet() ?: defValues
+    override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = (store[key] as? Set<String>)?.toMutableSet() ?: defValues
     override fun getInt(key: String?, defValue: Int): Int = (store[key] as? Int) ?: defValue
     override fun getLong(key: String?, defValue: Long): Long = (store[key] as? Long) ?: defValue
     override fun getFloat(key: String?, defValue: Float): Float = (store[key] as? Float) ?: defValue
@@ -32,31 +32,53 @@ private class InMemorySharedPreferences : SharedPreferences {
         private var clearAll = false
 
         override fun putString(key: String, value: String?): SharedPreferences.Editor = apply {
-            if (value == null) removals += key else { removals -= key; staged[key] = value }
+            if (value == null) {
+                removals += key
+            } else {
+                removals -= key
+                staged[key] = value
+            }
         }
         override fun putStringSet(key: String, values: MutableSet<String>?): SharedPreferences.Editor = apply {
-            if (values == null) removals += key else { removals -= key; staged[key] = values.toSet() }
+            if (values == null) {
+                removals += key
+            } else {
+                removals -= key
+                staged[key] = values.toSet()
+            }
         }
         override fun putInt(key: String, value: Int): SharedPreferences.Editor = apply {
-            removals -= key; staged[key] = value
+            removals -= key
+            staged[key] = value
         }
         override fun putLong(key: String, value: Long): SharedPreferences.Editor = apply {
-            removals -= key; staged[key] = value
+            removals -= key
+            staged[key] = value
         }
         override fun putFloat(key: String, value: Float): SharedPreferences.Editor = apply {
-            removals -= key; staged[key] = value
+            removals -= key
+            staged[key] = value
         }
         override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor = apply {
-            removals -= key; staged[key] = value
+            removals -= key
+            staged[key] = value
         }
         override fun remove(key: String): SharedPreferences.Editor = apply {
-            staged.remove(key); removals += key
+            staged.remove(key)
+            removals += key
         }
         override fun clear(): SharedPreferences.Editor = apply {
-            clearAll = true; staged.clear(); removals.clear()
+            clearAll = true
+            staged.clear()
+            removals.clear()
         }
-        override fun commit(): Boolean { flush(); return true }
-        override fun apply() { flush() }
+        override fun commit(): Boolean {
+            flush()
+            return true
+        }
+        override fun apply() {
+            flush()
+        }
         private fun flush() {
             if (clearAll) store.clear()
             for (k in removals) store.remove(k)

@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.ui
 
-import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Automated localization regression guardrail enforced in `:app:testDebugUnitTest` and CI.
@@ -71,9 +71,13 @@ class UiLocalizationCoverageTest {
                             }
                             if (c == '"') inStr = false
                         } else {
-                            if (c == '"') inStr = true
-                            else if (c == '{') depth++
-                            else if (c == '}') depth--
+                            if (c == '"') {
+                                inStr = true
+                            } else if (c == '{') {
+                                depth++
+                            } else if (c == '}') {
+                                depth--
+                            }
                         }
                         j++
                     }
@@ -107,11 +111,10 @@ class UiLocalizationCoverageTest {
     private val textCallRegex = Regex("""(?<![A-Za-z0-9_])Text\s*\(\s*(?:text\s*=\s*)?"((?:[^"\\]|\\.)*)"""")
     private val localizedCallRegex = Regex("""\b(?:stringResource|pluralStringResource)\s*\(""")
 
-    private fun findNonExemptTextLiterals(src: String): List<String> =
-        textCallRegex.findAll(src)
-            .map { it.groupValues[1] }
-            .filter { isNonExemptEnglishLiteral(it) }
-            .toList()
+    private fun findNonExemptTextLiterals(src: String): List<String> = textCallRegex.findAll(src)
+        .map { it.groupValues[1] }
+        .filter { isNonExemptEnglishLiteral(it) }
+        .toList()
 
     private fun extractCallArgs(src: String, callName: String): List<String> {
         val results = mutableListOf<String>()
@@ -166,12 +169,19 @@ class UiLocalizationCoverageTest {
             } else {
                 when (c) {
                     '"' -> inStr = true
+
                     '(' -> depthParen++
+
                     ')' -> depthParen--
+
                     '[' -> depthBracket++
+
                     ']' -> depthBracket--
+
                     '{' -> depthBrace++
+
                     '}' -> depthBrace--
+
                     ',' -> if (depthParen == 0 && depthBracket == 0 && depthBrace == 0) {
                         args += argStr.substring(start, i).trim()
                         start = i + 1
@@ -403,6 +413,7 @@ class UiLocalizationCoverageTest {
                             )
                         }
                     }
+
                     "plurals" -> {
                         totalPlurals++
                         val items = node.getElementsByTagName("item")

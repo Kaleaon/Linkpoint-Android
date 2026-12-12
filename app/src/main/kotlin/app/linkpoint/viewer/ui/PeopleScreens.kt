@@ -1,9 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -57,6 +53,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
@@ -76,20 +74,23 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
-import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
-import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
-import app.linkpoint.viewer.ui.components.LinkpointBadge
-import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
+import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
+import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -97,6 +98,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import coil3.compose.AsyncImage
 import java.util.UUID
@@ -108,9 +110,6 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 
 internal enum class RadarMarkerKind {
     FRIEND,
@@ -345,6 +344,7 @@ internal object RadarAccessibility {
                 onActivate()
                 true
             }
+
             else -> false
         }
     }
@@ -392,8 +392,10 @@ fun AutoPilotStatusBanner(
                 val label = when (autoPilot) {
                     is AutoPilotState.Following ->
                         "Following ${autoPilot.targetName} · ${"%.1f".format(autoPilot.distanceMeters)} m"
+
                     is AutoPilotState.WalkingTo ->
                         "Walking to ${autoPilot.label} · ${"%.1f".format(autoPilot.distanceMeters)} m"
+
                     AutoPilotState.Idle -> ""
                 }
                 Text(
@@ -694,8 +696,11 @@ fun FriendsScreen(host: ViewerHost) {
                         ),
                         onClick = {
                             val label = f.name.orEmpty()
-                            if (blocked) host.session.unmuteEntity(f.id, label)
-                            else host.session.muteEntity(f.id, label, isObject = false)
+                            if (blocked) {
+                                host.session.unmuteEntity(f.id, label)
+                            } else {
+                                host.session.muteEntity(f.id, label, isObject = false)
+                            }
                         },
                         modifier = Modifier.testTag("friend_block_${f.id}"),
                     )
@@ -1253,6 +1258,7 @@ fun RadarScreen(host: ViewerHost) {
                                     )
                                 }
                             }
+
                             NavChrome.STARGATE_COMMAND -> {
                                 // 7-chevron Stargate dial perimeter ring + angular corner brackets
                                 drawCircle(
@@ -1286,6 +1292,7 @@ fun RadarScreen(host: ViewerHost) {
                                     drawLine(primary, corner, legs.second, strokeWidth = 2.5f)
                                 }
                             }
+
                             NavChrome.LIQUID_GLASS -> {
                                 // Clamped outer halo ring
                                 drawCircle(
@@ -1301,6 +1308,7 @@ fun RadarScreen(host: ViewerHost) {
                                     style = Stroke(width = 1.5f),
                                 )
                             }
+
                             NavChrome.M3_EXPRESSIVE -> {
                                 // Crisp elevated tonal ring
                                 drawCircle(
@@ -1315,6 +1323,7 @@ fun RadarScreen(host: ViewerHost) {
                                     style = Stroke(width = 2f),
                                 )
                             }
+
                             NavChrome.WINAMP_CLASSIC -> {
                                 // Sunken LED oscilloscope grid lines + crisp phosphor perimeter
                                 val step = 8
@@ -1326,16 +1335,19 @@ fun RadarScreen(host: ViewerHost) {
                                 }
                                 drawCircle(primary.copy(alpha = 0.55f), radius = scopeRadius, center = scopeCenter, style = Stroke(width = 1.5f))
                             }
+
                             NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> {
                                 // Glossy optical concentric glass rings
                                 drawCircle(primary.copy(alpha = 0.20f), radius = scopeRadius, center = scopeCenter, style = Stroke(width = 3.5f))
                                 drawCircle(specularHighlight.copy(alpha = 0.35f), radius = scopeRadius * 0.66f, center = scopeCenter, style = Stroke(width = 1.2f))
                             }
+
                             NavChrome.PSP_XMB -> {
                                 // Luminous minimal orbital rings
                                 drawCircle(primary.copy(alpha = 0.42f), radius = scopeRadius, center = scopeCenter, style = Stroke(width = 1.25f))
                                 drawCircle(primary.copy(alpha = 0.22f), radius = scopeRadius * 0.5f, center = scopeCenter, style = Stroke(width = 1f))
                             }
+
                             else -> Unit
                         }
 
@@ -1459,6 +1471,7 @@ fun RadarScreen(host: ViewerHost) {
                                     drawPath(diamondPath, color = okColor)
                                     drawPath(diamondPath, color = selfHalo, style = Stroke(width = 1.25f))
                                 }
+
                                 RadarMarkerKind.BLOCKED -> {
                                     val haloHalf = 9f
                                     val half = 7f
@@ -1487,6 +1500,7 @@ fun RadarScreen(host: ViewerHost) {
                                         strokeWidth = 2f,
                                     )
                                 }
+
                                 RadarMarkerKind.RESIDENT -> {
                                     drawCircle(selfHalo, 9f, p)
                                     drawCircle(primary, 7f, p)
@@ -1716,8 +1730,11 @@ fun RadarScreen(host: ViewerHost) {
                             ),
                             onClick = {
                                 val label = target.name.orEmpty()
-                                if (isBlocked) host.session.unmuteEntity(target.id, label)
-                                else host.session.muteEntity(target.id, label, isObject = false)
+                                if (isBlocked) {
+                                    host.session.unmuteEntity(target.id, label)
+                                } else {
+                                    host.session.muteEntity(target.id, label, isObject = false)
+                                }
                             },
                             modifier = Modifier.testTag("radar_action_block"),
                         )
@@ -1876,6 +1893,7 @@ private fun RadarMarkerIcon(
                 }
                 drawPath(diamond, color = color)
             }
+
             RadarMarkerKind.BLOCKED -> {
                 drawRect(
                     color = outlineColor,
@@ -1887,6 +1905,7 @@ private fun RadarMarkerIcon(
                 drawLine(outlineColor, Offset(c.x - x, c.y - x), Offset(c.x + x, c.y + x), strokeWidth = 1.75f)
                 drawLine(outlineColor, Offset(c.x + x, c.y - x), Offset(c.x - x, c.y + x), strokeWidth = 1.75f)
             }
+
             RadarMarkerKind.RESIDENT -> {
                 drawCircle(color = color, radius = r, center = c)
             }

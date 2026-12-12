@@ -11,7 +11,6 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.Vec3
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +20,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
+import java.util.UUID
 
 class RezAndDeRezTest {
 
@@ -65,15 +65,31 @@ class RezAndDeRezTest {
 
     private fun parseRezObjectTxId(body: ByteArray): UUID {
         val r = WireReader(body)
-        r.uuid(); r.uuid(); r.uuid() // AgentID, SessionID, GroupID
+        r.uuid()
+        r.uuid()
+        r.uuid() // AgentID, SessionID, GroupID
         r.uuid() // FromTaskID
         r.u8() // BypassRaycast
-        r.vec3(); r.vec3() // RayStart, RayEnd
+        r.vec3()
+        r.vec3() // RayStart, RayEnd
         r.uuid() // RayTargetID
-        r.u8(); r.u8(); r.u8() // RayEndIsIntersection, RezSelected, RemoveItem
-        r.u32(); r.u32(); r.u32(); r.u32() // ItemFlags, GroupMask, EveryoneMask, NextOwnerMask
-        r.uuid(); r.uuid(); r.uuid(); r.uuid(); r.uuid() // ItemID, FolderID, CreatorID, OwnerID, GroupID
-        r.u32(); r.u32(); r.u32(); r.u32(); r.u32() // Masks
+        r.u8()
+        r.u8()
+        r.u8() // RayEndIsIntersection, RezSelected, RemoveItem
+        r.u32()
+        r.u32()
+        r.u32()
+        r.u32() // ItemFlags, GroupMask, EveryoneMask, NextOwnerMask
+        r.uuid()
+        r.uuid()
+        r.uuid()
+        r.uuid()
+        r.uuid() // ItemID, FolderID, CreatorID, OwnerID, GroupID
+        r.u32()
+        r.u32()
+        r.u32()
+        r.u32()
+        r.u32() // Masks
         r.bool() // GroupOwned
         return r.uuid() // TransactionID
     }
@@ -112,17 +128,26 @@ class RezAndDeRezTest {
         assertEquals(groupId, r.uuid())
         assertEquals(Messages.NULL_UUID, r.uuid()) // FromTaskID
         assertEquals(0, r.u8()) // BypassRaycast = false
-        r.vec3(); r.vec3()
+        r.vec3()
+        r.vec3()
         assertEquals(rayTargetId, r.uuid()) // RayTargetID
         assertEquals(1, r.u8()) // RayEndIsIntersection = true
         assertEquals(1, r.u8()) // RezSelected = true
         assertEquals(1, r.u8()) // RemoveItem = true
-        r.u32(); r.u32(); r.u32(); r.u32()
+        r.u32()
+        r.u32()
+        r.u32()
+        r.u32()
         assertEquals(itemId, r.uuid())
         assertEquals(objectsId, r.uuid())
-        r.uuid(); r.uuid() // CreatorID, OwnerID
+        r.uuid()
+        r.uuid() // CreatorID, OwnerID
         assertEquals(groupId, r.uuid()) // InventoryData.GroupID
-        r.u32(); r.u32(); r.u32(); r.u32(); r.u32()
+        r.u32()
+        r.u32()
+        r.u32()
+        r.u32()
+        r.u32()
         r.bool() // GroupOwned
         assertEquals(explicitTxId, r.uuid()) // TransactionID
 
@@ -196,11 +221,9 @@ class RezAndDeRezTest {
         val linkItemId = UUID.fromString("55555555-6666-4777-8888-999999999999")
 
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
             override suspend fun request(
                 method: String,
@@ -215,6 +238,7 @@ class RezAndDeRezTest {
                     200,
                     Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/fetch")).toByteArray(),
                 )
+
                 "http://sim.test/fetch" -> HttpResponse(
                     200,
                     Llsd.toXml(
@@ -252,6 +276,7 @@ class RezAndDeRezTest {
                         ),
                     ).toByteArray(),
                 )
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -284,25 +309,36 @@ class RezAndDeRezTest {
             assertEquals(activeGroupId, r.uuid()) // AgentData.GroupID
             assertEquals(Messages.NULL_UUID, r.uuid()) // FromTaskID
             assertEquals(1, r.u8()) // BypassRaycast
-            r.vec3(); r.vec3() // RayStart, RayEnd
+            r.vec3()
+            r.vec3() // RayStart, RayEnd
             assertEquals(Messages.NULL_UUID, r.uuid()) // RayTargetID
             assertEquals(0, r.u8()) // RayEndIsIntersection
             assertEquals(0, r.u8()) // RezSelected
             assertEquals(0, r.u8()) // RemoveItem
-            r.u32(); r.u32(); r.u32(); r.u32() // ItemFlags + RezData masks
+            r.u32()
+            r.u32()
+            r.u32()
+            r.u32() // ItemFlags + RezData masks
             // InventoryData must carry the unwrapped target item metadata, not the AT_LINK wrapper
             assertEquals(targetItemId, r.uuid())
             assertEquals(objectsId, r.uuid())
-            r.uuid(); r.uuid() // CreatorID, OwnerID
+            r.uuid()
+            r.uuid() // CreatorID, OwnerID
             assertEquals(activeGroupId, r.uuid()) // InventoryData.GroupID
-            r.u32(); r.u32(); r.u32(); r.u32(); r.u32() // Masks
+            r.u32()
+            r.u32()
+            r.u32()
+            r.u32()
+            r.u32() // Masks
             r.bool() // GroupOwned
             val txId = r.uuid()
             assertNotEquals(Messages.NULL_UUID, txId)
             assertNotEquals(targetAssetId, txId)
             assertEquals(6, r.u8()) // Type = ASSET_OBJECT
             assertEquals(6, r.u8()) // InvType
-            r.u32(); r.u8(); r.s32() // Flags, SaleType, SalePrice
+            r.u32()
+            r.u8()
+            r.s32() // Flags, SaleType, SalePrice
             assertEquals("Group Parcel Box", r.str1())
         } finally {
             try {
@@ -319,11 +355,9 @@ class RezAndDeRezTest {
         val sim = FakeSim()
         val activeGroupId = UUID.fromString("88888888-2222-4222-8222-222222222222")
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
 
             override suspend fun request(
                 method: String,

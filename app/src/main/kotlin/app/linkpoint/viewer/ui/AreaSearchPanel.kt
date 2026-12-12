@@ -1,9 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,19 +50,20 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Firestorm-style **Area Search** panel with live in-world 3D beacon toggling, focus camera,
@@ -276,8 +275,10 @@ fun AreaSearchPanel(
                     val profileTarget = when {
                         item.isAvatar && item.fullId != null && item.fullId != Messages.NULL_UUID ->
                             item.fullId!! to item.name
+
                         !item.isAvatar && sceneOwnerId != null ->
                             sceneOwnerId to (item.ownerName ?: session.knownName(sceneOwnerId) ?: "Resident")
+
                         else -> null
                     }
                     AreaSearchResultRow(
@@ -337,7 +338,9 @@ fun AreaSearchPanel(
                                 }
                                 host.openPaymentModal(target)
                             }
-                        } else null,
+                        } else {
+                            null
+                        },
                     )
                 }
             }

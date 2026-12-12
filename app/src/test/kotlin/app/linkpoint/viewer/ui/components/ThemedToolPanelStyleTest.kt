@@ -7,11 +7,11 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Unit tests for the refactored single-skeleton [ThemedToolPanel] token table ([panelChromeStyle])
@@ -68,6 +68,7 @@ class ThemedToolPanelStyleTest {
                         style.closeIconSize,
                     )
                 }
+
                 in expected18DpIconPacks -> {
                     assertEquals(
                         "${layout.key} must use standard IconButton close button",
@@ -80,6 +81,7 @@ class ThemedToolPanelStyleTest {
                         style.closeIconSize,
                     )
                 }
+
                 else -> {
                     assertEquals(
                         "${layout.key} must use standard IconButton close button",
@@ -119,10 +121,12 @@ class ThemedToolPanelStyleTest {
 
                 val expectedDivider = when (layout.navChrome) {
                     NavChrome.BOTTOM_EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
+
                     NavChrome.LCARS_SPLIT_FRAME,
                     NavChrome.TOP_PIVOT,
                     NavChrome.WIN95_CLASSIC,
                     -> PanelDividerStyle.NONE
+
                     else -> PanelDividerStyle.SINGLE
                 }
                 assertEquals("${palette.key}×${layout.key} divider", expectedDivider, style.divider)
@@ -152,6 +156,7 @@ class ThemedToolPanelStyleTest {
                     NavChrome.WINAMP_CLASSIC,
                     NavChrome.BRUTALIST,
                     -> PanelSubtitlePlacement.BELOW_HEADER
+
                     else -> PanelSubtitlePlacement.IN_HEADER
                 }
                 assertEquals("${palette.key}×${layout.key} subtitlePlacement", expectedSubtitlePlacement, style.subtitlePlacement)

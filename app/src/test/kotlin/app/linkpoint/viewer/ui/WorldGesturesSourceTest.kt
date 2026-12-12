@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.ui
 
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Guardrails for the in-world Gestures button in the 3D view: a theme-matched HUD chip in

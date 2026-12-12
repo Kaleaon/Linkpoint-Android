@@ -8,12 +8,12 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.ScreenSubViewRegistry
-import java.io.File
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.UUID
 
 class SystemDialogAndCsubTest {
 

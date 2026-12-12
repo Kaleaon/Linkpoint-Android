@@ -208,22 +208,22 @@ object LLWearableCodec {
             description = description,
             wearableType = wearableType,
             permissions =
-                LLWearablePermissions(
-                    baseMask = baseMask,
-                    ownerMask = ownerMask,
-                    groupMask = groupMask,
-                    everyoneMask = everyoneMask,
-                    nextOwnerMask = nextOwnerMask,
-                    creatorId = creatorId,
-                    ownerId = ownerId,
-                    lastOwnerId = lastOwnerId,
-                    groupId = groupId,
-                ),
+            LLWearablePermissions(
+                baseMask = baseMask,
+                ownerMask = ownerMask,
+                groupMask = groupMask,
+                everyoneMask = everyoneMask,
+                nextOwnerMask = nextOwnerMask,
+                creatorId = creatorId,
+                ownerId = ownerId,
+                lastOwnerId = lastOwnerId,
+                groupId = groupId,
+            ),
             saleInfo =
-                LLWearableSaleInfo(
-                    saleType = saleType,
-                    salePrice = salePrice,
-                ),
+            LLWearableSaleInfo(
+                saleType = saleType,
+                salePrice = salePrice,
+            ),
             parameters = parameters,
             textures = textures,
         )
@@ -337,12 +337,11 @@ object LLWearableCodec {
         return if (formatted == "-0" || formatted.isEmpty()) "0" else formatted
     }
 
-    private fun parseUuidOrNull(raw: String): UUID? =
-        try {
-            UUID.fromString(raw)
-        } catch (_: IllegalArgumentException) {
-            null
-        }
+    private fun parseUuidOrNull(raw: String): UUID? = try {
+        UUID.fromString(raw)
+    } catch (_: IllegalArgumentException) {
+        null
+    }
 }
 
 /**
@@ -591,16 +590,19 @@ data class LLWearable(
                         idx = nextIdx
                         permissions = parsePermissions(permVer, block)
                     }
+
                     trimmed.startsWith("sale_info") -> {
                         val saleVer = trimmed.substringAfter("sale_info").trim().toIntOrNull() ?: 0
                         val (block, nextIdx) = readBracedBlock(lines, idx)
                         idx = nextIdx
                         saleInfo = parseSaleInfo(saleVer, block)
                     }
+
                     trimmed.startsWith("type ") || trimmed.startsWith("type\t") -> {
                         typeCode = trimmed.substringAfter("type").trim().toIntOrNull()
                             ?: throw IllegalArgumentException("Invalid LLWearable type line: '$trimmed'")
                     }
+
                     trimmed.startsWith("parameters") -> {
                         val declaredCount = trimmed.substringAfter("parameters").trim().toIntOrNull() ?: 0
                         var read = 0
@@ -623,6 +625,7 @@ data class LLWearable(
                             read++
                         }
                     }
+
                     trimmed.startsWith("textures") -> {
                         val declaredCount = trimmed.substringAfter("textures").trim().toIntOrNull() ?: 0
                         var read = 0
@@ -733,8 +736,7 @@ data class LLWearable(
             return WearableSaleInfo(version = version, saleType = saleType, salePrice = salePrice)
         }
 
-        private fun formatMask(mask: Long): String =
-            String.format(Locale.US, "%08x", mask and 0xFFFFFFFFL)
+        private fun formatMask(mask: Long): String = String.format(Locale.US, "%08x", mask and 0xFFFFFFFFL)
 
         private fun formatParamFloat(value: Float): String {
             if (!value.isFinite() || value == 0f) return "0"
@@ -745,7 +747,6 @@ data class LLWearable(
             return if (formatted == "-0" || formatted.isEmpty()) "0" else formatted
         }
 
-        private fun sanitizeSingleLine(raw: String): String =
-            raw.replace('\r', ' ').replace('\n', ' ')
+        private fun sanitizeSingleLine(raw: String): String = raw.replace('\r', ' ').replace('\n', ' ')
     }
 }

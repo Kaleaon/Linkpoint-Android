@@ -20,8 +20,7 @@ enum class PresenceStatus(val label: String, val shortLabel: String) {
         /** Standard Second Life built-in Busy animation UUID (`ANIM_AGENT_BUSY`). */
         val BUSY_ANIM_ID: UUID = UUID.fromString("efcf670c-2d18-8128-973a-034ebc806b67")
 
-        fun fromKey(raw: String?): PresenceStatus =
-            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: ONLINE
+        fun fromKey(raw: String?): PresenceStatus = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: ONLINE
     }
 }
 
@@ -113,8 +112,7 @@ enum class AoSlot(val label: String, val shortLabel: String) {
     ;
 
     companion object {
-        fun fromKey(raw: String?): AoSlot? =
-            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
+        fun fromKey(raw: String?): AoSlot? = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
     }
 }
 
@@ -160,8 +158,7 @@ data class AoProfile(
     val activeSetId: String = DEFAULT_SET_ID,
     val sets: List<AoSet> = listOf(AoSet(id = DEFAULT_SET_ID, name = "Default AO")),
 ) {
-    fun activeSet(): AoSet =
-        sets.firstOrNull { it.id == activeSetId } ?: sets.firstOrNull() ?: AoSet(id = DEFAULT_SET_ID, name = "Default AO")
+    fun activeSet(): AoSet = sets.firstOrNull { it.id == activeSetId } ?: sets.firstOrNull() ?: AoSet(id = DEFAULT_SET_ID, name = "Default AO")
 
     companion object {
         const val DEFAULT_SET_ID = "default_ao"
@@ -181,18 +178,26 @@ data class AoLocomotionState(
 ) {
     fun detectSlot(): AoSlot = when {
         isGroundSitting -> AoSlot.GROUND_SIT
+
         isSeated -> AoSlot.SIT
+
         isFlying -> when {
             up > 0 -> AoSlot.FLY_UP
             up < 0 -> AoSlot.FLY_DOWN
             forward != 0 || strafe != 0 -> AoSlot.FLY
             else -> AoSlot.HOVER
         }
+
         up > 0 -> AoSlot.JUMP
+
         up < 0 -> AoSlot.CROUCH
+
         forward != 0 || strafe != 0 -> if (isRunning) AoSlot.RUN else AoSlot.WALK
+
         turn > 0 -> AoSlot.TURN_LEFT
+
         turn < 0 -> AoSlot.TURN_RIGHT
+
         else -> AoSlot.STAND
     }
 }
@@ -344,8 +349,7 @@ class ClientAoController(
  * Uses structured line records (`v=1`, `enabled=...`, `active=...`, `set|...`, `anim|...`).
  */
 object AoCodec {
-    private fun esc(s: String): String =
-        s.replace("\\", "\\\\").replace("|", "\\p").replace("\n", "\\n").replace("\r", "")
+    private fun esc(s: String): String = s.replace("\\", "\\\\").replace("|", "\\p").replace("\n", "\\n").replace("\r", "")
 
     private fun unesc(s: String): String {
         val sb = StringBuilder(s.length)
@@ -394,7 +398,9 @@ object AoCodec {
         for (line in raw.lineSequence()) {
             when {
                 line.startsWith("enabled=") -> enabled = line.removePrefix("enabled=").trim().toBooleanStrictOrNull() ?: false
+
                 line.startsWith("active=") -> activeId = unesc(line.removePrefix("active="))
+
                 line.startsWith("set|") -> {
                     val parts = line.split('|')
                     if (parts.size >= 6) {
@@ -407,6 +413,7 @@ object AoCodec {
                         setOrder += id
                     }
                 }
+
                 line.startsWith("anim|") -> {
                     val parts = line.split('|')
                     if (parts.size >= 6) {

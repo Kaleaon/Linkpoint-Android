@@ -92,8 +92,10 @@ internal object PlacesUiLogic {
             val favAsset = inv.resolveItem(fav).assetId
             fav.id == item.id ||
                 (targetAsset != null && favAsset == targetAsset) ||
-                (fav.name.equals(item.name, ignoreCase = true) &&
-                    fav.description.equals(item.description, ignoreCase = true))
+                (
+                    fav.name.equals(item.name, ignoreCase = true) &&
+                        fav.description.equals(item.description, ignoreCase = true)
+                    )
         }
     }
 

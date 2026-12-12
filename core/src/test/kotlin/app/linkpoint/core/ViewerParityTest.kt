@@ -38,10 +38,6 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
-import java.util.UUID
-import java.util.concurrent.ConcurrentLinkedQueue
-import kotlin.math.abs
-import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,6 +49,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 class ViewerParityTest {
 
@@ -532,17 +532,17 @@ class ViewerParityTest {
         .str2(message)
         .toByteArray()
 
-    private fun chatRepliesOnChannel(sim: FakeSim, channel: Int): List<String> =
-        sim.packets
-            .filter { it.first == Msg.ChatFromViewer }
-            .mapNotNull { (_, body) ->
-                val r = WireReader(body)
-                r.uuid(); r.uuid()
-                val msg = r.str2()
-                r.u8() // type
-                val ch = r.s32()
-                if (ch == channel) msg else null
-            }
+    private fun chatRepliesOnChannel(sim: FakeSim, channel: Int): List<String> = sim.packets
+        .filter { it.first == Msg.ChatFromViewer }
+        .mapNotNull { (_, body) ->
+            val r = WireReader(body)
+            r.uuid()
+            r.uuid()
+            val msg = r.str2()
+            r.u8() // type
+            val ch = r.s32()
+            if (ch == channel) msg else null
+        }
 
     private suspend fun <T> waitUntil(timeoutMs: Long = 5_000L, predicate: () -> T?): T {
         val end = System.currentTimeMillis() + timeoutMs
@@ -695,6 +695,7 @@ class ViewerParityTest {
                     val simName = url.removePrefix("http://caps.test/").substringBefore('/')
                     when {
                         url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/$simName/eq")).toByteArray())
+
                         url.endsWith("/eq") -> {
                             val events = generateSequence { queues[simName]?.poll() }.toList()
                             if (events.isEmpty()) {
@@ -704,6 +705,7 @@ class ViewerParityTest {
                                 HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
                             }
                         }
+
                         else -> HttpResponse(404, ByteArray(0))
                     }
                 }

@@ -64,9 +64,13 @@ internal class WeatherRenderer(
 
             val base = (i * 4).toShort()
             for (c in 0 until 4) {
-                posBuf.put(sx); posBuf.put(sy); posBuf.put(sz)
-                uv0Buf.put(cornerU[c]); uv0Buf.put(cornerV[c])
-                uv1Buf.put(phase); uv1Buf.put(variance)
+                posBuf.put(sx)
+                posBuf.put(sy)
+                posBuf.put(sz)
+                uv0Buf.put(cornerU[c])
+                uv0Buf.put(cornerV[c])
+                uv1Buf.put(phase)
+                uv1Buf.put(variance)
             }
             idxBuf.put(base)
             idxBuf.put((base + 1).toShort())
@@ -75,7 +79,10 @@ internal class WeatherRenderer(
             idxBuf.put((base + 2).toShort())
             idxBuf.put((base + 3).toShort())
         }
-        posBuf.flip(); uv0Buf.flip(); uv1Buf.flip(); idxBuf.flip()
+        posBuf.flip()
+        uv0Buf.flip()
+        uv1Buf.flip()
+        idxBuf.flip()
 
         val vertexBuffer = VertexBuffer.Builder()
             .vertexCount(vertexCount)

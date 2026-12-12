@@ -15,7 +15,6 @@ import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.migrateLegacyNotificationPrefs
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +26,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class BackgroundNotificationManagerTest {
 

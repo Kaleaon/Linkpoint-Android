@@ -63,9 +63,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -109,11 +109,9 @@ internal sealed class SnapshotUploadState {
     data class Failed(val message: String) : SnapshotUploadState()
 }
 
-internal fun sanitizeSnapshotName(raw: String): String =
-    raw.take(SNAPSHOT_MAX_NAME_LENGTH)
+internal fun sanitizeSnapshotName(raw: String): String = raw.take(SNAPSHOT_MAX_NAME_LENGTH)
 
-internal fun sanitizeSnapshotDescription(raw: String): String =
-    raw.take(SNAPSHOT_MAX_DESCRIPTION_LENGTH)
+internal fun sanitizeSnapshotDescription(raw: String): String = raw.take(SNAPSHOT_MAX_DESCRIPTION_LENGTH)
 
 /**
  * Step 1 of interactive snapshot upload: encode the framed snapshot to `.j2c` and request a
@@ -126,19 +124,17 @@ internal suspend fun requestSnapshotQuoteAndEncode(
     encodeJ2k: suspend () -> SnapshotJ2kPayload,
     requestQuote: suspend (cleanName: String, cleanDescription: String) -> AssetUploadQuote,
     unknownError: String,
-): SnapshotUploadState {
-    return try {
-        val cleanName = sanitizeSnapshotName(name.trim()).ifBlank { SnapshotCapture.defaultSnapshotName() }
-        val cleanDesc = sanitizeSnapshotDescription(description.trim())
-        val payload = encodeJ2k()
-        val quote = requestQuote(cleanName, cleanDesc)
-        SnapshotUploadState.Quoted(quote = quote, payload = payload)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        val reason = e.message?.takeIf { it.isNotBlank() } ?: unknownError
-        SnapshotUploadState.Failed(reason)
-    }
+): SnapshotUploadState = try {
+    val cleanName = sanitizeSnapshotName(name.trim()).ifBlank { SnapshotCapture.defaultSnapshotName() }
+    val cleanDesc = sanitizeSnapshotDescription(description.trim())
+    val payload = encodeJ2k()
+    val quote = requestQuote(cleanName, cleanDesc)
+    SnapshotUploadState.Quoted(quote = quote, payload = payload)
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    val reason = e.message?.takeIf { it.isNotBlank() } ?: unknownError
+    SnapshotUploadState.Failed(reason)
 }
 
 /**
@@ -149,16 +145,14 @@ internal suspend fun confirmSnapshotUpload(
     quoted: SnapshotUploadState.Quoted,
     confirmUpload: suspend (AssetUploadQuote, ByteArray) -> AssetUploadResult,
     unknownError: String,
-): SnapshotUploadState {
-    return try {
-        val result = confirmUpload(quoted.quote, quoted.payload.bytes)
-        SnapshotUploadState.Uploaded(result)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        val reason = e.message?.takeIf { it.isNotBlank() } ?: unknownError
-        SnapshotUploadState.Failed(reason)
-    }
+): SnapshotUploadState = try {
+    val result = confirmUpload(quoted.quote, quoted.payload.bytes)
+    SnapshotUploadState.Uploaded(result)
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    val reason = e.message?.takeIf { it.isNotBlank() } ?: unknownError
+    SnapshotUploadState.Failed(reason)
 }
 
 /**
@@ -588,10 +582,12 @@ fun SnapshotPreviewSheet(
                         } else {
                             stringResource(R.string.snapshot_preview_fee_free)
                         }
+
                         is SnapshotUploadState.Uploaded -> stringResource(
                             R.string.snapshot_preview_fee_paid,
                             st.result.uploadPrice,
                         )
+
                         else -> stringResource(R.string.snapshot_preview_fee_pending)
                     }
                     Text(
@@ -628,6 +624,7 @@ fun SnapshotPreviewSheet(
                             modifier = Modifier.testTag("snapshot_preview_loading"),
                         )
                     }
+
                     SnapshotUploadState.Uploading -> {
                         LinkpointLoadingState(
                             layout = LinkpointLoadingLayout.Inline,
@@ -635,6 +632,7 @@ fun SnapshotPreviewSheet(
                             modifier = Modifier.testTag("snapshot_preview_loading"),
                         )
                     }
+
                     else -> Unit
                 }
 
@@ -730,12 +728,15 @@ fun SnapshotPreviewSheet(
                     val currentState = uploadState
                     val uploadButtonText = when (currentState) {
                         SnapshotUploadState.EncodingAndQuoting -> stringResource(R.string.snapshot_preview_quoting)
+
                         SnapshotUploadState.Uploading -> stringResource(R.string.phototools_action_uploading)
+
                         is SnapshotUploadState.Quoted -> if (currentState.quote.uploadPrice > 0) {
                             stringResource(R.string.snapshot_preview_confirm_upload_fee, currentState.quote.uploadPrice)
                         } else {
                             stringResource(R.string.snapshot_preview_confirm_upload_free)
                         }
+
                         else -> stringResource(R.string.snapshot_preview_upload_sl)
                     }
                     val uploadButtonEnabled = hasUploadCap &&
@@ -774,6 +775,7 @@ fun SnapshotPreviewSheet(
                                                 inlineStatusIsError = false
                                                 onStatusMessage(msg)
                                             }
+
                                             is SnapshotUploadState.Failed -> {
                                                 val msg = ctx.getString(
                                                     R.string.phototools_status_upload_failed,
@@ -784,10 +786,12 @@ fun SnapshotPreviewSheet(
                                                 inlineStatusIsError = true
                                                 onStatusMessage(msg)
                                             }
+
                                             else -> Unit
                                         }
                                     }
                                 }
+
                                 else -> {
                                     // Step 1: encode .j2c on Dispatchers.Default and request server quote (L$0 charged).
                                     uploadState = SnapshotUploadState.EncodingAndQuoting

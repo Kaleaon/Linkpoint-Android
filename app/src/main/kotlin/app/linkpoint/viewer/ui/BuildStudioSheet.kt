@@ -222,25 +222,25 @@ fun BuildStudioSheet(
 
     ThemedToolPanel(
         title =
-            if (selectedObject ==
-                null
-            ) {
-                "Build Studio"
-            } else {
-                (inspectInfo?.name?.ifBlank { null } ?: "Prim #${selectedObject.localId}")
-            },
+        if (selectedObject ==
+            null
+        ) {
+            "Build Studio"
+        } else {
+            (inspectInfo?.name?.ifBlank { null } ?: "Prim #${selectedObject.localId}")
+        },
         subtitle =
-            if (selectedObject ==
-                null
-            ) {
-                "Create & Rez Primitives"
-            } else {
-                "Pos %.1f, %.1f, %.1f".format(
-                    selectedObject.position.x,
-                    selectedObject.position.y,
-                    selectedObject.position.z,
-                )
-            },
+        if (selectedObject ==
+            null
+        ) {
+            "Create & Rez Primitives"
+        } else {
+            "Pos %.1f, %.1f, %.1f".format(
+                selectedObject.position.x,
+                selectedObject.position.y,
+                selectedObject.position.z,
+            )
+        },
         accentColor = cs.primary,
         onClose = onClose,
         modifier = modifier.testTag("build_studio_sheet"),
@@ -349,11 +349,11 @@ fun BuildStudioSheet(
 
         Column(
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
+            Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             when (activeTab) {
@@ -372,10 +372,10 @@ fun BuildStudioSheet(
                                     setStatus("Rezzed ${preset.label} 2m ahead")
                                 },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(
-                                            minHeight = 48.dp,
-                                        ).testTag("build_rez_${preset.name.lowercase()}"),
+                                Modifier
+                                    .defaultMinSize(
+                                        minHeight = 48.dp,
+                                    ).testTag("build_rez_${preset.name.lowercase()}"),
                             )
                         }
                     }
@@ -423,10 +423,10 @@ fun BuildStudioSheet(
                                     setStatus("Cleared multi-select")
                                 },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(
-                                            minHeight = 48.dp,
-                                        ).testTag("build_clear_multiselect"),
+                                Modifier
+                                    .defaultMinSize(
+                                        minHeight = 48.dp,
+                                    ).testTag("build_clear_multiselect"),
                             )
                         }
                     }
@@ -520,7 +520,7 @@ fun BuildStudioSheet(
                                 (
                                     inspectInfo?.salePrice
                                         ?: 0
-                                ).toString(),
+                                    ).toString(),
                             )
                         }
 
@@ -601,27 +601,27 @@ fun BuildStudioSheet(
                                 session.editObjectTransform(
                                     selectedObject.localId,
                                     position =
-                                        Vec3(
-                                            px.toFloatOrNull() ?: selectedObject.position.x,
-                                            py.toFloatOrNull() ?: selectedObject.position.y,
-                                            pz.toFloatOrNull() ?: selectedObject.position.z,
-                                        ),
+                                    Vec3(
+                                        px.toFloatOrNull() ?: selectedObject.position.x,
+                                        py.toFloatOrNull() ?: selectedObject.position.y,
+                                        pz.toFloatOrNull() ?: selectedObject.position.z,
+                                    ),
                                     rotationXyz = targetRot,
                                     scale =
-                                        Vec3(
-                                            (sx.toFloatOrNull() ?: selectedObject.scale.x).coerceIn(0.01f, 64f),
-                                            (sy.toFloatOrNull() ?: selectedObject.scale.y).coerceIn(0.01f, 64f),
-                                            (sz.toFloatOrNull() ?: selectedObject.scale.z).coerceIn(0.01f, 64f),
-                                        ),
+                                    Vec3(
+                                        (sx.toFloatOrNull() ?: selectedObject.scale.x).coerceIn(0.01f, 64f),
+                                        (sy.toFloatOrNull() ?: selectedObject.scale.y).coerceIn(0.01f, 64f),
+                                        (sz.toFloatOrNull() ?: selectedObject.scale.z).coerceIn(0.01f, 64f),
+                                    ),
                                 )
                                 setStatus("Applied transform & rotation")
                             },
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(
-                                        minHeight = 48.dp,
-                                    ).testTag("build_apply_transform"),
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(
+                                    minHeight = 48.dp,
+                                ).testTag("build_apply_transform"),
                         ) { Text(stringResource(R.string.world_build_studio_apply_transform)) }
 
                         // Quick Permissions (Next Owner) matching approved Stitch mockup
@@ -943,8 +943,8 @@ fun BuildStudioSheet(
                             for (preset in PrimPreset.entries) {
                                 ThemedChip(
                                     selected =
-                                        params.pathCurve == preset.pathCurve &&
-                                            (params.profileCurve and 0x0F) == preset.profileCurve,
+                                    params.pathCurve == preset.pathCurve &&
+                                        (params.profileCurve and 0x0F) == preset.profileCurve,
                                     onClick = {
                                         params =
                                             params.copy(
@@ -1105,11 +1105,11 @@ fun BuildStudioSheet(
                             ThemedSectionTitle("Target Face")
                             Text(
                                 text =
-                                    if (faceIdx < 0) {
-                                        stringResource(R.string.world_build_studio_all_faces_count, faceCount)
-                                    } else {
-                                        stringResource(R.string.world_build_studio_face_selected, faceIdx)
-                                    },
+                                if (faceIdx < 0) {
+                                    stringResource(R.string.world_build_studio_all_faces_count, faceCount)
+                                } else {
+                                    stringResource(R.string.world_build_studio_face_selected, faceIdx)
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.primary,
                                 modifier = Modifier.testTag("build_target_face_summary"),
@@ -1131,11 +1131,11 @@ fun BuildStudioSheet(
                                     onClick = { faceIdx = f },
                                     label = { Text(stringResource(R.string.world_build_studio_f, f)) },
                                     modifier =
-                                        Modifier
-                                            .defaultMinSize(
-                                                minWidth = 48.dp,
-                                                minHeight = 48.dp,
-                                            ).testTag("build_face_$f"),
+                                    Modifier
+                                        .defaultMinSize(
+                                            minWidth = 48.dp,
+                                            minHeight = 48.dp,
+                                        ).testTag("build_face_$f"),
                                 )
                             }
                         }
@@ -1178,14 +1178,14 @@ fun BuildStudioSheet(
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text =
-                                                        resolvedLegacyName
-                                                            ?: if (texUuidStr.isBlank()) {
-                                                                stringResource(
-                                                                    R.string.world_build_studio_no_asset_selected,
-                                                                )
-                                                            } else {
-                                                                stringResource(R.string.world_build_studio_custom_uuid)
-                                                            },
+                                                    resolvedLegacyName
+                                                        ?: if (texUuidStr.isBlank()) {
+                                                            stringResource(
+                                                                R.string.world_build_studio_no_asset_selected,
+                                                            )
+                                                        } else {
+                                                            stringResource(R.string.world_build_studio_custom_uuid)
+                                                        },
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     color = cs.onSurface,
                                                     maxLines = 1,
@@ -1196,9 +1196,9 @@ fun BuildStudioSheet(
                                                     onClick = { showLegacyManualUuid = !showLegacyManualUuid },
                                                     variant = ThemedButtonVariant.TEXT,
                                                     modifier =
-                                                        Modifier
-                                                            .defaultMinSize(minHeight = 48.dp)
-                                                            .testTag("build_legacy_manual_uuid_toggle"),
+                                                    Modifier
+                                                        .defaultMinSize(minHeight = 48.dp)
+                                                        .testTag("build_legacy_manual_uuid_toggle"),
                                                 ) {
                                                     Text(
                                                         stringResource(
@@ -1226,9 +1226,9 @@ fun BuildStudioSheet(
                                                 },
                                                 variant = ThemedButtonVariant.OUTLINED,
                                                 modifier =
-                                                    Modifier
-                                                        .defaultMinSize(minHeight = 48.dp)
-                                                        .testTag("build_legacy_tex_browse"),
+                                                Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("build_legacy_tex_browse"),
                                             ) {
                                                 Text(stringResource(R.string.world_build_studio_browse))
                                             }
@@ -1251,10 +1251,10 @@ fun BuildStudioSheet(
                                                 supportingText = legacyTexUuidError?.let { err -> { Text(err) } },
                                                 singleLine = true,
                                                 modifier =
-                                                    Modifier
-                                                        .fillMaxWidth()
-                                                        .worldTextInputFocus(host.worldInput)
-                                                        .testTag("build_legacy_tex_uuid"),
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .worldTextInputFocus(host.worldInput)
+                                                    .testTag("build_legacy_tex_uuid"),
                                             )
                                         }
                                     }
@@ -1270,9 +1270,9 @@ fun BuildStudioSheet(
                                         },
                                         singleLine = true,
                                         keyboardOptions =
-                                            KeyboardOptions(
-                                                keyboardType = KeyboardType.Decimal,
-                                            ),
+                                        KeyboardOptions(
+                                            keyboardType = KeyboardType.Decimal,
+                                        ),
                                         modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
                                     )
                                     ThemedTextField(
@@ -1285,9 +1285,9 @@ fun BuildStudioSheet(
                                         },
                                         singleLine = true,
                                         keyboardOptions =
-                                            KeyboardOptions(
-                                                keyboardType = KeyboardType.Decimal,
-                                            ),
+                                        KeyboardOptions(
+                                            keyboardType = KeyboardType.Decimal,
+                                        ),
                                         modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
                                     )
                                     ThemedButton(
@@ -1350,10 +1350,10 @@ fun BuildStudioSheet(
                                         setStatus("Updated texture & appearance", isError = false)
                                     },
                                     modifier =
-                                        Modifier
-                                            .defaultMinSize(
-                                                minHeight = 48.dp,
-                                            ).testTag("build_apply_texture"),
+                                    Modifier
+                                        .defaultMinSize(
+                                            minHeight = 48.dp,
+                                        ).testTag("build_apply_texture"),
                                 ) { Text(stringResource(R.string.world_build_studio_apply_texture_color)) }
                             }
 
@@ -1391,11 +1391,11 @@ fun BuildStudioSheet(
                             IconButton(
                                 onClick = { session.requestTaskInventory(selectedObject.localId) },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(
-                                            minWidth = 48.dp,
-                                            minHeight = 48.dp,
-                                        ).testTag("contents_refresh"),
+                                Modifier
+                                    .defaultMinSize(
+                                        minWidth = 48.dp,
+                                        minHeight = 48.dp,
+                                    ).testTag("contents_refresh"),
                             ) {
                                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh contents")
                             }
@@ -1448,9 +1448,9 @@ fun BuildStudioSheet(
                                         )
                                     },
                                     modifier =
-                                        Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("contents_copy_to_inventory"),
+                                    Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("contents_copy_to_inventory"),
                                     variant = ThemedButtonVariant.OUTLINED,
                                 ) {
                                     Text(stringResource(R.string.world_build_studio_copy_all_to_inventory))
@@ -1522,9 +1522,9 @@ fun BuildStudioSheet(
                                         }
                                     },
                                     modifier =
-                                        Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("contents_copy_and_wear"),
+                                    Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("contents_copy_and_wear"),
                                 ) {
                                     Text(stringResource(R.string.world_build_studio_copy_and_wear))
                                 }
@@ -1536,16 +1536,16 @@ fun BuildStudioSheet(
                                     color = cs.errorContainer,
                                     shape = MaterialTheme.shapes.small,
                                     modifier =
-                                        Modifier.fillMaxWidth().linkpointPoliteStatus().testTag(
-                                            "contents_error_banner",
-                                        ),
+                                    Modifier.fillMaxWidth().linkpointPoliteStatus().testTag(
+                                        "contents_error_banner",
+                                    ),
                                 ) {
                                     Row(
                                         modifier =
-                                            Modifier.fillMaxWidth().padding(
-                                                horizontal = 12.dp,
-                                                vertical = 10.dp,
-                                            ),
+                                        Modifier.fillMaxWidth().padding(
+                                            horizontal = 12.dp,
+                                            vertical = 10.dp,
+                                        ),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
@@ -1563,10 +1563,10 @@ fun BuildStudioSheet(
                                         ThemedButton(
                                             onClick = { session.requestTaskInventory(selectedObject.localId) },
                                             modifier =
-                                                Modifier
-                                                    .defaultMinSize(
-                                                        minHeight = 48.dp,
-                                                    ).testTag("contents_retry"),
+                                            Modifier
+                                                .defaultMinSize(
+                                                    minHeight = 48.dp,
+                                                ).testTag("contents_retry"),
                                             variant = ThemedButtonVariant.OUTLINED,
                                         ) {
                                             Text(stringResource(R.string.action_retry), color = cs.onErrorContainer)
@@ -1602,20 +1602,20 @@ fun BuildStudioSheet(
                                     ) {
                                         Row(
                                             modifier =
-                                                Modifier.fillMaxWidth().padding(
-                                                    horizontal = 10.dp,
-                                                    vertical = 8.dp,
-                                                ),
+                                            Modifier.fillMaxWidth().padding(
+                                                horizontal = 10.dp,
+                                                vertical = 8.dp,
+                                            ),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             Icon(
                                                 imageVector =
-                                                    if (item.isScript) {
-                                                        Icons.Filled.Code
-                                                    } else {
-                                                        Icons.Filled.Description
-                                                    },
+                                                if (item.isScript) {
+                                                    Icons.Filled.Code
+                                                } else {
+                                                    Icons.Filled.Description
+                                                },
                                                 contentDescription = item.typeLabel,
                                                 tint = if (item.isScript) cs.primary else cs.onSurfaceVariant,
                                             )
@@ -1635,10 +1635,10 @@ fun BuildStudioSheet(
                                                 ThemedButton(
                                                     onClick = { editingScript = item },
                                                     modifier =
-                                                        Modifier
-                                                            .defaultMinSize(
-                                                                minHeight = 48.dp,
-                                                            ).testTag("contents_edit_script"),
+                                                    Modifier
+                                                        .defaultMinSize(
+                                                            minHeight = 48.dp,
+                                                        ).testTag("contents_edit_script"),
                                                     variant = ThemedButtonVariant.OUTLINED,
                                                 ) { Text(stringResource(R.string.world_build_studio_edit)) }
                                             } else if (item.isNotecard && item.assetId != null) {
@@ -1661,10 +1661,10 @@ fun BuildStudioSheet(
                                                         }
                                                     },
                                                     modifier =
-                                                        Modifier
-                                                            .defaultMinSize(
-                                                                minHeight = 48.dp,
-                                                            ).testTag("contents_read_notecard"),
+                                                    Modifier
+                                                        .defaultMinSize(
+                                                            minHeight = 48.dp,
+                                                        ).testTag("contents_read_notecard"),
                                                     variant = ThemedButtonVariant.OUTLINED,
                                                 ) { Text(stringResource(R.string.world_build_studio_read)) }
                                             }
@@ -1674,11 +1674,11 @@ fun BuildStudioSheet(
                                                     setStatus("Copied ${item.name} to Inventory")
                                                 },
                                                 modifier =
-                                                    Modifier
-                                                        .defaultMinSize(
-                                                            minWidth = 48.dp,
-                                                            minHeight = 48.dp,
-                                                        ).testTag("contents_copy_item"),
+                                                Modifier
+                                                    .defaultMinSize(
+                                                        minWidth = 48.dp,
+                                                        minHeight = 48.dp,
+                                                    ).testTag("contents_copy_item"),
                                             ) {
                                                 Icon(
                                                     Icons.Filled.ContentCopy,
@@ -1689,11 +1689,11 @@ fun BuildStudioSheet(
                                             IconButton(
                                                 onClick = { pendingDeleteItem = item },
                                                 modifier =
-                                                    Modifier
-                                                        .defaultMinSize(
-                                                            minWidth = 48.dp,
-                                                            minHeight = 48.dp,
-                                                        ).testTag("contents_delete_item"),
+                                                Modifier
+                                                    .defaultMinSize(
+                                                        minWidth = 48.dp,
+                                                        minHeight = 48.dp,
+                                                    ).testTag("contents_delete_item"),
                                             ) {
                                                 Icon(
                                                     Icons.Filled.Delete,
@@ -1836,10 +1836,10 @@ fun BuildStudioSheet(
                         label = { Text(stringResource(R.string.world_build_studio_add_item_search)) },
                         singleLine = true,
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("contents_add_item_filter"),
+                        Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("contents_add_item_filter"),
                     )
                     if (candidates.isEmpty()) {
                         Text(
@@ -1857,14 +1857,14 @@ fun BuildStudioSheet(
                                     color = cs.surfaceContainerLow,
                                     shape = MaterialTheme.shapes.small,
                                     modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .clickable {
-                                                session.copyInventoryToTask(selectedObject.localId, invItem)
-                                                setStatus("Added ${invItem.name}")
-                                                showAddItemDialog = false
-                                            },
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable {
+                                            session.copyInventoryToTask(selectedObject.localId, invItem)
+                                            setStatus("Added ${invItem.name}")
+                                            showAddItemDialog = false
+                                        },
                                 ) {
                                     Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                                         Text(
@@ -1955,9 +1955,9 @@ private fun ResponsiveAxisTripleRow(
                     },
                     singleLine = true,
                     keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                        ),
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                    ),
                     modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(firstTagModifier),
                 )
                 ThemedTextField(
@@ -1968,9 +1968,9 @@ private fun ResponsiveAxisTripleRow(
                     },
                     singleLine = true,
                     keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                        ),
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                    ),
                     modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(secondTagModifier),
                 )
                 ThemedTextField(
@@ -1981,9 +1981,9 @@ private fun ResponsiveAxisTripleRow(
                     },
                     singleLine = true,
                     keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                        ),
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                    ),
                     modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(thirdTagModifier),
                 )
             }
@@ -1998,9 +1998,9 @@ private fun ResponsiveAxisTripleRow(
                         },
                         singleLine = true,
                         keyboardOptions =
-                            KeyboardOptions(
-                                keyboardType = KeyboardType.Decimal,
-                            ),
+                        KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                        ),
                         modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(firstTagModifier),
                     )
                     ThemedTextField(
@@ -2011,9 +2011,9 @@ private fun ResponsiveAxisTripleRow(
                         },
                         singleLine = true,
                         keyboardOptions =
-                            KeyboardOptions(
-                                keyboardType = KeyboardType.Decimal,
-                            ),
+                        KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                        ),
                         modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(secondTagModifier),
                     )
                 }
@@ -2025,9 +2025,9 @@ private fun ResponsiveAxisTripleRow(
                     },
                     singleLine = true,
                     keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                        ),
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                    ),
                     modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput).then(thirdTagModifier),
                 )
             }
@@ -2091,28 +2091,28 @@ private fun TextureModeToggle(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier =
-                        Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(shape)
-                            .background(if (active) cs.primaryContainer.copy(alpha = 0.22f) else Color.Transparent)
-                            .then(
-                                if (active) {
-                                    Modifier.border(1.dp, cs.primaryContainer.copy(alpha = 0.65f), shape)
-                                } else {
-                                    Modifier
-                                },
-                            ).semantics { selected = active }
-                            .clickable(role = Role.Tab) { onModeChange(entry) }
-                            .testTag(
-                                if (entry ==
-                                    TextureEditMode.LEGACY
-                                ) {
-                                    "build_texture_mode_legacy"
-                                } else {
-                                    "build_texture_mode_pbr"
-                                },
-                            ),
+                    Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(shape)
+                        .background(if (active) cs.primaryContainer.copy(alpha = 0.22f) else Color.Transparent)
+                        .then(
+                            if (active) {
+                                Modifier.border(1.dp, cs.primaryContainer.copy(alpha = 0.65f), shape)
+                            } else {
+                                Modifier
+                            },
+                        ).semantics { selected = active }
+                        .clickable(role = Role.Tab) { onModeChange(entry) }
+                        .testTag(
+                            if (entry ==
+                                TextureEditMode.LEGACY
+                            ) {
+                                "build_texture_mode_legacy"
+                            } else {
+                                "build_texture_mode_pbr"
+                            },
+                        ),
                 ) {
                     Text(
                         text = stringResource(labelRes),
@@ -2145,15 +2145,15 @@ private fun BuildStudioStatusBanner(
         shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, borderColor),
         modifier =
-            modifier
-                .fillMaxWidth()
-                .testTag(if (status.isError) "build_status_error" else "build_status_success"),
+        modifier
+            .fillMaxWidth()
+            .testTag(if (status.isError) "build_status_error" else "build_status_success"),
     ) {
         Row(
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -2167,9 +2167,9 @@ private fun BuildStudioStatusBanner(
                 style = MaterialTheme.typography.labelMedium,
                 color = contentColor,
                 modifier =
-                    Modifier
-                        .weight(1f)
-                        .linkpointPoliteStatus(),
+                Modifier
+                    .weight(1f)
+                    .linkpointPoliteStatus(),
             )
         }
     }
@@ -2447,16 +2447,16 @@ private fun BuildStudioPbrSection(
                     color = if (isActiveBadge) cs.primaryContainer.copy(alpha = 0.18f) else cs.surfaceContainerHighest,
                     shape = MaterialTheme.shapes.extraSmall,
                     border =
-                        BorderStroke(
-                            1.dp,
-                            if (isActiveBadge) {
-                                cs.primaryContainer.copy(
-                                    alpha = 0.5f,
-                                )
-                            } else {
-                                cs.outlineVariant.copy(alpha = 0.5f)
-                            },
-                        ),
+                    BorderStroke(
+                        1.dp,
+                        if (isActiveBadge) {
+                            cs.primaryContainer.copy(
+                                alpha = 0.5f,
+                            )
+                        } else {
+                            cs.outlineVariant.copy(alpha = 0.5f)
+                        },
+                    ),
                     modifier = Modifier.testTag("build_pbr_face_state"),
                 ) {
                     Row(
@@ -2466,10 +2466,10 @@ private fun BuildStudioPbrSection(
                     ) {
                         Box(
                             modifier =
-                                Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isActiveBadge) cs.primary else cs.onSurfaceVariant),
+                            Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(if (isActiveBadge) cs.primary else cs.onSurfaceVariant),
                         )
                         Text(
                             text = stringResource(BuildStudioTextureLogic.faceStateLabelRes(editorState.faceState)),
@@ -2510,12 +2510,12 @@ private fun BuildStudioPbrSection(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text =
-                            resolvedBaseName
-                                ?: if (baseMatUuidStr.isBlank()) {
-                                    stringResource(R.string.world_build_studio_no_asset_selected)
-                                } else {
-                                    stringResource(R.string.world_build_studio_custom_uuid)
-                                },
+                        resolvedBaseName
+                            ?: if (baseMatUuidStr.isBlank()) {
+                                stringResource(R.string.world_build_studio_no_asset_selected)
+                            } else {
+                                stringResource(R.string.world_build_studio_custom_uuid)
+                            },
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurface,
                         maxLines = 1,
@@ -2526,9 +2526,9 @@ private fun BuildStudioPbrSection(
                         onClick = { showBaseManualUuid = !showBaseManualUuid },
                         variant = ThemedButtonVariant.TEXT,
                         modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("build_pbr_base_manual_toggle"),
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("build_pbr_base_manual_toggle"),
                     ) {
                         Text(
                             stringResource(
@@ -2553,9 +2553,9 @@ private fun BuildStudioPbrSection(
                         }
                     },
                     modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("build_pbr_base_browse"),
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_pbr_base_browse"),
                 ) {
                     Text(stringResource(R.string.world_build_studio_browse))
                 }
@@ -2574,10 +2574,10 @@ private fun BuildStudioPbrSection(
                     supportingText = baseMatUuidError?.let { err -> { Text(err) } },
                     singleLine = true,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("build_pbr_base_uuid"),
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("build_pbr_base_uuid"),
                 )
             }
 
@@ -2599,11 +2599,11 @@ private fun BuildStudioPbrSection(
                         applyBaseMaterial(parsed)
                     },
                     modifier =
-                        Modifier
-                            .weight(
-                                1f,
-                            ).defaultMinSize(minHeight = 48.dp)
-                            .testTag("build_pbr_apply_material"),
+                    Modifier
+                        .weight(
+                            1f,
+                        ).defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_pbr_apply_material"),
                 ) {
                     Text(stringResource(R.string.world_build_studio_pbr_apply_material))
                 }
@@ -2660,11 +2660,11 @@ private fun BuildStudioPbrSection(
                         }
                     },
                     modifier =
-                        Modifier
-                            .weight(
-                                1f,
-                            ).defaultMinSize(minHeight = 48.dp)
-                            .testTag("build_pbr_clear_override"),
+                    Modifier
+                        .weight(
+                            1f,
+                        ).defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_pbr_clear_override"),
                 ) {
                     Text(stringResource(R.string.world_build_studio_pbr_clear_override))
                 }
@@ -2768,10 +2768,10 @@ private fun BuildStudioPbrSection(
                 onClick = { commitPbrEdit(MaterialEdit.AlphaMode(mode)) },
                 label = { Text(stringResource(labelRes)) },
                 modifier =
-                    Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("build_pbr_alpha_${mode.name.lowercase()}"),
+                Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_pbr_alpha_${mode.name.lowercase()}"),
             )
         }
     }
@@ -2957,11 +2957,11 @@ private fun PbrColorCard(
                     val swatchShape = MaterialTheme.shapes.extraSmall
                     Box(
                         modifier =
-                            Modifier
-                                .size(26.dp)
-                                .clip(swatchShape)
-                                .background(swatchColor)
-                                .border(1.dp, cs.outlineVariant, swatchShape),
+                        Modifier
+                            .size(26.dp)
+                            .clip(swatchShape)
+                            .background(swatchColor)
+                            .border(1.dp, cs.outlineVariant, swatchShape),
                     )
                     Text(
                         text = "R ${BuildStudioTextureLogic.channelTo255(
@@ -3060,9 +3060,9 @@ private fun PbrTextureSlotRow(
                     onClick = { showManualUuid = !showManualUuid },
                     variant = ThemedButtonVariant.TEXT,
                     modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_manual_toggle"),
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${testTagPrefix}_manual_toggle"),
                 ) {
                     Text(
                         stringResource(
@@ -3088,12 +3088,12 @@ private fun PbrTextureSlotRow(
                 )
                 Text(
                     text =
-                        displayName
-                            ?: if (value.isBlank()) {
-                                stringResource(R.string.world_build_studio_no_asset_selected)
-                            } else {
-                                stringResource(R.string.world_build_studio_custom_uuid)
-                            },
+                    displayName
+                        ?: if (value.isBlank()) {
+                            stringResource(R.string.world_build_studio_no_asset_selected)
+                        } else {
+                            stringResource(R.string.world_build_studio_custom_uuid)
+                        },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
                     maxLines = 1,
@@ -3121,9 +3121,9 @@ private fun PbrTextureSlotRow(
                         onClear()
                     },
                     modifier =
-                        Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_clear"),
+                    Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("${testTagPrefix}_clear"),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.DeleteOutline,
@@ -3147,10 +3147,10 @@ private fun PbrTextureSlotRow(
                     supportingText = uuidError?.let { err -> { Text(err) } },
                     singleLine = true,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("${testTagPrefix}_input"),
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("${testTagPrefix}_input"),
                 )
                 ThemedButton(
                     enabled = enabled,
@@ -3164,10 +3164,10 @@ private fun PbrTextureSlotRow(
                         onApply()
                     },
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_apply"),
+                    Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${testTagPrefix}_apply"),
                 ) {
                     Text(stringResource(R.string.world_build_studio_pbr_apply))
                 }

@@ -181,6 +181,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
             host.setPhototoolsSkyPreset("Region")
             host.session.clearFixedEnvironment()
         }
+
         "Midday" -> {
             host.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
             host.session.setFixedEnvironment(
@@ -198,6 +199,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
                 Env.DEFAULT_WATER,
             )
         }
+
         "Golden Hour" -> {
             host.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
             host.session.setFixedEnvironment(
@@ -215,6 +217,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
                 Env.DEFAULT_WATER,
             )
         }
+
         "Portrait" -> {
             host.setPhototoolsSkyPreset("Portrait", azimuthDeg = 42f, elevationDeg = 52f)
             host.session.setFixedEnvironment(
@@ -222,6 +225,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
                 Env.DEFAULT_WATER,
             )
         }
+
         "Sunset" -> {
             host.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
             host.session.setFixedEnvironment(
@@ -239,6 +243,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
                 Env.DEFAULT_WATER,
             )
         }
+
         "Midnight" -> {
             host.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
             host.session.setFixedEnvironment(

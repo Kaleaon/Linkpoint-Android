@@ -120,8 +120,7 @@ class ServerSideAppearanceTest {
         assertTrue("Caps.WANTED must request UpdateAvatarAppearance", "UpdateAvatarAppearance" in Caps.WANTED)
         var requestedCapNames: List<String> = emptyList()
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -152,8 +151,7 @@ class ServerSideAppearanceTest {
         val fetchCount = AtomicInteger(0)
 
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -167,6 +165,7 @@ class ServerSideAppearanceTest {
                     200,
                     Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/fetch")).toByteArray(),
                 )
+
                 "http://sim.test/fetch" -> {
                     val call = fetchCount.incrementAndGet()
                     val folderMap: Map<String, Any?> = if (call == 1) {
@@ -201,6 +200,7 @@ class ServerSideAppearanceTest {
                     }
                     HttpResponse(200, Llsd.toXml(mapOf("folders" to listOf(folderMap))).toByteArray())
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -316,8 +316,7 @@ class ServerSideAppearanceTest {
         val fetchCofCalls = AtomicInteger(0)
 
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -337,6 +336,7 @@ class ServerSideAppearanceTest {
                         ),
                     ).toByteArray(),
                 )
+
                 url == "http://sim.test/fetch" -> {
                     val req = Llsd.parseXml(body).asLlsdMap()
                     val requestedId = ((req?.get("folders") as? List<*>)?.firstOrNull().asLlsdMap()?.get("folder_id") as? UUID) ?: cofId
@@ -394,6 +394,7 @@ class ServerSideAppearanceTest {
                         )
                     }
                 }
+
                 url.startsWith("http://sim.test/ais/category/$cofId?tid=") -> {
                     val nextVer = serverCofVersion.incrementAndGet()
                     val newLinkId = UUID.randomUUID().toString()
@@ -402,6 +403,7 @@ class ServerSideAppearanceTest {
                         """{"_embedded":{"links":[{"item_id":"$newLinkId"}]},"_updated_category_versions":{"$cofId":$nextVer}}""".toByteArray(),
                     )
                 }
+
                 url == "http://sim.test/ssa-bake" -> {
                     val map = Llsd.parseXml(body).asLlsdMap()
                     val postedVer = (map?.get("cof_version") as? Number)?.toInt() ?: -1
@@ -415,6 +417,7 @@ class ServerSideAppearanceTest {
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
                     }
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
 
@@ -434,7 +437,9 @@ class ServerSideAppearanceTest {
                         """{"_updated_category_versions":{"$cofId":$nextVer}}""".toByteArray(),
                     )
                 }
+
                 method == "POST" -> post(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs, maxResponseBytes)
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -510,8 +515,7 @@ class ServerSideAppearanceTest {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
             override suspend fun post(
                 url: String,
                 body: ByteArray,
@@ -566,8 +570,7 @@ class ServerSideAppearanceTest {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
             override suspend fun post(
                 url: String,
                 body: ByteArray,

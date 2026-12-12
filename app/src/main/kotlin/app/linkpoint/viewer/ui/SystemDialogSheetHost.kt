@@ -223,8 +223,10 @@ fun AutoPilotFloatingChip(
     val label = when (autoPilot) {
         is AutoPilotState.Following ->
             "Following ${autoPilot.targetName} · ${"%.1f".format(Locale.US, autoPilot.distanceMeters)} m"
+
         is AutoPilotState.WalkingTo ->
             "Walking to ${autoPilot.label} · ${"%.1f".format(Locale.US, autoPilot.distanceMeters)} m"
+
         AutoPilotState.Idle -> ""
     }
     Surface(
@@ -644,10 +646,14 @@ private fun OfferSheetContent(
 
     val (categoryLabel, icon) = when (offer) {
         is PendingOffer.Lure -> "TELEPORT LURE" to Icons.Filled.Place
+
         is PendingOffer.TeleportRequest -> "TELEPORT REQUEST" to Icons.Filled.Place
+
         is PendingOffer.Friend -> "FRIENDSHIP OFFER" to Icons.Filled.Groups
+
         is PendingOffer.InventoryOffer ->
             (if (offer.isTaskOffer) "OBJECT INVENTORY OFFER" else "INVENTORY OFFER") to Icons.Filled.Inventory2
+
         is PendingOffer.GroupInvitation -> "GROUP INVITATION" to Icons.Filled.Groups
     }
 
@@ -770,8 +776,11 @@ private fun OfferSheetContent(
         val acceptLabel = when (offer) {
             is PendingOffer.GroupInvitation ->
                 if (offer.membershipFee > 0) "Pay L$${offer.membershipFee} & Join" else "Join Group"
+
             is PendingOffer.TeleportRequest -> "Send Teleport"
+
             is PendingOffer.Lure -> "Teleport"
+
             else -> "Accept"
         }
 

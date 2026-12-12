@@ -23,8 +23,7 @@ open class PermanentFailureException(message: String) : java.io.IOException(mess
  * only a fresh seed (re-login / new region entry) or the sim re-creating the
  * caps at the same seed can restore them.
  */
-class CapabilityGoneException(val status: Int, what: String) :
-    PermanentFailureException("$what answered HTTP $status (capability gone)")
+class CapabilityGoneException(val status: Int, what: String) : PermanentFailureException("$what answered HTTP $status (capability gone)")
 
 /** Capabilities: HTTP endpoints a simulator hands out through its seed capability. */
 object Caps {
@@ -131,8 +130,7 @@ object Caps {
         seedUrl: String,
         names: List<String> = WANTED,
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
-    ): Map<String, String> =
-        fetchWithFeatures(http, seedUrl, names, endpointPolicy).caps
+    ): Map<String, String> = fetchWithFeatures(http, seedUrl, names, endpointPolicy).caps
 }
 
 class SimEvent(val message: String, val body: Map<String, Any?>)
@@ -187,12 +185,14 @@ class EventQueue(
                         onError("The event queue is gone (HTTP ${r.status})")
                         return EventQueueExit.GONE_404
                     }
+
                     r.status == 499 || r.status == 502 || r.status == 503 || r.status == 504 -> {
                         // Held-poll timed out or gateway reset with no events; keep ack and continue.
                         failures = 0
                         onPollSuccess()
                         continue
                     }
+
                     !r.ok -> throw java.io.IOException("Event queue answered HTTP ${r.status}")
                 }
                 failures = 0

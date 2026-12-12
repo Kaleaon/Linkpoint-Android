@@ -5,11 +5,6 @@ import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotJ2kPayload
 import app.linkpoint.viewer.world.SnapshotResolution
-import java.io.File
-import java.io.IOException
-import java.util.Date
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -18,6 +13,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.io.File
+import java.io.IOException
+import java.util.Date
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 class SnapshotPreviewFlowTest {
 

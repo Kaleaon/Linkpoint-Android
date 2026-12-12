@@ -492,7 +492,9 @@ class SharedAvatarPoseCoordinator(
                 val cy = pos.y - cameraPos.y
                 val cz = pos.z - cameraPos.z
                 cx * cx + cy * cy + cz * cz
-            } else 0f
+            } else {
+                0f
+            }
             val hasCustomAnims = existing.animPlayer.trackIds().isNotEmpty() || activeAnimIds.isNotEmpty()
             val isActive = motion != AvatarMotionPose.STAND || hasCustomAnims
             val baseCadence = when {
@@ -583,8 +585,7 @@ class SharedAvatarPoseCoordinator(
     fun animeshPoseRevision(objectLocalId: Long): Long = animeshStates[objectLocalId]?.poseRevision ?: -1L
     fun isJellyDolled(avatarLocalId: Long): Boolean = states[avatarLocalId]?.jellyDolled == true
     fun jellyDollCount(): Int = states.values.count { it.jellyDolled }
-    fun complexityReportFor(avatarFullId: UUID): AvatarComplexityReport? =
-        states.values.firstOrNull { it.fullId == avatarFullId }?.complexity
+    fun complexityReportFor(avatarFullId: UUID): AvatarComplexityReport? = states.values.firstOrNull { it.fullId == avatarFullId }?.complexity
 
     fun isClassicSlotHidden(avatarLocalId: Long, bakedSlot: Int): Boolean {
         val st = states[avatarLocalId] ?: return false

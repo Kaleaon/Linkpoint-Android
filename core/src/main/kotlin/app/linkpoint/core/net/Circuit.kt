@@ -1,10 +1,5 @@
 package app.linkpoint.core.net
 
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetSocketAddress
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,6 +10,11 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /** A raw received message, before it is decoded into an [Incoming]. */
 class Received(val id: Int, val body: ByteArray)
@@ -48,6 +48,7 @@ class Circuit @JvmOverloads constructor(
 
     private val socketLock = Any()
     private val pingLock = Any()
+
     @Volatile private var socket = DatagramSocket().apply { soTimeout = 500 }
     private val sequence = AtomicInteger(0)
     private val pingId = AtomicInteger(0)
@@ -57,13 +58,24 @@ class Circuit @JvmOverloads constructor(
     private val seen = LinkedHashSet<Int>()
     private val sendQueue = Channel<ByteArray>(Channel.UNLIMITED)
     private val jobs = ArrayList<Job>()
+
     @Volatile private var closed = false
-    @Volatile var lastReceivedAt: Long = monotonicClock(); private set
-    @Volatile var lastPongAt: Long = 0L; private set
-    @Volatile var lastPingRttMs: Long = -1L; private set
-    @Volatile var unansweredPings: Int = 0; private set
+
+    @Volatile var lastReceivedAt: Long = monotonicClock()
+        private set
+
+    @Volatile var lastPongAt: Long = 0L
+        private set
+
+    @Volatile var lastPingRttMs: Long = -1L
+        private set
+
+    @Volatile var unansweredPings: Int = 0
+        private set
     internal val unansweredPingCount: Int get() = synchronized(pingLock) { unansweredPings }
-    @Volatile var isTimedOut: Boolean = false; private set
+
+    @Volatile var isTimedOut: Boolean = false
+        private set
     private var pingSilenceAnchorAt: Long = lastReceivedAt
     private var lastPingId: Int = -1
     private var lastPingSentAt: Long = 0L
@@ -77,7 +89,8 @@ class Circuit @JvmOverloads constructor(
      * is serialized on [socketLock] against the socket swap, so the distinction is exact
      * rather than a wall-clock comparison against a baseline captured before the rebind.
      */
-    @Volatile var lastReceivedOnCurrentSocketAt: Long = 0L; private set
+    @Volatile var lastReceivedOnCurrentSocketAt: Long = 0L
+        private set
 
     private val _messages = MutableSharedFlow<Received>(extraBufferCapacity = 512, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val messages: SharedFlow<Received> = _messages
@@ -180,10 +193,20 @@ class Circuit @JvmOverloads constructor(
         while (!closed) {
             val dp = DatagramPacket(buf, buf.size)
             val s = socket
-            try { s.receive(dp) } catch (_: java.net.SocketTimeoutException) { continue } catch (_: java.io.IOException) { if (closed) return else continue }
+            try {
+                s.receive(dp)
+            } catch (_: java.net.SocketTimeoutException) {
+                continue
+            } catch (_: java.io.IOException) {
+                if (closed) return else continue
+            }
             // Only accept datagrams from the simulator this circuit talks to.
             if (dp.address != remote.address || dp.port != remote.port) continue
-            val packet = try { PacketCodec.decode(buf, dp.length) } catch (_: IllegalArgumentException) { continue }
+            val packet = try {
+                PacketCodec.decode(buf, dp.length)
+            } catch (_: IllegalArgumentException) {
+                continue
+            }
             val now = monotonicClock()
             lastReceivedAt = now
             // Only a datagram that arrived on the socket still current now proves the
@@ -217,10 +240,15 @@ class Circuit @JvmOverloads constructor(
         when (p.messageId) {
             Msg.PacketAck -> {
                 val r = WireReader(p.body)
-                try { repeat(r.u8()) { pending.remove(r.u32().toInt()) } } catch (_: IllegalArgumentException) { /* truncated ack list */ }
+                try {
+                    repeat(r.u8()) { pending.remove(r.u32().toInt()) }
+                } catch (_: IllegalArgumentException) { /* truncated ack list */ }
             }
+
             Msg.StartPingCheck -> if (p.body.isNotEmpty()) send(Messages.completePingCheck(p.body[0].toInt() and 0xFF))
+
             Msg.CompletePingCheck -> if (p.body.isNotEmpty()) handleCompletePingCheck(p.body[0].toInt() and 0xFF, now)
+
             else -> _messages.tryEmit(Received(p.messageId, p.body))
         }
     }
@@ -243,7 +271,10 @@ class Circuit @JvmOverloads constructor(
             delay(ackIntervalMs)
             flushAcks()
             sinceResend += ackIntervalMs
-            if (sinceResend >= resendIntervalMs / 2) { sinceResend = 0; resend() }
+            if (sinceResend >= resendIntervalMs / 2) {
+                sinceResend = 0
+                resend()
+            }
             checkPing(monotonicClock())
         }
     }
@@ -286,7 +317,11 @@ class Circuit @JvmOverloads constructor(
     }
 
     private fun flushAcks() {
-        val batch: List<Int> = synchronized(toAck) { val c = ArrayList(toAck); toAck.clear(); c }
+        val batch: List<Int> = synchronized(toAck) {
+            val c = ArrayList(toAck)
+            toAck.clear()
+            c
+        }
         for (chunk in batch.chunked(255)) send(Messages.packetAck(chunk))
     }
 
@@ -294,8 +329,13 @@ class Circuit @JvmOverloads constructor(
         val now = monotonicClock()
         for ((seq, p) in pending) {
             if (now - p.sentAt < resendIntervalMs) continue
-            if (p.tries >= maxResends) { pending.remove(seq); _lost.tryEmit(p.id); continue }
-            p.tries++; p.sentAt = now
+            if (p.tries >= maxResends) {
+                pending.remove(seq)
+                _lost.tryEmit(p.id)
+                continue
+            }
+            p.tries++
+            p.sentAt = now
             val resentBytes = p.bytes.copyOf().also { it[0] = (it[0].toInt() or PacketFlags.RESENT).toByte() }
             p.bytes = resentBytes
             transmit(resentBytes)

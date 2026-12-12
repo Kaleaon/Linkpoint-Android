@@ -19,8 +19,6 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +29,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class InventoryMutationsSessionTest {
 
@@ -115,11 +115,9 @@ class InventoryMutationsSessionTest {
         aisCreatedFolderId: UUID = UUID.fromString("00000000-0000-4000-8000-0000000000cc"),
         hiddenInventoryFolders: () -> Set<UUID> = { emptySet() },
     ): Http = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-            request("GET", url, null, null, headers, timeoutMs)
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs)
 
-        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-            request("POST", url, body, contentType, headers, timeoutMs)
+        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs)
 
         override suspend fun request(
             method: String,
@@ -140,6 +138,7 @@ class InventoryMutationsSessionTest {
                     }
                     HttpResponse(200, Llsd.toXml(caps).toByteArray())
                 }
+
                 url == "http://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
@@ -154,6 +153,7 @@ class InventoryMutationsSessionTest {
                                 "shadow_id" to shadowId(landmarkAssetId),
                             ),
                         )
+
                         notecardsId -> listOf(
                             mapOf(
                                 "item_id" to notecardItemId,
@@ -165,6 +165,7 @@ class InventoryMutationsSessionTest {
                                 "asset_id" to notecardAssetId,
                             ),
                         )
+
                         currentOutfitId -> listOf(
                             mapOf(
                                 "item_id" to wornItemId,
@@ -176,6 +177,7 @@ class InventoryMutationsSessionTest {
                                 "asset_id" to UUID.fromString("20000000-0000-4000-8000-000000000003"),
                             ),
                         )
+
                         else -> emptyList()
                     }
                     val categories = skeletonFolders()
@@ -204,10 +206,12 @@ class InventoryMutationsSessionTest {
                     )
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
+
                 url.startsWith("http://sim.test/asset?notecard_id=") -> {
                     val payload = NotecardParser.encodeLindenNotecard("Hello from Second Life!\nUTF-8 symbols: Ω ≈ √ 🚀")
                     HttpResponse(200, payload)
                 }
+
                 url.startsWith("http://sim.test/ais/") -> {
                     if (aisWebDavStatusOverride != null) {
                         HttpResponse(aisWebDavStatusOverride, "Unsupported".toByteArray())
@@ -248,6 +252,7 @@ class InventoryMutationsSessionTest {
                         HttpResponse(200, Llsd.toXml(mapOf("status" to "ok")).toByteArray(Charsets.UTF_8))
                     }
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -565,7 +570,7 @@ class InventoryMutationsSessionTest {
                         val r = WireReader(body)
                         r.uuid() // agentId
                         r.uuid() // sessionId
-                        r.u32()  // callbackId
+                        r.u32() // callbackId
                         val folderId = r.uuid()
                         r.uuid() // transactionId
                         val oldItemId = r.uuid()
@@ -971,11 +976,9 @@ class InventoryMutationsSessionTest {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
 
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                request("GET", url, null, null, headers, timeoutMs)
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs)
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                request("POST", url, body, contentType, headers, timeoutMs)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs)
 
             override suspend fun request(
                 method: String,
@@ -997,6 +1000,7 @@ class InventoryMutationsSessionTest {
                             ),
                         ).toByteArray(),
                     )
+
                     url == "http://sim.test/inv" -> {
                         val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                         val requestedIds = (req["folders"] as List<*>).map { entry ->
@@ -1042,6 +1046,7 @@ class InventoryMutationsSessionTest {
                                         )
                                     }
                                 }
+
                                 outfitFolderId -> (0 until newItemCount).map { i ->
                                     mapOf(
                                         "item_id" to newItemIds[i],
@@ -1053,6 +1058,7 @@ class InventoryMutationsSessionTest {
                                         "asset_id" to newTargetIds[i],
                                     )
                                 }
+
                                 else -> emptyList()
                             }
                             mapOf(
@@ -1067,6 +1073,7 @@ class InventoryMutationsSessionTest {
                         val resp = mapOf("folders" to folderResponses)
                         HttpResponse(200, Llsd.toXml(resp).toByteArray())
                     }
+
                     method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
                         val now = activeDeletes.incrementAndGet()
                         peakDeletes.accumulateAndGet(now) { prev, next -> maxOf(prev, next) }
@@ -1074,6 +1081,7 @@ class InventoryMutationsSessionTest {
                         activeDeletes.decrementAndGet()
                         HttpResponse(200, """{"status":"ok"}""".toByteArray())
                     }
+
                     method == "POST" && url.startsWith("http://sim.test/ais/category/$currentOutfitId?tid=") -> {
                         val linksList = Llsd.parseXml(body!!).asLlsdMap()!!["links"].asLlsdList()!!
                         val embeddedLinks = LinkedHashMap<String, Any>()
@@ -1093,6 +1101,7 @@ class InventoryMutationsSessionTest {
                         )
                         HttpResponse(201, respXml.toByteArray(Charsets.UTF_8))
                     }
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
@@ -1232,14 +1241,12 @@ class InventoryMutationsSessionTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val http = object : Http {
-                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = if (url == "http://sim.test/seed") {
+                        HttpResponse(200, Llsd.toXml(emptyMap<String, String>()).toByteArray())
+                    } else {
                         HttpResponse(404, ByteArray(0))
-                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                        if (url == "http://sim.test/seed") {
-                            HttpResponse(200, Llsd.toXml(emptyMap<String, String>()).toByteArray())
-                        } else {
-                            HttpResponse(404, ByteArray(0))
-                        }
+                    }
                 }
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
@@ -1290,17 +1297,17 @@ class InventoryMutationsSessionTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val http = object : Http {
-                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                        HttpResponse(500, ByteArray(0))
-                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                        when (url) {
-                            "http://sim.test/seed" -> HttpResponse(
-                                200,
-                                Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
-                            )
-                            "http://sim.test/inv" -> HttpResponse(500, "Internal Server Error".toByteArray())
-                            else -> HttpResponse(404, ByteArray(0))
-                        }
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(500, ByteArray(0))
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when (url) {
+                        "http://sim.test/seed" -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                        )
+
+                        "http://sim.test/inv" -> HttpResponse(500, "Internal Server Error".toByteArray())
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
                 }
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
@@ -1346,11 +1353,9 @@ class InventoryMutationsSessionTest {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
         val baseHttp = buildTestHttp(includeAis = true, calls = calls)
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
             override suspend fun request(
                 method: String,
@@ -1582,11 +1587,9 @@ class InventoryMutationsSessionTest {
                         calls = calls,
                     )
                     val http = object : Http {
-                        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                            request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+                        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
 
-                        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                            request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
                         override suspend fun request(
                             method: String,

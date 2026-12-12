@@ -100,7 +100,7 @@ fi
 
 if [ "$has_local_sdk_dir" = false ] && [ -z "${ANDROID_HOME:-}" ] && [ -z "${ANDROID_SDK_ROOT:-}" ]; then
     echo "pre-commit error: Android SDK not found (set ANDROID_HOME or sdk.dir in local.properties)." >&2
-    echo "Install SDK 37 via: sdkmanager \"platforms;android-37.0\" \"build-tools;37.0.0\"" >&2
+    echo "Install SDK 37.2 via: sdkmanager \"platforms;android-37.2\" \"build-tools;37.0.0\"" >&2
     exit 1
 fi
 

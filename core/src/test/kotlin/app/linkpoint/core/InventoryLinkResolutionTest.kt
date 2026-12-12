@@ -10,7 +10,6 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.util.UUID
 
 class InventoryLinkResolutionTest {
 
@@ -126,11 +126,9 @@ class InventoryLinkResolutionTest {
             InventoryFolder(outfitId, rootId, "Saved Outfit", -1, 1),
         )
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("GET", url, null, null, headers, timeoutMs)
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("POST", url, body, contentType, headers, timeoutMs)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs)
 
             override suspend fun request(
                 method: String,
@@ -145,6 +143,7 @@ class InventoryLinkResolutionTest {
                     200,
                     Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
                 )
+
                 "http://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
@@ -172,6 +171,7 @@ class InventoryLinkResolutionTest {
                                 "shadow_id" to encodedShadow,
                             ),
                         )
+
                         outfitId -> listOf(
                             mapOf(
                                 "item_id" to linkMeshItemId,
@@ -184,6 +184,7 @@ class InventoryLinkResolutionTest {
                                 "linked_id" to targetMeshItemId,
                             ),
                         )
+
                         else -> emptyList()
                     }
                     val resp = mapOf(
@@ -200,6 +201,7 @@ class InventoryLinkResolutionTest {
                     )
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -284,16 +286,34 @@ class InventoryLinkResolutionTest {
             val body = rezPacket ?: throw AssertionError("Expected RezObject packet")
             val r = WireReader(body)
             // AgentData: agentId (16), sessionId (16), groupId (16)
-            r.uuid(); r.uuid(); r.uuid()
+            r.uuid()
+            r.uuid()
+            r.uuid()
             // RezData: fromTaskId(16), bypassRaycast(1), rayStart(12), rayEnd(12), rayTargetId(16),
             // rayEndIsIntersection(1), rezSelected(1), removeItem(1), itemFlags(4), groupMask(4), everyoneMask(4), nextOwnerMask(4)
-            r.uuid(); r.u8(); r.vec3(); r.vec3(); r.uuid()
-            r.u8(); r.u8(); r.u8(); r.u32(); r.u32(); r.u32(); r.u32()
+            r.uuid()
+            r.u8()
+            r.vec3()
+            r.vec3()
+            r.uuid()
+            r.u8()
+            r.u8()
+            r.u8()
+            r.u32()
+            r.u32()
+            r.u32()
+            r.u32()
             // InventoryData: itemId, folderId, creatorId, ownerId, groupId, masks(5*4), groupOwned(1), transactionId, type(1), invType(1)
             val rezzedItemId = r.uuid()
             val rezzedFolderId = r.uuid()
-            r.uuid(); r.uuid(); r.uuid()
-            r.u32(); r.u32(); r.u32(); r.u32(); r.u32()
+            r.uuid()
+            r.uuid()
+            r.uuid()
+            r.u32()
+            r.u32()
+            r.u32()
+            r.u32()
+            r.u32()
             r.u8()
             val rezzedTransactionId = r.uuid()
             val rezzedAssetType = r.u8()

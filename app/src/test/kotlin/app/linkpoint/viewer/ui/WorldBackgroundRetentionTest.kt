@@ -45,102 +45,93 @@ private class BackgroundRetentionSharedPreferences : SharedPreferences {
 
     override fun contains(key: String?): Boolean = store.containsKey(key)
 
-    override fun edit(): SharedPreferences.Editor =
-        object : SharedPreferences.Editor {
-            private val staged = LinkedHashMap<String, Any?>()
-            private val removals = HashSet<String>()
-            private var clearAll = false
+    override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+        private val staged = LinkedHashMap<String, Any?>()
+        private val removals = HashSet<String>()
+        private var clearAll = false
 
-            override fun putString(
-                key: String,
-                value: String?,
-            ): SharedPreferences.Editor =
-                apply {
-                    if (value == null) {
-                        removals += key
-                    } else {
-                        removals -= key
-                        staged[key] = value
-                    }
-                }
-
-            override fun putStringSet(
-                key: String,
-                values: MutableSet<String>?,
-            ): SharedPreferences.Editor =
-                apply {
-                    if (values == null) {
-                        removals += key
-                    } else {
-                        removals -= key
-                        staged[key] = values.toSet()
-                    }
-                }
-
-            override fun putInt(
-                key: String,
-                value: Int,
-            ): SharedPreferences.Editor =
-                apply {
-                    removals -= key
-                    staged[key] = value
-                }
-
-            override fun putLong(
-                key: String,
-                value: Long,
-            ): SharedPreferences.Editor =
-                apply {
-                    removals -= key
-                    staged[key] = value
-                }
-
-            override fun putFloat(
-                key: String,
-                value: Float,
-            ): SharedPreferences.Editor =
-                apply {
-                    removals -= key
-                    staged[key] = value
-                }
-
-            override fun putBoolean(
-                key: String,
-                value: Boolean,
-            ): SharedPreferences.Editor =
-                apply {
-                    removals -= key
-                    staged[key] = value
-                }
-
-            override fun remove(key: String): SharedPreferences.Editor =
-                apply {
-                    staged.remove(key)
-                    removals += key
-                }
-
-            override fun clear(): SharedPreferences.Editor =
-                apply {
-                    clearAll = true
-                    staged.clear()
-                    removals.clear()
-                }
-
-            override fun commit(): Boolean {
-                flush()
-                return true
-            }
-
-            override fun apply() {
-                flush()
-            }
-
-            private fun flush() {
-                if (clearAll) store.clear()
-                for (k in removals) store.remove(k)
-                store.putAll(staged)
+        override fun putString(
+            key: String,
+            value: String?,
+        ): SharedPreferences.Editor = apply {
+            if (value == null) {
+                removals += key
+            } else {
+                removals -= key
+                staged[key] = value
             }
         }
+
+        override fun putStringSet(
+            key: String,
+            values: MutableSet<String>?,
+        ): SharedPreferences.Editor = apply {
+            if (values == null) {
+                removals += key
+            } else {
+                removals -= key
+                staged[key] = values.toSet()
+            }
+        }
+
+        override fun putInt(
+            key: String,
+            value: Int,
+        ): SharedPreferences.Editor = apply {
+            removals -= key
+            staged[key] = value
+        }
+
+        override fun putLong(
+            key: String,
+            value: Long,
+        ): SharedPreferences.Editor = apply {
+            removals -= key
+            staged[key] = value
+        }
+
+        override fun putFloat(
+            key: String,
+            value: Float,
+        ): SharedPreferences.Editor = apply {
+            removals -= key
+            staged[key] = value
+        }
+
+        override fun putBoolean(
+            key: String,
+            value: Boolean,
+        ): SharedPreferences.Editor = apply {
+            removals -= key
+            staged[key] = value
+        }
+
+        override fun remove(key: String): SharedPreferences.Editor = apply {
+            staged.remove(key)
+            removals += key
+        }
+
+        override fun clear(): SharedPreferences.Editor = apply {
+            clearAll = true
+            staged.clear()
+            removals.clear()
+        }
+
+        override fun commit(): Boolean {
+            flush()
+            return true
+        }
+
+        override fun apply() {
+            flush()
+        }
+
+        private fun flush() {
+            if (clearAll) store.clear()
+            for (k in removals) store.remove(k)
+            store.putAll(staged)
+        }
+    }
 
     override fun registerOnSharedPreferenceChangeListener(
         listener: SharedPreferences.OnSharedPreferenceChangeListener?,

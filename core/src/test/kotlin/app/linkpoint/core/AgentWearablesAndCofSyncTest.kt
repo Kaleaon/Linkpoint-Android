@@ -13,8 +13,6 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +25,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class AgentWearablesAndCofSyncTest {
 
@@ -93,8 +93,7 @@ class AgentWearablesAndCofSyncTest {
         cofItemsProvider: ((Int) -> List<Map<String, Any>>)? = null,
     ): Http = object : Http {
         private var cofFetchCount = 0
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-            request("GET", url, null, null, headers, timeoutMs)
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs)
 
         override suspend fun post(
             url: String,
@@ -123,6 +122,7 @@ class AgentWearablesAndCofSyncTest {
                     }
                     HttpResponse(200, Llsd.toXml(caps).toByteArray())
                 }
+
                 url == "http://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
@@ -159,6 +159,7 @@ class AgentWearablesAndCofSyncTest {
                                 "asset_id" to attachObjAssetId,
                             ),
                         )
+
                         cofId -> {
                             cofFetchCount++
                             cofItemsProvider?.invoke(cofFetchCount) ?: listOf(
@@ -174,6 +175,7 @@ class AgentWearablesAndCofSyncTest {
                                 ),
                             )
                         }
+
                         else -> emptyList()
                     }
                     val resp = mapOf(
@@ -187,13 +189,16 @@ class AgentWearablesAndCofSyncTest {
                     )
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
+
                 url.startsWith("http://sim.test/ais/category/") && method == "POST" -> {
                     val createdLinkId = UUID.randomUUID().toString()
                     HttpResponse(200, """{"_embedded":{"links":[{"item_id":"$createdLinkId"}]}}""".toByteArray())
                 }
+
                 url.startsWith("http://sim.test/ais/item/") && method == "DELETE" -> {
                     HttpResponse(200, ByteArray(0))
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }

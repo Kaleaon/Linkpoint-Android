@@ -15,13 +15,13 @@ import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.panelHeaderColors
-import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 /**
  * Exhaustive JVM verification of Linkpoint's orthogonal theming & layout pack matrix:
@@ -48,7 +48,12 @@ class ThemeAndLayoutTest {
     )
 
     private val originalLayoutKeys = setOf(
-        "polished", "terminal", "lcars", "metro", "rule_rail", "press",
+        "polished",
+        "terminal",
+        "lcars",
+        "metro",
+        "rule_rail",
+        "press",
     )
 
     @Test
@@ -149,8 +154,14 @@ class ThemeAndLayoutTest {
             "All 8 linkpoint-design canonical non-original layout packs must be present",
             layoutKeys.containsAll(
                 setOf(
-                    "pipboy", "stargate", "liquid_glass", "m3_expressive",
-                    "swiss", "brutalist", "skeuomorph", "cyberpunk",
+                    "pipboy",
+                    "stargate",
+                    "liquid_glass",
+                    "m3_expressive",
+                    "swiss",
+                    "brutalist",
+                    "skeuomorph",
+                    "cyberpunk",
                 ),
             ),
         )

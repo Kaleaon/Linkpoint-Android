@@ -65,11 +65,10 @@ class UdpInventoryDataSource(
     fun copyFolder(
         folderId: String,
         targetFolderId: String,
-    ): String =
-        throw AisCapabilityUnavailableException(
-            501,
-            "Cannot copy inventory folder $folderId to $targetFolderId over UDP; UDP only supports moving folders.",
-        )
+    ): String = throw AisCapabilityUnavailableException(
+        501,
+        "Cannot copy inventory folder $folderId to $targetFolderId over UDP; UDP only supports moving folders.",
+    )
 
     fun moveFolder(
         folderId: String,
@@ -212,10 +211,9 @@ class UdpInventoryDataSource(
         }
     }
 
-    private fun parseUuid(raw: String): UUID =
-        try {
-            UUID.fromString(raw)
-        } catch (e: IllegalArgumentException) {
-            throw IllegalArgumentException("Invalid inventory UUID: $raw", e)
-        }
+    private fun parseUuid(raw: String): UUID = try {
+        UUID.fromString(raw)
+    } catch (e: IllegalArgumentException) {
+        throw IllegalArgumentException("Invalid inventory UUID: $raw", e)
+    }
 }

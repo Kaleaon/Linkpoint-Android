@@ -13,10 +13,10 @@ import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.PresenceAutoReplyPolicy
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
-import java.util.UUID
-import kotlin.random.Random
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.UUID
+import kotlin.random.Random
 
 class PresenceAndAoTest {
 

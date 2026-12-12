@@ -1,14 +1,14 @@
 package app.linkpoint.viewer.data
 
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
-import android.content.Context
-import android.content.SharedPreferences
-import androidx.core.content.edit
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import app.linkpoint.core.tools.RlvaEngine
@@ -25,10 +25,12 @@ class Prefs(private val sp: SharedPreferences) {
     var layoutKey: String
         get() = sp.getString("layout", "polished") ?: "polished"
         set(v) = sp.edit { putString("layout", v) }
+
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     var crtEffectsEnabled: Boolean
         get() = sp.getBoolean("crt_effects_enabled", true)
         set(v) = sp.edit { putBoolean("crt_effects_enabled", v) }
+
     /** Optional Liquid Glass AGSL refractive shader, frosted blur, and wave atmosphere effects. */
     var glassEffectsEnabled: Boolean
         get() = sp.getBoolean("glass_effects_enabled", true)
@@ -150,12 +152,11 @@ class Prefs(private val sp: SharedPreferences) {
             )
         }
 
-    fun loadVoiceProcessingSettings(): app.linkpoint.core.voice.VoiceProcessingSettings =
-        app.linkpoint.core.voice.VoiceProcessingSettings(
-            echoCancellation = voiceEchoCancellation,
-            automaticGainControl = voiceAutomaticGainControl,
-            noiseSuppressionLevel = voiceNoiseSuppressionLevel,
-        )
+    fun loadVoiceProcessingSettings(): app.linkpoint.core.voice.VoiceProcessingSettings = app.linkpoint.core.voice.VoiceProcessingSettings(
+        echoCancellation = voiceEchoCancellation,
+        automaticGainControl = voiceAutomaticGainControl,
+        noiseSuppressionLevel = voiceNoiseSuppressionLevel,
+    )
 
     fun saveVoiceProcessingSettings(settings: app.linkpoint.core.voice.VoiceProcessingSettings) {
         val clampedNs = settings.noiseSuppressionLevel.coerceIn(
@@ -230,8 +231,7 @@ class Prefs(private val sp: SharedPreferences) {
      * been shown that grid's ToS on the login screen and explicitly accepted it. Login may
      * assert `agree_to_tos` for a grid only while this is set for that grid.
      */
-    fun tosAccepted(gridKey: String): Boolean =
-        gridKey.isNotBlank() && sp.getBoolean("tos_accepted_$gridKey", false)
+    fun tosAccepted(gridKey: String): Boolean = gridKey.isNotBlank() && sp.getBoolean("tos_accepted_$gridKey", false)
 
     fun setTosAccepted(gridKey: String, accepted: Boolean) {
         if (gridKey.isBlank()) return
@@ -400,16 +400,15 @@ class Prefs(private val sp: SharedPreferences) {
         sp.edit { putString("lovense_trusted_owners", encoded) }
     }
 
-    fun loadLovenseConfig(): app.linkpoint.core.tools.LovenseConfig =
-        app.linkpoint.core.tools.LovenseConfig(
-            enabled = lovenseEnabled,
-            host = lovenseHost,
-            httpPort = lovenseHttpPort,
-            httpsPort = lovenseHttpsPort,
-            useHttps = lovenseUseHttps,
-            intensityCap = lovenseIntensityCap,
-            trustedOwners = loadLovenseTrustedOwners(),
-        ).normalized()
+    fun loadLovenseConfig(): app.linkpoint.core.tools.LovenseConfig = app.linkpoint.core.tools.LovenseConfig(
+        enabled = lovenseEnabled,
+        host = lovenseHost,
+        httpPort = lovenseHttpPort,
+        httpsPort = lovenseHttpsPort,
+        useHttps = lovenseUseHttps,
+        intensityCap = lovenseIntensityCap,
+        trustedOwners = loadLovenseTrustedOwners(),
+    ).normalized()
 
     /** Configurable GPU texture VRAM budget in megabytes (64..1024 MB, default 256 MB). */
     var vramBudgetMb: Int
@@ -507,8 +506,7 @@ class Prefs(private val sp: SharedPreferences) {
         set(v) = sp.edit { putBoolean("predictive_texture_preloading", v) }
 
     /** User-saved named Second Life–style graphics presets (JSON). */
-    fun loadSavedGraphicsPresets(): List<app.linkpoint.viewer.world.SavedGraphicsPreset> =
-        app.linkpoint.viewer.world.SavedGraphicsPresetCodec.decode(sp.getString("saved_graphics_presets_v1", null))
+    fun loadSavedGraphicsPresets(): List<app.linkpoint.viewer.world.SavedGraphicsPreset> = app.linkpoint.viewer.world.SavedGraphicsPresetCodec.decode(sp.getString("saved_graphics_presets_v1", null))
 
     fun saveSavedGraphicsPresets(presets: List<app.linkpoint.viewer.world.SavedGraphicsPreset>) {
         sp.edit {
@@ -530,8 +528,7 @@ class Prefs(private val sp: SharedPreferences) {
     }
 
     /** Per-resident JellyDoll / Always-Render overrides (versioned LRU JSON, bounded to 500 entries). */
-    fun loadAvatarOverrides(): Map<UUID, app.linkpoint.core.scene.AvatarRenderOverride> =
-        AvatarOverrideCodec.decode(sp.getString("avatar_overrides_v1", null))
+    fun loadAvatarOverrides(): Map<UUID, app.linkpoint.core.scene.AvatarRenderOverride> = AvatarOverrideCodec.decode(sp.getString("avatar_overrides_v1", null))
 
     fun saveAvatarOverrides(overrides: Map<UUID, app.linkpoint.core.scene.AvatarRenderOverride>) {
         sp.edit {
@@ -732,8 +729,7 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("cache_location_external", false)
         set(v) = sp.edit { putBoolean("cache_location_external", v) }
 
-    fun isCacheBucketEnabled(bucket: CacheBucket): Boolean =
-        sp.getBoolean("cache_bucket_${bucket.dirName}", true)
+    fun isCacheBucketEnabled(bucket: CacheBucket): Boolean = sp.getBoolean("cache_bucket_${bucket.dirName}", true)
 
     fun setCacheBucketEnabled(bucket: CacheBucket, enabled: Boolean) {
         sp.edit { putBoolean("cache_bucket_${bucket.dirName}", enabled) }
@@ -871,8 +867,7 @@ class Prefs(private val sp: SharedPreferences) {
         set(v) = sp.edit { putBoolean("aurora_progressive_avatar_streaming", v) }
 
     /** Saved quick hover-height offset in meters (`-0.50..+0.50`) per avatar UUID. */
-    fun avatarHoverHeight(avatarId: UUID): Float =
-        sp.getFloat("avatar_hover_z_$avatarId", 0f).coerceIn(-0.5f, 0.5f)
+    fun avatarHoverHeight(avatarId: UUID): Float = sp.getFloat("avatar_hover_z_$avatarId", 0f).coerceIn(-0.5f, 0.5f)
 
     fun setAvatarHoverHeight(avatarId: UUID, zMeters: Float) {
         sp.edit { putFloat("avatar_hover_z_$avatarId", zMeters.coerceIn(-0.5f, 0.5f)) }
@@ -939,8 +934,7 @@ class Prefs(private val sp: SharedPreferences) {
     }
 
     /** Saved account metadata list for Linkpoint's one-tap Alt Switcher (passwords stay in SecretStore). */
-    fun loadSavedAccounts(): List<SavedAccountProfile> =
-        SavedAccountCodec.decode(sp.getString("saved_account_profiles", null))
+    fun loadSavedAccounts(): List<SavedAccountProfile> = SavedAccountCodec.decode(sp.getString("saved_account_profiles", null))
 
     fun upsertSavedAccount(profile: SavedAccountProfile): List<SavedAccountProfile> {
         val id = profile.normalizedIdentity()
@@ -1074,15 +1068,13 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getString("phototools_saved_look_presets_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("phototools_saved_look_presets_json", v) }
 
-    fun loadCinematicLook(): app.linkpoint.core.scene.CinematicLookSettings =
-        app.linkpoint.core.scene.CinematicLookCodec.decodeSettings(cinematicLookJson)
+    fun loadCinematicLook(): app.linkpoint.core.scene.CinematicLookSettings = app.linkpoint.core.scene.CinematicLookCodec.decodeSettings(cinematicLookJson)
 
     fun saveCinematicLook(settings: app.linkpoint.core.scene.CinematicLookSettings) {
         cinematicLookJson = app.linkpoint.core.scene.CinematicLookCodec.encodeSettings(settings)
     }
 
-    fun loadSavedLookPresets(): List<app.linkpoint.core.scene.SavedLookPreset> =
-        app.linkpoint.core.scene.CinematicLookCodec.decodePresets(savedLookPresetsJson)
+    fun loadSavedLookPresets(): List<app.linkpoint.core.scene.SavedLookPreset> = app.linkpoint.core.scene.CinematicLookCodec.decodePresets(savedLookPresetsJson)
 
     fun saveSavedLookPresets(presets: List<app.linkpoint.core.scene.SavedLookPreset>) {
         savedLookPresetsJson = app.linkpoint.core.scene.CinematicLookCodec.encodePresets(presets)
@@ -1148,4 +1140,3 @@ internal fun migrateLegacyNotificationPrefs(
     writeAll(updates)
     return true
 }
-

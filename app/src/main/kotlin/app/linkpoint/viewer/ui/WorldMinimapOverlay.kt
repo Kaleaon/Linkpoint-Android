@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
@@ -48,6 +45,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +66,7 @@ import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
@@ -120,10 +119,9 @@ internal object MinimapAccessibility {
         return "$orientation$waypointText"
     }
 
-    fun findNearestPip(pips: List<MiniMapAvatarPip>, selfPos: Vec3): MiniMapAvatarPip? =
-        pips.minByOrNull { pip ->
-            hypot((pip.x - selfPos.x).toDouble(), (pip.y - selfPos.y).toDouble())
-        }
+    fun findNearestPip(pips: List<MiniMapAvatarPip>, selfPos: Vec3): MiniMapAvatarPip? = pips.minByOrNull { pip ->
+        hypot((pip.x - selfPos.x).toDouble(), (pip.y - selfPos.y).toDouble())
+    }
 
     fun buildMinimapCanvasSemantics(
         description: String,
@@ -184,6 +182,7 @@ internal object MinimapAccessibility {
                 if (isShiftPressed) onTeleport() else onWalk()
                 true
             }
+
             else -> false
         }
     }
@@ -436,6 +435,7 @@ fun WorldMinimapOverlay(
                         val pt = Offset(u * w, v * h)
                         when (pip.altitude) {
                             AltitudeRelation.LEVEL -> drawCircle(cs.secondary, radius = 4f, center = pt)
+
                             AltitudeRelation.ABOVE -> {
                                 val tri = Path().apply {
                                     moveTo(pt.x, pt.y - 5f)
@@ -445,6 +445,7 @@ fun WorldMinimapOverlay(
                                 }
                                 drawPath(tri, color = cs.secondary)
                             }
+
                             AltitudeRelation.BELOW -> {
                                 val tri = Path().apply {
                                     moveTo(pt.x, pt.y + 5f)

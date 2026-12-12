@@ -60,24 +60,22 @@ internal data class WorldHudOverlayState(
             hasSelectedPick ||
             activeTool != ActiveWorldTool.NONE
 
-    fun openTool(tool: ActiveWorldTool): WorldHudOverlayState =
-        if (tool == ActiveWorldTool.NONE) {
-            copy(activeTool = ActiveWorldTool.NONE)
-        } else {
-            copy(
-                activeTool = tool,
-                hasSelectedPick = false,
-                camControlsExpanded = false,
-                showHoverPopover = false,
-            )
-        }
+    fun openTool(tool: ActiveWorldTool): WorldHudOverlayState = if (tool == ActiveWorldTool.NONE) {
+        copy(activeTool = ActiveWorldTool.NONE)
+    } else {
+        copy(
+            activeTool = tool,
+            hasSelectedPick = false,
+            camControlsExpanded = false,
+            showHoverPopover = false,
+        )
+    }
 
-    fun toggleTool(tool: ActiveWorldTool): WorldHudOverlayState =
-        if (activeTool == tool) {
-            copy(activeTool = ActiveWorldTool.NONE)
-        } else {
-            openTool(tool)
-        }
+    fun toggleTool(tool: ActiveWorldTool): WorldHudOverlayState = if (activeTool == tool) {
+        copy(activeTool = ActiveWorldTool.NONE)
+    } else {
+        openTool(tool)
+    }
 
     fun openPick(): WorldHudOverlayState = copy(
         hasSelectedPick = true,
@@ -88,22 +86,20 @@ internal data class WorldHudOverlayState(
 
     fun dismissPick(): WorldHudOverlayState = copy(hasSelectedPick = false)
 
-    fun setCameraControlsExpanded(expanded: Boolean): WorldHudOverlayState =
-        if (expanded) {
-            copy(
-                camControlsExpanded = true,
-                activeTool = ActiveWorldTool.NONE,
-                hasSelectedPick = false,
-            )
-        } else {
-            copy(
-                camControlsExpanded = false,
-                showHoverPopover = false,
-            )
-        }
+    fun setCameraControlsExpanded(expanded: Boolean): WorldHudOverlayState = if (expanded) {
+        copy(
+            camControlsExpanded = true,
+            activeTool = ActiveWorldTool.NONE,
+            hasSelectedPick = false,
+        )
+    } else {
+        copy(
+            camControlsExpanded = false,
+            showHoverPopover = false,
+        )
+    }
 
-    fun setHoverPopoverVisible(visible: Boolean): WorldHudOverlayState =
-        copy(showHoverPopover = visible)
+    fun setHoverPopoverVisible(visible: Boolean): WorldHudOverlayState = copy(showHoverPopover = visible)
 
     fun dismissTopOverlayOnBack(): WorldHudOverlayState = when {
         diagnosticPickMode -> copy(diagnosticPickMode = false)
@@ -174,6 +170,7 @@ object WorldHudSlotLayout {
             camFlyHorizontalAlignment = Alignment.End,
             autoHideWhenIdle = false,
         )
+
         ThumbstickPlacement.RIGHT -> WorldHudBottomSlots(
             movementPadAlignment = Alignment.BottomEnd,
             movementPadHorizontalAlignment = Alignment.End,
@@ -181,6 +178,7 @@ object WorldHudSlotLayout {
             camFlyHorizontalAlignment = Alignment.Start,
             autoHideWhenIdle = false,
         )
+
         ThumbstickPlacement.AUTO_HIDE -> WorldHudBottomSlots(
             movementPadAlignment = Alignment.BottomStart,
             movementPadHorizontalAlignment = Alignment.Start,

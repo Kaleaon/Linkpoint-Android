@@ -1,12 +1,6 @@
 package app.linkpoint.core.net
 
 import app.linkpoint.core.cache.DiskByteCache
-import java.io.IOException
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -15,18 +9,21 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun <T> Deferred<Result<T>>.completedValueOrNull(): T? =
-    if (isCompleted && !isCancelled) getCompleted().getOrNull() else null
+internal fun <T> Deferred<Result<T>>.completedValueOrNull(): T? = if (isCompleted && !isCancelled) getCompleted().getOrNull() else null
 
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun <T> Deferred<Result<T>>.completedFailureOrNull(): Throwable? =
-    if (isCompleted && !isCancelled) getCompleted().exceptionOrNull() else null
+internal fun <T> Deferred<Result<T>>.completedFailureOrNull(): Throwable? = if (isCompleted && !isCancelled) getCompleted().exceptionOrNull() else null
 
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun <T> Deferred<Result<T>>.isCompletedSuccess(): Boolean =
-    isCompleted && !isCancelled && getCompleted().isSuccess
+internal fun <T> Deferred<Result<T>>.isCompletedSuccess(): Boolean = isCompleted && !isCancelled && getCompleted().isSuccess
 
 internal fun capabilityAssetUrl(capabilityUrl: String, queryParam: String, id: UUID): String {
     val sep = if (capabilityUrl.contains('?')) '&' else '?'

@@ -2,12 +2,12 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.Alignment
 import app.linkpoint.viewer.data.ThumbstickPlacement
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Unit and source-contract tests for the slot-managed World HUD architecture:

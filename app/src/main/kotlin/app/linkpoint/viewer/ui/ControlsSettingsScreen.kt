@@ -205,19 +205,19 @@ fun ControlsSettingsScreen(host: ViewerHost) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier =
-                Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 760.dp),
+            Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "controls_section_filter") {
                 Row(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -227,9 +227,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             onClick = { sectionFilter = tab },
                             label = { Text(tab.label) },
                             modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("controls_tab_${tab.name.lowercase()}"),
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("controls_tab_${tab.name.lowercase()}"),
                         )
                     }
                 }
@@ -239,18 +239,18 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 ThemedToolPanel(
                     title = "Hardware Input",
                     subtitle =
-                        if (gamepads.isEmpty()) {
-                            "Keyboard ready · No physical game controller connected"
-                        } else {
-                            "Connected: ${gamepads.joinToString(", ")}"
-                        },
+                    if (gamepads.isEmpty()) {
+                        "Keyboard ready · No physical game controller connected"
+                    } else {
+                        "Connected: ${gamepads.joinToString(", ")}"
+                    },
                     headerActions = {
                         IconButton(
                             onClick = { host.worldInput.refreshConnectedGamepads() },
                             modifier =
-                                Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("controls_refresh_gamepads"),
+                            Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("controls_refresh_gamepads"),
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = "Scan for controllers")
                         }
@@ -258,16 +258,16 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 ) {
                     Row(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .toggleable(
-                                    value = config.keyboardEnabled,
-                                    role = Role.Switch,
-                                    onValueChange = { host.updateInputConfig(config.copy(keyboardEnabled = it)) },
-                                ).semantics(mergeDescendants = true) {
-                                    stateDescription = if (config.keyboardEnabled) "On" else "Off"
-                                }.testTag("controls_keyboard_toggle"),
+                        Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .toggleable(
+                                value = config.keyboardEnabled,
+                                role = Role.Switch,
+                                onValueChange = { host.updateInputConfig(config.copy(keyboardEnabled = it)) },
+                            ).semantics(mergeDescendants = true) {
+                                stateDescription = if (config.keyboardEnabled) "On" else "Off"
+                            }.testTag("controls_keyboard_toggle"),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -299,16 +299,16 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 
                     Row(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .toggleable(
-                                    value = config.gamepadEnabled,
-                                    role = Role.Switch,
-                                    onValueChange = { host.updateInputConfig(config.copy(gamepadEnabled = it)) },
-                                ).semantics(mergeDescendants = true) {
-                                    stateDescription = if (config.gamepadEnabled) "On" else "Off"
-                                }.testTag("controls_gamepad_toggle"),
+                        Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .toggleable(
+                                value = config.gamepadEnabled,
+                                role = Role.Switch,
+                                onValueChange = { host.updateInputConfig(config.copy(gamepadEnabled = it)) },
+                            ).semantics(mergeDescendants = true) {
+                                stateDescription = if (config.gamepadEnabled) "On" else "Off"
+                            }.testTag("controls_gamepad_toggle"),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -432,16 +432,16 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 
                         Row(
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .toggleable(
-                                        value = config.invertLookY,
-                                        role = Role.Switch,
-                                        onValueChange = { host.updateInputConfig(config.copy(invertLookY = it)) },
-                                    ).semantics(mergeDescendants = true) {
-                                        stateDescription = if (config.invertLookY) "On" else "Off"
-                                    }.testTag("controls_invert_y_toggle"),
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .toggleable(
+                                    value = config.invertLookY,
+                                    role = Role.Switch,
+                                    onValueChange = { host.updateInputConfig(config.copy(invertLookY = it)) },
+                                ).semantics(mergeDescendants = true) {
+                                    stateDescription = if (config.invertLookY) "On" else "Off"
+                                }.testTag("controls_invert_y_toggle"),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -457,16 +457,16 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 
                         Row(
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .toggleable(
-                                        value = config.invertLookX,
-                                        role = Role.Switch,
-                                        onValueChange = { host.updateInputConfig(config.copy(invertLookX = it)) },
-                                    ).semantics(mergeDescendants = true) {
-                                        stateDescription = if (config.invertLookX) "On" else "Off"
-                                    }.testTag("controls_invert_x_toggle"),
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .toggleable(
+                                    value = config.invertLookX,
+                                    role = Role.Switch,
+                                    onValueChange = { host.updateInputConfig(config.copy(invertLookX = it)) },
+                                ).semantics(mergeDescendants = true) {
+                                    stateDescription = if (config.invertLookX) "On" else "Off"
+                                }.testTag("controls_invert_x_toggle"),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -508,9 +508,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 }
                             },
                             modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("controls_reset_defaults_button"),
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("controls_reset_defaults_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -626,19 +626,19 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                     )
                                 },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .onFocusChanged { trackButtonFocus("bind_esc", it.isFocused) }
-                                        .testTag("controls_capture_bind_esc"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .onFocusChanged { trackButtonFocus("bind_esc", it.isFocused) }
+                                    .testTag("controls_capture_bind_esc"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) { Text(stringResource(R.string.settings_controls_settings_bind_esc)) }
                             ThemedButton(
                                 onClick = { applyCapturedKeyboardChord(activeCapture, KeyChord(KeyEvent.KEYCODE_TAB)) },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .onFocusChanged { trackButtonFocus("bind_tab", it.isFocused) }
-                                        .testTag("controls_capture_bind_tab"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .onFocusChanged { trackButtonFocus("bind_tab", it.isFocused) }
+                                    .testTag("controls_capture_bind_tab"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) { Text(stringResource(R.string.settings_controls_settings_bind_tab)) }
                         }
@@ -671,10 +671,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         captureTarget = null
                     },
                     modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .onFocusChanged { trackButtonFocus("clear", it.isFocused) }
-                            .testTag("controls_capture_clear"),
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .onFocusChanged { trackButtonFocus("clear", it.isFocused) }
+                        .testTag("controls_capture_clear"),
                     variant = ThemedButtonVariant.TEXT,
                 ) { Text(stringResource(R.string.settings_controls_settings_clear_binding)) }
             },
@@ -682,10 +682,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 ThemedButton(
                     onClick = { captureTarget = null },
                     modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .onFocusChanged { trackButtonFocus("cancel", it.isFocused) }
-                            .testTag("controls_capture_cancel"),
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .onFocusChanged { trackButtonFocus("cancel", it.isFocused) }
+                        .testTag("controls_capture_cancel"),
                     variant = ThemedButtonVariant.TEXT,
                 ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
@@ -739,9 +739,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         conflict = null
                     },
                     modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("controls_conflict_overwrite"),
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("controls_conflict_overwrite"),
                 ) { Text(stringResource(R.string.settings_controls_settings_overwrite)) }
             },
         )
@@ -796,18 +796,18 @@ private fun BindingRow(
                     active = primaryKey != null,
                     stateDescription = primaryState,
                     modifier =
-                        Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clearAndSetSemantics {
-                                contentDescription = "$primaryVisibleLabel, ${action.label} Primary Key"
-                                stateDescription = primaryState
-                                role = Role.Button
-                                onClick(label = "Rebind ${action.label} Primary Key") {
-                                    onEditPrimary()
-                                    true
-                                }
-                            }.testTag("bind_key_primary_${action.name.lowercase()}"),
+                    Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clearAndSetSemantics {
+                            contentDescription = "$primaryVisibleLabel, ${action.label} Primary Key"
+                            stateDescription = primaryState
+                            role = Role.Button
+                            onClick(label = "Rebind ${action.label} Primary Key") {
+                                onEditPrimary()
+                                true
+                            }
+                        }.testTag("bind_key_primary_${action.name.lowercase()}"),
                 )
                 ThemedHudChip(
                     label = secondaryVisibleLabel,
@@ -815,18 +815,18 @@ private fun BindingRow(
                     active = secondaryKey != null,
                     stateDescription = secondaryState,
                     modifier =
-                        Modifier
-                            .weight(0.85f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clearAndSetSemantics {
-                                contentDescription = "$secondaryVisibleLabel, ${action.label} Alternate Key"
-                                stateDescription = secondaryState
-                                role = Role.Button
-                                onClick(label = "Rebind ${action.label} Alternate Key") {
-                                    onEditSecondary()
-                                    true
-                                }
-                            }.testTag("bind_key_secondary_${action.name.lowercase()}"),
+                    Modifier
+                        .weight(0.85f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clearAndSetSemantics {
+                            contentDescription = "$secondaryVisibleLabel, ${action.label} Alternate Key"
+                            stateDescription = secondaryState
+                            role = Role.Button
+                            onClick(label = "Rebind ${action.label} Alternate Key") {
+                                onEditSecondary()
+                                true
+                            }
+                        }.testTag("bind_key_secondary_${action.name.lowercase()}"),
                 )
                 ThemedHudChip(
                     label = gamepadVisibleLabel,
@@ -836,18 +836,18 @@ private fun BindingRow(
                     stateDescription = gamepadState,
                     accent = cs.secondary,
                     modifier =
-                        Modifier
-                            .weight(0.95f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clearAndSetSemantics {
-                                contentDescription = "$gamepadVisibleLabel, ${action.label} Controller Button"
-                                stateDescription = gamepadState
-                                role = Role.Button
-                                onClick(label = "Rebind ${action.label} Controller Button") {
-                                    onEditGamepad()
-                                    true
-                                }
-                            }.testTag("bind_gamepad_${action.name.lowercase()}"),
+                    Modifier
+                        .weight(0.95f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clearAndSetSemantics {
+                            contentDescription = "$gamepadVisibleLabel, ${action.label} Controller Button"
+                            stateDescription = gamepadState
+                            role = Role.Button
+                            onClick(label = "Rebind ${action.label} Controller Button") {
+                                onEditGamepad()
+                                true
+                            }
+                        }.testTag("bind_gamepad_${action.name.lowercase()}"),
                 )
             }
         }

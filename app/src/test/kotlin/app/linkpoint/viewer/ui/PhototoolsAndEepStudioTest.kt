@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.ui
 
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Regression guards verifying that [WorldScreen] wires all Phototools snapshot/upload/EEP

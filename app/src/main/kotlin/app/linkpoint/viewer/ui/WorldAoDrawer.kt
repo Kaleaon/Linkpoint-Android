@@ -110,10 +110,10 @@ fun WorldAoDrawer(
     ) {
         Column(
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 430.dp)
-                    .verticalScroll(rememberScrollState()),
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 430.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ThemedSwitchRow(
@@ -128,9 +128,9 @@ fun WorldAoDrawer(
             ThemedSectionTitle("AO Sets")
             Row(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -155,9 +155,9 @@ fun WorldAoDrawer(
                     IconButton(
                         onClick = { showDeleteSetConfirm = true },
                         modifier =
-                            Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("ao_delete_set_button"),
+                        Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("ao_delete_set_button"),
                     ) {
                         Icon(
                             Icons.Filled.DeleteOutline,
@@ -217,9 +217,9 @@ fun WorldAoDrawer(
             ThemedSectionTitle("Animation Slots")
             Row(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (slot in AoSlot.entries) {
@@ -280,10 +280,10 @@ fun WorldAoDrawer(
                 ) {
                     Text(
                         text =
-                            stringResource(
-                                R.string.world_world_ao_no_animation_assigned_yet_tap,
-                                selectedSlot.label.lowercase(),
-                            ),
+                        stringResource(
+                            R.string.world_world_ao_no_animation_assigned_yet_tap,
+                            selectedSlot.label.lowercase(),
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.padding(12.dp),
@@ -296,20 +296,20 @@ fun WorldAoDrawer(
                         Surface(
                             shape = MaterialTheme.shapes.small,
                             color =
-                                if (isPlaying) {
-                                    cs.primaryContainer.copy(
-                                        alpha = 0.72f,
-                                    )
-                                } else {
-                                    cs.surfaceContainerHigh.copy(alpha = 0.65f)
-                                },
+                            if (isPlaying) {
+                                cs.primaryContainer.copy(
+                                    alpha = 0.72f,
+                                )
+                            } else {
+                                cs.surfaceContainerHigh.copy(alpha = 0.65f)
+                            },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
                                 modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -337,9 +337,9 @@ fun WorldAoDrawer(
                                 IconButton(
                                     onClick = { host.removeAnimationFromAo(selectedSlot, entry.assetId) },
                                     modifier =
-                                        Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("ao_remove_anim_${entry.assetId}"),
+                                    Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("ao_remove_anim_${entry.assetId}"),
                                 ) {
                                     Icon(
                                         Icons.Filled.Close,
@@ -380,10 +380,10 @@ fun WorldAoDrawer(
                     placeholder = { Text(stringResource(R.string.world_world_ao_e_g_formal_club_casual)) },
                     singleLine = true,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("ao_new_set_name_input"),
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("ao_new_set_name_input"),
                 )
             },
             confirmButton = {
@@ -428,10 +428,10 @@ fun WorldAoDrawer(
                         label = { Text(stringResource(R.string.world_world_ao_filter_animations)) },
                         singleLine = true,
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("ao_anim_picker_search"),
+                        Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("ao_anim_picker_search"),
                     )
                     if (loadingAnimFolder) {
                         Text(
@@ -474,10 +474,10 @@ fun WorldAoDrawer(
                     } else {
                         Column(
                             modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 280.dp)
-                                    .verticalScroll(rememberScrollState()),
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 280.dp)
+                                .verticalScroll(rememberScrollState()),
                         ) {
                             for (item in filtered.take(80)) {
                                 SafeListItem(
@@ -485,15 +485,15 @@ fun WorldAoDrawer(
                                         Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     },
                                     supportingContent =
-                                        item.description.takeIf { it.isNotBlank() }?.let { desc ->
-                                            { Text(desc, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                        },
+                                    item.description.takeIf { it.isNotBlank() }?.let { desc ->
+                                        { Text(desc, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    },
                                     modifier =
-                                        Modifier
-                                            .clickable(role = Role.Button) {
-                                                host.addAnimationToAo(selectedSlot, item)
-                                                showAnimPicker = false
-                                            },
+                                    Modifier
+                                        .clickable(role = Role.Button) {
+                                            host.addAnimationToAo(selectedSlot, item)
+                                            showAnimPicker = false
+                                        },
                                 )
                             }
                         }
@@ -541,9 +541,9 @@ fun AddAnimationToAoDialog(
                 )
                 Row(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (slot in AoSlot.entries) {

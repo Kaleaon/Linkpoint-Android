@@ -1,10 +1,10 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.model.WearableType
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Decoded skeletal & collision-volume shape morphs produced from Second Life's
@@ -246,34 +246,34 @@ object VisualParams {
     fun wireIndexForParamId(paramId: Int): Int = table.wireIndexById[paramId] ?: -1
 
     // Exact ID-sorted group="0" wire indices from official avatar_lad.xml.
-    const val IDX_HEIGHT = 25           // id=33
-    const val IDX_BODY_THICKNESS = 26   // id=34
-    const val IDX_SHOULDER_WIDTH = 28   // id=36
-    const val IDX_HIP_WIDTH = 29        // id=37
-    const val IDX_TORSO_LENGTH = 30     // id=38
-    const val IDX_MALE = 31             // id=80
-    const val IDX_BREAST_SIZE = 35      // id=105
-    const val IDX_BELLY_SIZE = 60       // id=157
-    const val IDX_BREAST_BUOYANCY = 80  // id=507
-    const val IDX_FOOT_SIZE = 84        // id=515
-    const val IDX_BODY_FAT = 100        // id=637
-    const val IDX_EGG_HEAD = 102        // id=646
-    const val IDX_HAND_SIZE = 116       // id=675
-    const val IDX_LOVE_HANDLES = 117    // id=676
-    const val IDX_HEAD_SIZE = 119       // id=682
-    const val IDX_NECK_THICKNESS = 120  // id=683
+    const val IDX_HEIGHT = 25 // id=33
+    const val IDX_BODY_THICKNESS = 26 // id=34
+    const val IDX_SHOULDER_WIDTH = 28 // id=36
+    const val IDX_HIP_WIDTH = 29 // id=37
+    const val IDX_TORSO_LENGTH = 30 // id=38
+    const val IDX_MALE = 31 // id=80
+    const val IDX_BREAST_SIZE = 35 // id=105
+    const val IDX_BELLY_SIZE = 60 // id=157
+    const val IDX_BREAST_BUOYANCY = 80 // id=507
+    const val IDX_FOOT_SIZE = 84 // id=515
+    const val IDX_BODY_FAT = 100 // id=637
+    const val IDX_EGG_HEAD = 102 // id=646
+    const val IDX_HAND_SIZE = 116 // id=675
+    const val IDX_LOVE_HANDLES = 117 // id=676
+    const val IDX_HEAD_SIZE = 119 // id=682
+    const val IDX_NECK_THICKNESS = 120 // id=683
     const val IDX_BREAST_CLEAVAGE = 121 // id=684
-    const val IDX_PECTORALS = 122       // id=685
-    const val IDX_LEG_LENGTH = 124      // id=692
-    const val IDX_ARM_LENGTH = 125      // id=693
-    const val IDX_SADDLEBAGS = 144      // id=753
-    const val IDX_NECK_LENGTH = 147     // id=756
-    const val IDX_BUTT_SIZE = 164       // id=795
-    const val IDX_KNEE_ANGLE = 199      // id=841
-    const val IDX_HIP_LENGTH = 200      // id=842
+    const val IDX_PECTORALS = 122 // id=685
+    const val IDX_LEG_LENGTH = 124 // id=692
+    const val IDX_ARM_LENGTH = 125 // id=693
+    const val IDX_SADDLEBAGS = 144 // id=753
+    const val IDX_NECK_LENGTH = 147 // id=756
+    const val IDX_BUTT_SIZE = 164 // id=795
+    const val IDX_KNEE_ANGLE = 199 // id=841
+    const val IDX_HIP_LENGTH = 200 // id=842
     const val IDX_WAIST_HEIGHT = IDX_HIP_LENGTH // id=842 (Hip Length / Waist Height)
-    const val IDX_PACKAGE = 209         // id=879
-    const val IDX_HOVER = 248           // id=11001
+    const val IDX_PACKAGE = 209 // id=879
+    const val IDX_HOVER = 248 // id=11001
 
     private const val RESOURCE_PATH = "avatar/shape_params.json"
     private val JSON = Json { ignoreUnknownKeys = true }
@@ -452,16 +452,13 @@ object VisualParams {
     )
 
     /** Return all curated sliders for [wearableType]. */
-    fun slidersFor(wearableType: WearableType): List<ShapeSliderSpec> =
-        SLIDERS_BY_WEARABLE[wearableType].orEmpty()
+    fun slidersFor(wearableType: WearableType): List<ShapeSliderSpec> = SLIDERS_BY_WEARABLE[wearableType].orEmpty()
 
     /** Return all curated sliders for [wearableType], grouped by display category in declaration order. */
-    fun slidersByCategory(wearableType: WearableType): Map<String, List<ShapeSliderSpec>> =
-        slidersFor(wearableType).groupBy { it.category }
+    fun slidersByCategory(wearableType: WearableType): Map<String, List<ShapeSliderSpec>> = slidersFor(wearableType).groupBy { it.category }
 
     /** Return all editable texture entry slots for [wearableType]. */
-    fun textureSlotsFor(wearableType: WearableType): List<WearableTextureSlotSpec> =
-        TEXTURE_SLOTS_BY_WEARABLE[wearableType].orEmpty()
+    fun textureSlotsFor(wearableType: WearableType): List<WearableTextureSlotSpec> = TEXTURE_SLOTS_BY_WEARABLE[wearableType].orEmpty()
 
     /** Ordered shape editor categories (`Body`, `Torso`, `Legs`, `Head`, `Eyes`, `Ears`, `Nose`, `Mouth`, `Chin`). */
     val SHAPE_CATEGORIES: List<String> get() = table.categories
@@ -473,8 +470,7 @@ object VisualParams {
     val EDITABLE_SLIDERS: List<ShapeSliderSpec> get() = table.sliders
 
     /** Return all editable sliders belonging to [category]. */
-    fun slidersForCategory(category: String): List<ShapeSliderSpec> =
-        EDITABLE_SLIDERS.filter { it.category == category }
+    fun slidersForCategory(category: String): List<ShapeSliderSpec> = EDITABLE_SLIDERS.filter { it.category == category }
 
     /** Convert a normalized `0f..1f` slider position to its `avatar_lad.xml` float value. */
     fun normalizedToWearableFloat(spec: ShapeSliderSpec, normalized: Float): Float {
@@ -644,17 +640,20 @@ object VisualParams {
     }
 
     /** Extract a normalized `0f..1f` value for one slider from [visualParams]. */
-    fun readSlider(visualParams: ByteArray, spec: ShapeSliderSpec): Float =
-        if (spec.paramIndex in visualParams.indices) {
-            (visualParams[spec.paramIndex].toInt() and 0xFF) / 255f
-        } else {
-            spec.defaultNormalized
-        }
+    fun readSlider(visualParams: ByteArray, spec: ShapeSliderSpec): Float = if (spec.paramIndex in visualParams.indices) {
+        (visualParams[spec.paramIndex].toInt() and 0xFF) / 255f
+    } else {
+        spec.defaultNormalized
+    }
 
     /** Return a copy of [visualParams] with [spec] updated to [normalized] (`0f..1f`). */
     fun writeSlider(visualParams: ByteArray, spec: ShapeSliderSpec, normalized: Float): ByteArray {
-        val base = if (visualParams.size >= STANDARD_PARAM_COUNT) visualParams.copyOf() else defaultParams().also {
-            visualParams.copyInto(it, endIndex = minOf(visualParams.size, it.size))
+        val base = if (visualParams.size >= STANDARD_PARAM_COUNT) {
+            visualParams.copyOf()
+        } else {
+            defaultParams().also {
+                visualParams.copyInto(it, endIndex = minOf(visualParams.size, it.size))
+            }
         }
         base[spec.paramIndex] = (normalized.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
         return base
@@ -666,8 +665,7 @@ object VisualParams {
      */
     fun computeAvatarSize(visualParams: ByteArray): Vec3 {
         if (visualParams.isEmpty()) return Vec3(0.45f, 0.60f, 1.75f)
-        fun normalized(index: Int, defaultValue: Float): Float =
-            if (index in visualParams.indices) (visualParams[index].toInt() and 0xFF) / 255f else defaultValue
+        fun normalized(index: Int, defaultValue: Float): Float = if (index in visualParams.indices) (visualParams[index].toInt() and 0xFF) / 255f else defaultValue
         fun signed(index: Int, neutral: Float = 0.5f): Float = (normalized(index, neutral) - neutral) * 2f
 
         val heightNorm = normalized(IDX_HEIGHT, 0.50f)
@@ -709,17 +707,21 @@ object VisualParams {
         inputWeight <= d.min1 -> {
             if (d.min1 == d.max1 && d.min1 <= driverMin) d.drivenMax else d.drivenMin
         }
+
         inputWeight <= d.max1 -> {
             val span = d.max1 - d.min1
             val t = if (span > 1e-6f) (inputWeight - d.min1) / span else 1f
             d.drivenMin + t * (d.drivenMax - d.drivenMin)
         }
+
         inputWeight <= d.max2 -> d.drivenMax
+
         inputWeight <= d.min2 -> {
             val span = d.min2 - d.max2
             val t = if (span > 1e-6f) (inputWeight - d.max2) / span else 1f
             d.drivenMax + t * (d.drivenMin - d.drivenMax)
         }
+
         else -> {
             if (d.max2 >= driverMax) d.drivenMax else d.drivenMin
         }

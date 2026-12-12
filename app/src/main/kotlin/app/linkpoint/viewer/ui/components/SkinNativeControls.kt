@@ -801,6 +801,7 @@ fun SkinSlider(
                             .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), RoundedCornerShape(1.dp)),
                     )
                 }
+
                 NavChrome.TOP_PIVOT -> {
                     Box(
                         modifier = Modifier
@@ -808,6 +809,7 @@ fun SkinSlider(
                             .background(cs.onSurface, RectangleShape),
                     )
                 }
+
                 NavChrome.LCARS_SPLIT_FRAME -> {
                     Box(
                         modifier = Modifier
@@ -817,6 +819,7 @@ fun SkinSlider(
                             .border(1.5.dp, Color.Black, RoundedCornerShape(999.dp)),
                     )
                 }
+
                 NavChrome.STARGATE_COMMAND -> {
                     Box(
                         modifier = Modifier
@@ -826,6 +829,7 @@ fun SkinSlider(
                             .border(1.dp, cs.onPrimary.copy(alpha = 0.65f), ChamferedCornerShape(3.dp)),
                     )
                 }
+
                 NavChrome.WINAMP_CLASSIC -> {
                     // Beveled horizontal EQ fader knob with center grip line
                     Box(
@@ -843,6 +847,7 @@ fun SkinSlider(
                         )
                     }
                 }
+
                 NavChrome.WIN95_CLASSIC -> {
                     Box(
                         modifier = Modifier
@@ -851,6 +856,7 @@ fun SkinSlider(
                             .background(cs.surfaceContainer),
                     )
                 }
+
                 NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA, NavChrome.LIQUID_GLASS -> {
                     Box(
                         modifier = Modifier
@@ -864,6 +870,7 @@ fun SkinSlider(
                             .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape),
                     )
                 }
+
                 NavChrome.PSP_XMB -> {
                     Box(
                         modifier = Modifier
@@ -873,6 +880,7 @@ fun SkinSlider(
                             .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape),
                     )
                 }
+
                 NavChrome.LEFT_RAIL -> {
                     Box(
                         modifier = Modifier
@@ -882,6 +890,7 @@ fun SkinSlider(
                             .border(1.5.dp, resolved.controlThumbOn),
                     )
                 }
+
                 NavChrome.BOTTOM_EDITORIAL -> {
                     Box(
                         modifier = Modifier
@@ -891,6 +900,7 @@ fun SkinSlider(
                             .border(1.dp, cs.surface, RoundedCornerShape(2.dp)),
                     )
                 }
+
                 NavChrome.M3_EXPRESSIVE -> {
                     Box(
                         modifier = Modifier
@@ -900,6 +910,7 @@ fun SkinSlider(
                             .border(1.5.dp, cs.surface, RoundedCornerShape(999.dp)),
                     )
                 }
+
                 else -> {
                     Box(
                         modifier = Modifier
@@ -945,6 +956,7 @@ fun SkinSlider(
                             )
                         }
                     }
+
                     NavChrome.TOP_PIVOT -> {
                         val h = 6.dp.toPx()
                         drawRect(
@@ -964,6 +976,7 @@ fun SkinSlider(
                             style = Stroke(width = strokePx),
                         )
                     }
+
                     NavChrome.LCARS_SPLIT_FRAME -> {
                         // 10 discrete pill-shaped fader segments matching the approved Stitch LCARS design
                         val segments = 10
@@ -989,6 +1002,7 @@ fun SkinSlider(
                             )
                         }
                     }
+
                     NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
                         val h = 6.dp.toPx()
                         drawRect(
@@ -1008,6 +1022,7 @@ fun SkinSlider(
                             style = Stroke(width = strokePx),
                         )
                     }
+
                     NavChrome.PSP_XMB -> {
                         val h = 5.dp.toPx()
                         drawRect(
@@ -1027,6 +1042,7 @@ fun SkinSlider(
                             style = Stroke(width = strokePx),
                         )
                     }
+
                     else -> {
                         val h = 8.dp.toPx()
                         val r = CornerRadius(h / 2f, h / 2f)

@@ -1,9 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-
 import android.content.ClipData
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
@@ -60,6 +56,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
@@ -75,23 +72,25 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import coil3.compose.AsyncImage
-import kotlin.math.ceil
-import kotlin.math.floor
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedSwitch
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 internal object MapScreenAccessibility {
     const val CENTER_BADGE_LABEL = "YOU"
@@ -139,27 +138,24 @@ internal object MapScreenAccessibility {
     }
 
     /** Build a 64-bit Second Life / OpenSim region handle from grid coordinates ([gridX], [gridY]). */
-    fun regionHandleForGrid(gridX: Int, gridY: Int): Long =
-        MapTiles.regionHandle(gridX, gridY)
+    fun regionHandleForGrid(gridX: Int, gridY: Int): Long = MapTiles.regionHandle(gridX, gridY)
 
     /** Convert a live region search result [MapBlockInfo] to a selectable [MapTapResult.OnlineRegion]. */
-    fun searchResultToTarget(block: MapBlockInfo): MapTapResult.OnlineRegion =
-        MapTapResult.OnlineRegion(
-            gridX = block.x,
-            gridY = block.y,
-            localX = 128f,
-            localY = 128f,
-            regionName = block.name,
-            access = block.access,
-            regionHandle = MapTiles.regionHandle(block.x, block.y),
-        )
+    fun searchResultToTarget(block: MapBlockInfo): MapTapResult.OnlineRegion = MapTapResult.OnlineRegion(
+        gridX = block.x,
+        gridY = block.y,
+        localX = 128f,
+        localY = 128f,
+        regionName = block.name,
+        access = block.access,
+        regionHandle = MapTiles.regionHandle(block.x, block.y),
+    )
 
     /** Center [viewport] on [block] while preserving the resident's current zoom level. */
-    fun centerViewportOnBlock(viewport: WorldMapViewport, block: MapBlockInfo): WorldMapViewport =
-        viewport.copy(
-            centerGridX = (block.x + 0.5f).coerceIn(0f, 65535f),
-            centerGridY = (block.y + 0.5f).coerceIn(0f, 65535f),
-        )
+    fun centerViewportOnBlock(viewport: WorldMapViewport, block: MapBlockInfo): WorldMapViewport = viewport.copy(
+        centerGridX = (block.x + 0.5f).coerceIn(0f, 65535f),
+        centerGridY = (block.y + 0.5f).coerceIn(0f, 65535f),
+    )
 
     /** Format resident count label for search results (e.g. "1 resident", "18 residents"). */
     fun formatResidentCount(agents: Int): String {
@@ -168,8 +164,7 @@ internal object MapScreenAccessibility {
     }
 }
 
-internal fun Modifier.mapGridSummarySemantics(description: String): Modifier =
-    this.semantics(properties = MapScreenAccessibility.buildMapGridSemantics(description))
+internal fun Modifier.mapGridSummarySemantics(description: String): Modifier = this.semantics(properties = MapScreenAccessibility.buildMapGridSemantics(description))
 
 /** Visible region-grid bounds covered by the current [WorldMapViewport]. */
 internal data class GridBounds(val minX: Int, val maxX: Int, val minY: Int, val maxY: Int)
@@ -278,8 +273,11 @@ internal data class WorldMapViewport(
         val localX = ((worldX - gx) * 256f).coerceIn(1f, 254f)
         val localY = ((worldY - gy) * 256f).coerceIn(1f, 254f)
         val name = block?.name?.takeIf { it.isNotBlank() }
-            ?: if (isCurrent) currentRegionName?.takeIf { it.isNotBlank() } ?: "Region $gx, $gy"
-            else "Region $gx, $gy"
+            ?: if (isCurrent) {
+                currentRegionName?.takeIf { it.isNotBlank() } ?: "Region $gx, $gy"
+            } else {
+                "Region $gx, $gy"
+            }
         val access = block?.access ?: if (isCurrent) currentAccess else null
         return MapTapResult.OnlineRegion(
             gridX = gx,
@@ -304,8 +302,7 @@ internal data class WorldMapViewport(
 /** Bounded LRU cache for procedural or decoded map tile bitmaps. */
 internal class MapTileBitmapLruCache<V>(val maxEntries: Int = 64) {
     private val map = object : LinkedHashMap<String, V>(maxEntries + 1, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, V>?): Boolean =
-            size > maxEntries
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, V>?): Boolean = size > maxEntries
     }
 
     @Synchronized
@@ -536,6 +533,7 @@ fun MapScreen(host: ViewerHost) {
                                 val curZ = (host.session.agentPosition.value?.z ?: 30f).toInt()
                                 destination = "${hit.regionName}/${hit.localX.toInt()}/${hit.localY.toInt()}/$curZ"
                             }
+
                             is MapTapResult.OfflineWater -> {
                                 selectedTarget = null
                                 scope.launch {
@@ -627,7 +625,7 @@ fun MapScreen(host: ViewerHost) {
                                 ) {
                                     selectTileCoords(128f, 128f)
                                 }
-                                .testTag("map_tile_${gx}_${gy}"),
+                                .testTag("map_tile_${gx}_$gy"),
                         ) {
                             if (isOnline) {
                                 when {
@@ -639,6 +637,7 @@ fun MapScreen(host: ViewerHost) {
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                     }
+
                                     isCurrent && localTerrainTile != null -> {
                                         Image(
                                             bitmap = localTerrainTile,
@@ -647,6 +646,7 @@ fun MapScreen(host: ViewerHost) {
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                     }
+
                                     else -> {
                                         Box(
                                             modifier = Modifier
@@ -955,7 +955,9 @@ fun MapScreen(host: ViewerHost) {
                 } else {
                     val posText = if (agentPos != null) {
                         " (${agentPos!!.x.toInt()}, ${agentPos!!.y.toInt()}, ${agentPos!!.z.toInt()})"
-                    } else ""
+                    } else {
+                        ""
+                    }
                     "${r.name ?: "—"}$posText · ${MapTiles.ratingName(r.access)} · region ${r.gridX}, ${r.gridY}"
                 }
 

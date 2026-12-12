@@ -3,8 +3,6 @@ package app.linkpoint.core.voice
 import app.linkpoint.core.FakeHttp
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.HttpResponse
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +16,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class IncomingVoiceCallTest {
 
@@ -25,7 +25,9 @@ class IncomingVoiceCallTest {
         override var listener: VoiceDataChannelListener? = null
         override var isOpen: Boolean = true
         override fun send(text: String): Boolean = isOpen
-        override fun close() { isOpen = false }
+        override fun close() {
+            isOpen = false
+        }
     }
 
     private class FakePeer : VoicePeerConnection {
@@ -38,13 +40,14 @@ class IncomingVoiceCallTest {
         override suspend fun setLocalDescription(sdp: String) = Unit
         override suspend fun setRemoteDescription(sdp: String) = Unit
         override fun setMicrophoneEnabled(enabled: Boolean) = Unit
-        override fun close() { closed = true }
+        override fun close() {
+            closed = true
+        }
     }
 
     private class FakeEngine : VoiceEngine {
         val peers = CopyOnWriteArrayList<FakePeer>()
-        override fun createPeerConnection(iceServers: List<IceServerConfig>): VoicePeerConnection =
-            FakePeer().also { peers += it }
+        override fun createPeerConnection(iceServers: List<IceServerConfig>): VoicePeerConnection = FakePeer().also { peers += it }
     }
 
     private fun fakeVoiceHttp(): FakeHttp = FakeHttp { url, _ ->

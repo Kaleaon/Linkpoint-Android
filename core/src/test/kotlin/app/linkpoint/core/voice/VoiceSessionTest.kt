@@ -4,8 +4,6 @@ import app.linkpoint.core.FakeHttp
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.net.HttpResponse
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +14,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** The voice session state machine against a fake engine and fake caps — no network, no sockets. */
 class VoiceSessionTest {
@@ -24,6 +24,7 @@ class VoiceSessionTest {
         override var listener: VoiceDataChannelListener? = null
         override var isOpen: Boolean = false
         val sent = CopyOnWriteArrayList<String>()
+
         @Volatile var closed = false
         override fun send(text: String): Boolean {
             if (!isOpen) return false
@@ -50,8 +51,10 @@ class VoiceSessionTest {
         var updatedIceServers: List<IceServerConfig>? = null
         var micEnabled: Boolean? = null
         var micCaptureAttached: Boolean = true
+
         @Volatile var closed = false
         var restartIceCount = 0
+
         /** Hook fired inside createOffer, to gather ICE before the answer exists. */
         var duringOffer: (() -> Unit)? = null
 
@@ -169,11 +172,12 @@ class VoiceSessionTest {
         throw AssertionError("condition not met in ${timeoutMs}ms")
     }
 
-    private fun bodies(http: FakeHttp, url: String): List<Map<String, Any?>> =
-        http.requests.filter { it.first == url }.map { Llsd.parseXml(it.second).asLlsdMap()!! }
+    private fun bodies(http: FakeHttp, url: String): List<Map<String, Any?>> = http.requests.filter { it.first == url }.map { Llsd.parseXml(it.second).asLlsdMap()!! }
 
     @Test fun joinLocalConnectsInTheMandatoryOrder() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
 
@@ -205,11 +209,14 @@ class VoiceSessionTest {
         assertEquals(listOf("stun:server.example:3478"), peer.updatedIceServers!!.single().urls)
         // Grid STUN defaults configured the peer connection.
         assertEquals(3, engine.lastIceServers!!.size)
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun candidatesGatheredBeforeTheAnswerTrickleOnlyAfterProvisioning() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         engine.configure = { peer -> peer.duringOffer = { peer.iceCandidate("candidate:early") } }
         val s = session(http, engine, sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
@@ -221,11 +228,14 @@ class VoiceSessionTest {
         // Provisioning strictly precedes the first trickle.
         val urls = http.requests.map { it.first }
         assertTrue(urls.indexOf("https://sim/provision") < urls.indexOf("https://sim/signaling"))
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun gatheringCompletionSendsTheSentinelAlone() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         engine.peers.single().iceComplete()
@@ -233,11 +243,14 @@ class VoiceSessionTest {
             bodies(http, "https://sim/signaling").firstOrNull { it["candidate"].asLlsdMap()?.get("completed") == true }
         }
         assertFalse(sentinel.containsKey("candidates"))
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun joinFrameFollowsChannelOpenAndPrimarySwapResends() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         val channel = engine.peers.single().channel
@@ -245,11 +258,14 @@ class VoiceSessionTest {
         eventually { channel.sent.firstOrNull { it == "{\"j\":{\"p\":true}}" } }
         s.setPrimary(false)
         eventually { channel.sent.firstOrNull { it == "{\"j\":{\"p\":false}}" } }
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun inboundFramesDriveTheParticipantList() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         val channel = engine.peers.single().channel
@@ -264,11 +280,14 @@ class VoiceSessionTest {
         eventually { s.participants.value[peerId]?.takeIf { it.muted } }
         channel.incoming("{\"$peerId\":{\"l\":true}}")
         eventually { if (s.participants.value.isEmpty()) Unit else null }
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun spatialUpdatesFlowOnTheTicker() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         val channel = engine.peers.single().channel
@@ -277,11 +296,14 @@ class VoiceSessionTest {
         val heading = SlData.Heading(0, 0, 0, 100)
         s.updateSpatial(pos, heading, pos, heading)
         eventually { channel.sent.firstOrNull { it.startsWith("{\"sp\":") } }
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun leaveSendsLogoutAndIsIdempotent() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         val peer = engine.peers.single()
@@ -301,7 +323,9 @@ class VoiceSessionTest {
     }
 
     @Test fun provisionFailureFailsTheSessionAndClosesThePeer() = runBlocking {
-        val http = http(provisionStatus = 500); val engine = FakeEngine(); val sc = scope()
+        val http = http(provisionStatus = 500)
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         try {
             s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
@@ -318,7 +342,9 @@ class VoiceSessionTest {
     @Test fun parcelVoiceDisabledFailsBeforeAnyEngineWork() = runBlocking {
         val disabled = parcelReply.toMutableMap()
         disabled["voice_credentials"] = mapOf("channel_uri" to "", "channel_credentials" to "", "voice_server_type" to "webrtc")
-        val http = http(parcel = disabled); val engine = FakeEngine(); val sc = scope()
+        val http = http(parcel = disabled)
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         try {
             s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
@@ -333,7 +359,9 @@ class VoiceSessionTest {
     @Test fun aVivoxParcelRefusesTheJoin() = runBlocking {
         val vivox = parcelReply.toMutableMap()
         vivox["voice_credentials"] = mapOf("channel_uri" to "sip:channel", "channel_credentials" to "cred", "voice_server_type" to "vivox")
-        val http = http(parcel = vivox); val engine = FakeEngine(); val sc = scope()
+        val http = http(parcel = vivox)
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         try {
             s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
@@ -346,7 +374,9 @@ class VoiceSessionTest {
     }
 
     @Test fun theGateRefusesBeforeAnythingIsTouched() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         try {
             s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.Unavailable("vivox region"))
@@ -361,7 +391,9 @@ class VoiceSessionTest {
     }
 
     @Test fun iceFailureTearsTheSessionDownWithALogout() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         engine.peers.single().iceFailed()
@@ -373,7 +405,9 @@ class VoiceSessionTest {
     }
 
     @Test fun multiagentProvisioningSkipsTheParcel() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         s.join(VoiceChannelSpec.Multiagent("chan-1", "cred-1"), primary = true, availability = VoiceAvailability.WebRtc)
         assertEquals(VoiceSessionState.CONNECTED, s.state.value)
@@ -382,16 +416,20 @@ class VoiceSessionTest {
         assertEquals("multiagent", provision["channel_type"])
         assertEquals("chan-1", provision["channel"])
         assertEquals("cred-1", provision["credentials"])
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun microphoneStateSetBeforeJoinIsAppliedToThePeer() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         s.setMicrophoneEnabled(false)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         assertEquals(false, engine.peers.single().micEnabled)
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun controllerRefusesWithoutAnEngineAndAppliesTheGate() = runBlocking {
@@ -440,20 +478,21 @@ class VoiceSessionTest {
         }
     }
 
-    private fun modSession(http: FakeHttp, engine: FakeEngine, sc: CoroutineScope, local: UUID? = null) =
-        VoiceChannelSession(
-            signaling = VoiceSignaling(http),
-            caps = { modCaps },
-            engine = engine,
-            parentScope = sc,
-            gridKey = { "agni" },
-            trickleFlushIntervalMs = 20,
-            spatialIntervalMs = 20,
-            localAgentId = local,
-        )
+    private fun modSession(http: FakeHttp, engine: FakeEngine, sc: CoroutineScope, local: UUID? = null) = VoiceChannelSession(
+        signaling = VoiceSignaling(http),
+        caps = { modCaps },
+        engine = engine,
+        parentScope = sc,
+        gridKey = { "agni" },
+        trickleFlushIntervalMs = 20,
+        spatialIntervalMs = 20,
+        localAgentId = local,
+    )
 
     @Test fun moderateVerbsPostTheFourOperands() = runBlocking {
-        val http = modHttp(); val engine = FakeEngine(); val sc = scope()
+        val http = modHttp()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = modSession(http, engine, sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         val target = UUID(21, 22)
@@ -467,26 +506,32 @@ class VoiceSessionTest {
         assertEquals(target, posts[1]["agent_id"])
         assertFalse(posts[2].containsKey("agent_id"))
         assertFalse(posts[3].containsKey("agent_id"))
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun moderateVerbsFalseWithoutTheCap() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc) // class caps: no moderation cap
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         assertFalse(s.moderateMute(UUID(1, 2)))
         assertFalse(s.moderateMuteAll())
         assertTrue(http.requests.none { it.first == "https://sim/moderate" })
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun selfModeratorMuteCutsMicAndEmitsEvent() = runBlocking {
-        val http = modHttp(); val engine = FakeEngine(); val sc = scope()
+        val http = modHttp()
+        val engine = FakeEngine()
+        val sc = scope()
         val self = UUID(31, 32)
         val s = modSession(http, engine, sc, local = self)
         val seen = CopyOnWriteArrayList<VoiceEvent>()
-        val collector = launch { s.events.collect { seen += it } }  // test scope, NOT sc: with sc the subscription races the emission and loses under suite load
-        yield()  // let the collector subscribe before any frame arrives: the events flow has replay=0
+        val collector = launch { s.events.collect { seen += it } } // test scope, NOT sc: with sc the subscription races the emission and loses under suite load
+        yield() // let the collector subscribe before any frame arrives: the events flow has replay=0
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         val channel = engine.peers.single().channel
         channel.open()
@@ -508,11 +553,14 @@ class VoiceSessionTest {
         delay(100)
         assertEquals(1, seen.count { it == VoiceEvent.SelfModeratorMuted(false) })
         collector.cancel()
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun moderatorMuteBeforeJoinIsAppliedOnJoin() = runBlocking {
-        val http = modHttp(); val engine = FakeEngine(); val sc = scope()
+        val http = modHttp()
+        val engine = FakeEngine()
+        val sc = scope()
         val peer = UUID(41, 42)
         val s = modSession(http, engine, sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
@@ -524,16 +572,19 @@ class VoiceSessionTest {
         channel.incoming("{\"$peer\":{\"j\":{\"p\":true}}}")
         val p = eventually { s.participants.value[peer]?.takeIf { it.muted } }
         assertTrue(p.muted)
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun selfMuteBeforeJoinFiresOnJoin() = runBlocking {
-        val http = modHttp(); val engine = FakeEngine(); val sc = scope()
+        val http = modHttp()
+        val engine = FakeEngine()
+        val sc = scope()
         val self = UUID(51, 52)
         val s = modSession(http, engine, sc, local = self)
         val seen = CopyOnWriteArrayList<VoiceEvent>()
-        val collector = launch { s.events.collect { seen += it } }  // test scope, NOT sc: with sc the subscription races the emission and loses under suite load
-        yield()  // let the collector subscribe before any frame arrives: the events flow has replay=0
+        val collector = launch { s.events.collect { seen += it } } // test scope, NOT sc: with sc the subscription races the emission and loses under suite load
+        yield() // let the collector subscribe before any frame arrives: the events flow has replay=0
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         val channel = engine.peers.single().channel
         channel.open()
@@ -546,16 +597,19 @@ class VoiceSessionTest {
         eventually(timeoutMs = 30_000) { seen.firstOrNull { it == VoiceEvent.SelfModeratorMuted(true) } }
         assertEquals(false, engine.peers.single().micEnabled)
         collector.cancel()
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun moderatorMuteOnMultiagentDoesNotCutMic() = runBlocking {
-        val http = modHttp(); val engine = FakeEngine(); val sc = scope()
+        val http = modHttp()
+        val engine = FakeEngine()
+        val sc = scope()
         val self = UUID(61, 62)
         val s = modSession(http, engine, sc, local = self)
         val seen = CopyOnWriteArrayList<VoiceEvent>()
-        val collector = launch { s.events.collect { seen += it } }  // test scope, NOT sc: with sc the subscription races the emission and loses under suite load
-        yield()  // let the collector subscribe before any frame arrives: the events flow has replay=0
+        val collector = launch { s.events.collect { seen += it } } // test scope, NOT sc: with sc the subscription races the emission and loses under suite load
+        yield() // let the collector subscribe before any frame arrives: the events flow has replay=0
         s.join(VoiceChannelSpec.Multiagent("chan-1", "cred-1"), primary = true, availability = VoiceAvailability.WebRtc)
         val channel = engine.peers.single().channel
         channel.open()
@@ -567,18 +621,22 @@ class VoiceSessionTest {
         assertEquals(true, engine.peers.single().micEnabled)
         assertTrue(seen.none { it is VoiceEvent.SelfModeratorMuted })
         collector.cancel()
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun voiceProcessingSettingsReachTheEngine() = runBlocking {
-        val http = modHttp(); val engine = FakeEngine(); val sc = scope()
+        val http = modHttp()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = modSession(http, engine, sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         assertEquals(listOf(VoiceProcessingSettings.DEFAULT), engine.appliedProcessing)
         val custom = VoiceProcessingSettings(echoCancellation = false, noiseSuppressionLevel = 1)
         s.applyVoiceProcessing(custom)
         assertEquals(listOf(VoiceProcessingSettings.DEFAULT, custom), engine.appliedProcessing)
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     // ---- WebRTC voice parity: TURN caching/retry, spatial frames, auto-rejoin, multiagent, reactive mute ----
@@ -637,7 +695,8 @@ class VoiceSessionTest {
         controller.joinLocal()
         assertEquals(2, engine.peers.size)
         assertEquals("turn:relay.secondlife.io:3478?transport=udp", engine.lastIceServers!!.single().urls.single())
-        controller.leave(); sc.cancel()
+        controller.leave()
+        sc.cancel()
     }
 
     @Test fun iceFailureWithoutCachedTurnRetriesOnceWithProvisionedServers() = runBlocking {
@@ -672,7 +731,8 @@ class VoiceSessionTest {
         eventually { if (controller.state.value == VoiceSessionState.FAILED) Unit else null }
         delay(100)
         assertEquals(2, engine.peers.size)
-        controller.leave(); sc.cancel()
+        controller.leave()
+        sc.cancel()
     }
 
     @Test fun spatialFramesSkipUnchangedAndEncodeRegionHandleAndHeadings() = runBlocking {
@@ -687,7 +747,9 @@ class VoiceSessionTest {
         val camEast = SlData.Heading.fromForward(1f, 0f, 0f)
         assertEquals(SlData.Heading(0, 0, 0, 100), camEast)
 
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
         val channel = engine.peers.single().channel
@@ -705,7 +767,8 @@ class VoiceSessionTest {
         val movedCam = SlData.GlobalPos.fromRegionHandle(handle, 130.0f, 64.25f, 24.0f)
         s.updateSpatial(globalPos, east, movedCam, north)
         eventually { if (channel.sent.count { it.startsWith("{\"sp\":") } > sentAfterFirst) Unit else null }
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun regionCrossingAutoRejoinsSpatialVoiceAndPreservesMultiagent() = runBlocking {
@@ -714,10 +777,15 @@ class VoiceSessionTest {
             when {
                 url == "https://sim/seedA" || url == "https://sim/seedB" ->
                     ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+
                 url == "https://sim/parcelvoice" -> ok(currentParcel)
+
                 url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+
                 url == "https://sim/provision" -> ok(answerReply)
+
                 url == "https://sim/signaling" -> ok(emptyMap())
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -753,7 +821,8 @@ class VoiceSessionTest {
         assertFalse(multiPeer.closed)
         assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
         assertEquals(3, engine.peers.size)
-        controller.leave(); sc.cancel()
+        controller.leave()
+        sc.cancel()
     }
 
     @Test fun parcelChangeSwitchesChannelAndDisabledParcelPausesWhileKeepingRejoinIntent() = runBlocking {
@@ -898,7 +967,9 @@ class VoiceSessionTest {
     }
 
     @Test fun multiagentSessionsSkipSpatialFrames() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         s.join(VoiceChannelSpec.Multiagent("chan-1", "cred-1"), primary = true, availability = VoiceAvailability.WebRtc)
         val channel = engine.peers.single().channel
@@ -910,11 +981,14 @@ class VoiceSessionTest {
         s.updateSpatial(pos, heading, pos, heading)
         delay(80)
         assertTrue(channel.sent.none { it.startsWith("{\"sp\":") })
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun controllerAppliesLiveVoiceProcessingUpdatesMidCall() = runBlocking {
-        val http = modHttp(); val engine = FakeEngine(); val sc = scope()
+        val http = modHttp()
+        val engine = FakeEngine()
+        val sc = scope()
         var currentSettings = VoiceProcessingSettings.DEFAULT
         val controller = VoiceController(http, sc) { modCaps }.apply {
             this.engine = engine
@@ -931,11 +1005,14 @@ class VoiceSessionTest {
         currentSettings = updated
         controller.applyVoiceProcessing(updated)
         assertEquals(listOf(VoiceProcessingSettings.DEFAULT, updated), engine.appliedProcessing)
-        controller.leave(); sc.cancel()
+        controller.leave()
+        sc.cancel()
     }
 
     @Test fun multiagentSessionSkipsSpatialFrames() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = session(http, engine, sc)
         s.join(VoiceChannelSpec.Multiagent("chan-1", "cred-1"), primary = true, availability = VoiceAvailability.WebRtc)
         val channel = engine.peers.single().channel
@@ -947,7 +1024,8 @@ class VoiceSessionTest {
         s.updateSpatial(pos, heading, pos, heading)
         delay(100)
         assertTrue(channel.sent.none { it.startsWith("{\"sp\":") })
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun listenOnlyGuardsUnmuteUntilMidCallRejoinAttachesMicrophone() = runBlocking {
@@ -980,7 +1058,8 @@ class VoiceSessionTest {
         assertFalse(controller.microphoneMuted.value)
         assertEquals(true, engine.peers[1].micEnabled)
 
-        controller.leave(); sc.cancel()
+        controller.leave()
+        sc.cancel()
     }
 
     @Test fun selfModeratorMutedFlowTracksStateAndLeavesMicMutedOnUnmute() = runBlocking {
@@ -1064,7 +1143,9 @@ class VoiceSessionTest {
     // ---- Handover ICE restart, bounded re-provision, and involuntary disconnect rejoin persistence ----
 
     @Test fun iceDisconnectedRestartsIceAndCancelsGraceTimerOnConnected() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = VoiceChannelSession(
             signaling = VoiceSignaling(http),
             caps = { caps },
@@ -1087,11 +1168,14 @@ class VoiceSessionTest {
         delay(350)
         assertEquals(VoiceSessionState.CONNECTED, s.state.value)
         assertFalse(peer.closed)
-        s.leave(); sc.cancel()
+        s.leave()
+        sc.cancel()
     }
 
     @Test fun iceDisconnectedPastGraceWindowFallsBackToFailureTeardown() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val s = VoiceChannelSession(
             signaling = VoiceSignaling(http),
             caps = { caps },
@@ -1114,7 +1198,9 @@ class VoiceSessionTest {
     }
 
     @Test fun networkHandoverRestartsIceAndResumesTrickleFlushing() = runBlocking {
-        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
         val controller = VoiceController(http, sc, capabilities = { caps }).apply {
             this.engine = engine
             gridKey = "agni"
@@ -1140,7 +1226,8 @@ class VoiceSessionTest {
             }
         }
         assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
-        controller.leave(); sc.cancel()
+        controller.leave()
+        sc.cancel()
     }
 
     @Test fun boundedIceReprovisionRetriesUpToThreeTimesAndStopsWhenOffline() = runBlocking {
@@ -1196,7 +1283,8 @@ class VoiceSessionTest {
         eventually { if (controller.state.value == VoiceSessionState.FAILED) Unit else null }
         delay(150)
         assertEquals(offlinePeerIdx + 1, engine.peers.size)
-        controller.leave(); sc.cancel()
+        controller.leave()
+        sc.cancel()
     }
 
     @Test fun involuntaryDisconnectPreservesSpatialAndMultiagentRejoinIntentWhileExplicitClearsIt() = runBlocking {

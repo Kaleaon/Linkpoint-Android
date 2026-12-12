@@ -193,12 +193,14 @@ fun UpdateSettingsRow(host: ViewerHost) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
             is UpdateUiState.UpToDate -> Text(
                 stringResource(R.string.shell_update_up_to_date, s.versionName),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_up_to_date"),
             )
+
             else -> Unit
         }
     }

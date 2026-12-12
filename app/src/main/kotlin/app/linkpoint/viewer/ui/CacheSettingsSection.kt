@@ -144,34 +144,29 @@ internal object CacheLimitInputCodec {
         return rounded.coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB)
     }
 
-    fun formatForInput(
-        mb: Int,
-        inGb: Boolean,
-    ): String =
-        if (!inGb) {
-            mb.toString()
+    fun formatForInput(mb: Int, inGb: Boolean): String = if (!inGb) {
+        mb.toString()
+    } else {
+        val gb = mb.toDouble() / 1024.0
+        if (mb % 1024 == 0) {
+            (mb / 1024).toString()
         } else {
-            val gb = mb.toDouble() / 1024.0
-            if (mb % 1024 == 0) {
-                (mb / 1024).toString()
-            } else {
-                String.format(Locale.US, "%.2f", gb).trimEnd('0').trimEnd('.')
-            }
+            String.format(Locale.US, "%.2f", gb).trimEnd('0').trimEnd('.')
         }
+    }
 }
 
 private fun bucketAccentColor(
     bucket: CacheBucket,
     cs: ColorScheme,
-): Color =
-    when (bucket) {
-        CacheBucket.SOUNDS -> cs.primary
-        CacheBucket.STREAMING -> cs.secondary
-        CacheBucket.TEXTURES -> cs.tertiary
-        CacheBucket.MESHES_ASSETS -> cs.primary.copy(alpha = 0.55f)
-        CacheBucket.GLTF_ASSETS -> cs.tertiary.copy(alpha = 0.72f)
-        CacheBucket.DOWNLOADS -> cs.secondary.copy(alpha = 0.55f)
-    }
+): Color = when (bucket) {
+    CacheBucket.SOUNDS -> cs.primary
+    CacheBucket.STREAMING -> cs.secondary
+    CacheBucket.TEXTURES -> cs.tertiary
+    CacheBucket.MESHES_ASSETS -> cs.primary.copy(alpha = 0.55f)
+    CacheBucket.GLTF_ASSETS -> cs.tertiary.copy(alpha = 0.72f)
+    CacheBucket.DOWNLOADS -> cs.secondary.copy(alpha = 0.55f)
+}
 
 @Composable
 private fun CacheStackedUsageChart(
@@ -186,30 +181,29 @@ private fun CacheStackedUsageChart(
         }
     val totalUsed = buckets.sumOf { it.bytesUsed.coerceAtLeast(0L) }
     val denom = maxOf(totalLimitBytes, totalUsed, 1L).toDouble()
-    val segments =
-        remember(buckets, denom, segmentColors, cs) {
-            buckets.mapNotNull { stat ->
-                if (stat.bytesUsed <= 0L) {
-                    null
-                } else {
-                    TrackSegment(
-                        fraction = (stat.bytesUsed.toDouble() / denom).toFloat(),
-                        color = segmentColors[stat.bucket] ?: cs.primary,
-                    )
-                }
+    val segments = remember(buckets, denom, segmentColors, cs) {
+        buckets.mapNotNull { stat ->
+            if (stat.bytesUsed <= 0L) {
+                null
+            } else {
+                TrackSegment(
+                    fraction = (stat.bytesUsed.toDouble() / denom).toFloat(),
+                    color = segmentColors[stat.bucket] ?: cs.primary,
+                )
             }
         }
+    }
 
     ThemedStackedTrack(
         segments = segments,
         modifier =
-            modifier
-                .semantics {
-                    contentDescription =
-                        "Cache storage breakdown chart showing ${AssetCacheManager.formatBytes(
-                            totalUsed,
-                        )} used of ${AssetCacheManager.formatBytes(totalLimitBytes)}"
-                }.testTag("settings_cache_stacked_chart"),
+        modifier
+            .semantics {
+                contentDescription =
+                    "Cache storage breakdown chart showing ${AssetCacheManager.formatBytes(
+                        totalUsed,
+                    )} used of ${AssetCacheManager.formatBytes(totalLimitBytes)}"
+            }.testTag("settings_cache_stacked_chart"),
         height = 16.dp,
         shape = MaterialTheme.shapes.small,
     )
@@ -273,20 +267,20 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
             ThemedToolPanel(
                 title = "Storage, Caches (Up to 100 GB) & Credentials",
                 subtitle =
-                    buildString {
+                buildString {
+                    append(
+                        "$activeGridLabel · ${AssetCacheManager.formatBytes(
+                            overview.totalBytesUsed,
+                        )} used of ${AssetCacheManager.formatMbBudget(sliderMb)}",
+                    )
+                    if (overview.cachedGridCount > 1 || overview.allGridsBytesUsed > overview.totalBytesUsed) {
                         append(
-                            "$activeGridLabel · ${AssetCacheManager.formatBytes(
-                                overview.totalBytesUsed,
-                            )} used of ${AssetCacheManager.formatMbBudget(sliderMb)}",
+                            " (${AssetCacheManager.formatBytes(
+                                overview.allGridsBytesUsed,
+                            )} across ${overview.cachedGridCount} grids)",
                         )
-                        if (overview.cachedGridCount > 1 || overview.allGridsBytesUsed > overview.totalBytesUsed) {
-                            append(
-                                " (${AssetCacheManager.formatBytes(
-                                    overview.allGridsBytesUsed,
-                                )} across ${overview.cachedGridCount} grids)",
-                            )
-                        }
-                    },
+                    }
+                },
                 accentColor = storageAccent,
                 headerActions = {
                     IconButton(
@@ -313,10 +307,10 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         ) {
                             Box(
                                 modifier =
-                                    Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(bucketAccentColor(stat.bucket, cs)),
+                                Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(bucketAccentColor(stat.bucket, cs)),
                             )
                             Text(
                                 text = "${stat.bucket.label}: ${AssetCacheManager.formatBytes(stat.bytesUsed)}",
@@ -392,10 +386,10 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             )
                         },
                         keyboardOptions =
-                            KeyboardOptions(
-                                keyboardType = KeyboardType.Decimal,
-                                imeAction = ImeAction.Done,
-                            ),
+                        KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Done,
+                        ),
                         keyboardActions = KeyboardActions(onDone = { applyTypedLimit() }),
                         modifier = Modifier.weight(1f).testTag("settings_cache_limit_input"),
                     )
@@ -431,9 +425,9 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 }
                 FlowRow(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
+                    Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -455,24 +449,24 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_cache_settings_store_caches_in_app_private),
                     summary =
-                        if (!host.hasExternalCacheDir) {
-                            "Unavailable on this device — using internal app cache"
-                        } else if (overview.externalLocation) {
-                            "App-private external cache (no storage permission required)"
-                        } else {
-                            "Internal app cache directory"
-                        },
+                    if (!host.hasExternalCacheDir) {
+                        "Unavailable on this device — using internal app cache"
+                    } else if (overview.externalLocation) {
+                        "App-private external cache (no storage permission required)"
+                    } else {
+                        "Internal app cache directory"
+                    },
                     checked = overview.externalLocation,
                     enabled = host.hasExternalCacheDir,
                     onCheckedChange = { pendingExternalLocation = it },
                     leadingContent = {
                         Icon(
                             imageVector =
-                                if (overview.externalLocation) {
-                                    Icons.Filled.SdStorage
-                                } else {
-                                    Icons.Filled.Storage
-                                },
+                            if (overview.externalLocation) {
+                                Icons.Filled.SdStorage
+                            } else {
+                                Icons.Filled.Storage
+                            },
                             contentDescription = null,
                             tint = cs.secondary,
                         )
@@ -486,11 +480,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     ThemedButton(
                         onClick = { confirmClearCurrentGrid = true },
                         modifier =
-                            Modifier
-                                .weight(
-                                    1f,
-                                ).defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_cache_clear_current_grid"),
+                        Modifier
+                            .weight(
+                                1f,
+                            ).defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_cache_clear_current_grid"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = null)
@@ -500,11 +494,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     ThemedButton(
                         onClick = { confirmClearAllGrids = true },
                         modifier =
-                            Modifier
-                                .weight(
-                                    1f,
-                                ).defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_cache_clear_all"),
+                        Modifier
+                            .weight(
+                                1f,
+                            ).defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_cache_clear_all"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = null)
@@ -517,11 +511,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
             ThemedToolPanel(
                 title = "Background Caching & Auto-Purge",
                 subtitle =
-                    if (autoPurgeEnabled) {
-                        "Disk-threshold auto-purge active · ${bgTelemetry.avatarAssetsPrefetched} avatar assets warmed"
-                    } else {
-                        "Auto-purge paused · async glTF & asset caching active"
-                    },
+                if (autoPurgeEnabled) {
+                    "Disk-threshold auto-purge active · ${bgTelemetry.avatarAssetsPrefetched} avatar assets warmed"
+                } else {
+                    "Auto-purge paused · async glTF & asset caching active"
+                },
                 accentColor = storageAccent,
             ) {
                 ThemedSwitchRow(
@@ -541,9 +535,9 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 )
                 FlowRow(
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
+                    Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -559,13 +553,13 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 }
                 Text(
                     text =
-                        if (overview.diskPressureActive) {
-                            "Low disk headroom (${AssetCacheManager.formatBytes(
-                                overview.freeDiskBytes,
-                            )} free) — purging older assets automatically."
-                        } else {
-                            "Disk headroom healthy (${AssetCacheManager.formatBytes(overview.freeDiskBytes)} free)."
-                        },
+                    if (overview.diskPressureActive) {
+                        "Low disk headroom (${AssetCacheManager.formatBytes(
+                            overview.freeDiskBytes,
+                        )} free) — purging older assets automatically."
+                    } else {
+                        "Disk headroom healthy (${AssetCacheManager.formatBytes(overview.freeDiskBytes)} free)."
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (overview.diskPressureActive) cs.error else cs.onSurfaceVariant,
                     modifier = Modifier.testTag("settings_cache_disk_pressure_status"),
@@ -592,11 +586,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 if (overview.totalAutoPurgedFiles > 0) {
                     Text(
                         text =
-                            stringResource(
-                                R.string.settings_cache_settings_auto_purged_older_asset_s,
-                                overview.totalAutoPurgedFiles,
-                                AssetCacheManager.formatBytes(overview.totalAutoPurgedBytes),
-                            ),
+                        stringResource(
+                            R.string.settings_cache_settings_auto_purged_older_asset_s,
+                            overview.totalAutoPurgedFiles,
+                            AssetCacheManager.formatBytes(overview.totalAutoPurgedBytes),
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.tertiary,
                         modifier = Modifier.testTag("settings_cache_purge_history"),
@@ -608,10 +602,10 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         host.runBackgroundCacheMaintenanceNow()
                     },
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_cache_purge_now"),
+                    Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_cache_purge_now"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.DeleteSweep, contentDescription = null)
@@ -649,24 +643,24 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                                 leadingContent = {
                                     Box(
                                         modifier =
-                                            Modifier
-                                                .size(10.dp)
-                                                .clip(CircleShape)
-                                                .background(bucketColor),
+                                        Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(bucketColor),
                                     )
                                 },
                                 modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .testTag("settings_cache_toggle_${bucket.dirName}"),
+                                Modifier
+                                    .weight(1f)
+                                    .testTag("settings_cache_toggle_${bucket.dirName}"),
                             )
                             ThemedButton(
                                 onClick = { pendingClearBucket = bucket },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(
-                                            minHeight = 48.dp,
-                                        ).testTag("settings_cache_clear_${bucket.dirName}"),
+                                Modifier
+                                    .defaultMinSize(
+                                        minHeight = 48.dp,
+                                    ).testTag("settings_cache_clear_${bucket.dirName}"),
                                 variant = ThemedButtonVariant.TEXT,
                             ) {
                                 Text(stringResource(R.string.settings_cache_settings_clear))
@@ -678,25 +672,24 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             height = 6.dp,
                             shape = MaterialTheme.shapes.extraSmall,
                         )
-                        val statsLine =
-                            buildString {
-                                append(AssetCacheManager.formatBytes(bucketStat.bytesUsed))
-                                append(" / ")
-                                append(
-                                    if (bucketStat.enabled) {
-                                        AssetCacheManager.formatBytes(bucketStat.limitBytes)
-                                    } else {
-                                        "Disabled"
-                                    },
-                                )
-                                if (bucketStat.entryCount > 0) {
-                                    append(" · ${bucketStat.entryCount} items")
-                                }
-                                val totalLookups = bucketStat.hits + bucketStat.misses
-                                if (totalLookups > 0L) {
-                                    append(" · ${bucketStat.hits} hits / ${bucketStat.misses} misses")
-                                }
+                        val statsLine = buildString {
+                            append(AssetCacheManager.formatBytes(bucketStat.bytesUsed))
+                            append(" / ")
+                            append(
+                                if (bucketStat.enabled) {
+                                    AssetCacheManager.formatBytes(bucketStat.limitBytes)
+                                } else {
+                                    "Disabled"
+                                },
+                            )
+                            if (bucketStat.entryCount > 0) {
+                                append(" · ${bucketStat.entryCount} items")
                             }
+                            val totalLookups = bucketStat.hits + bucketStat.misses
+                            if (totalLookups > 0L) {
+                                append(" · ${bucketStat.hits} hits / ${bucketStat.misses} misses")
+                            }
+                        }
                         Text(
                             statsLine,
                             style = MaterialTheme.typography.labelSmall,
@@ -733,11 +726,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         onClick = { confirmClearPasswords = true },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(
-                                    minHeight = 48.dp,
-                                ).testTag("settings_clear_saved_passwords"),
+                        Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(
+                                minHeight = 48.dp,
+                            ).testTag("settings_clear_saved_passwords"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.LockReset, contentDescription = null)
@@ -752,11 +745,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
             ConfirmDestructiveDialog(
                 title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, activeGridLabel),
                 message =
-                    stringResource(
-                        R.string.settings_cache_settings_clear_current_grid_body,
-                        activeGridLabel,
-                        AssetCacheManager.formatBytes(overview.totalBytesUsed),
-                    ),
+                stringResource(
+                    R.string.settings_cache_settings_clear_current_grid_body,
+                    activeGridLabel,
+                    AssetCacheManager.formatBytes(overview.totalBytesUsed),
+                ),
                 confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
                 onConfirm = {
                     confirmClearCurrentGrid = false
@@ -771,10 +764,10 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
             ConfirmDestructiveDialog(
                 title = stringResource(R.string.settings_cache_settings_clear_all_grids_title),
                 message =
-                    stringResource(
-                        R.string.settings_cache_settings_clear_all_grids_body,
-                        AssetCacheManager.formatBytes(overview.allGridsBytesUsed),
-                    ),
+                stringResource(
+                    R.string.settings_cache_settings_clear_all_grids_body,
+                    AssetCacheManager.formatBytes(overview.allGridsBytesUsed),
+                ),
                 confirmLabel = stringResource(R.string.settings_cache_settings_clear_all),
                 onConfirm = {
                     confirmClearAllGrids = false

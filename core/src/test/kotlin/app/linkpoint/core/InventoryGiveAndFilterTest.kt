@@ -15,12 +15,6 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.net.SocketAddress
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +29,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.SocketAddress
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Unit and wire tests for inventory recent/type filtering, creationDate sorting,
@@ -48,6 +48,7 @@ class InventoryGiveAndFilterTest {
         val imsReceived = CopyOnWriteArrayList<Incoming.InstantMessage>()
 
         @Volatile private var running = true
+
         @Volatile private var client: SocketAddress? = null
         private var seq = 0
 
@@ -97,10 +98,12 @@ class InventoryGiveAndFilterTest {
                             ),
                         )
                     }
+
                     Msg.ImprovedInstantMessage -> {
                         val parsed = Messages.parse(Msg.ImprovedInstantMessage, pkt.body)
                         if (parsed is Incoming.InstantMessage) imsReceived += parsed
                     }
+
                     Msg.LogoutRequest -> {
                         send(
                             Outgoing(
@@ -112,7 +115,10 @@ class InventoryGiveAndFilterTest {
                     }
                 }
             }
-        }.apply { isDaemon = true; start() }
+        }.apply {
+            isDaemon = true
+            start()
+        }
 
         fun send(msg: Outgoing) {
             val dest = client ?: return
@@ -168,11 +174,9 @@ class InventoryGiveAndFilterTest {
     private val trashFolder = UUID.fromString("a0a0a0a0-0000-4000-8000-000000000014")
 
     private val noHttp = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-            HttpResponse(404, ByteArray(0))
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
 
-        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-            HttpResponse(404, ByteArray(0))
+        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
     }
 
     private suspend fun <T> eventually(timeoutMs: Long = 5_000L, check: () -> T?): T {
@@ -389,7 +393,11 @@ class InventoryGiveAndFilterTest {
                     inv.findItem(noCopyId) != null &&
                     inv.findItem(noTransferId) != null &&
                     inv.findItem(trashedId) != null
-                ) Unit else null
+                ) {
+                    Unit
+                } else {
+                    null
+                }
             }
 
             // 1. Copyable + transferable item sends INVENTORY_OFFERED and stays in inventory

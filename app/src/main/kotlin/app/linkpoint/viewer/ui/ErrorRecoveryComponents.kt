@@ -27,11 +27,11 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 @Composable
 fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
@@ -46,15 +46,19 @@ fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
     val statusText = when {
         autoReconnectState is AutoReconnectState.WaitingForNetwork ->
             stringResource(R.string.error_recovery_waiting_network)
+
         autoReconnectState is AutoReconnectState.Scheduled -> {
             val st = autoReconnectState as AutoReconnectState.Scheduled
             stringResource(R.string.error_recovery_reconnecting_attempt, st.attempt, st.maxAttempts)
         }
+
         autoReconnectState is AutoReconnectState.Attempting -> {
             val st = autoReconnectState as AutoReconnectState.Attempting
             stringResource(R.string.error_recovery_reconnecting_attempt, st.attempt, st.maxAttempts)
         }
+
         !isOnline -> stringResource(R.string.error_recovery_reconnecting)
+
         else -> stringResource(R.string.error_recovery_retrying)
     }
 

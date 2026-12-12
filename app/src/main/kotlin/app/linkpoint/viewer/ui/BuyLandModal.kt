@@ -23,9 +23,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -59,9 +59,6 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.ParcelInfo
-import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.core.model.ParcelPurchaseSubmissionResult
 import app.linkpoint.core.model.ParcelPurchaseValidationResult
 import app.linkpoint.core.model.ParcelPurchaseValidator
@@ -69,27 +66,27 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import kotlinx.coroutines.CancellationException
 import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
 
 /** Pure, host-JVM-testable state helpers for [BuyLandModal] and parcel commerce flows. */
 object BuyLandModalDefaults {
     private val ZERO_UUID = UUID(0L, 0L)
 
     /** Filter [groups] to only those where the resident holds `GP_LAND_DEED` powers. */
-    fun eligibleLandGroups(groups: List<GroupInfo>): List<GroupInfo> =
-        groups.filter { it.id != ZERO_UUID && it.canBuyLandForGroup }
+    fun eligibleLandGroups(groups: List<GroupInfo>): List<GroupInfo> = groups.filter { it.id != ZERO_UUID && it.canBuyLandForGroup }
 
     /** Return a validated `https://` URL string, or null when empty or non-HTTPS. */
-    fun validatedHttpsUrl(rawUrl: String): String? =
-        LoginClient.sanitizeOptionalHttpsUrl(rawUrl).takeIf { it.isNotEmpty() }
+    fun validatedHttpsUrl(rawUrl: String): String? = LoginClient.sanitizeOptionalHttpsUrl(rawUrl).takeIf { it.isNotEmpty() }
 
     /** Format an integer L$ amount or parcel area with US grouping separators (e.g., `12,500`). */
-    fun formatWholeNumber(value: Int): String =
-        NumberFormat.getIntegerInstance(Locale.US).format(value)
+    fun formatWholeNumber(value: Int): String = NumberFormat.getIntegerInstance(Locale.US).format(value)
 
     /** Format parcel pass hours cleanly (e.g., `1h`, `1.5h`, `24h`). */
     fun formatPassDuration(passHours: Float): String {
@@ -104,18 +101,29 @@ object BuyLandModalDefaults {
     /** Human-readable reason when a purchase validation fails. */
     fun validationSummary(reason: ParcelPurchaseValidationResult): String = when (reason) {
         is ParcelPurchaseValidationResult.Valid -> ""
+
         ParcelPurchaseValidationResult.NoParcelSelected -> "No parcel is currently selected."
+
         ParcelPurchaseValidationResult.NotForSale -> "This parcel is not marked for sale."
+
         ParcelPurchaseValidationResult.InvalidPrice -> "Parcel sale price is invalid."
+
         is ParcelPurchaseValidationResult.RestrictedToAnotherBuyer -> "This parcel is reserved for another buyer."
+
         ParcelPurchaseValidationResult.BalanceUnavailable -> "Live L$ balance is currently unavailable."
+
         is ParcelPurchaseValidationResult.InsufficientBalance ->
             "Insufficient L$ balance (short by L$ ${formatWholeNumber(reason.shortfall)})."
+
         ParcelPurchaseValidationResult.CovenantNotLoaded -> "Estate covenant has not finished loading."
+
         ParcelPurchaseValidationResult.CovenantNotAccepted -> "You must accept the estate covenant before purchasing."
+
         ParcelPurchaseValidationResult.NoEligibleGroupSelected -> "Select an eligible group with land-deed powers."
+
         is ParcelPurchaseValidationResult.MissingGroupLandDeedPower ->
             "You lack land-deed powers in ${reason.groupName}."
+
         ParcelPurchaseValidationResult.PassNotEnabled -> "Parcel access passes are not enabled."
     }
 }
@@ -442,6 +450,7 @@ fun BuyLandModal(
                                     modifier = Modifier.testTag("buy_land_shortfall_error"),
                                 )
                             }
+
                             balance == null && parcel.salePrice > 0 -> {
                                 Text(
                                     text = stringResource(R.string.commerce_buy_land_balance_unavailable),
@@ -648,6 +657,7 @@ fun BuyLandModal(
                                     )
                                     onDismiss()
                                 }
+
                                 is ParcelPurchaseSubmissionResult.Rejected -> {
                                     onStatus(
                                         context.getString(
@@ -656,6 +666,7 @@ fun BuyLandModal(
                                         ),
                                     )
                                 }
+
                                 ParcelPurchaseSubmissionResult.Disconnected -> {
                                     onStatus(
                                         context.getString(

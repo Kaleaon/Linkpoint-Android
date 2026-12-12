@@ -5,6 +5,8 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.XmlRpc
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.net.AgentControl
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
@@ -33,8 +35,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import app.linkpoint.core.net.AgentControl
-import app.linkpoint.core.net.Messages
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -79,8 +79,7 @@ class LocalGridServer(
             addStarterItem(ownerId, texturesId, "Local texture", 0)
         }
 
-        private fun childId(root: UUID, name: String) =
-            UUID.nameUUIDFromBytes("$root:$name".toByteArray(Charsets.UTF_8))
+        private fun childId(root: UUID, name: String) = UUID.nameUUIDFromBytes("$root:$name".toByteArray(Charsets.UTF_8))
 
         private fun addStarterItem(ownerId: UUID, folderId: UUID, name: String, type: Int) {
             val itemId = UUID.nameUUIDFromBytes("$folderId:$name".toByteArray(Charsets.UTF_8))
@@ -145,6 +144,7 @@ class LocalGridServer(
     private val localMapTilePng: ByteArray by lazy { generateTerrainMapTilePng() }
     private val workers: ExecutorService = Executors.newCachedThreadPool()
     private var physicsScheduler: ScheduledExecutorService? = null
+
     @Volatile private var running = false
     private var http: ServerSocket? = null
     private var udp: DatagramSocket? = null
@@ -173,8 +173,14 @@ class LocalGridServer(
         http = httpSocket
         udp = udpSocket
         running = true
-        acceptThread = Thread(::acceptHttp, "linkpoint-local-grid-http").apply { isDaemon = true; start() }
-        udpThread = Thread(::serveUdp, "linkpoint-local-grid-udp").apply { isDaemon = true; start() }
+        acceptThread = Thread(::acceptHttp, "linkpoint-local-grid-http").apply {
+            isDaemon = true
+            start()
+        }
+        udpThread = Thread(::serveUdp, "linkpoint-local-grid-udp").apply {
+            isDaemon = true
+            start()
+        }
         val scheduler = Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "linkpoint-local-grid-physics").apply { isDaemon = true }
         }
@@ -309,15 +315,24 @@ class LocalGridServer(
         val owner = capabilityOwners[token]
         return when {
             request.path.startsWith("/seed/") -> {
-                if (owner == null) HttpResponse(403, "text/plain", ByteArray(0))
-                else xml(Llsd.toXml(mapOf(
-                    "EventQueueGet" to "http://$advertisedHost:${endpoint.httpPort}/eq/$token",
-                    "FetchInventoryDescendents2" to "http://$advertisedHost:${endpoint.httpPort}/inv/$token",
-                )))
+                if (owner == null) {
+                    HttpResponse(403, "text/plain", ByteArray(0))
+                } else {
+                    xml(
+                        Llsd.toXml(
+                            mapOf(
+                                "EventQueueGet" to "http://$advertisedHost:${endpoint.httpPort}/eq/$token",
+                                "FetchInventoryDescendents2" to "http://$advertisedHost:${endpoint.httpPort}/inv/$token",
+                            ),
+                        ),
+                    )
+                }
             }
+
             request.path.startsWith("/eq/") -> {
-                if (owner == null) HttpResponse(403, "text/plain", ByteArray(0))
-                else {
+                if (owner == null) {
+                    HttpResponse(403, "text/plain", ByteArray(0))
+                } else {
                     try {
                         Thread.sleep(EVENT_QUEUE_POLL_MS)
                     } catch (_: InterruptedException) {
@@ -327,10 +342,15 @@ class LocalGridServer(
                     xml(Llsd.toXml(mapOf("id" to 1, "events" to emptyList<Any>())))
                 }
             }
+
             request.path.startsWith("/inv/") -> {
-                if (owner == null) HttpResponse(403, "text/plain", ByteArray(0))
-                else inventory(request.body, owner)
+                if (owner == null) {
+                    HttpResponse(403, "text/plain", ByteArray(0))
+                } else {
+                    inventory(request.body, owner)
+                }
             }
+
             else -> HttpResponse(404, "text/plain", ByteArray(0))
         }
     }
@@ -343,11 +363,15 @@ class LocalGridServer(
             val supplied = params["passwd"]?.toString()?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
             val expected = LoginClient.hashPassword(inviteCode).toByteArray(Charsets.UTF_8)
             if (!MessageDigest.isEqual(supplied, expected)) {
-                return xmlRpc(XmlRpc.methodResponse(mapOf(
-                    "login" to "false",
-                    "reason" to "key",
-                    "message" to "The local region invite code is not correct.",
-                )))
+                return xmlRpc(
+                    XmlRpc.methodResponse(
+                        mapOf(
+                            "login" to "false",
+                            "reason" to "key",
+                            "message" to "The local region invite code is not correct.",
+                        ),
+                    ),
+                )
             }
         }
         val first = normalizeName(params["first"]?.toString(), "Resident")
@@ -450,8 +474,7 @@ class LocalGridServer(
         }
     }
 
-    private fun folder(id: UUID, parent: UUID, name: String, type: Int, version: Int = 1) =
-        mapOf("folder_id" to id.toString(), "parent_id" to parent.toString(), "name" to name, "type_default" to type, "version" to version)
+    private fun folder(id: UUID, parent: UUID, name: String, type: Int, version: Int = 1) = mapOf("folder_id" to id.toString(), "parent_id" to parent.toString(), "name" to name, "type_default" to type, "version" to version)
 
     private fun normalizeName(input: String?, fallback: String): String {
         val cleaned = input.orEmpty().trim().replace(Regex("[^A-Za-z0-9' -]"), "").trim().take(31)
@@ -478,10 +501,21 @@ class LocalGridServer(
 
     private fun writeHttp(socket: Socket, status: Int, type: String, body: ByteArray) {
         val reason = when (status) {
-            200 -> "OK"; 400 -> "Bad Request"; 403 -> "Forbidden"; 404 -> "Not Found"; 405 -> "Method Not Allowed"; 413 -> "Payload Too Large"; 431 -> "Request Header Fields Too Large"; else -> "Internal Server Error"
+            200 -> "OK"
+            400 -> "Bad Request"
+            403 -> "Forbidden"
+            404 -> "Not Found"
+            405 -> "Method Not Allowed"
+            413 -> "Payload Too Large"
+            431 -> "Request Header Fields Too Large"
+            else -> "Internal Server Error"
         }
         val headers = "HTTP/1.1 $status $reason\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n"
-        socket.getOutputStream().apply { write(headers.toByteArray(Charsets.US_ASCII)); write(body); flush() }
+        socket.getOutputStream().apply {
+            write(headers.toByteArray(Charsets.US_ASCII))
+            write(body)
+            flush()
+        }
     }
 
     private fun serveUdp() {
@@ -490,7 +524,11 @@ class LocalGridServer(
             val datagram = DatagramPacket(packetBuffer, packetBuffer.size)
             try {
                 udp?.receive(datagram) ?: return
-                val packet = try { PacketCodec.decode(datagram.data, datagram.length) } catch (_: IllegalArgumentException) { continue }
+                val packet = try {
+                    PacketCodec.decode(datagram.data, datagram.length)
+                } catch (_: IllegalArgumentException) {
+                    continue
+                }
                 try {
                     handlePacket(packet.messageId, packet.body, packet.sequence, packet.reliable, datagram.socketAddress as InetSocketAddress)
                 } catch (_: IllegalArgumentException) {
@@ -540,6 +578,7 @@ class LocalGridServer(
                     existing
                 }
             }
+
             Msg.CompleteAgentMovement -> {
                 val r = WireReader(body)
                 val agent = r.uuid()
@@ -547,6 +586,7 @@ class LocalGridServer(
                 val code = r.u32().toInt()
                 verifiedPeer(remote, agent, session, code)
             }
+
             Msg.RegionHandshakeReply,
             Msg.ChatFromViewer,
             Msg.AgentUpdate,
@@ -555,12 +595,14 @@ class LocalGridServer(
             Msg.AgentSit,
             Msg.MapBlockRequest,
             Msg.MapNameRequest,
-            Msg.LogoutRequest -> {
+            Msg.LogoutRequest,
+            -> {
                 val r = WireReader(body)
                 val agent = r.uuid()
                 val session = r.uuid()
                 verifiedPeer(remote, agent, session)
             }
+
             else -> peerByAgent.values.firstOrNull {
                 it.remote.port != 0 && it.remote.address == remote.address && it.remote.port == remote.port
             }
@@ -590,12 +632,16 @@ class LocalGridServer(
                     send(peer, avatarUpdate(visitor, visitorState))
                 }
             }
+
             Msg.RegionHandshakeReply -> Unit
+
             Msg.ChatFromViewer -> {
                 val r = WireReader(body)
-                r.uuid(); r.uuid()
+                r.uuid()
+                r.uuid()
                 val text = r.str2().take(1024)
-                r.u8(); r.s32()
+                r.u8()
+                r.s32()
                 val pos = synchronized(peer) { peer.physics }
                 val message = Outgoing(
                     Msg.ChatFromSimulator,
@@ -605,19 +651,25 @@ class LocalGridServer(
                 )
                 peerByAgent.values.forEach { send(it, message) }
             }
+
             Msg.AgentUpdate -> latchAgentUpdate(peer, body)
+
             Msg.StartPingCheck -> if (body.isNotEmpty()) send(peer, Messages.completePingCheck(body[0].toInt() and 0xFF))
+
             Msg.SetAlwaysRun -> {
                 val r = WireReader(body)
-                r.uuid(); r.uuid()
+                r.uuid()
+                r.uuid()
                 val alwaysRun = r.bool()
                 synchronized(peer) {
                     peer.input = peer.input.copy(alwaysRun = alwaysRun)
                 }
             }
+
             Msg.AgentRequestSit -> {
                 val r = WireReader(body)
-                r.uuid(); r.uuid()
+                r.uuid()
+                r.uuid()
                 val targetId = r.uuid()
                 val off = r.vec3()
                 synchronized(peer) {
@@ -627,6 +679,7 @@ class LocalGridServer(
                     peer.pendingSitOffsetZ = off[2]
                 }
             }
+
             Msg.AgentSit -> {
                 val seatedState = synchronized(peer) {
                     val target = peer.pendingSitTargetId
@@ -651,23 +704,38 @@ class LocalGridServer(
                 val update = avatarUpdate(peer, seatedState)
                 peerByAgent.values.forEach { send(it, update) }
             }
+
             Msg.MapBlockRequest -> {
                 val r = WireReader(body)
-                r.uuid(); r.uuid(); val flags = r.u32(); r.u32(); r.bool()
-                val minX = r.u16(); val maxX = r.u16(); val minY = r.u16(); val maxY = r.u16()
+                r.uuid()
+                r.uuid()
+                val flags = r.u32()
+                r.u32()
+                r.bool()
+                val minX = r.u16()
+                val maxX = r.u16()
+                val minY = r.u16()
+                val maxY = r.u16()
                 val includeLocal = REGION_X in minX..maxX && REGION_Y in minY..maxY
                 sendMapBlockReply(peer, flags, includeLocal)
             }
+
             Msg.MapNameRequest -> {
                 val r = WireReader(body)
-                r.uuid(); r.uuid(); val flags = r.u32(); r.u32(); r.bool()
+                r.uuid()
+                r.uuid()
+                val flags = r.u32()
+                r.u32()
+                r.bool()
                 val query = r.str1().trim()
                 val matches = query.isNotEmpty() && REGION_NAME.contains(query, ignoreCase = true)
                 sendMapBlockReply(peer, flags, matches, sendNotFoundSentinel = !matches)
             }
+
             Msg.CreateInventoryFolder -> {
                 val r = WireReader(body)
-                r.uuid(); r.uuid() // AgentID, SessionID
+                r.uuid()
+                r.uuid() // AgentID, SessionID
                 val folderId = r.uuid()
                 val parentId = r.uuid()
                 val type = r.s8()
@@ -677,9 +745,11 @@ class LocalGridServer(
                     inv.folders[folderId] = InventoryFolder(folderId, parentId, name, type, 1)
                 }
             }
+
             Msg.UpdateInventoryFolder -> {
                 val r = WireReader(body)
-                r.uuid(); r.uuid()
+                r.uuid()
+                r.uuid()
                 val count = r.u8()
                 val inv = peer.account.inventory
                 synchronized(inv.lock) {
@@ -699,9 +769,11 @@ class LocalGridServer(
                     }
                 }
             }
+
             Msg.MoveInventoryFolder -> {
                 val r = WireReader(body)
-                r.uuid(); r.uuid()
+                r.uuid()
+                r.uuid()
                 r.bool() // Stamp
                 val count = r.u8()
                 val inv = peer.account.inventory
@@ -716,9 +788,11 @@ class LocalGridServer(
                     }
                 }
             }
+
             Msg.RemoveInventoryFolder -> {
                 val r = WireReader(body)
-                r.uuid(); r.uuid()
+                r.uuid()
+                r.uuid()
                 val count = r.u8()
                 val inv = peer.account.inventory
                 synchronized(inv.lock) {
@@ -732,9 +806,11 @@ class LocalGridServer(
                     }
                 }
             }
+
             Msg.PurgeInventoryDescendents -> {
                 val r = WireReader(body)
-                r.uuid(); r.uuid()
+                r.uuid()
+                r.uuid()
                 val folderId = r.uuid()
                 val inv = peer.account.inventory
                 synchronized(inv.lock) {
@@ -744,9 +820,11 @@ class LocalGridServer(
                     inv.items.entries.removeIf { it.value.parentId in subtree }
                 }
             }
+
             Msg.MoveInventoryItem -> {
                 val r = WireReader(body)
-                r.uuid(); r.uuid()
+                r.uuid()
+                r.uuid()
                 r.bool() // Stamp
                 val count = r.u8()
                 val inv = peer.account.inventory
@@ -765,9 +843,11 @@ class LocalGridServer(
                     }
                 }
             }
+
             Msg.CopyInventoryItem -> {
                 val r = WireReader(body)
-                r.uuid(); r.uuid()
+                r.uuid()
+                r.uuid()
                 val count = r.u8()
                 val inv = peer.account.inventory
                 synchronized(inv.lock) {
@@ -789,9 +869,11 @@ class LocalGridServer(
                     }
                 }
             }
+
             Msg.RemoveInventoryItem -> {
                 val r = WireReader(body)
-                r.uuid(); r.uuid()
+                r.uuid()
+                r.uuid()
                 val count = r.u8()
                 val inv = peer.account.inventory
                 synchronized(inv.lock) {
@@ -801,9 +883,11 @@ class LocalGridServer(
                     }
                 }
             }
+
             Msg.LinkInventoryItem -> {
                 val r = WireReader(body)
-                r.uuid(); r.uuid()
+                r.uuid()
+                r.uuid()
                 r.u32() // CallbackID
                 val folderId = r.uuid()
                 r.uuid() // TransactionID
@@ -828,9 +912,11 @@ class LocalGridServer(
                     )
                 }
             }
+
             Msg.FetchInventoryDescendents -> {
                 val r = WireReader(body)
-                r.uuid(); r.uuid()
+                r.uuid()
+                r.uuid()
                 val folderId = r.uuid()
                 val ownerId = r.uuid()
                 r.s32() // SortOrder
@@ -841,10 +927,14 @@ class LocalGridServer(
                     val folder = inv.folders[folderId]
                     val fList = if (fetchFolders && folder != null) {
                         inv.folders.values.filter { it.parentId == folderId }
-                    } else emptyList()
+                    } else {
+                        emptyList()
+                    }
                     val iList = if (fetchItems && folder != null) {
                         inv.items.values.filter { it.parentId == folderId }
-                    } else emptyList()
+                    } else {
+                        emptyList()
+                    }
                     Triple(folder?.version ?: 1, fList, iList)
                 }
                 send(
@@ -859,6 +949,7 @@ class LocalGridServer(
                     ),
                 )
             }
+
             Msg.LogoutRequest -> {
                 send(peer, Outgoing(Msg.LogoutReply, WireWriter().uuid(peer.account.id).uuid(peer.session).u8(1).uuid(UUID(0, 0)).toByteArray(), true))
                 peerByAgent.remove(peer.account.id)
@@ -870,11 +961,15 @@ class LocalGridServer(
 
     private fun latchAgentUpdate(peer: Peer, body: ByteArray) {
         val r = WireReader(body)
-        r.uuid(); r.uuid()
+        r.uuid()
+        r.uuid()
         val bodyRot = r.vec3()
         r.bytes(12) // head rotation
         r.u8()
-        r.vec3(); r.vec3(); r.vec3(); r.vec3()
+        r.vec3()
+        r.vec3()
+        r.vec3()
+        r.vec3()
         r.f32()
         val controls = r.u32()
         val qx = bodyRot[0]
@@ -933,14 +1028,17 @@ class LocalGridServer(
     }
 
     private fun sendInitialRegion(peer: Peer, spawn: LocalSimPhysics.AvatarPhysicsState) {
-        send(peer, Outgoing(
-            Msg.AgentMovementComplete,
-            WireWriter().uuid(peer.account.id).uuid(peer.session)
-                .vec3(spawn.x, spawn.y, spawn.z).vec3(1f, 0f, 0f)
-                .u64((REGION_X.toLong() * 256L shl 32) or (REGION_Y.toLong() * 256L))
-                .u32(0).u16(0).toByteArray(),
-            true,
-        ))
+        send(
+            peer,
+            Outgoing(
+                Msg.AgentMovementComplete,
+                WireWriter().uuid(peer.account.id).uuid(peer.session)
+                    .vec3(spawn.x, spawn.y, spawn.z).vec3(1f, 0f, 0f)
+                    .u64((REGION_X.toLong() * 256L shl 32) or (REGION_Y.toLong() * 256L))
+                    .u32(0).u16(0).toByteArray(),
+                true,
+            ),
+        )
         val handshake = WireWriter().u32(0).u8(13).str1(REGION_NAME).uuid(REGION_ID).bool(false)
             .f32(WATER_HEIGHT).f32(1f).uuid(UUID(0, 0))
         repeat(4) { handshake.uuid(UUID(0, 0)) }
@@ -951,13 +1049,18 @@ class LocalGridServer(
 
         for (sceneObject in SCENE_OBJECTS) send(peer, primitiveUpdate(sceneObject))
         send(peer, avatarUpdate(peer, spawn))
-        for (py in 0 until 16) for (px in 0 until 16) {
-            val heights = FloatArray(256) { TERRAIN_HEIGHT }
-            send(peer, Outgoing(
-                Msg.LayerData,
-                WireWriter().u8(TerrainDecoder.LAYER_LAND).bin2(FlatTerrainEncoder.layer(px, py, heights)).toByteArray(),
-                false,
-            ))
+        for (py in 0 until 16) {
+            for (px in 0 until 16) {
+                val heights = FloatArray(256) { TERRAIN_HEIGHT }
+                send(
+                    peer,
+                    Outgoing(
+                        Msg.LayerData,
+                        WireWriter().u8(TerrainDecoder.LAYER_LAND).bin2(FlatTerrainEncoder.layer(px, py, heights)).toByteArray(),
+                        false,
+                    ),
+                )
+            }
         }
     }
 
@@ -986,12 +1089,14 @@ class LocalGridServer(
         val body = WireWriter().u64(0).u16(0).u8(1)
             .u32(40 + (peer.account.id.leastSignificantBits and 0x7FFF)).u8(0).uuid(peer.account.id)
             .u32(0).u8(47).u8(0).u8(0).vec3(0.45f, 0.6f, 1.9f)
-            .bin1(WireWriter().f32(0f).f32(0f).f32(1f).f32(-TERRAIN_HEIGHT)
-                .vec3(state.x, state.y, state.z)
-                .vec3(state.vx, state.vy, state.vz)
-                .vec3(0f, 0f, accelZ)
-                .vec3(0f, 0f, qz)
-                .vec3(0f, 0f, state.angularVelZ).toByteArray())
+            .bin1(
+                WireWriter().f32(0f).f32(0f).f32(1f).f32(-TERRAIN_HEIGHT)
+                    .vec3(state.x, state.y, state.z)
+                    .vec3(state.vx, state.vy, state.vz)
+                    .vec3(0f, 0f, accelZ)
+                    .vec3(0f, 0f, qz)
+                    .vec3(0f, 0f, state.angularVelZ).toByteArray(),
+            )
             .u32(state.seatedOnLocalId).u32(0)
             .u8(16).u8(1).u16(0).u16(0).u8(100).u8(100)
         repeat(9) { body.u8(0) }
@@ -1036,6 +1141,7 @@ class LocalGridServer(
                     .u8(peerByAgent.size.coerceAtMost(255))
                     .uuid(UUID(0, 0))
             }
+
             sendNotFoundSentinel -> {
                 w.u8(1)
                     .u16(0)
@@ -1047,6 +1153,7 @@ class LocalGridServer(
                     .u8(0)
                     .uuid(UUID(0, 0))
             }
+
             else -> w.u8(0)
         }
         send(peer, Outgoing(Msg.MapBlockReply, w.toByteArray(), true))
@@ -1086,7 +1193,9 @@ class LocalGridServer(
             running = false
             physicsScheduler?.shutdownNow()
             physicsScheduler = null
-            try { http?.close() } catch (_: java.io.IOException) { }
+            try {
+                http?.close()
+            } catch (_: java.io.IOException) { }
             udp?.close()
             workers.shutdownNow()
             peerByAgent.clear()
@@ -1140,13 +1249,20 @@ class LocalGridServer(
             for (v in coefficients) {
                 var value = abs(v)
                 var bits = 0
-                while (value > 0) { bits++; value = value shr 1 }
+                while (value > 0) {
+                    bits++
+                    value = value shr 1
+                }
                 wordBits = maxOf(wordBits, bits + 1)
             }
             val writer = BitWriter()
-            writer.bits(264, 16); writer.bits(16, 8); writer.bits(TerrainDecoder.LAYER_LAND, 8)
+            writer.bits(264, 16)
+            writer.bits(16, 8)
+            writer.bits(TerrainDecoder.LAYER_LAND, 8)
             writer.bits((136 and 0xF0) or (wordBits - 2), 8)
-            writer.float(min); writer.bits(range, 16); writer.bits((y and 0x1F) + (x shl 5), 10)
+            writer.float(min)
+            writer.bits(range, 16)
+            writer.bits((y and 0x1F) + (x shl 5), 10)
             for (i in coefficients.indices) {
                 val value = coefficients[i]
                 when {
@@ -1154,7 +1270,9 @@ class LocalGridServer(
                         writer.bits(2, 2)
                         break
                     }
+
                     value == 0 -> writer.bits(0, 1)
+
                     else -> {
                         writer.bits(if (value < 0) 7 else 6, 3)
                         writer.bits(abs(value), wordBits)

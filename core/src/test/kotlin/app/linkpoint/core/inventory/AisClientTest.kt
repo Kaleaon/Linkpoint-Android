@@ -3,10 +3,10 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
-import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.UUID
 
 class AisClientTest {
 
@@ -158,6 +158,7 @@ class AisClientTest {
                     201,
                     """{"category_id":"parent-1","_embedded":{"categories":[{"category_id":"created-cat-001","name":"Quotes \" & \\ Folder"}]}}""",
                 )
+
                 else -> AisHttpResponse(200, """{"id":"ok-id"}""")
             }
         }
@@ -443,7 +444,10 @@ class AisClientTest {
                         out.flush()
                     }
                 }
-            }.apply { isDaemon = true; start() }
+            }.apply {
+                isDaemon = true
+                start()
+            }
 
             val http = app.linkpoint.core.net.UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val base = "http://127.0.0.1:${server.localPort}/ais"

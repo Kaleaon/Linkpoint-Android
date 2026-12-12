@@ -22,10 +22,9 @@ object ColorContrast {
     }
 
     /** Relative luminance per WCAG 2.1 (0.0 black .. 1.0 white). */
-    fun relativeLuminance(color: Color): Double =
-        0.2126 * linearize(color.red) +
-            0.7152 * linearize(color.green) +
-            0.0722 * linearize(color.blue)
+    fun relativeLuminance(color: Color): Double = 0.2126 * linearize(color.red) +
+        0.7152 * linearize(color.green) +
+        0.0722 * linearize(color.blue)
 
     /** Contrast ratio in [1.0, 21.0] between two opaque colours. */
     fun contrastRatio(a: Color, b: Color): Double {
@@ -37,8 +36,7 @@ object ColorContrast {
     }
 
     /** Blend [a] toward [b] by [fraction] in [0, 1]. */
-    fun blend(a: Color, b: Color, fraction: Float): Color =
-        lerp(a, b, fraction.coerceIn(0f, 1f)).copy(alpha = 1f)
+    fun blend(a: Color, b: Color, fraction: Float): Color = lerp(a, b, fraction.coerceIn(0f, 1f)).copy(alpha = 1f)
 
     /**
      * Adjusts [fg] in lightness (blending toward white or black to preserve hue)

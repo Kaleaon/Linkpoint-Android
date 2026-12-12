@@ -102,12 +102,11 @@ object VoiceCallNotifications {
         nm.createNotificationChannel(active)
     }
 
-    fun canPostNotifications(context: Context): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
+    fun canPostNotifications(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
 
     fun buildIncomingCallNotification(context: Context, call: IncomingVoiceCall): Notification {
         val displayTitle = when {
@@ -193,19 +192,23 @@ internal class VoiceCallActionDispatcher(
             onAccept(callId)
             true
         }
+
         VoiceCallNotifications.ACTION_REJECT_INCOMING_CALL -> {
             onDismissIncomingNotification()
             onReject(callId)
             true
         }
+
         VoiceCallNotifications.ACTION_TOGGLE_MUTE -> {
             onToggleMute()
             true
         }
+
         VoiceCallNotifications.ACTION_HANG_UP -> {
             onHangUp()
             true
         }
+
         else -> false
     }
 }

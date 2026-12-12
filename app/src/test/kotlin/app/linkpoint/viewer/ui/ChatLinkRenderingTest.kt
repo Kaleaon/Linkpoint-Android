@@ -3,10 +3,10 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.LinkAnnotation
 import app.linkpoint.viewer.ui.components.buildChatLinkAnnotatedString
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Unit and source-contract tests for inline clickable SLURL/web links in chat transcripts

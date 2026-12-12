@@ -20,11 +20,6 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.net.truncateUtf8Bytes
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaEngine
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +30,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Targeted regression tests covering:
@@ -51,6 +51,7 @@ class ProtocolUtf8AndRlvaFixesTest {
         val agent: UUID = UUID.randomUUID()
         val receivedIds = CopyOnWriteArrayList<Int>()
         val receivedPackets = CopyOnWriteArrayList<Pair<Int, ByteArray>>()
+
         @Volatile var running = true
         private var seq = 0
         private var client: java.net.SocketAddress? = null
@@ -87,6 +88,7 @@ class ProtocolUtf8AndRlvaFixesTest {
                             zero = true,
                         )
                     }
+
                     Msg.LogoutRequest -> {
                         send(
                             Outgoing(
@@ -98,7 +100,10 @@ class ProtocolUtf8AndRlvaFixesTest {
                     }
                 }
             }
-        }.apply { isDaemon = true; start() }
+        }.apply {
+            isDaemon = true
+            start()
+        }
 
         fun inject(m: Outgoing) = send(m)
 
@@ -117,8 +122,7 @@ class ProtocolUtf8AndRlvaFixesTest {
     }
 
     private fun noopHttp(): Http = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-            HttpResponse(404, ByteArray(0))
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
         override suspend fun post(
             url: String,
             body: ByteArray,
@@ -129,31 +133,30 @@ class ProtocolUtf8AndRlvaFixesTest {
         ) = HttpResponse(404, ByteArray(0))
     }
 
-    private fun buildLogin(sim: MiniFakeSim, rootId: UUID, cofId: UUID, myOutfitsId: UUID, outfitId: UUID): LoginResult =
-        LoginResult(
-            agentId = sim.agent.toString(),
-            sessionId = UUID.randomUUID().toString(),
-            secureSessionId = "",
-            circuitCode = 99,
-            simIp = "127.0.0.1",
-            simPort = sim.socket.localPort,
-            seedCapability = "",
-            firstName = "Test",
-            lastName = "Resident",
-            regionX = 256000,
-            regionY = 256000,
-            message = "",
-            buddies = emptyList(),
-            inventoryRootId = rootId.toString(),
-            mfaHash = null,
-            raw = emptyMap(),
-            inventorySkeleton = listOf(
-                InventoryFolder(rootId, null, "My Inventory", 8, 1),
-                InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
-                InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
-                InventoryFolder(outfitId, myOutfitsId, "Empty Outfit", -1, 1),
-            ),
-        )
+    private fun buildLogin(sim: MiniFakeSim, rootId: UUID, cofId: UUID, myOutfitsId: UUID, outfitId: UUID): LoginResult = LoginResult(
+        agentId = sim.agent.toString(),
+        sessionId = UUID.randomUUID().toString(),
+        secureSessionId = "",
+        circuitCode = 99,
+        simIp = "127.0.0.1",
+        simPort = sim.socket.localPort,
+        seedCapability = "",
+        firstName = "Test",
+        lastName = "Resident",
+        regionX = 256000,
+        regionY = 256000,
+        message = "",
+        buddies = emptyList(),
+        inventoryRootId = rootId.toString(),
+        mfaHash = null,
+        raw = emptyMap(),
+        inventorySkeleton = listOf(
+            InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+            InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+            InventoryFolder(outfitId, myOutfitsId, "Empty Outfit", -1, 1),
+        ),
+    )
 
     private fun simAgentWearablesUpdate(agentId: UUID, serialNum: Long, wearables: List<WornWearable>): Outgoing {
         val w = WireWriter().uuid(agentId).uuid(UUID.randomUUID()).u32(serialNum).u8(wearables.size)
@@ -256,7 +259,8 @@ class ProtocolUtf8AndRlvaFixesTest {
                 )
                 val nowWearingBody = sim.receivedPackets.last { it.first == Msg.AgentIsNowWearing }.second
                 val r = WireReader(nowWearingBody)
-                r.uuid(); r.uuid()
+                r.uuid()
+                r.uuid()
                 val wornCodes = List(r.u8()) { r.uuid() to r.u8() }.toMap()
                 assertEquals(WearableType.SHAPE.code, wornCodes[shapeId])
                 assertEquals(WearableType.SKIN.code, wornCodes[skinId])

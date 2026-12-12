@@ -1,3 +1,5 @@
+import org.gradle.api.artifacts.VersionCatalogsExtension
+
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.jvm) apply false
@@ -5,6 +7,13 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.spotless)
 }
+
+val ktlintVersion =
+    the<VersionCatalogsExtension>()
+        .named("libs")
+        .findVersion("ktlint")
+        .get()
+        .requiredVersion
 
 val spotlessRatchetFrom =
     providers
@@ -23,13 +32,13 @@ spotless {
     }
     kotlin {
         target("**/*.kt")
-        targetExclude("**/build/**")
-        ktlint(libs.versions.ktlint.get())
+        targetExclude("**/build/**", "**/GeneratedCanonical*.kt")
+        ktlint(ktlintVersion)
     }
     kotlinGradle {
         target("**/*.kts")
         targetExclude("**/build/**")
-        ktlint(libs.versions.ktlint.get())
+        ktlint(ktlintVersion)
     }
 }
 
@@ -41,13 +50,11 @@ val installGitHooks =
         val gitMarker = layout.projectDirectory.file(".git").asFile
         val ciEnv = providers.environmentVariable("CI")
         val gradlewFile = layout.projectDirectory.file("gradlew").asFile
-        val preCommitFile = layout.projectDirectory.file(".githooks/pre-commit").asFile
-        val prePushFile = layout.projectDirectory.file(".githooks/pre-push").asFile
+        val gitHooksDir = layout.projectDirectory.dir(".githooks").asFile
         onlyIf { gitMarker.exists() && !ciEnv.isPresent }
         doFirst {
             if (gradlewFile.exists()) gradlewFile.setExecutable(true)
-            if (preCommitFile.exists()) preCommitFile.setExecutable(true)
-            if (prePushFile.exists()) prePushFile.setExecutable(true)
+            gitHooksDir.listFiles()?.filter { it.isFile }?.forEach { it.setExecutable(true) }
         }
         commandLine("git", "config", "core.hooksPath", ".githooks")
     }

@@ -62,11 +62,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.AdaptiveVSyncController
@@ -80,9 +83,6 @@ import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedTextField
 
 private enum class GraphicsSettingsTab(val label: String) {
     GENERAL("General"),
@@ -129,8 +129,7 @@ internal data class RenderBackendCapabilities(
 
 internal typealias ShadowBackendCapability = RenderBackendCapabilities
 
-internal fun resolveShadowBackendCapability(status: RenderBackendStatus): RenderBackendCapabilities =
-    resolveRenderBackendCapabilities(status)
+internal fun resolveShadowBackendCapability(status: RenderBackendStatus): RenderBackendCapabilities = resolveRenderBackendCapabilities(status)
 
 internal fun resolveRenderBackendCapabilities(status: RenderBackendStatus): RenderBackendCapabilities {
     val isGles = status.activeBackend == RenderEngineBackend.OPENGL_ES
@@ -348,7 +347,7 @@ internal fun GraphicsSettingsPanel(
 
     ThemedToolPanel(
         title = "Graphics & Quality",
-        subtitle = "$statusLabel · ${drawDistanceMeters.roundToInt()}m draw · ${maxDrawnObjects} objs · ${"%.2fx".format(lodFactor)} LOD$batterySuffix",
+        subtitle = "$statusLabel · ${drawDistanceMeters.roundToInt()}m draw · $maxDrawnObjects objs · ${"%.2fx".format(lodFactor)} LOD$batterySuffix",
         accentColor = panelAccent,
         headerActions = {
             IconButton(
@@ -714,10 +713,12 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.PRIVATE_IM,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        val _ = runCatching {
+                        try {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
+                        } catch (_: Exception) {
+                            // Ignore if system notification settings activity is unavailable.
                         }
                     },
                     toggleTag = "settings_notify_private_im_toggle",
@@ -735,10 +736,12 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.GROUP_CHAT,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        val _ = runCatching {
+                        try {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
+                        } catch (_: Exception) {
+                            // Ignore if system notification settings activity is unavailable.
                         }
                     },
                     toggleTag = "settings_notify_group_chat_toggle",
@@ -756,10 +759,12 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.LOCAL_CHAT,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        val _ = runCatching {
+                        try {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
+                        } catch (_: Exception) {
+                            // Ignore if system notification settings activity is unavailable.
                         }
                     },
                     toggleTag = "settings_notify_local_chat_toggle",
@@ -777,10 +782,12 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.WORLD_ALERTS,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        val _ = runCatching {
+                        try {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
+                        } catch (_: Exception) {
+                            // Ignore if system notification settings activity is unavailable.
                         }
                     },
                     toggleTag = "settings_notify_world_alerts_toggle",
@@ -872,8 +879,11 @@ internal fun GraphicsSettingsPanel(
                 )
                 ThemedSwitchRow(
                     title = "Hardware Bone Skinning (GPU)",
-                    summary = if (gpuSkinning) "Rigged avatars & Animesh skin on GPU via mobile-compiled prim_lit_skinned"
-                    else "Off — CPU vertex skinning fallback for all rigged meshes",
+                    summary = if (gpuSkinning) {
+                        "Rigged avatars & Animesh skin on GPU via mobile-compiled prim_lit_skinned"
+                    } else {
+                        "Off — CPU vertex skinning fallback for all rigged meshes"
+                    },
                     checked = gpuSkinning,
                     onCheckedChange = { host.setGpuSkinningEnabled(it) },
                     modifier = Modifier.testTag("settings_gpu_skinning_toggle"),
@@ -977,8 +987,11 @@ internal fun GraphicsSettingsPanel(
                 }
                 ThemedSwitchRow(
                     title = "Glow / Bloom",
-                    summary = if (glowOn) "Glowing faces bloom — bright emissives soften into the scene"
-                    else "Off — disables bloom post-processing pass",
+                    summary = if (glowOn) {
+                        "Glowing faces bloom — bright emissives soften into the scene"
+                    } else {
+                        "Off — disables bloom post-processing pass"
+                    },
                     checked = glowOn,
                     onCheckedChange = { host.setGlowOn(it) },
                     modifier = Modifier.testTag("settings_glow_toggle"),
@@ -1030,8 +1043,11 @@ internal fun GraphicsSettingsPanel(
                 )
                 ThemedLabeledSlider(
                     label = "Bloom Glow Strength",
-                    summary = if (glowOn) "Adjusts bloom intensity across OpenGL ES & Filament"
-                    else "Enable Glow / Bloom above to apply bloom strength",
+                    summary = if (glowOn) {
+                        "Adjusts bloom intensity across OpenGL ES & Filament"
+                    } else {
+                        "Enable Glow / Bloom above to apply bloom strength"
+                    },
                     value = auroraSettings.bloomStrength,
                     onValueChange = host::setAuroraBloomStrength,
                     valueRange = 0f..1.5f,
@@ -1070,8 +1086,11 @@ internal fun GraphicsSettingsPanel(
                     )
                     ThemedSwitchRow(
                         title = "Hardware IMU Head Tracking",
-                        summary = if (xrStatus.hasRotationSensor) "Uses device rotation sensor to steer stereo view"
-                        else "No rotation-vector sensor detected on this device",
+                        summary = if (xrStatus.hasRotationSensor) {
+                            "Uses device rotation sensor to steer stereo view"
+                        } else {
+                            "No rotation-vector sensor detected on this device"
+                        },
                         checked = xrHeadTracking,
                         onCheckedChange = { host.setXrHeadTrackingEnabled(it) },
                         enabled = xrStatus.hasRotationSensor,

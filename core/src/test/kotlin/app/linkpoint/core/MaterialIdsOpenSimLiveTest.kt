@@ -5,15 +5,16 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.PARAMS_RENDER_MATERIAL
 import app.linkpoint.core.scene.renderMaterialPayload
-import java.util.UUID
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.util.UUID
 
 /**
  * Live 0x80 check against the local OpenSim test grid (design §6, step 3b/4 —
@@ -44,18 +45,22 @@ class MaterialIdsOpenSimLiveTest {
 
     private suspend fun <T> eventually(timeoutMs: Long = 30_000, what: String, f: () -> T?): T {
         val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) { f()?.let { return it }; delay(100) }
+        while (System.currentTimeMillis() < end) {
+            f()?.let { return it }
+            delay(100)
+        }
         throw AssertionError("timed out waiting for $what")
     }
 
-    private suspend fun login(http: UrlConnectionHttp, pw: String = password): LoginResult =
-        LoginClient.login(http, LoginRequest(Grid("opensim-local", "Local OpenSim", url!!), user, pw, start = "uri:$regionName&128&128&40", deviceId = "material-ids-probe"))
+    private suspend fun login(http: UrlConnectionHttp, pw: String = password): LoginResult = LoginClient.login(http, LoginRequest(Grid("opensim-local", "Local OpenSim", url!!), user, pw, start = "uri:$regionName&128&128&40", deviceId = "material-ids-probe"))
 
     /** OpenSim answers "already logged in" for about a minute after a session ended without a logout. */
     private suspend fun loginPatiently(http: UrlConnectionHttp): LoginResult {
         val end = System.currentTimeMillis() + 120_000
         while (true) {
-            try { return login(http) } catch (e: LoginFailure) {
+            try {
+                return login(http)
+            } catch (e: LoginFailure) {
                 if (!e.message.contains("already logged in") || System.currentTimeMillis() > end) throw e
                 delay(3000)
             }
@@ -68,9 +73,9 @@ class MaterialIdsOpenSimLiveTest {
             "OPENSIM_PROBE_MATERIALS=1 not set (experimental 0x80 probe is opt-in; pass --include-probes to tools/opensim/live.py)",
             System.getenv("OPENSIM_PROBE_MATERIALS") == "1",
         )
-        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val result = loginPatiently(http)
         val agentId = UUID.fromString(result.agentId)
         val sessionId = UUID.fromString(result.sessionId)
@@ -83,7 +88,9 @@ class MaterialIdsOpenSimLiveTest {
             println("LIVE 0x80 probe: baseline scene has ${baseline.size} objects")
 
             // Create a box 2 m in front of the avatar, 1 m up (bypass raycast: RayEnd is the spot).
-            val tx = pos.x + 2f; val ty = pos.y; val tz = pos.z + 1f
+            val tx = pos.x + 2f
+            val ty = pos.y
+            val tz = pos.z + 1f
             val circuit = s.currentCircuit ?: error("no circuit after connect")
             circuit.send(Messages.objectAdd(agentId, sessionId, rayStartX = pos.x, rayStartY = pos.y, rayStartZ = pos.z + 5f, rayEndX = tx, rayEndY = ty, rayEndZ = tz))
             val prim = eventually(30_000, "the created prim in the scene") {
@@ -107,7 +114,9 @@ class MaterialIdsOpenSimLiveTest {
                     s.scene.snapshot().firstOrNull { it.localId == prim.localId }
                         ?.takeIf { it.materialIds.size == 6 && it.materialIds.all { id -> id == testMaterial } }
                 }
-            } catch (_: AssertionError) { null }
+            } catch (_: AssertionError) {
+                null
+            }
             val latest = s.scene.snapshot().firstOrNull { it.localId == prim.localId }
             println("LIVE 0x80 probe: latest materialIds for localId=${prim.localId}: ${latest?.materialIds ?: "object gone"}")
             // This is a probe of simulator behaviour we do not control, and

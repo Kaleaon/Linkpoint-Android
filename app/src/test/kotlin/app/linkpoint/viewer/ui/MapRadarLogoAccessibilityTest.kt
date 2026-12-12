@@ -108,9 +108,9 @@ class MapRadarLogoAccessibilityTest {
         assertEquals("North-West", RadarAccessibility.compassBearing(dx = -15.0, dy = 15.0))
 
         // Verify sector boundary transitions around North (337.5°..22.5°)
-        assertEquals("North", RadarAccessibility.compassBearing(dx = 3.5, dy = 10.0))       // ~19.3°
-        assertEquals("North-East", RadarAccessibility.compassBearing(dx = 5.0, dy = 10.0))  // ~26.6°
-        assertEquals("North", RadarAccessibility.compassBearing(dx = -3.5, dy = 10.0))      // ~340.7°
+        assertEquals("North", RadarAccessibility.compassBearing(dx = 3.5, dy = 10.0)) // ~19.3°
+        assertEquals("North-East", RadarAccessibility.compassBearing(dx = 5.0, dy = 10.0)) // ~26.6°
+        assertEquals("North", RadarAccessibility.compassBearing(dx = -3.5, dy = 10.0)) // ~340.7°
         assertEquals("North-West", RadarAccessibility.compassBearing(dx = -5.0, dy = 10.0)) // ~333.4°
     }
 

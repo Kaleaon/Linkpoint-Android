@@ -13,10 +13,6 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import java.io.IOException
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +28,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryPushAndFetchRefreshTest {
 
@@ -417,7 +417,11 @@ class InventoryPushAndFetchRefreshTest {
             assertFalse("takeObject should invalidate Objects folder", objectsId in session.inventory.value.loaded)
             val derezPacket = eventually { sim.packets.firstOrNull { it.first == Msg.DeRezObject } }
             val dr = WireReader(derezPacket.second)
-            dr.uuid(); dr.uuid(); dr.uuid(); dr.u8(); dr.uuid()
+            dr.uuid()
+            dr.uuid()
+            dr.uuid()
+            dr.u8()
+            dr.uuid()
             val derezTxId = dr.uuid()
             // Re-load Objects, then confirm DeRezAck(success=true) invalidates it again
             session.fetchInventoryFolder(objectsId)
@@ -559,6 +563,7 @@ class InventoryPushAndFetchRefreshTest {
                             ).toByteArray(),
                         )
                     }
+
                     "partial_descendents" -> {
                         // Reports descendents=5 but returns only 1 item and omits customSubfolderId -> must NOT prune!
                         HttpResponse(
@@ -587,6 +592,7 @@ class InventoryPushAndFetchRefreshTest {
                             ).toByteArray(),
                         )
                     }
+
                     "partial_skipped" -> {
                         // Contains 1 malformed item (skippedRecords > 0) and omits customSubfolderId -> must NOT prune!
                         HttpResponse(
@@ -616,6 +622,7 @@ class InventoryPushAndFetchRefreshTest {
                             ).toByteArray(),
                         )
                     }
+
                     "bad_folders" -> {
                         HttpResponse(
                             200,
@@ -632,6 +639,7 @@ class InventoryPushAndFetchRefreshTest {
                             ).toByteArray(),
                         )
                     }
+
                     else -> HttpResponse(500, ByteArray(0))
                 }
             }

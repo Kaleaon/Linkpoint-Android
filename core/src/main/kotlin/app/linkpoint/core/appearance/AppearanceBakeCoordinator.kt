@@ -446,8 +446,8 @@ class AppearanceBakeCoordinator(
                             expectedVersion != null || reportedCofVersion != null ||
                                 errorText.contains("version", ignoreCase = true) ||
                                 errorText.contains("cof", ignoreCase = true)
+                            )
                         )
-                    )
 
             if (!versionMismatch && success != false) {
                 onBakeEvent("UpdateAvatarAppearance succeeded for cof_version=$cofVersion")

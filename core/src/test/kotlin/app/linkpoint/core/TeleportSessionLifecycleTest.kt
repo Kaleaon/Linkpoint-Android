@@ -3,32 +3,28 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
-import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class TeleportSessionLifecycleTest {
 
     private class DummyHttp : Http {
-        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-            return HttpResponse(200, ByteArray(0))
-        }
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-            return HttpResponse(200, ByteArray(0))
-        }
+        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, ByteArray(0))
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, ByteArray(0))
     }
 
     @Test
@@ -238,13 +234,14 @@ class TeleportSessionLifecycleTest {
                         200,
                         Llsd.toXml(mapOf("AgentPreferences" to "http://sim.test/agent_prefs")).toByteArray(),
                     )
+
                     "http://sim.test/agent_prefs" -> HttpResponse(200, Llsd.toXml(mapOf("hover_height" to 0.25)).toByteArray())
+
                     else -> HttpResponse(200, ByteArray(0))
                 }
             }
 
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(200, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, ByteArray(0))
         }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -331,7 +328,7 @@ class TeleportSessionLifecycleTest {
             val reader = WireReader(appearancePkt!!.second)
             reader.uuid() // AgentID
             reader.uuid() // SessionID
-            reader.u32()  // SerialNum
+            reader.u32() // SerialNum
             val encodedSize = reader.vec3()
             assertEquals(customSize.x, encodedSize[0], 1e-4f)
             assertEquals(customSize.y, encodedSize[1], 1e-4f)

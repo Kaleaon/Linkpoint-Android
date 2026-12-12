@@ -2,7 +2,6 @@ package app.linkpoint.viewer.input
 
 import android.view.KeyEvent
 import android.view.MotionEvent
-import kotlin.math.hypot
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,6 +9,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.hypot
 
 class WorldInputTest {
 

@@ -17,6 +17,7 @@ import kotlin.math.sqrt
 object AvatarRig {
     const val REST_HEIGHT = 1.90f
     const val SOLE_TO_PELVIS = 1.09f
+
     /** Rest-pose vertical chain from `mPelvis` to `mEyeLeft`/`mEyeRight` (`0.084 + 0.205 + 0.251 + 0.076 + 0.079`). */
     const val PELVIS_TO_EYE = 0.695f
 
@@ -280,53 +281,53 @@ object AvatarRig {
      * 1..30 and 39..55), matching Second Life's `avatar_lad.xml` attachment table.
      */
     val ATTACHMENT_ANCHORS: Map<Int, AttachAnchor> = mapOf(
-        1 to AttachAnchor("mChest", Vec3(0.06f, 0f, 0.08f)),             // Chest
-        2 to AttachAnchor("mSkull", Vec3(0f, 0f, 0.04f)),                // Skull
-        3 to AttachAnchor("mShoulderLeft", Vec3(0f, 0.02f, 0.04f)),      // Left Shoulder
-        4 to AttachAnchor("mShoulderRight", Vec3(0f, -0.02f, 0.04f)),    // Right Shoulder
-        5 to AttachAnchor("mWristLeft", Vec3(0f, 0.07f, 0f)),            // Left Hand
-        6 to AttachAnchor("mWristRight", Vec3(0f, -0.07f, 0f)),          // Right Hand
-        7 to AttachAnchor("mFootLeft", Vec3(0f, 0f, 0f)),                // Left Foot
-        8 to AttachAnchor("mFootRight", Vec3(0f, 0f, 0f)),               // Right Foot
-        9 to AttachAnchor("mChest", Vec3(-0.08f, 0f, 0.05f)),            // Spine
-        10 to AttachAnchor("mPelvis", Vec3(0f, 0f, 0f)),                 // Pelvis
-        11 to AttachAnchor("mHead", Vec3(0.10f, 0f, -0.01f)),            // Mouth
-        12 to AttachAnchor("mHead", Vec3(0.09f, 0f, -0.05f)),            // Chin
-        13 to AttachAnchor("mHead", Vec3(0f, 0.08f, 0.05f)),             // Left Ear
-        14 to AttachAnchor("mHead", Vec3(0f, -0.08f, 0.05f)),            // Right Ear
-        15 to AttachAnchor("mEyeLeft", Vec3(0f, 0f, 0f)),                // Left Eyeball
-        16 to AttachAnchor("mEyeRight", Vec3(0f, 0f, 0f)),               // Right Eyeball
-        17 to AttachAnchor("mHead", Vec3(0.11f, 0f, 0.04f)),             // Nose
-        18 to AttachAnchor("mShoulderRight", Vec3(0f, -0.12f, 0f)),      // R Upper Arm
-        19 to AttachAnchor("mElbowRight", Vec3(0f, -0.10f, 0f)),         // R Forearm
-        20 to AttachAnchor("mShoulderLeft", Vec3(0f, 0.12f, 0f)),        // L Upper Arm
-        21 to AttachAnchor("mElbowLeft", Vec3(0f, 0.10f, 0f)),           // L Forearm
-        22 to AttachAnchor("mHipRight", Vec3(0f, -0.06f, 0.02f)),        // Right Hip
-        23 to AttachAnchor("mHipRight", Vec3(0f, 0f, -0.22f)),           // R Upper Leg
-        24 to AttachAnchor("mKneeRight", Vec3(0f, 0f, -0.22f)),          // R Lower Leg
-        25 to AttachAnchor("mHipLeft", Vec3(0f, 0.06f, 0.02f)),          // Left Hip
-        26 to AttachAnchor("mHipLeft", Vec3(0f, 0f, -0.22f)),            // L Upper Leg
-        27 to AttachAnchor("mKneeLeft", Vec3(0f, 0f, -0.22f)),           // L Lower Leg
-        28 to AttachAnchor("mTorso", Vec3(0.08f, 0f, 0.04f)),            // Stomach
-        29 to AttachAnchor("mChest", Vec3(0.08f, 0.08f, 0.04f)),         // Left Pec
-        30 to AttachAnchor("mChest", Vec3(0.08f, -0.08f, 0.04f)),        // Right Pec
-        39 to AttachAnchor("mNeck", Vec3(0f, 0f, 0.04f)),                // Neck
-        40 to AttachAnchor("mPelvis", Vec3(0f, 0f, 0f)),                 // Avatar Center
-        41 to AttachAnchor("mHandRing1Left", Vec3(0f, 0.02f, 0f)),       // Left Ring Finger
-        42 to AttachAnchor("mHandRing1Right", Vec3(0f, -0.02f, 0f)),     // Right Ring Finger
-        43 to AttachAnchor("mTail1", Vec3(0f, 0f, 0f)),                  // Tail Base
-        44 to AttachAnchor("mTail6", Vec3(0f, 0f, 0f)),                  // Tail Tip
-        45 to AttachAnchor("mWing1Left", Vec3(0f, 0f, 0f)),              // Left Wing
-        46 to AttachAnchor("mWing1Right", Vec3(0f, 0f, 0f)),             // Right Wing
-        47 to AttachAnchor("mFaceJaw", Vec3(0f, 0f, 0f)),                // Jaw
-        48 to AttachAnchor("mFaceEar1Left", Vec3(0f, 0f, 0f)),           // Alt Left Ear
-        49 to AttachAnchor("mFaceEar1Right", Vec3(0f, 0f, 0f)),          // Alt Right Ear
-        50 to AttachAnchor("mFaceEyeAltLeft", Vec3(0f, 0f, 0f)),         // Alt Left Eye
-        51 to AttachAnchor("mFaceEyeAltRight", Vec3(0f, 0f, 0f)),        // Alt Right Eye
-        52 to AttachAnchor("mFaceTongueTip", Vec3(0f, 0f, 0f)),          // Tongue
-        53 to AttachAnchor("mGroin", Vec3(0f, 0f, 0f)),                  // Groin
-        54 to AttachAnchor("mHindLimb4Left", Vec3(0f, 0f, 0f)),          // Left Hind Foot
-        55 to AttachAnchor("mHindLimb4Right", Vec3(0f, 0f, 0f)),         // Right Hind Foot
+        1 to AttachAnchor("mChest", Vec3(0.06f, 0f, 0.08f)), // Chest
+        2 to AttachAnchor("mSkull", Vec3(0f, 0f, 0.04f)), // Skull
+        3 to AttachAnchor("mShoulderLeft", Vec3(0f, 0.02f, 0.04f)), // Left Shoulder
+        4 to AttachAnchor("mShoulderRight", Vec3(0f, -0.02f, 0.04f)), // Right Shoulder
+        5 to AttachAnchor("mWristLeft", Vec3(0f, 0.07f, 0f)), // Left Hand
+        6 to AttachAnchor("mWristRight", Vec3(0f, -0.07f, 0f)), // Right Hand
+        7 to AttachAnchor("mFootLeft", Vec3(0f, 0f, 0f)), // Left Foot
+        8 to AttachAnchor("mFootRight", Vec3(0f, 0f, 0f)), // Right Foot
+        9 to AttachAnchor("mChest", Vec3(-0.08f, 0f, 0.05f)), // Spine
+        10 to AttachAnchor("mPelvis", Vec3(0f, 0f, 0f)), // Pelvis
+        11 to AttachAnchor("mHead", Vec3(0.10f, 0f, -0.01f)), // Mouth
+        12 to AttachAnchor("mHead", Vec3(0.09f, 0f, -0.05f)), // Chin
+        13 to AttachAnchor("mHead", Vec3(0f, 0.08f, 0.05f)), // Left Ear
+        14 to AttachAnchor("mHead", Vec3(0f, -0.08f, 0.05f)), // Right Ear
+        15 to AttachAnchor("mEyeLeft", Vec3(0f, 0f, 0f)), // Left Eyeball
+        16 to AttachAnchor("mEyeRight", Vec3(0f, 0f, 0f)), // Right Eyeball
+        17 to AttachAnchor("mHead", Vec3(0.11f, 0f, 0.04f)), // Nose
+        18 to AttachAnchor("mShoulderRight", Vec3(0f, -0.12f, 0f)), // R Upper Arm
+        19 to AttachAnchor("mElbowRight", Vec3(0f, -0.10f, 0f)), // R Forearm
+        20 to AttachAnchor("mShoulderLeft", Vec3(0f, 0.12f, 0f)), // L Upper Arm
+        21 to AttachAnchor("mElbowLeft", Vec3(0f, 0.10f, 0f)), // L Forearm
+        22 to AttachAnchor("mHipRight", Vec3(0f, -0.06f, 0.02f)), // Right Hip
+        23 to AttachAnchor("mHipRight", Vec3(0f, 0f, -0.22f)), // R Upper Leg
+        24 to AttachAnchor("mKneeRight", Vec3(0f, 0f, -0.22f)), // R Lower Leg
+        25 to AttachAnchor("mHipLeft", Vec3(0f, 0.06f, 0.02f)), // Left Hip
+        26 to AttachAnchor("mHipLeft", Vec3(0f, 0f, -0.22f)), // L Upper Leg
+        27 to AttachAnchor("mKneeLeft", Vec3(0f, 0f, -0.22f)), // L Lower Leg
+        28 to AttachAnchor("mTorso", Vec3(0.08f, 0f, 0.04f)), // Stomach
+        29 to AttachAnchor("mChest", Vec3(0.08f, 0.08f, 0.04f)), // Left Pec
+        30 to AttachAnchor("mChest", Vec3(0.08f, -0.08f, 0.04f)), // Right Pec
+        39 to AttachAnchor("mNeck", Vec3(0f, 0f, 0.04f)), // Neck
+        40 to AttachAnchor("mPelvis", Vec3(0f, 0f, 0f)), // Avatar Center
+        41 to AttachAnchor("mHandRing1Left", Vec3(0f, 0.02f, 0f)), // Left Ring Finger
+        42 to AttachAnchor("mHandRing1Right", Vec3(0f, -0.02f, 0f)), // Right Ring Finger
+        43 to AttachAnchor("mTail1", Vec3(0f, 0f, 0f)), // Tail Base
+        44 to AttachAnchor("mTail6", Vec3(0f, 0f, 0f)), // Tail Tip
+        45 to AttachAnchor("mWing1Left", Vec3(0f, 0f, 0f)), // Left Wing
+        46 to AttachAnchor("mWing1Right", Vec3(0f, 0f, 0f)), // Right Wing
+        47 to AttachAnchor("mFaceJaw", Vec3(0f, 0f, 0f)), // Jaw
+        48 to AttachAnchor("mFaceEar1Left", Vec3(0f, 0f, 0f)), // Alt Left Ear
+        49 to AttachAnchor("mFaceEar1Right", Vec3(0f, 0f, 0f)), // Alt Right Ear
+        50 to AttachAnchor("mFaceEyeAltLeft", Vec3(0f, 0f, 0f)), // Alt Left Eye
+        51 to AttachAnchor("mFaceEyeAltRight", Vec3(0f, 0f, 0f)), // Alt Right Eye
+        52 to AttachAnchor("mFaceTongueTip", Vec3(0f, 0f, 0f)), // Tongue
+        53 to AttachAnchor("mGroin", Vec3(0f, 0f, 0f)), // Groin
+        54 to AttachAnchor("mHindLimb4Left", Vec3(0f, 0f, 0f)), // Left Hind Foot
+        55 to AttachAnchor("mHindLimb4Right", Vec3(0f, 0f, 0f)), // Right Hind Foot
     )
 
     /** Bind-pose world (avatar-root) positions of every joint, unscaled (heightScale = 1, pelvis at origin). */
@@ -361,12 +362,16 @@ object AvatarRig {
                 if (out != null && name in out) continue
                 val m = alt[j]
                 if (m.size < 16) continue
-                val tx = m[12]; val ty = m[13]; val tz = m[14]
+                val tx = m[12]
+                val ty = m[13]
+                val tz = m[14]
                 if (!tx.isFinite() || !ty.isFinite() || !tz.isFinite()) continue
                 if (kotlin.math.abs(tx) > MAX_JOINT_POS_OVERRIDE_METERS ||
                     kotlin.math.abs(ty) > MAX_JOINT_POS_OVERRIDE_METERS ||
                     kotlin.math.abs(tz) > MAX_JOINT_POS_OVERRIDE_METERS
-                ) continue
+                ) {
+                    continue
+                }
                 val defaultLenSq = jDef.pos.x * jDef.pos.x + jDef.pos.y * jDef.pos.y + jDef.pos.z * jDef.pos.z
                 if (tx == 0f && ty == 0f && tz == 0f && defaultLenSq > 1e-6f) continue
                 if (kotlin.math.abs(tx - jDef.pos.x) > JOINT_POS_OVERRIDE_EPSILON ||
@@ -382,8 +387,7 @@ object AvatarRig {
     }
 
     /** Convenience overload extracting joint position overrides from a single [LlMesh.MeshSkin]. */
-    fun extractJointPositionOverrides(skin: LlMesh.MeshSkin): Map<String, Vec3> =
-        if (skin.altInverseBind == null) emptyMap() else extractJointPositionOverrides(listOf(skin))
+    fun extractJointPositionOverrides(skin: LlMesh.MeshSkin): Map<String, Vec3> = if (skin.altInverseBind == null) emptyMap() else extractJointPositionOverrides(listOf(skin))
 
     /**
      * Procedural local rotations for [motion] at [phaseSeconds] — the locomotion
@@ -409,6 +413,7 @@ object AvatarRig {
                 localRot["mElbowLeft"] = euler(-0.10f, -0.18f, 0.14f)
                 localRot["mElbowRight"] = euler(0.10f, -0.18f, -0.14f)
             }
+
             AvatarMotionPose.WALK, AvatarMotionPose.RUN -> {
                 val freq = if (motion == AvatarMotionPose.RUN) 9.5f else 6.2f
                 val stride = if (motion == AvatarMotionPose.RUN) 0.62f else 0.38f
@@ -429,6 +434,7 @@ object AvatarRig {
                 localRot["mElbowLeft"] = euler(-0.10f, if (motion == AvatarMotionPose.RUN) -0.95f else -0.35f, 0.12f)
                 localRot["mElbowRight"] = euler(0.10f, if (motion == AvatarMotionPose.RUN) -0.95f else -0.35f, -0.12f)
             }
+
             AvatarMotionPose.SIT, AvatarMotionPose.SIT_GROUND -> {
                 localRot["mTorso"] = euler(0f, 0.06f, 0f)
                 localRot["mHipLeft"] = euler(0.06f, -1.48f, 0.08f)
@@ -442,6 +448,7 @@ object AvatarRig {
                 localRot["mElbowLeft"] = euler(-0.12f, -0.55f, 0.20f)
                 localRot["mElbowRight"] = euler(0.12f, -0.55f, -0.20f)
             }
+
             AvatarMotionPose.FLY -> {
                 val bob = sin(phaseSeconds * 2.1f)
                 localRot["mPelvis"] = euler(0f, 0.52f, 0f)
@@ -456,6 +463,7 @@ object AvatarRig {
                 localRot["mElbowLeft"] = euler(-0.10f, -0.30f, 0.10f)
                 localRot["mElbowRight"] = euler(0.10f, -0.30f, -0.10f)
             }
+
             AvatarMotionPose.HOVER, AvatarMotionPose.FALL, AvatarMotionPose.JUMP -> {
                 val bob = sin(phaseSeconds * 2.2f)
                 localRot["mHipLeft"] = euler(0f, -0.22f, 0f)
@@ -467,6 +475,7 @@ object AvatarRig {
                 localRot["mElbowLeft"] = euler(-0.12f, -0.38f, 0.16f)
                 localRot["mElbowRight"] = euler(0.12f, -0.38f, -0.16f)
             }
+
             AvatarMotionPose.CROUCH -> {
                 localRot["mTorso"] = euler(0f, 0.25f, 0f)
                 localRot["mHipLeft"] = euler(0f, -0.82f, 0f)
@@ -491,21 +500,25 @@ object AvatarRig {
      * [proceduralLocalRotations]; the two halves must stay in sync — both are
      * the same motion spec, split by what they depend on.
      */
-    fun proceduralPelvisOffsetZ(motion: AvatarMotionPose, phaseSeconds: Float, hScale: Float): Float {
-        return when (motion) {
-            AvatarMotionPose.WALK, AvatarMotionPose.RUN -> {
-                val freq = if (motion == AvatarMotionPose.RUN) 9.5f else 6.2f
-                val c = cos(phaseSeconds * freq)
-                kotlin.math.abs(c) * (if (motion == AvatarMotionPose.RUN) 0.05f else 0.025f) * hScale
-            }
-            AvatarMotionPose.SIT -> -0.30f * hScale
-            AvatarMotionPose.SIT_GROUND -> -0.58f * hScale
-            AvatarMotionPose.FLY -> 0.05f * sin(phaseSeconds * 2.1f) * hScale
-            AvatarMotionPose.HOVER, AvatarMotionPose.FALL, AvatarMotionPose.JUMP ->
-                0.04f * sin(phaseSeconds * 2.2f) * hScale
-            AvatarMotionPose.CROUCH -> -0.32f * hScale
-            else -> 0f
+    fun proceduralPelvisOffsetZ(motion: AvatarMotionPose, phaseSeconds: Float, hScale: Float): Float = when (motion) {
+        AvatarMotionPose.WALK, AvatarMotionPose.RUN -> {
+            val freq = if (motion == AvatarMotionPose.RUN) 9.5f else 6.2f
+            val c = cos(phaseSeconds * freq)
+            kotlin.math.abs(c) * (if (motion == AvatarMotionPose.RUN) 0.05f else 0.025f) * hScale
         }
+
+        AvatarMotionPose.SIT -> -0.30f * hScale
+
+        AvatarMotionPose.SIT_GROUND -> -0.58f * hScale
+
+        AvatarMotionPose.FLY -> 0.05f * sin(phaseSeconds * 2.1f) * hScale
+
+        AvatarMotionPose.HOVER, AvatarMotionPose.FALL, AvatarMotionPose.JUMP ->
+            0.04f * sin(phaseSeconds * 2.2f) * hScale
+
+        AvatarMotionPose.CROUCH -> -0.32f * hScale
+
+        else -> 0f
     }
 
     /**
@@ -546,6 +559,7 @@ object AvatarRig {
                 writeEuler(outLocalRot, IDX_ELBOW_LEFT, -0.10f, -0.18f, 0.14f)
                 writeEuler(outLocalRot, IDX_ELBOW_RIGHT, 0.10f, -0.18f, -0.14f)
             }
+
             AvatarMotionPose.WALK, AvatarMotionPose.RUN -> {
                 val freq = if (motion == AvatarMotionPose.RUN) 9.5f else 6.2f
                 val stride = if (motion == AvatarMotionPose.RUN) 0.62f else 0.38f
@@ -564,6 +578,7 @@ object AvatarRig {
                 writeEuler(outLocalRot, IDX_ELBOW_LEFT, -0.10f, if (motion == AvatarMotionPose.RUN) -0.95f else -0.35f, 0.12f)
                 writeEuler(outLocalRot, IDX_ELBOW_RIGHT, 0.10f, if (motion == AvatarMotionPose.RUN) -0.95f else -0.35f, -0.12f)
             }
+
             AvatarMotionPose.SIT, AvatarMotionPose.SIT_GROUND -> {
                 writeEuler(outLocalRot, IDX_TORSO, 0f, 0.06f, 0f)
                 writeEuler(outLocalRot, IDX_HIP_LEFT, 0.06f, -1.48f, 0.08f)
@@ -578,6 +593,7 @@ object AvatarRig {
                 writeEuler(outLocalRot, IDX_ELBOW_LEFT, -0.12f, -0.55f, 0.20f)
                 writeEuler(outLocalRot, IDX_ELBOW_RIGHT, 0.12f, -0.55f, -0.20f)
             }
+
             AvatarMotionPose.FLY -> {
                 val bob = sin(phaseSeconds * 2.1f)
                 writeEuler(outLocalRot, IDX_PELVIS, 0f, 0.52f, 0f)
@@ -592,6 +608,7 @@ object AvatarRig {
                 writeEuler(outLocalRot, IDX_ELBOW_LEFT, -0.10f, -0.30f, 0.10f)
                 writeEuler(outLocalRot, IDX_ELBOW_RIGHT, 0.10f, -0.30f, -0.10f)
             }
+
             AvatarMotionPose.HOVER, AvatarMotionPose.FALL, AvatarMotionPose.JUMP -> {
                 writeEuler(outLocalRot, IDX_HIP_LEFT, 0f, -0.22f, 0f)
                 writeEuler(outLocalRot, IDX_HIP_RIGHT, 0f, 0.14f, 0f)
@@ -602,6 +619,7 @@ object AvatarRig {
                 writeEuler(outLocalRot, IDX_ELBOW_LEFT, -0.12f, -0.38f, 0.16f)
                 writeEuler(outLocalRot, IDX_ELBOW_RIGHT, 0.12f, -0.38f, -0.16f)
             }
+
             AvatarMotionPose.CROUCH -> {
                 writeEuler(outLocalRot, IDX_TORSO, 0f, 0.25f, 0f)
                 writeEuler(outLocalRot, IDX_HIP_LEFT, 0f, -0.82f, 0f)
@@ -954,7 +972,10 @@ object AvatarRig {
                 val by = localRot[i4 + 1]
                 val bz = localRot[i4 + 2]
                 val bw = localRot[i4 + 3]
-                val dx = delta.x; val dy = delta.y; val dz = delta.z; val dw = delta.w
+                val dx = delta.x
+                val dy = delta.y
+                val dz = delta.z
+                val dw = delta.w
                 val rx = bw * dx + bx * dw + by * dz - bz * dy
                 val ry = bw * dy - bx * dz + by * dw + bz * dx
                 val rz = bw * dz + bx * dy - by * dx + bz * dw
@@ -1033,9 +1054,12 @@ object AvatarRig {
 
     /** Write intrinsic Z * Y * X Euler angles (radians) as a unit quaternion into `out[jointIdx * 4 .. +3]`. */
     private fun writeEuler(out: FloatArray, jointIdx: Int, rx: Float, ry: Float, rz: Float) {
-        val cx = cos(rx * 0.5f); val sx = sin(rx * 0.5f)
-        val cy = cos(ry * 0.5f); val sy = sin(ry * 0.5f)
-        val cz = cos(rz * 0.5f); val sz = sin(rz * 0.5f)
+        val cx = cos(rx * 0.5f)
+        val sx = sin(rx * 0.5f)
+        val cy = cos(ry * 0.5f)
+        val sy = sin(ry * 0.5f)
+        val cz = cos(rz * 0.5f)
+        val sz = sin(rz * 0.5f)
         val qx = sx * cy * cz - cx * sy * sz
         val qy = cx * sy * cz + sx * cy * sz
         val qz = cx * cy * sz - sx * sy * cz
@@ -1093,9 +1117,12 @@ object AvatarRig {
 
     /** Intrinsic Z * Y * X Euler angles (radians) -> unit quaternion. */
     private fun euler(rx: Float, ry: Float, rz: Float): Quat {
-        val cx = cos(rx * 0.5f); val sx = sin(rx * 0.5f)
-        val cy = cos(ry * 0.5f); val sy = sin(ry * 0.5f)
-        val cz = cos(rz * 0.5f); val sz = sin(rz * 0.5f)
+        val cx = cos(rx * 0.5f)
+        val sx = sin(rx * 0.5f)
+        val cy = cos(ry * 0.5f)
+        val sy = sin(ry * 0.5f)
+        val cz = cos(rz * 0.5f)
+        val sz = sin(rz * 0.5f)
         return Quat(
             sx * cy * cz - cx * sy * sz,
             cx * sy * cz + sx * cy * sz,
@@ -1241,7 +1268,10 @@ object MeshSkinner {
     fun mul4(a: FloatArray, b: FloatArray, out: FloatArray = FloatArray(16)): FloatArray {
         for (col in 0..3) {
             val c = col * 4
-            val b0 = b[c]; val b1 = b[c + 1]; val b2 = b[c + 2]; val b3 = b[c + 3]
+            val b0 = b[c]
+            val b1 = b[c + 1]
+            val b2 = b[c + 2]
+            val b3 = b[c + 3]
             out[c] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3
             out[c + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3
             out[c + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3
@@ -1313,38 +1343,54 @@ object MeshSkinner {
         out: FloatArray,
         outOffset: Int,
     ) {
-        val a0 = aFlat[aOffset]; val a1 = aFlat[aOffset + 1]; val a2 = aFlat[aOffset + 2]
-        val a4 = aFlat[aOffset + 4]; val a5 = aFlat[aOffset + 5]; val a6 = aFlat[aOffset + 6]
-        val a8 = aFlat[aOffset + 8]; val a9 = aFlat[aOffset + 9]; val a10 = aFlat[aOffset + 10]
-        val a12 = aFlat[aOffset + 12]; val a13 = aFlat[aOffset + 13]; val a14 = aFlat[aOffset + 14]
+        val a0 = aFlat[aOffset]
+        val a1 = aFlat[aOffset + 1]
+        val a2 = aFlat[aOffset + 2]
+        val a4 = aFlat[aOffset + 4]
+        val a5 = aFlat[aOffset + 5]
+        val a6 = aFlat[aOffset + 6]
+        val a8 = aFlat[aOffset + 8]
+        val a9 = aFlat[aOffset + 9]
+        val a10 = aFlat[aOffset + 10]
+        val a12 = aFlat[aOffset + 12]
+        val a13 = aFlat[aOffset + 13]
+        val a14 = aFlat[aOffset + 14]
 
         // Column 0
-        var b0 = bFlat[bOffset]; var b1 = bFlat[bOffset + 1]
-        var b2 = bFlat[bOffset + 2]; var b3 = bFlat[bOffset + 3]
+        var b0 = bFlat[bOffset]
+        var b1 = bFlat[bOffset + 1]
+        var b2 = bFlat[bOffset + 2]
+        var b3 = bFlat[bOffset + 3]
         out[outOffset] = a0 * b0 + a4 * b1 + a8 * b2 + a12 * b3
         out[outOffset + 1] = a1 * b0 + a5 * b1 + a9 * b2 + a13 * b3
         out[outOffset + 2] = a2 * b0 + a6 * b1 + a10 * b2 + a14 * b3
         out[outOffset + 3] = 0f
 
         // Column 1
-        b0 = bFlat[bOffset + 4]; b1 = bFlat[bOffset + 5]
-        b2 = bFlat[bOffset + 6]; b3 = bFlat[bOffset + 7]
+        b0 = bFlat[bOffset + 4]
+        b1 = bFlat[bOffset + 5]
+        b2 = bFlat[bOffset + 6]
+        b3 = bFlat[bOffset + 7]
         out[outOffset + 4] = a0 * b0 + a4 * b1 + a8 * b2 + a12 * b3
         out[outOffset + 5] = a1 * b0 + a5 * b1 + a9 * b2 + a13 * b3
         out[outOffset + 6] = a2 * b0 + a6 * b1 + a10 * b2 + a14 * b3
         out[outOffset + 7] = 0f
 
         // Column 2
-        b0 = bFlat[bOffset + 8]; b1 = bFlat[bOffset + 9]
-        b2 = bFlat[bOffset + 10]; b3 = bFlat[bOffset + 11]
+        b0 = bFlat[bOffset + 8]
+        b1 = bFlat[bOffset + 9]
+        b2 = bFlat[bOffset + 10]
+        b3 = bFlat[bOffset + 11]
         out[outOffset + 8] = a0 * b0 + a4 * b1 + a8 * b2 + a12 * b3
         out[outOffset + 9] = a1 * b0 + a5 * b1 + a9 * b2 + a13 * b3
         out[outOffset + 10] = a2 * b0 + a6 * b1 + a10 * b2 + a14 * b3
         out[outOffset + 11] = 0f
 
         // Column 3
-        b0 = bFlat[bOffset + 12]; b1 = bFlat[bOffset + 13]
-        b2 = bFlat[bOffset + 14]; b3 = bFlat[bOffset + 15]
+        b0 = bFlat[bOffset + 12]
+        b1 = bFlat[bOffset + 13]
+        b2 = bFlat[bOffset + 14]
+        b3 = bFlat[bOffset + 15]
         out[outOffset + 12] = a0 * b0 + a4 * b1 + a8 * b2 + a12 * b3
         out[outOffset + 13] = a1 * b0 + a5 * b1 + a9 * b2 + a13 * b3
         out[outOffset + 14] = a2 * b0 + a6 * b1 + a10 * b2 + a14 * b3 + pelvisDeltaZ
@@ -1657,11 +1703,19 @@ object MeshSkinner {
 
         for (v in 0 until n) {
             val p3 = v * 3
-            val vx = face.positions[p3]; val vy = face.positions[p3 + 1]; val vz = face.positions[p3 + 2]
-            val nx = face.normals[p3]; val ny = face.normals[p3 + 1]; val nz = face.normals[p3 + 2]
+            val vx = face.positions[p3]
+            val vy = face.positions[p3 + 1]
+            val vz = face.positions[p3 + 2]
+            val nx = face.normals[p3]
+            val ny = face.normals[p3 + 1]
+            val nz = face.normals[p3 + 2]
 
-            var rx = 0f; var ry = 0f; var rz = 0f
-            var rnx = 0f; var rny = 0f; var rnz = 0f
+            var rx = 0f
+            var ry = 0f
+            var rz = 0f
+            var rnx = 0f
+            var rny = 0f
+            var rnz = 0f
             var wSum = 0f
 
             if (joints != null && weights != null) {
@@ -1692,15 +1746,23 @@ object MeshSkinner {
                 rnz = m[2] * nx + m[6] * ny + m[10] * nz
             } else if (wSum < 0.999f || wSum > 1.001f) {
                 val inv = 1f / wSum
-                rx *= inv; ry *= inv; rz *= inv
+                rx *= inv
+                ry *= inv
+                rz *= inv
             }
 
-            outPos[p3] = rx; outPos[p3 + 1] = ry; outPos[p3 + 2] = rz
+            outPos[p3] = rx
+            outPos[p3 + 1] = ry
+            outPos[p3 + 2] = rz
             val nLen = sqrt(rnx * rnx + rny * rny + rnz * rnz)
             if (nLen > 1e-6f) {
-                outNrm[p3] = rnx / nLen; outNrm[p3 + 1] = rny / nLen; outNrm[p3 + 2] = rnz / nLen
+                outNrm[p3] = rnx / nLen
+                outNrm[p3 + 1] = rny / nLen
+                outNrm[p3 + 2] = rnz / nLen
             } else {
-                outNrm[p3] = 0f; outNrm[p3 + 1] = 0f; outNrm[p3 + 2] = 1f
+                outNrm[p3] = 0f
+                outNrm[p3 + 1] = 0f
+                outNrm[p3 + 2] = 1f
             }
         }
         return MeshFace(face.faceIndex, outPos, outNrm, face.uvs, face.indices, joints, weights)
