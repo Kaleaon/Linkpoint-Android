@@ -717,8 +717,9 @@ class AccessibleControlsTest {
         val source = buildStudioFile.readText()
 
         assertTrue(
-            "BuildStudioSheet should use a ScrollableTabRow variant",
-            source.contains("ScrollableTabRow("),
+            "BuildStudioSheet should use a ScrollableTabRow variant or scrollable ThemedSegmentedSubViewBar",
+            source.contains("ScrollableTabRow(") ||
+                (source.contains("ThemedSegmentedSubViewBar(") && source.contains("scrollable = true")),
         )
         assertFalse(
             "BuildStudioSheet must not use fixed TabRow",
