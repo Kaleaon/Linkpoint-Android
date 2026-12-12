@@ -29,10 +29,13 @@ import java.net.SocketException
 import java.security.MessageDigest
 import java.util.Properties
 import java.util.UUID
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
@@ -56,6 +59,7 @@ class LocalGridServer(
     private val udpPort: Int = DEFAULT_UDP_PORT,
     private val bindAddress: String = "127.0.0.1",
     private val inviteCode: String? = null,
+    private val clock: () -> Long = { System.currentTimeMillis() },
 ) : AutoCloseable {
     data class Endpoint(val host: String, val httpPort: Int, val udpPort: Int) {
         val loginUrl: String get() = "http://$host:$httpPort/login"
@@ -136,13 +140,35 @@ class LocalGridServer(
         var pendingSitOffsetZ: Float = 0.55f,
     )
 
+    private data class AuthFailureBucket(
+        val failures: Int,
+        val blockedUntilMs: Long,
+        val lastFailureAtMs: Long,
+    )
+
     private val accountByName = ConcurrentHashMap<String, Account>()
     private val peerByCircuit = ConcurrentHashMap<Int, Peer>()
     private val peerByAgent = ConcurrentHashMap<UUID, Peer>()
     private val capabilityOwners = ConcurrentHashMap<String, Account>()
+    private val loginFailures = ConcurrentHashMap<String, AuthFailureBucket>()
     private val sequence = AtomicInteger()
+    private val httpWorkerIds = AtomicInteger()
     private val localMapTilePng: ByteArray by lazy { generateTerrainMapTilePng() }
-    private val workers: ExecutorService = Executors.newCachedThreadPool()
+    private val workers: ExecutorService = ThreadPoolExecutor(
+        MAX_HTTP_WORKERS,
+        MAX_HTTP_WORKERS,
+        30L,
+        TimeUnit.SECONDS,
+        ArrayBlockingQueue(MAX_HTTP_QUEUE_CAPACITY),
+        { runnable ->
+            Thread(runnable, "linkpoint-local-grid-http-worker-${httpWorkerIds.incrementAndGet()}").apply {
+                isDaemon = true
+            }
+        },
+        ThreadPoolExecutor.AbortPolicy(),
+    ).apply {
+        allowCoreThreadTimeOut(true)
+    }
     private var physicsScheduler: ScheduledExecutorService? = null
 
     @Volatile private var running = false
@@ -246,7 +272,33 @@ class LocalGridServer(
         while (running) {
             try {
                 val client = http?.accept() ?: return
-                workers.execute { client.use(::handleHttp) }
+                try {
+                    workers.execute {
+                        client.use { socket ->
+                            try {
+                                handleHttp(socket)
+                            } catch (_: java.io.IOException) {
+                                // Client disconnected or timed out while reading/writing HTTP traffic.
+                            }
+                        }
+                    }
+                } catch (_: RejectedExecutionException) {
+                    client.use { rejected ->
+                        if (running) {
+                            try {
+                                rejected.soTimeout = 1_000
+                                writeHttp(
+                                    rejected,
+                                    503,
+                                    "text/plain",
+                                    "Local region is busy. Please retry.".toByteArray(Charsets.UTF_8),
+                                )
+                            } catch (_: java.io.IOException) {
+                                // Ignore write failures on overloaded or closed sockets.
+                            }
+                        }
+                    }
+                }
             } catch (_: SocketException) {
                 if (running) close()
                 return
@@ -292,10 +344,15 @@ class LocalGridServer(
         } catch (_: Exception) {
             HttpResponse(500, "text/plain", ByteArray(0))
         }
-        writeHttp(socket, response.status, response.type, response.body)
+        writeHttp(socket, response.status, response.type, response.body, response.extraHeaders)
     }
 
-    private data class HttpResponse(val status: Int, val type: String, val body: ByteArray)
+    private data class HttpResponse(
+        val status: Int,
+        val type: String,
+        val body: ByteArray,
+        val extraHeaders: Map<String, String> = emptyMap(),
+    )
 
     private fun route(request: HttpRequest, remoteAddress: InetAddress): HttpResponse {
         if (request.method == "GET" && request.path == "/get_grid_info") {
@@ -356,6 +413,18 @@ class LocalGridServer(
     }
 
     private fun login(body: ByteArray, remoteAddress: InetAddress): HttpResponse {
+        val remoteIp = remoteAddress.hostAddress ?: "unknown"
+        if (inviteCode != null) {
+            val retryAfterSeconds = remainingLockoutSeconds(remoteIp)
+            if (retryAfterSeconds > 0L) {
+                return HttpResponse(
+                    status = 429,
+                    type = "text/plain",
+                    body = "Too many failed login attempts. Retry after cooldown.".toByteArray(Charsets.UTF_8),
+                    extraHeaders = mapOf("Retry-After" to retryAfterSeconds.toString()),
+                )
+            }
+        }
         val call = XmlRpc.parseMethodCall(String(body, Charsets.UTF_8))
         require(call.method == "login_to_simulator")
         val params = call.parameters.firstOrNull() as? Map<*, *> ?: throw IllegalArgumentException("Missing login fields")
@@ -363,6 +432,7 @@ class LocalGridServer(
             val supplied = params["passwd"]?.toString()?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
             val expected = LoginClient.hashPassword(inviteCode).toByteArray(Charsets.UTF_8)
             if (!MessageDigest.isEqual(supplied, expected)) {
+                recordLoginFailure(remoteIp)
                 return xmlRpc(
                     XmlRpc.methodResponse(
                         mapOf(
@@ -373,6 +443,7 @@ class LocalGridServer(
                     ),
                 )
             }
+            loginFailures.remove(remoteIp)
         }
         val first = normalizeName(params["first"]?.toString(), "Resident")
         val last = normalizeName(params["last"]?.toString(), "Visitor")
@@ -499,7 +570,55 @@ class LocalGridServer(
         throw IllegalArgumentException("HTTP header too large")
     }
 
-    private fun writeHttp(socket: Socket, status: Int, type: String, body: ByteArray) {
+    private fun remainingLockoutSeconds(remoteIp: String): Long {
+        val bucket = loginFailures[remoteIp] ?: return 0L
+        val now = clock()
+        if (bucket.blockedUntilMs > now) {
+            return ((bucket.blockedUntilMs - now + 999L) / 1000L).coerceAtLeast(1L)
+        }
+        if (bucket.blockedUntilMs in 1..now) {
+            loginFailures.remove(remoteIp, bucket)
+        }
+        return 0L
+    }
+
+    private fun recordLoginFailure(remoteIp: String) {
+        val now = clock()
+        evictLoginFailuresIfNeeded(now, remoteIp)
+        loginFailures.compute(remoteIp) { _, prev ->
+            val priorFailures = if (prev == null || prev.blockedUntilMs in 1..now) 0 else prev.failures
+            val count = priorFailures + 1
+            val blockedUntil = if (count >= MAX_LOGIN_FAILURES) now + LOGIN_LOCKOUT_MS else 0L
+            AuthFailureBucket(
+                failures = count,
+                blockedUntilMs = blockedUntil,
+                lastFailureAtMs = now,
+            )
+        }
+    }
+
+    private fun evictLoginFailuresIfNeeded(now: Long, incomingIp: String) {
+        if (loginFailures.size < MAX_TRACKED_AUTH_IPS) return
+        loginFailures.entries.removeIf { (_, bucket) ->
+            bucket.blockedUntilMs in 1..now ||
+                (bucket.blockedUntilMs == 0L && now - bucket.lastFailureAtMs >= LOGIN_LOCKOUT_MS)
+        }
+        if (loginFailures.size >= MAX_TRACKED_AUTH_IPS && !loginFailures.containsKey(incomingIp)) {
+            val excess = loginFailures.size - MAX_TRACKED_AUTH_IPS + 1
+            loginFailures.entries
+                .sortedBy { it.value.lastFailureAtMs }
+                .take(excess)
+                .forEach { (ip, bucket) -> loginFailures.remove(ip, bucket) }
+        }
+    }
+
+    private fun writeHttp(
+        socket: Socket,
+        status: Int,
+        type: String,
+        body: ByteArray,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ) {
         val reason = when (status) {
             200 -> "OK"
             400 -> "Bad Request"
@@ -507,10 +626,22 @@ class LocalGridServer(
             404 -> "Not Found"
             405 -> "Method Not Allowed"
             413 -> "Payload Too Large"
+            429 -> "Too Many Requests"
             431 -> "Request Header Fields Too Large"
+            503 -> "Service Unavailable"
             else -> "Internal Server Error"
         }
-        val headers = "HTTP/1.1 $status $reason\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n"
+        val headers = buildString {
+            append("HTTP/1.1 $status $reason\r\n")
+            append("Content-Type: $type\r\n")
+            append("Content-Length: ${body.size}\r\n")
+            append("Connection: close\r\n")
+            append("Cache-Control: no-store\r\n")
+            for ((name, value) in extraHeaders) {
+                append("$name: $value\r\n")
+            }
+            append("\r\n")
+        }
         socket.getOutputStream().apply {
             write(headers.toByteArray(Charsets.US_ASCII))
             write(body)
@@ -1201,6 +1332,7 @@ class LocalGridServer(
             peerByAgent.clear()
             peerByCircuit.clear()
             capabilityOwners.clear()
+            loginFailures.clear()
         }
     }
 
@@ -1295,6 +1427,11 @@ class LocalGridServer(
         const val SPAWN_X = 128f
         const val SPAWN_Y = 128f
         const val SPAWN_Z = TERRAIN_HEIGHT + LocalSimPhysics.STANDING_HALF_HEIGHT
+        const val MAX_HTTP_WORKERS = 16
+        const val MAX_HTTP_QUEUE_CAPACITY = 32
+        const val MAX_LOGIN_FAILURES = 5
+        const val LOGIN_LOCKOUT_MS = 60_000L
+        private const val MAX_TRACKED_AUTH_IPS = 256
         private const val MAX_HEADER_BYTES = 16 * 1024
         private const val MAX_BODY_BYTES = 1 * 1024 * 1024
         private const val EVENT_QUEUE_POLL_MS = 8_000L
