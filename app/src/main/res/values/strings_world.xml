@@ -1,6 +1,9 @@
 <resources>
     <string name="render_fallback_gles_too_low">This device reports OpenGL ES %1$d.%2$d, while Filament requires OpenGL ES 3.0+. Linkpoint automatically switched to the OpenGL ES engine.</string>
     <string name="render_fallback_filament_init_failed">Filament could not initialize on this GPU (%1$s). Linkpoint automatically switched to the OpenGL ES engine.</string>
+    <string name="render_fallback_vulkan_unsupported">This device reports Vulkan %1$d.%2$d, while Linkpoint requires Vulkan 1.1+. Filament automatically switched to OpenGL ES.</string>
+    <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ hardware support is unavailable on this device. Filament automatically switched to OpenGL ES.</string>
+    <string name="render_fallback_vulkan_init_failed">Filament Vulkan could not initialize on this GPU (%1$s). Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_running_gles">Running on OpenGL ES (%1$s).</string>
     <string name="world_area_search_search_nearby_objects_avatars">Search nearby objects &amp; avatars</string>
     <string name="world_area_search_search_name_hover_text_owner">Search name, hover text, owner, UUID…</string>

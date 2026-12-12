@@ -231,6 +231,16 @@ internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
 
     is RenderFallbackReason.FilamentInitFailed ->
         stringResource(R.string.render_fallback_filament_init_failed, detail)
+
+    is RenderFallbackReason.VulkanUnsupported ->
+        if (major > 0) {
+            stringResource(R.string.render_fallback_vulkan_unsupported, major, minor)
+        } else {
+            stringResource(R.string.render_fallback_vulkan_unavailable)
+        }
+
+    is RenderFallbackReason.VulkanInitFailed ->
+        stringResource(R.string.render_fallback_vulkan_init_failed, detail)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -252,18 +262,27 @@ fun WorldScreen(
     val scope = rememberCoroutineScope()
     val audioSettings by host.audioSettings.collectAsState()
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
+    val filamentGraphicsApi by host.filamentGraphicsApi.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val engineHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
     val composedRendererHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
     var engineSelection by remember { mutableStateOf<Pair<WorldRenderEngine, RenderBackendStatus>?>(null) }
 
-    LaunchedEffect(renderEngineBackend) {
+    LaunchedEffect(renderEngineBackend, filamentGraphicsApi) {
         val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
-        val preFlight = RenderBackendProbe.evaluatePreFlight(renderEngineBackend, glesMajor, glesMinor)
+        val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
+        val preFlight = RenderBackendProbe.evaluatePreFlight(
+            requested = renderEngineBackend,
+            glesMajor = glesMajor,
+            glesMinor = glesMinor,
+            filamentApiPreference = filamentGraphicsApi,
+            vulkanCapability = vulkanCapability,
+        )
         val needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
+        val preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
         StagedMaterialPreloader.initializeAndStageOptional<Pair<WorldRenderEngine, RenderBackendStatus>>(
             needsCorePreload = needsCorePreload,
-            preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx) },
+            preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx, targetApi = preFlightTargetApi) },
             createEngine = { corePayloads ->
                 val previous = engineHolder[0]
                 RenderBackendProbe.createEngineWithFallback(
@@ -280,6 +299,7 @@ fun WorldScreen(
                     sharedResourcePool = host.sharedRenderPool,
                     preloadedCorePayloads = corePayloads,
                     deferOptionalMaterials = corePayloads != null,
+                    filamentApiPreference = filamentGraphicsApi,
                 ).also { (engine, _) ->
                     engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
                         host.soundController.updateCameraPose(eye, center, avatarPos)
@@ -306,7 +326,11 @@ fun WorldScreen(
                 engineSelection = selection
             },
             shouldStageOptional = { (engine, _) -> engine is WorldRenderer },
-            prepareOptional = { name -> MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name) },
+            prepareOptional = { name ->
+                val activeTargetApi = (engineHolder[0] as? WorldRenderer)?.activeFilamentApi?.toMaterialTargetApi()
+                    ?: preFlightTargetApi
+                MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name, targetApi = activeTargetApi)
+            },
             attachOptional = { (engine, _), name, payload ->
                 (engine as? WorldRenderer)?.attachOptionalMaterial(name, payload) == true
             },
@@ -1597,8 +1621,10 @@ fun WorldScreen(
     val hudInsetModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
 
     Box(Modifier.fillMaxSize()) {
-        key(renderEngineBackend) {
-            if (selection.second.requestedBackend == renderEngineBackend) {
+        key(renderEngineBackend, filamentGraphicsApi) {
+            if (selection.second.requestedBackend == renderEngineBackend &&
+                selection.second.requestedFilamentApi == filamentGraphicsApi
+            ) {
                 AndroidView(
                     factory = { c ->
                         WorldSurfaceView(c).also { sv ->

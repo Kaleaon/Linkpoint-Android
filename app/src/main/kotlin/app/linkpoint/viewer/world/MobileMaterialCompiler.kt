@@ -37,6 +37,7 @@ data class PreparedMaterialPayload(
     val elapsedMs: Long,
     val cacheFilePath: String? = null,
     val error: String? = null,
+    val targetApiName: String = "OPENGL",
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -46,7 +47,8 @@ data class PreparedMaterialPayload(
             source == other.source &&
             elapsedMs == other.elapsedMs &&
             cacheFilePath == other.cacheFilePath &&
-            error == other.error
+            error == other.error &&
+            targetApiName == other.targetApiName
     }
 
     override fun hashCode(): Int {
@@ -56,6 +58,7 @@ data class PreparedMaterialPayload(
         result = 31 * result + elapsedMs.hashCode()
         result = 31 * result + (cacheFilePath?.hashCode() ?: 0)
         result = 31 * result + (error?.hashCode() ?: 0)
+        result = 31 * result + targetApiName.hashCode()
         return result
     }
 }
@@ -149,11 +152,12 @@ object MobileMaterialCompiler {
     suspend fun prepareCoreMaterialPayloads(
         context: Context,
         names: List<String> = Materials.CORE_MATERIAL_NAMES,
+        targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
     ): Map<String, PreparedMaterialPayload> = withContext(Dispatchers.IO) {
         val result = LinkedHashMap<String, PreparedMaterialPayload>(names.size)
         for (name in names) {
             currentCoroutineContext().ensureActive()
-            result[name] = prepareMaterialPayload(context, name)
+            result[name] = prepareMaterialPayload(context, name, targetApi = targetApi)
         }
         result
     }
@@ -187,6 +191,7 @@ object MobileMaterialCompiler {
                             bytes = assetBytes,
                             source = SOURCE_ASSET,
                             elapsedMs = ms,
+                            targetApiName = targetApi.name,
                         ),
                     )
                 }
@@ -204,13 +209,13 @@ object MobileMaterialCompiler {
                         source = SOURCE_MISSING,
                         elapsedMs = 0L,
                         error = "Neither materials/$name.filamat nor materials/$name.mat found in assets",
+                        targetApiName = targetApi.name,
                     ),
                 )
             }
 
-            val sourceHash = sha256Short("$FILAMENT_VERSION|${targetApi.name}|$matSource")
             val cacheDir = cacheDirectory(context)
-            val cacheFile = File(cacheDir, "${name}_v${FILAMENT_VERSION}_$sourceHash.filamat")
+            val cacheFile = File(cacheDir, cacheFileName(name, targetApi.name, matSource))
 
             // 3. Check persistent mobile .filamat disk cache.
             if (!skipDiskCache && cacheFile.isFile && cacheFile.length() > 32L) {
@@ -224,6 +229,7 @@ object MobileMaterialCompiler {
                             source = SOURCE_MOBILE_CACHE,
                             elapsedMs = ms,
                             cacheFilePath = cacheFile.absolutePath,
+                            targetApiName = targetApi.name,
                         ),
                     )
                 }
@@ -258,21 +264,23 @@ object MobileMaterialCompiler {
                 source = SOURCE_FALLBACK,
                 elapsedMs = ms,
                 error = "${t::class.simpleName}: ${t.message}",
+                targetApiName = targetApi.name,
             )
         }
 
         // 5. Persist atomically on Dispatchers.IO so future runs skip compilation.
         withContext(Dispatchers.IO) {
-            writeCacheAtomically(pending.cacheDir, pending.cacheFile, name, compiledBytes)
+            writeCacheAtomically(pending.cacheDir, pending.cacheFile, name, targetApi.name, compiledBytes)
         }
         val ms = (System.nanoTime() - startNs) / 1_000_000L
-        Log.i(TAG, "Compiled mobile .filamat '$name' (${compiledBytes.size} bytes) in ${ms}ms")
+        Log.i(TAG, "Compiled mobile .filamat '$name' (${targetApi.name}, ${compiledBytes.size} bytes) in ${ms}ms")
         return PreparedMaterialPayload(
             name = name,
             bytes = compiledBytes,
             source = SOURCE_MOBILE_COMPILED,
             elapsedMs = ms,
             cacheFilePath = pending.cacheFile.absolutePath,
+            targetApiName = targetApi.name,
         )
     }
 
@@ -307,6 +315,7 @@ object MobileMaterialCompiler {
                     bytes = assetBytes,
                     source = SOURCE_ASSET,
                     elapsedMs = ms,
+                    targetApiName = targetApiName,
                 )
             }
         }
@@ -320,11 +329,11 @@ object MobileMaterialCompiler {
                 source = SOURCE_MISSING,
                 elapsedMs = 0L,
                 error = "Neither materials/$name.filamat nor materials/$name.mat found in assets",
+                targetApiName = targetApiName,
             )
         }
 
-        val sourceHash = sha256Short("$FILAMENT_VERSION|$targetApiName|$matSource")
-        val cacheFile = File(cacheDir, "${name}_v${FILAMENT_VERSION}_$sourceHash.filamat")
+        val cacheFile = File(cacheDir, cacheFileName(name, targetApiName, matSource))
 
         // 3. Check persistent mobile .filamat disk cache.
         if (!skipDiskCache && cacheFile.isFile && cacheFile.length() > 32L) {
@@ -337,6 +346,7 @@ object MobileMaterialCompiler {
                     source = SOURCE_MOBILE_CACHE,
                     elapsedMs = ms,
                     cacheFilePath = cacheFile.absolutePath,
+                    targetApiName = targetApiName,
                 )
             }
         }
@@ -345,7 +355,7 @@ object MobileMaterialCompiler {
         return try {
             val parsed = MatFileParser.parse(matSource)
             val compiledBytes = compileSource(parsed)
-            writeCacheAtomically(cacheDir, cacheFile, name, compiledBytes)
+            writeCacheAtomically(cacheDir, cacheFile, name, targetApiName, compiledBytes)
             val ms = ((clockNanos() - startNs) / 1_000_000L).coerceAtLeast(0L)
             PreparedMaterialPayload(
                 name = name,
@@ -353,6 +363,7 @@ object MobileMaterialCompiler {
                 source = SOURCE_MOBILE_COMPILED,
                 elapsedMs = ms,
                 cacheFilePath = cacheFile.absolutePath,
+                targetApiName = targetApiName,
             )
         } catch (ce: CancellationException) {
             throw ce
@@ -365,6 +376,7 @@ object MobileMaterialCompiler {
                 source = SOURCE_FALLBACK,
                 elapsedMs = ms,
                 error = "${t::class.simpleName}: ${t.message}",
+                targetApiName = targetApiName,
             )
         }
     }
@@ -475,12 +487,34 @@ object MobileMaterialCompiler {
 
     private fun cacheDirectory(context: Context): File = File(context.noBackupFilesDir, CACHE_DIR_NAME)
 
-    private fun writeCacheAtomically(cacheDir: File, cacheFile: File, name: String, compiledBytes: ByteArray) {
+    /**
+     * Build a deterministic, graphics-API-isolated disk cache filename in `filamat_cache`
+     * so Vulkan SPIR-V and OpenGL ES binaries never collide or evict each other.
+     */
+    internal fun cacheFileName(name: String, targetApiName: String, matSource: String): String {
+        val apiTag = targetApiName.trim().lowercase()
+        val sourceHash = sha256Short("$FILAMENT_VERSION|${targetApiName.trim().uppercase()}|$matSource")
+        return "${name}_${apiTag}_v${FILAMENT_VERSION}_$sourceHash.filamat"
+    }
+
+    private fun writeCacheAtomically(
+        cacheDir: File,
+        cacheFile: File,
+        name: String,
+        targetApiName: String,
+        compiledBytes: ByteArray,
+    ) {
         val _ = runCatching {
             cacheDir.mkdirs()
-            // Clean old hashes for this material name.
-            cacheDir.listFiles { f -> f.name.startsWith("${name}_v") && f.name != cacheFile.name }
-                ?.forEach { it.delete() }
+            val apiTag = targetApiName.trim().lowercase()
+            // Clean old hashes for this material + targetApi (and legacy untagged cache files)
+            // without deleting cached binaries compiled for another graphics API.
+            cacheDir.listFiles { f ->
+                f.name != cacheFile.name && (
+                    f.name.startsWith("${name}_${apiTag}_v") ||
+                        f.name.startsWith("${name}_v")
+                    )
+            }?.forEach { it.delete() }
             val tmp = File(cacheDir, "${cacheFile.name}.tmp")
             tmp.writeBytes(compiledBytes)
             if (!tmp.renameTo(cacheFile)) {

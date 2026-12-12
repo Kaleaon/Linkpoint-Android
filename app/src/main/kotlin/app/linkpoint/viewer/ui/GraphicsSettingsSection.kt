@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
+import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -230,6 +231,7 @@ internal fun GraphicsSettingsPanel(
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
+    val filamentGraphicsApi by host.filamentGraphicsApi.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val predictiveTelemetry by host.predictivePreloadTelemetry.collectAsState()
     val vramBudgetMb by host.vramBudgetMb.collectAsState()
@@ -543,6 +545,35 @@ internal fun GraphicsSettingsPanel(
                         )
                     }
                 }
+                if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ThemedSectionTitle(stringResource(R.string.filament_api_section_title))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            for (api in FilamentGraphicsApi.entries) {
+                                ThemedHudChip(
+                                    label = stringResource(api.displayNameRes),
+                                    selected = filamentGraphicsApi == api,
+                                    accent = panelAccent,
+                                    role = Role.RadioButton,
+                                    onClick = { host.setFilamentGraphicsApi(api) },
+                                    modifier = Modifier.testTag("settings_filament_api_${api.key}"),
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(filamentGraphicsApi.subtitleRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("settings_filament_api_summary"),
+                        )
+                    }
+                }
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = if (renderBackendStatus.fallbackOccurred) {
@@ -572,11 +603,16 @@ internal fun GraphicsSettingsPanel(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
+                        val activeBackendLabel = if (renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT) {
+                            renderBackendStatus.activeGraphicsApiLabel
+                        } else {
+                            stringResource(renderBackendStatus.activeBackend.displayNameRes)
+                        }
                         Text(
                             text = stringResource(
                                 R.string.render_engine_status_gpu,
-                                renderBackendStatus.detectedGlesLabel,
-                                stringResource(renderBackendStatus.activeBackend.displayNameRes),
+                                renderBackendStatus.detectedGpuLabel,
+                                activeBackendLabel,
                             ),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
