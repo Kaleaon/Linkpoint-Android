@@ -1,4 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <string name="render_engine_filament_name">Filament (PBR)</string>
     <string name="render_engine_filament_subtitle">Physically based PBR materials, sky IBL, cascaded sun shadows, and bloom</string>
     <string name="render_engine_gles_name">OpenGL ES (Lumiya)</string>
@@ -142,6 +142,19 @@
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Wearables &amp; Bakes on Mesh</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s wearables (%2$s BoM layers) · %3$s classic slot(s) BoM-active</string>
     <string name="settings_outfit_bom_dialogs_rebake">Rebake</string>
+    <string name="settings_outfit_bom_dialogs_rebaking">Rebaking…</string>
+    <string name="settings_outfit_bom_dialogs_save_shape_title">Save as New Shape</string>
+    <string name="settings_outfit_bom_dialogs_save_shape_desc">Creates a new modifiable Shape wearable in Body Parts, wears it, and requests a Server-Side Appearance bake.</string>
+    <string name="settings_outfit_bom_dialogs_shape_name">Shape Name</string>
+    <string name="settings_outfit_bom_dialogs_save_and_wear_shape">Save &amp; Wear</string>
+    <string name="settings_outfit_bom_dialogs_wearable_slot_detail">Slot: %1$s</string>
+    <string name="settings_outfit_bom_dialogs_wearable_bom_badge">Bakes on Mesh layer</string>
+    <string name="settings_outfit_bom_dialogs_wearable_required_body_part">Required body part — wear a replacement to change this slot.</string>
+    <string name="settings_outfit_bom_dialogs_wearable_no_modify">No-modify permission</string>
+    <string name="settings_outfit_bom_dialogs_wearable_modifiable">Modifiable</string>
+    <string name="settings_outfit_bom_dialogs_open_shape_studio">Edit in Body Shape Studio</string>
+    <string name="settings_outfit_bom_dialogs_take_off">Take Off</string>
+    <string name="settings_outfit_bom_dialogs_close">Close</string>
     <string name="settings_outfits_appearance_outfits">Outfits</string>
     <string name="settings_outfits_appearance_body_shape">Appearance</string>
     <string name="settings_outfits_appearance_save">Save</string>
@@ -204,6 +217,11 @@
     <string name="settings_outfits_appearance_shape_cat_mouth">Mouth</string>
     <string name="settings_outfits_appearance_shape_cat_chin">Chin</string>
     <string name="settings_outfits_appearance_shape_cat_extremities">Extremities</string>
+    <string name="settings_outfits_appearance_save_as_new_shape">Save as New Shape</string>
+    <string name="settings_outfits_appearance_shape_uploading">Uploading Shape wearable and requesting grid bake…</string>
+    <string name="settings_outfits_appearance_shape_baking">Requesting grid bake…</string>
+    <string name="settings_outfits_appearance_shape_disconnected">Disconnected from grid. Reconnect to save and sync your shape.</string>
+    <string name="settings_outfits_appearance_retry">Retry</string>
     <string name="settings_outfits_appearance_reset_neutral">Reset Neutral</string>
     <string name="settings_outfits_appearance_revert">Revert</string>
     <string name="settings_outfits_appearance_sync_to_grid">Sync to Grid</string>
@@ -256,7 +274,7 @@
     <string name="settings_rlva_trusted_owner_uuid_label">Trusted Owner UUID</string>
     <string name="settings_rlva_trusted_owner_add">Add</string>
     <string name="settings_rlva_trusted_owner_empty">No trusted owners added yet. Paste an avatar UUID above to allow their objects.</string>
-    <string name="settings_rlva_trusted_owner_invalid" tools:ignore="TypographyDashes">Enter a valid non-zero UUID (e.g. 12345678-1234-1234-1234-123456789abc).</string>
+    <string name="settings_rlva_trusted_owner_invalid">Enter a valid non-zero UUID (e.g. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Remove trusted owner %1$s</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.</string>
@@ -321,4 +339,17 @@
     <string name="settings_lovense_no_toys_yet">No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).</string>
     <string name="settings_lovense_active_objects_header">Active Scripted Objects (%1$d)</string>
     <string name="settings_lovense_disable_action">Disable Lovense</string>
+    <string name="settings_notification_channel_shortcut">Android channel settings (%1$s)</string>
+    <string name="settings_notify_private_im_title">Private IM Notifications in Background</string>
+    <string name="settings_notify_private_im_summary_on">Active — direct IMs and object IMs notify on the Private IMs channel while backgrounded</string>
+    <string name="settings_notify_private_im_summary_off">Off — private IMs stay quiet while backgrounded</string>
+    <string name="settings_notify_group_chat_title">Group Chat Notifications in Background</string>
+    <string name="settings_notify_group_chat_summary_on">Active — incoming group chat notifies on the Group Chat channel while backgrounded</string>
+    <string name="settings_notify_group_chat_summary_off">Off — group chat stays quiet while backgrounded</string>
+    <string name="settings_notify_local_chat_title">Local Chat Notifications in Background</string>
+    <string name="settings_notify_local_chat_summary_on">Active — nearby local chat notifies on the Local Chat channel while backgrounded</string>
+    <string name="settings_notify_local_chat_summary_off">Off — nearby chat stays quiet in the background</string>
+    <string name="settings_notify_world_alerts_title">World Alert Notifications in Background</string>
+    <string name="settings_notify_world_alerts_summary_on">Active — teleport lures, friend requests, offers, and script dialogs notify unless Do Not Disturb is on</string>
+    <string name="settings_notify_world_alerts_summary_off">Off — world alerts stay inside the Notification Center drawer</string>
 </resources>

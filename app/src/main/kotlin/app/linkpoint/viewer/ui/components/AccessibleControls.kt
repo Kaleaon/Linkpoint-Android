@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -24,8 +25,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -44,12 +51,14 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
@@ -66,6 +75,7 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import java.util.Locale
 import java.util.UUID
 import java.util.WeakHashMap
@@ -105,6 +115,38 @@ data class MilestoneAccessibleColors(
     val iconTint: Color,
     val textTint: Color,
 )
+
+/**
+ * Semantic tone for non-color status badges ([ThemedStatusBadge]).
+ */
+enum class StatusBadgeTone {
+    NEUTRAL,
+    PRIMARY,
+    POSITIVE,
+    WARNING,
+    ERROR,
+}
+
+/**
+ * Contrast-verified colors (`>= 4.5:1` text, `>= 3.0:1` icon and border) for [ThemedStatusBadge].
+ */
+data class StatusBadgeColors(
+    val effectiveBackground: Color,
+    val containerColor: Color,
+    val borderColor: Color,
+    val iconTint: Color,
+    val textTint: Color,
+)
+
+/**
+ * Visual button variant for [ThemedEntityActionButton].
+ */
+enum class EntityActionButtonStyle {
+    FILLED,
+    TONAL,
+    OUTLINED,
+    TEXT,
+}
 
 /**
  * Pure, JVM-testable formatting, semantics, live-region coalescing, and contrast helpers for
@@ -210,6 +252,103 @@ object AccessibleControlsDefaults {
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = "Milestone $label"
         stateDescription = state
+    }
+
+    /**
+     * Formats an entity-qualified accessible name that ALWAYS begins with the exact visible
+     * [action] label so Android Voice Access matches visible text (WCAG 2.2 SC 2.5.3 Label in Name,
+     * G208) while TalkBack and Switch Access distinguish repeated row actions (SC 2.4.6, G131).
+     */
+    fun formatEntityActionLabel(
+        action: String,
+        entity: String?,
+        fallbackEntity: String = "",
+    ): String {
+        val cleanAction = action.trim()
+        val rawEntity = entity?.trim().orEmpty()
+        val resolvedEntity = if (rawEntity.isNotEmpty() && rawEntity != "—") {
+            rawEntity
+        } else {
+            fallbackEntity.trim()
+        }
+        if (resolvedEntity.isEmpty()) return cleanAction
+        if (cleanAction.isEmpty()) return resolvedEntity
+        return if (cleanAction.endsWith(resolvedEntity, ignoreCase = true)) {
+            cleanAction
+        } else {
+            "$cleanAction, $resolvedEntity"
+        }
+    }
+
+    /**
+     * Builds programmatic name and state semantics (`contentDescription` + `stateDescription`)
+     * for non-color status indicators (WCAG 2.2 SC 4.1.2, G135).
+     */
+    fun buildStatusSemantics(
+        label: String,
+        state: String,
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        val cleanLabel = label.trim()
+        if (cleanLabel.isNotEmpty()) {
+            contentDescription = cleanLabel
+        }
+        stateDescription = state.trim()
+    }
+
+    /**
+     * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` icon and border) for
+     * [ThemedStatusBadge] across all palettes and layout packs (WCAG 2.2 G207).
+     */
+    fun resolveStatusBadgeColors(
+        tone: StatusBadgeTone,
+        surface: Color,
+        surfaceVariant: Color,
+        onSurface: Color,
+        onSurfaceVariant: Color,
+        primary: Color,
+        error: Color,
+        ok: Color,
+        warn: Color,
+        outlineVariant: Color,
+    ): StatusBadgeColors {
+        val accent = when (tone) {
+            StatusBadgeTone.NEUTRAL -> onSurfaceVariant
+            StatusBadgeTone.PRIMARY -> primary
+            StatusBadgeTone.POSITIVE -> ok
+            StatusBadgeTone.WARNING -> warn
+            StatusBadgeTone.ERROR -> error
+        }
+        val blendFraction = if (tone == StatusBadgeTone.NEUTRAL) 0.35f else 0.16f
+        val tintSource = if (tone == StatusBadgeTone.NEUTRAL) surfaceVariant else accent
+        val containerColor = tintSource.copy(alpha = blendFraction)
+        val effectiveBg = ColorContrast.blend(surface, tintSource, blendFraction)
+        val rawBorder = if (tone == StatusBadgeTone.NEUTRAL) outlineVariant else accent
+        val rawText = if (tone == StatusBadgeTone.NEUTRAL) onSurface else accent
+
+        val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
+            fg = rawBorder,
+            bg1 = surface,
+            bg2 = effectiveBg,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        val safeIcon = ColorContrast.ensureMinContrast(
+            fg = accent,
+            bg = effectiveBg,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        val safeText = ColorContrast.ensureMinContrast(
+            fg = rawText,
+            bg = effectiveBg,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+
+        return StatusBadgeColors(
+            effectiveBackground = effectiveBg,
+            containerColor = containerColor,
+            borderColor = safeBorder,
+            iconTint = safeIcon,
+            textTint = safeText,
+        )
     }
 
     /**
@@ -462,7 +601,7 @@ fun rememberReducedMotionEnabled(): Boolean {
         animatorScale = AccessibleControlsDefaults.readSystemAnimatorDurationScale(context)
         onDispose {
             if (registered) {
-                runCatching { resolver.unregisterContentObserver(observer) }
+                val _ = runCatching { resolver.unregisterContentObserver(observer) }
             }
         }
     }
@@ -1063,5 +1202,220 @@ fun ThemedLabeledSlider(
                     ),
                 ),
         )
+    }
+}
+
+/**
+ * Accessible >= 48.dp icon button whose `contentDescription` starts with [actionLabel] followed by
+ * [entityName] so repeated row icons are uniquely identified by TalkBack and Voice Access
+ * (WCAG 2.2 SC 2.4.6, 2.5.3).
+ */
+@Composable
+fun ThemedEntityIconButton(
+    icon: ImageVector,
+    actionLabel: String,
+    entityName: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color = LocalContentColor.current,
+    iconSize: Dp = 20.dp,
+    fallbackEntity: String = "",
+) {
+    val spokenLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+        action = actionLabel,
+        entity = entityName,
+        fallbackEntity = fallbackEntity,
+    )
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.defaultMinSize(
+            minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+            minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+        ),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = spokenLabel,
+            tint = tint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+/**
+ * Accessible >= 48.dp text/action button whose accessible name starts with the exact visible
+ * [actionLabel] followed by [entityName] (WCAG 2.2 SC 2.4.6, 2.5.3).
+ */
+@Composable
+fun ThemedEntityActionButton(
+    actionLabel: String,
+    entityName: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    style: EntityActionButtonStyle = EntityActionButtonStyle.OUTLINED,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    colors: ButtonColors? = null,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    fallbackEntity: String = "",
+) {
+    val spokenLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+        action = actionLabel,
+        entity = entityName,
+        fallbackEntity = fallbackEntity,
+    )
+    val buttonModifier = modifier
+        .defaultMinSize(
+            minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+            minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+        )
+        .semantics(mergeDescendants = true) {
+            contentDescription = spokenLabel
+        }
+    val buttonContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(
+            text = actionLabel,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+    }
+    val variant = when (style) {
+        EntityActionButtonStyle.FILLED -> ThemedButtonVariant.PRIMARY
+        EntityActionButtonStyle.TONAL -> ThemedButtonVariant.TONAL
+        EntityActionButtonStyle.OUTLINED -> ThemedButtonVariant.OUTLINED
+        EntityActionButtonStyle.TEXT -> ThemedButtonVariant.TEXT
+    }
+    ThemedButton(
+        onClick = onClick,
+        modifier = buttonModifier,
+        variant = variant,
+        enabled = enabled,
+        colors = colors,
+        contentPadding = contentPadding,
+        content = buttonContent,
+    )
+}
+
+/**
+ * Accessible >= 48.dp entity-qualified [ThemedChip] with a non-color check indicator when selected
+ * and an accessible name starting with [label] followed by [entityName] (WCAG 2.2 SC 1.4.1, 2.4.6, 2.5.3).
+ */
+@Composable
+fun ThemedEntityFilterChip(
+    label: String,
+    entityName: String?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    showSelectedCheck: Boolean = true,
+    fallbackEntity: String = "",
+) {
+    val spokenLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+        action = label,
+        entity = entityName,
+        fallbackEntity = fallbackEntity,
+    )
+    ThemedChip(
+        onClick = onClick,
+        label = {
+            Text(
+                text = label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+        },
+        modifier = modifier
+            .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+            .semantics(mergeDescendants = true) {
+                contentDescription = spokenLabel
+            },
+        selected = selected,
+        enabled = enabled,
+        leadingIcon = if (selected && showSelectedCheck) {
+            {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        } else {
+            null
+        },
+    )
+}
+
+/**
+ * Non-color status pill combining a contrast-verified border, optional icon, text label, and
+ * programmatic `stateDescription` semantics (WCAG 2.2 SC 1.4.1, 4.1.2, G14, G182, G207).
+ */
+@Composable
+fun ThemedStatusBadge(
+    label: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    tone: StatusBadgeTone = StatusBadgeTone.NEUTRAL,
+    stateDescriptionText: String? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val colors = AccessibleControlsDefaults.resolveStatusBadgeColors(
+        tone = tone,
+        surface = cs.surface,
+        surfaceVariant = cs.surfaceVariant,
+        onSurface = cs.onSurface,
+        onSurfaceVariant = cs.onSurfaceVariant,
+        primary = cs.primary,
+        error = cs.error,
+        ok = lp.ok,
+        warn = lp.warn,
+        outlineVariant = cs.outlineVariant,
+    )
+    Surface(
+        modifier = modifier.semantics(
+            mergeDescendants = true,
+            properties = AccessibleControlsDefaults.buildStatusSemantics(
+                label = label,
+                state = stateDescriptionText ?: label,
+            ),
+        ),
+        shape = CircleShape,
+        color = colors.containerColor,
+        border = BorderStroke(1.dp, colors.borderColor),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.iconTint,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textTint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

@@ -90,7 +90,7 @@ class MeshAndSceneTest {
         assertThrows(IllegalArgumentException::class.java) { LlMesh.decode(ByteArray(0)) }
         assertThrows(IllegalArgumentException::class.java) { LlMesh.decode(meshAsset().copyOf(40)) }
         val bad = meshAsset(); bad[bad.size - 5] = (bad[bad.size - 5] + 1).toByte()
-        runCatching { LlMesh.decode(bad) } // corrupt zlib must throw a normal exception, never hang
+        val _ = runCatching { LlMesh.decode(bad) } // corrupt zlib must throw a normal exception, never hang
 
         // Truncated notation UUID, out-of-bounds start/binary lengths, and deeply nested containers must fail with IllegalArgumentException.
         assertThrows(IllegalArgumentException::class.java) { LlsdBinary.parse("{'a':u123}".toByteArray()) }

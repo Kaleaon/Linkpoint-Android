@@ -80,7 +80,7 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
 
     @After
     fun tearDown() {
-        runCatching { activeServer?.close() }
+        val _ = runCatching { activeServer?.close() }
         activeServer = null
         McpRuntime.policyController = null
         McpRuntime.sessionBridge = null
