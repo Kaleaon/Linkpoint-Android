@@ -393,11 +393,26 @@ class OutfitWearablesAndAttachmentTest {
                 }
                 assertEquals(listOf(oldHudTargetId), detachedIds)
 
-                // Outfit attachment link must attach via RezSingleAttachmentFromInv with unwrapped target UUID and 0x80 addToPoint bit.
+                // Outfit attachment link must attach via RezMultipleAttachmentsFromInv with unwrapped target UUID and 0x80 addToPoint bit.
                 val rezzedAttachments = eventually {
-                    sim.packets.filter { it.first == Msg.RezSingleAttachmentFromInv }
+                    sim.packets.filter { it.first == Msg.RezMultipleAttachmentsFromInv }
                         .takeIf { it.isNotEmpty() }
-                        ?.map { decodeRezAttachment(it.second) }
+                        ?.flatMap { (_, body) ->
+                            val r = WireReader(body)
+                            r.uuid(); r.uuid() // AgentID, SessionID
+                            r.uuid() // CompoundMsgID
+                            r.u8() // TotalObjects
+                            r.bool() // FirstDetachAll
+                            val count = r.u8()
+                            List(count) {
+                                val itemId = r.uuid()
+                                r.uuid() // OwnerID
+                                val pt = r.u8()
+                                r.u32(); r.u32(); r.u32(); r.u32()
+                                r.str1(); r.str1()
+                                itemId to pt
+                            }
+                        }
                 }
                 assertEquals(listOf(newRingTargetId to 0x80), rezzedAttachments)
 
@@ -795,7 +810,7 @@ class OutfitWearablesAndAttachmentTest {
     fun wearOutfitFolderPreservesStackedUniversalAndTattooLayersAndSavesAllLinksWithoutDuplicates(): Unit = runBlocking {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(testHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val session = ViewerSession(testHttp(sim), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 val bomOutfitId = UUID.randomUUID()
                 val clothingFolderId = UUID.randomUUID()
