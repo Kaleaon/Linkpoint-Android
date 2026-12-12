@@ -1563,8 +1563,9 @@ fun LoginScreen(host: ViewerHost) {
                 )
             }
             val soundButton: @Composable () -> Unit = {
-                OutlinedButton(
+                ThemedButton(
                     onClick = { startupOverlay = StartupOverlay.SOUND },
+                    variant = ThemedButtonVariant.OUTLINED,
                     shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
