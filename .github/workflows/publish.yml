@@ -159,6 +159,7 @@ jobs:
           ./gradlew
           :app:checkReleaseAarMetadata
           :app:assembleRelease
+          --dependency-verification=strict
           --build-cache
           --no-daemon
           --stacktrace

@@ -63,7 +63,7 @@ class MeshFetcher(
         val done = decoded[key]
         if (done != null) {
             val value = done.completedValueOrNull()
-            if (value != null) synchronized(decodedLruLock) { decodedLru[key] != null }
+            if (value != null) synchronized(decodedLruLock) { val _ = decodedLru[key] }
             return value
         }
         // No decode job yet: if the bytes already landed, decode them synchronously (one-off per LOD).
@@ -85,7 +85,7 @@ class MeshFetcher(
         val done = decoded[key]
         if (done != null) {
             val value = done.completedValueOrNull()
-            if (value != null) synchronized(decodedLruLock) { decodedLru[key] != null }
+            if (value != null) synchronized(decodedLruLock) { val _ = decodedLru[key] }
             return value
         }
         val bytes = downloads.peek(id) ?: return null
@@ -251,6 +251,9 @@ class MaterialFetcher(
         sizeOf = ::estimateMaterialBytes,
         decode = GltfMaterial::parseAsset,
     )
+
+    /** Monotonic version incremented whenever a material finishes downloading or is cleared. */
+    val completionVersion: Long get() = cache.completionVersion
 
     /** The parsed material if it has arrived, null while pending, failed or unavailable. */
     fun peek(id: UUID): GltfMaterial? = cache.peek(id)

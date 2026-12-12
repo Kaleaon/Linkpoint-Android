@@ -210,13 +210,13 @@ class UrlConnectionHttp @JvmOverloads constructor(
         val activeConn = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>(null)
         val activeSocket = java.util.concurrent.atomic.AtomicReference<Socket?>(null)
         cont.invokeOnCancellation {
-            runCatching { activeSocket.getAndSet(null)?.close() }.getOrNull()
+            val _ = runCatching { activeSocket.getAndSet(null)?.close() }
             val conn = activeConn.getAndSet(null)
             if (conn != null) {
                 // HttpURLConnection.disconnect() synchronizes on `this`, which can be held by
                 // getResponseCode() until readTimeout; run off-thread so cancellation never stalls.
                 Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext) {
-                    runCatching { conn.disconnect() }.getOrNull()
+                    val _ = runCatching { conn.disconnect() }
                 }
             }
         }
@@ -255,7 +255,7 @@ class UrlConnectionHttp @JvmOverloads constructor(
                             }
                             val (nextUri, _) = endpointPolicy.validateRedirectHop(currentMethod, currentUri, location)
                             activeConn.set(null)
-                            runCatching { conn.disconnect() }.getOrNull()
+                            val _ = runCatching { conn.disconnect() }
                             conn = null
                             if (!nextUri.host.equals(currentUri.host, ignoreCase = true)) {
                                 currentHeaders = currentHeaders.filterKeys { k ->
@@ -292,7 +292,7 @@ class UrlConnectionHttp @JvmOverloads constructor(
                 }
             } catch (_: ProtocolException) {
                 activeConn.set(null)
-                runCatching { conn?.disconnect() }.getOrNull()
+                val _ = runCatching { conn?.disconnect() }
                 if (!cont.isActive) return@dispatch
                 try {
                     val response = rawSocketRequest(
@@ -313,7 +313,7 @@ class UrlConnectionHttp @JvmOverloads constructor(
                 if (cont.isActive) cont.resumeWith(Result.failure(t))
             } finally {
                 activeConn.set(null)
-                runCatching { conn?.disconnect() }.getOrNull()
+                val _ = runCatching { conn?.disconnect() }
             }
         }
     }
@@ -414,7 +414,7 @@ class UrlConnectionHttp @JvmOverloads constructor(
             }
         } finally {
             activeSocket?.set(null)
-            runCatching { rawSocket.close() }.getOrNull()
+            val _ = runCatching { rawSocket.close() }
         }
     }
 
