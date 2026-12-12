@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.net.AgentControl
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
@@ -153,7 +154,7 @@ class ScriptControlTest {
     fun scriptControlChangeUpdatesStateSuppressesLocalMovementWhenPassOnFalseAndReleases() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             assertEquals(ScriptControlState.NONE, s.scriptControls.value)
 
@@ -214,7 +215,7 @@ class ScriptControlTest {
     fun primaryFireEmitsEdgeTriggeredLButtonAndMlLButtonDownAndUpTransitions() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
             // Non-mouselook primary fire: LBUTTON_DOWN -> LBUTTON_UP -> cleared.
@@ -269,7 +270,7 @@ class ScriptControlTest {
     fun scriptControlsClearAutomaticallyOnLogoutDisconnect() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
             sim.inject(
