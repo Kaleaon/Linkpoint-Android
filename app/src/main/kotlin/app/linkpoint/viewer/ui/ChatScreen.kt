@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -313,6 +314,7 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
     var shout by remember { mutableStateOf(false) }
     var slashStatusAnnouncement by remember { mutableStateOf("") }
     var slashErrorAnnouncement by remember { mutableStateOf("") }
+    var commandError by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         if (slashStatusAnnouncement.isNotBlank()) {
             Box(
@@ -353,8 +355,12 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
         val layout = LocalLinkpointLayout.current
         Composer(
             text = text,
-            onText = { text = it },
+            onText = {
+                text = it
+                commandError = null
+            },
             hint = if (shout) "Shout to region (or /tp, /home…)" else "Say nearby (or /tp, /home…)",
+            errorMessage = commandError,
             onFocusChange = { host.worldInput.textInputFocused = it },
             leadingControl = {
                 val pillShape = MaterialTheme.shapes.small
@@ -406,18 +412,23 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
         ) {
             val defaultRange = if (shout) LocalChatRange.SHOUT else LocalChatRange.SAY
             when (val result = dispatchChatOrSlashCommand(host, text, defaultRange, scope)) {
-                SlashCommandDispatchResult.Ignored -> Unit
+                SlashCommandDispatchResult.Ignored -> {
+                    commandError = validateSlashCommandError(text, defaultRange)
+                }
                 SlashCommandDispatchResult.ChatSent -> {
                     slashErrorAnnouncement = ""
+                    commandError = null
                     text = ""
                 }
                 is SlashCommandDispatchResult.Status -> {
                     slashErrorAnnouncement = ""
                     slashStatusAnnouncement = result.message
+                    commandError = null
                     text = ""
                 }
                 is SlashCommandDispatchResult.Error -> {
                     slashErrorAnnouncement = result.message
+                    commandError = result.message
                     if (result.clearInput) text = ""
                 }
             }
@@ -1513,6 +1524,7 @@ private fun Composer(
     text: String,
     onText: (String) -> Unit,
     hint: String,
+    errorMessage: String? = null,
     onFocusChange: (Boolean) -> Unit = {},
     leadingControl: (@Composable () -> Unit)? = null,
     onSend: () -> Unit,
@@ -1550,6 +1562,17 @@ private fun Composer(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
+                    isError = errorMessage != null,
+                    supportingText = errorMessage?.let { msg ->
+                        {
+                            Text(
+                                text = msg,
+                                modifier = Modifier
+                                    .testTag("chat_composer_error")
+                                    .linkpointAssertiveAlert(),
+                            )
+                        }
+                    },
                     shape = MaterialTheme.shapes.medium,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(
@@ -1563,6 +1586,7 @@ private fun Composer(
                             isFocused = it.isFocused
                             onFocusChange(it.isFocused)
                         }
+                        .linkpointFieldError(errorMessage)
                         .testTag("chat_composer_input"),
                     maxLines = 4,
                 )

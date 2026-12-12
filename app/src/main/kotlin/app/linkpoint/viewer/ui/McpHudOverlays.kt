@@ -22,8 +22,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dangerous
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -51,12 +50,13 @@ import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.delay
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 
 /**
  * Pure, JVM-testable announcement formatting helpers for MCP HUD overlays and approval cards
@@ -140,6 +140,12 @@ fun McpHudKillSwitchChip(
         prevPendingCount = pendingCount
     }
 
+    val label = when {
+        killSwitchEngaged -> "MCP Halted"
+        pendingCount > 0 -> "Kill MCP ($pendingCount)"
+        else -> "Kill MCP"
+    }
+    val contentDesc = if (killSwitchEngaged) "MCP Halted" else "MCP Emergency Kill Switch"
     Box(modifier = modifier) {
         if (killSwitchAlert.isNotBlank()) {
             Box(
@@ -157,37 +163,19 @@ fun McpHudKillSwitchChip(
                     .testTag("mcp_pending_count_live_status"),
             )
         }
-        Surface(
+        ThemedHudChip(
+            label = label,
+            icon = Icons.Filled.Dangerous,
+            active = !killSwitchEngaged,
+            stateDescription = if (killSwitchEngaged) "Halted" else "Active",
+            accent = cs.error,
             onClick = if (killSwitchEngaged) onOpenCenter else onKillSwitch,
-            color = if (killSwitchEngaged) cs.errorContainer else cs.error,
-            contentColor = if (killSwitchEngaged) cs.onErrorContainer else cs.onError,
-            shape = MaterialTheme.shapes.large,
-            border = BorderStroke(1.dp, cs.error),
             modifier = Modifier
+                .widthIn(min = 48.dp)
                 .defaultMinSize(minHeight = 48.dp)
+                .semantics { contentDescription = contentDesc }
                 .testTag("world_mcp_kill_switch_chip"),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Dangerous,
-                    contentDescription = if (killSwitchEngaged) "MCP Halted" else "MCP Emergency Kill Switch",
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = when {
-                        killSwitchEngaged -> "MCP Halted"
-                        pendingCount > 0 -> "Kill MCP ($pendingCount)"
-                        else -> "Kill MCP"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
+        )
     }
 }
 
@@ -234,14 +222,15 @@ fun McpApprovalOverlayCard(
         }
     }
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerHigh),
-        border = BorderStroke(1.5.dp, cs.primary),
+    ThemedHudSurface(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 460.dp)
             .semantics { paneTitle = cardTitle }
             .testTag("mcp_approval_card"),
+        accentColor = if (remainingSec <= 10L) cs.error else cs.primary,
+        borderOverride = BorderStroke(1.5.dp, if (remainingSec <= 10L) cs.error else cs.primary),
+        showTopStrip = true,
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
