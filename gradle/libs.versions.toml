@@ -1,12 +1,19 @@
+# Dependency hold convention (enforced by tools/ci/check_repo_guardrails.sh):
+#   # dependabot-hold: dependency="<dependabot-name>" max="<version>" sdk="<target-sdk>" reason="<why>"
+# Every `[versions]` entry with a `# dependabot-hold:` annotation MUST have a matching
+# `ignore` rule in `.github/dependabot.yml` with `versions: ["><version>"]`.
+# When lifting a hold, remove both the `# dependabot-hold:` tag here and the matching
+# `ignore` entry in `.github/dependabot.yml` in the same pull request.
+
 [versions]
 agp = "9.5.3"
 kotlin = "2.5.0"
 coroutines = "1.11.0"
 serialization = "1.13.0"
-composeBom = "2025.06.01"  # 2026.12.00 requires compileSdk 37.1 (AAR metadata); bump together with compileSdk
+composeBom = "2025.06.01"  # dependabot-hold: dependency="androidx.compose:compose-bom" max="2025.06.01" sdk="compileSdk 37.1" reason="2026.12.00 requires compileSdk 37.1 (AAR metadata); bump together with compileSdk"
 activityCompose = "1.10.1"
 lifecycle = "2.11.1"
-coil = "3.2.0"  # 3.7.0 requires compileSdk 37.1 (AAR metadata); bump together with compileSdk
+coil = "3.2.0"  # dependabot-hold: dependency="io.coil-kt.coil3:*" max="3.2.0" sdk="compileSdk 37.1" reason="3.7.0 requires compileSdk 37.1 (AAR metadata); bump together with compileSdk"
 junit = "4.13.2"
 filament = "1.81.1"
 webrtc = "1.3.10"
