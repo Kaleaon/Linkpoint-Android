@@ -820,15 +820,23 @@ object Messages {
         true,
     )
 
+    /** DeRezObject destination codes (`EDeRezDestination` in `llderez.h`). */
+    const val DEST_TAKE_COPY = 1
+    const val DEST_TAKE_TO_INVENTORY = 4
+    const val DEST_TRASH = 6
+    const val DEST_RETURN_TO_OWNER = 9
+
     /**
      * Take / return / derez objects into inventory (DeRezObject, Low 291).
-     * [destination]: 4 = Take to Inventory, 1 = Save into Objects, 6 = Trash.
+     * [destination]: [DEST_TAKE_TO_INVENTORY] (4) = Take to Inventory,
+     * [DEST_TAKE_COPY] (1) = Take Copy, [DEST_TRASH] (6) = Move to Trash,
+     * [DEST_RETURN_TO_OWNER] (9) = Return to Owner.
      */
     fun deRezObject(
         agentId: UUID,
         sessionId: UUID,
         localIds: List<Long>,
-        destination: Int = 4,
+        destination: Int = DEST_TAKE_TO_INVENTORY,
         destFolderId: UUID = NULL_UUID,
         groupId: UUID = NULL_UUID,
     ): Outgoing {
@@ -938,6 +946,12 @@ object Messages {
         salePrice: Int = 0,
         creationDate: Int = 0,
         crc32: Long = 0L,
+        bypassRaycast: Boolean = true,
+        rezSelected: Boolean = false,
+        removeItem: Boolean = false,
+        rayTargetId: UUID = NULL_UUID,
+        rayEndIsIntersection: Boolean = false,
+        transactionId: UUID = UUID.randomUUID(),
     ): Outgoing {
         val effectiveCreatorId = if (creatorId == NULL_UUID) agentId else creatorId
         val effectiveOwnerId = if (ownerId == NULL_UUID) agentId else ownerId
@@ -971,13 +985,13 @@ object Messages {
                 .uuid(groupId)
                 // RezData
                 .uuid(NULL_UUID) // FromTaskID
-                .u8(1) // BypassRaycast
+                .u8(if (bypassRaycast) 1 else 0) // BypassRaycast
                 .vec3(rayStart.x, rayStart.y, rayStart.z)
                 .vec3(rayEnd.x, rayEnd.y, rayEnd.z)
-                .uuid(NULL_UUID) // RayTargetID
-                .u8(0) // RayEndIsIntersection
-                .u8(1) // RezSelected
-                .u8(0) // RemoveItem
+                .uuid(rayTargetId) // RayTargetID
+                .u8(if (rayEndIsIntersection) 1 else 0) // RayEndIsIntersection
+                .u8(if (rezSelected) 1 else 0) // RezSelected
+                .u8(if (removeItem) 1 else 0) // RemoveItem
                 .u32(flags.toLong() and 0xFFFFFFFFL) // ItemFlags
                 .u32(groupMask and 0xFFFFFFFFL) // GroupMask
                 .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
@@ -994,7 +1008,7 @@ object Messages {
                 .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
                 .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
                 .bool(groupOwned) // GroupOwned
-                .uuid(assetId) // TransactionID
+                .uuid(transactionId) // TransactionID
                 .u8(assetType and 0xFF) // Type
                 .u8(invType and 0xFF) // InvType
                 .u32(flags.toLong() and 0xFFFFFFFFL) // Flags
