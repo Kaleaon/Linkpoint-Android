@@ -93,7 +93,6 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -255,49 +254,9 @@ fun OutfitsAppearanceScreen(
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val outfitEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_OUTFITS) }
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OUTFITS] ?: "outfits"
-    var shapeHasUnsavedChanges by remember { mutableStateOf(false) }
     var pendingTabSwitch by remember { mutableStateOf<Int?>(null) }
 
-    val activeTabIndex = outfitEntries.indexOfFirst { it.id == activeSubView }.coerceAtLeast(0)
-    val bodyShapeTabIndex = outfitEntries.indexOfFirst { it.id == "shape" }.coerceAtLeast(0)
-
-    fun requestSubViewChange(targetId: String) {
-        val targetIndex = outfitEntries.indexOfFirst { it.id == targetId }.coerceAtLeast(0)
-        if (BodyShapeEditorLogic.shouldPromptOnTabSwitch(
-                currentTab = activeTabIndex,
-                targetTab = targetIndex,
-                bodyShapeTabIndex = bodyShapeTabIndex,
-                hasUnsavedChanges = shapeHasUnsavedChanges,
-            )
-        ) {
-            pendingTabSwitch = targetIndex
-        } else {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, targetId)
-        }
-    }
-
     Column(modifier = modifier.fillMaxSize()) {
-        ThemedSegmentedSubViewBar(
-            entries = outfitEntries,
-            selectedId = activeSubView,
-            onSelect = { requestSubViewChange(it) },
-            labelProvider = { entry ->
-                when (entry.id) {
-                    "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
-                    "shape" -> stringResource(R.string.settings_outfits_appearance_shape_tab)
-                    "appearance" -> stringResource(R.string.settings_outfits_appearance_body_shape)
-                    else -> stringResource(R.string.settings_outfits_appearance_body_shape_studio)
-                }
-            },
-            testTagProvider = { entry ->
-                when (entry.id) {
-                    "outfits" -> "outfits_tab_outfits"
-                    "shape" -> "outfits_tab_shape"
-                    "appearance" -> "outfits_tab_appearance"
-                    else -> "outfits_tab_shape_studio"
-                }
-            },
-        )
         when (activeSubView) {
             "outfits" -> OutfitsAndWornTab(
                 host = host,
@@ -307,10 +266,9 @@ fun OutfitsAppearanceScreen(
             "shape" -> BodyShapeSlidersTab(
                 host = host,
                 pendingTabSwitch = pendingTabSwitch,
-                onDirtyChanged = { shapeHasUnsavedChanges = it },
+                onDirtyChanged = { },
                 onCompleteTabSwitch = { targetIndex ->
                     pendingTabSwitch = null
-                    shapeHasUnsavedChanges = false
                     val targetId = outfitEntries.getOrNull(targetIndex)?.id ?: "outfits"
                     host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, targetId)
                 },

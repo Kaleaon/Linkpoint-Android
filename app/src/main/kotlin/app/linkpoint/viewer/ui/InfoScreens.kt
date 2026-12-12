@@ -135,11 +135,16 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.DateFormat
+import java.time.Instant
 import java.time.ZoneId
-import java.util.Date
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import java.util.UUID
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
+
+private val groupNoticeTimeFmt: DateTimeFormatter =
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
 
 private val UuidListSaver = listSaver<List<UUID>, String>(
     save = { list -> list.map(UUID::toString) },
@@ -4592,7 +4597,9 @@ internal fun GroupNoticeCard(
 ) {
     val ctx = LocalContext.current
     val formattedTime = remember(notice.timestampMs) {
-        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(notice.timestampMs))
+        Instant.ofEpochMilli(notice.timestampMs)
+            .atZone(ZoneId.systemDefault())
+            .format(groupNoticeTimeFmt.withLocale(Locale.getDefault()))
     }
     val isEventLike = remember(notice.subject, notice.body) {
         Ics.looksLikeEventNotice(notice.subject, notice.body)

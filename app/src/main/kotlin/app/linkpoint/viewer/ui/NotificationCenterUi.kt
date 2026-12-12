@@ -101,6 +101,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -333,6 +334,21 @@ fun ScriptCautionModal(
 }
 
 /**
+ * Pure, JVM-testable accessibility helpers for [AlertToastHost] live-region politeness.
+ * Reserves `LiveRegionMode.Assertive` for critical/error alerts so routine toasts announce
+ * politely without interrupting active TalkBack speech.
+ */
+object AlertToastAccessibility {
+    fun isCriticalOrErrorAlert(record: NotificationRecord): Boolean = record.requiresCaution || record.modal || RegionRestartAlertDetector.isRegionRestartAlert(record)
+
+    fun Modifier.alertToastLiveRegion(record: NotificationRecord): Modifier = if (isCriticalOrErrorAlert(record)) {
+        linkpointAssertiveAlert()
+    } else {
+        linkpointPoliteStatus()
+    }
+}
+
+/**
  * Floating overlay host for live non-modal simulator alerts (`AlertMessage`, `AgentAlertMessage`
  * with `modal = false`, `MeanCollisionAlert`, and `ImDialog.FROM_TASK_AS_ALERT`).
  *
@@ -365,14 +381,17 @@ fun AlertToastHost(
                 contentColor = cs.onSurface,
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 tonalElevation = 6.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = stringResource(R.string.shell_notification_center_dismiss),
-                        onClick = { host.dismissAlertToast(item.id) },
-                    )
-                    .testTag("alert_toast_card_${item.id}"),
+                modifier = with(AlertToastAccessibility) {
+                    Modifier
+                        .fillMaxWidth()
+                        .alertToastLiveRegion(item)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.shell_notification_center_dismiss),
+                            onClick = { host.dismissAlertToast(item.id) },
+                        )
+                        .testTag("alert_toast_card_${item.id}")
+                },
             ) {
                 Row(
                     modifier = Modifier
@@ -795,6 +814,8 @@ fun NotificationCenterDrawer(
         }
     }
 
+    val drawerTitle = stringResource(R.string.shell_notification_center_notifications)
+
     Box(modifier = Modifier.fillMaxSize().testTag("notification_center_overlay")) {
         // Scrim overlay
         Box(
@@ -824,6 +845,7 @@ fun NotificationCenterDrawer(
                 .fillMaxWidth(0.88f)
                 .widthIn(max = 420.dp)
                 .systemBarsPadding()
+                .accessibleOverlayPane(drawerTitle)
                 .testTag("notification_center_drawer"),
         ) {
             Column(
@@ -838,7 +860,7 @@ fun NotificationCenterDrawer(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = stringResource(R.string.shell_notification_center_notifications),
+                        text = drawerTitle,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
