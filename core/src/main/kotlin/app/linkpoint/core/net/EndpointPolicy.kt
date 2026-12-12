@@ -24,13 +24,13 @@ class EndpointBlockedException(message: String) : IOException(message)
  */
 class EndpointPolicy private constructor(
     private val allowLocalProvider: () -> Boolean,
+    private val hostResolver: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
 ) {
     /** True when loopback and private network endpoints are currently permitted by this policy. */
     val allowsLocal: Boolean get() = allowLocalProvider()
 
     /** Returns true if [address] is permitted by this policy. */
-    fun isAllowed(address: InetAddress): Boolean =
-        allowsLocal || !isDisallowedPublicAddress(address)
+    fun isAllowed(address: InetAddress): Boolean = allowsLocal || !isDisallowedPublicAddress(address)
 
     /** Throws [EndpointBlockedException] if [address] is disallowed by this policy. */
     fun validateAddress(address: InetAddress, context: String = address.hostAddress.orEmpty()) {
@@ -59,7 +59,7 @@ class EndpointPolicy private constructor(
             }
         }
         val resolved = try {
-            InetAddress.getAllByName(cleanHost).toList()
+            hostResolver(cleanHost)
         } catch (e: UnknownHostException) {
             throw e
         }
@@ -155,14 +155,21 @@ class EndpointPolicy private constructor(
 
     companion object {
         /** Default strict policy: permits only globally routable public IP addresses. */
-        val PUBLIC_ONLY: EndpointPolicy = EndpointPolicy { false }
+        val PUBLIC_ONLY: EndpointPolicy = EndpointPolicy(allowLocalProvider = { false })
 
         /** Explicit local policy: permits loopback and private network addresses. */
-        val ALLOW_LOCAL: EndpointPolicy = EndpointPolicy { true }
+        val ALLOW_LOCAL: EndpointPolicy = EndpointPolicy(allowLocalProvider = { true })
 
         /** Dynamic policy delegating to [provider] on each check. */
-        fun dynamic(provider: () -> EndpointPolicy): EndpointPolicy =
-            EndpointPolicy { provider().allowsLocal }
+        fun dynamic(provider: () -> EndpointPolicy): EndpointPolicy = EndpointPolicy(allowLocalProvider = { provider().allowsLocal })
+
+        internal fun withResolver(
+            allowsLocal: Boolean,
+            hostResolver: (String) -> List<InetAddress>,
+        ): EndpointPolicy = EndpointPolicy(
+            allowLocalProvider = { allowsLocal },
+            hostResolver = hostResolver,
+        )
 
         /**
          * Matches exact loopback host literals (`localhost`, `127.0.0.1`, `::1`, `0:0:0:0:0:0:0:1`,
@@ -270,15 +277,33 @@ class EndpointPolicy private constructor(
             val b0 = b[0].toInt() and 0xFF
             val b1 = b[1].toInt() and 0xFF
             return when {
-                b0 == 0 -> true // 0.0.0.0/8 unspecified
-                b0 == 10 -> true // 10.0.0.0/8 RFC 1918
-                b0 == 100 && (b1 and 0xC0) == 64 -> true // 100.64.0.0/10 CGNAT
-                b0 == 127 -> true // 127.0.0.0/8 loopback
-                b0 == 169 && b1 == 254 -> true // 169.254.0.0/16 link-local
-                b0 == 172 && b1 in 16..31 -> true // 172.16.0.0/12 RFC 1918
-                b0 == 192 && b1 == 168 -> true // 192.168.0.0/16 RFC 1918
-                (b0 and 0xF0) == 224 -> true // 224.0.0.0/4 multicast
-                (b0 and 0xF0) == 240 -> true // 240.0.0.0/4 reserved & broadcast
+                b0 == 0 -> true
+
+                // 0.0.0.0/8 unspecified
+                b0 == 10 -> true
+
+                // 10.0.0.0/8 RFC 1918
+                b0 == 100 && (b1 and 0xC0) == 64 -> true
+
+                // 100.64.0.0/10 CGNAT
+                b0 == 127 -> true
+
+                // 127.0.0.0/8 loopback
+                b0 == 169 && b1 == 254 -> true
+
+                // 169.254.0.0/16 link-local
+                b0 == 172 && b1 in 16..31 -> true
+
+                // 172.16.0.0/12 RFC 1918
+                b0 == 192 && b1 == 168 -> true
+
+                // 192.168.0.0/16 RFC 1918
+                (b0 and 0xF0) == 224 -> true
+
+                // 224.0.0.0/4 multicast
+                (b0 and 0xF0) == 240 -> true
+
+                // 240.0.0.0/4 reserved & broadcast
                 else -> false
             }
         }
@@ -310,10 +335,18 @@ class EndpointPolicy private constructor(
             val b0 = b[0].toInt() and 0xFF
             val b1 = b[1].toInt() and 0xFF
             return when {
-                (b0 and 0xFE) == 0xFC -> true // fc00::/7 unique local (ULA)
-                b0 == 0xFE && (b1 and 0xC0) == 0x80 -> true // fe80::/10 link-local
-                b0 == 0xFE && (b1 and 0xC0) == 0xC0 -> true // fec0::/10 deprecated site-local
-                b0 == 0xFF -> true // ff00::/8 multicast
+                (b0 and 0xFE) == 0xFC -> true
+
+                // fc00::/7 unique local (ULA)
+                b0 == 0xFE && (b1 and 0xC0) == 0x80 -> true
+
+                // fe80::/10 link-local
+                b0 == 0xFE && (b1 and 0xC0) == 0xC0 -> true
+
+                // fec0::/10 deprecated site-local
+                b0 == 0xFF -> true
+
+                // ff00::/8 multicast
                 else -> false
             }
         }
