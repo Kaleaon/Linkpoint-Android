@@ -225,7 +225,7 @@ class AgentWearablesAndCofSyncTest {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(buildHttp(includeAis = true, calls = calls), scope)
+            val session = ViewerSession(buildHttp(includeAis = true, calls = calls), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
                 eventually { sim.received.firstOrNull { it == Msg.AgentWearablesRequest } }
@@ -264,7 +264,7 @@ class AgentWearablesAndCofSyncTest {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(buildHttp(includeAis = true, calls = calls), scope)
+            val session = ViewerSession(buildHttp(includeAis = true, calls = calls), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
@@ -424,6 +424,7 @@ class AgentWearablesAndCofSyncTest {
                     },
                 ),
                 scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             try {
                 session.connect(buildLogin(sim))
@@ -498,7 +499,7 @@ class AgentWearablesAndCofSyncTest {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(buildHttp(includeAis = true, calls = calls), scope)
+            val session = ViewerSession(buildHttp(includeAis = true, calls = calls), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
