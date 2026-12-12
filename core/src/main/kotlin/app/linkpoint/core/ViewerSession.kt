@@ -4,6 +4,7 @@ import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.appearance.LegacyBakeHasher
 import app.linkpoint.core.appearance.WearableAssetParser
+import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.cache.DiskByteCache
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.ensureActive
@@ -46,6 +47,7 @@ import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAnimations
+import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.MaterialWriter
@@ -889,7 +891,12 @@ class ViewerSession(
      * joins fail cleanly. No WebRTC native code lives in this core (U-32).
      */
     val voice: app.linkpoint.core.voice.VoiceController =
-        app.linkpoint.core.voice.VoiceController(http, scope) { _capabilities.value }
+        app.linkpoint.core.voice.VoiceController(
+            http = http,
+            scope = scope,
+            capabilities = { _capabilities.value },
+            isOnline = { networkMonitor?.isOnline?.value ?: errorRecoveryManager?.isOnline?.value ?: true },
+        )
 
     private val _activeVoiceChannelLabel = MutableStateFlow<String?>(null)
     /** Display label of the active multiagent voice call, or null when on spatial voice or idle. */
@@ -1424,7 +1431,7 @@ class ViewerSession(
             requestNames(_friends.value.map { it.id })
             circuit?.send(Messages.moneyBalanceRequest(agentId, sessionId))
         } catch (e: Throwable) {
-            teardown()
+            teardown(preserveVoiceIntent = true)
             throw e
         }
     }
@@ -1944,7 +1951,7 @@ class ViewerSession(
                     "Simulator did not answer after network handover; escalating to full reconnect",
                 )
                 _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-                teardown()
+                teardown(preserveVoiceIntent = true)
             }
         } finally {
             handoverInProgress.set(false)
@@ -2111,7 +2118,7 @@ class ViewerSession(
                                         "The region's capabilities expired and could not be restored",
                                     ),
                                 )
-                                teardown()
+                                teardown(preserveVoiceIntent = true)
                                 return@launch
                             }
                             val restartQueue: suspend () -> Unit = {
@@ -2182,7 +2189,7 @@ class ViewerSession(
                                     "The region's capabilities expired and could not be restored",
                                 ),
                             )
-                            teardown()
+                            teardown(preserveVoiceIntent = true)
                         } else {
                             _notices.tryEmit(ViewerNotice.Error("The event queue is gone (HTTP 404)"))
                         }
@@ -2208,7 +2215,7 @@ class ViewerSession(
                                 "The region's capabilities expired and could not be restored",
                             ),
                         )
-                        teardown()
+                        teardown(preserveVoiceIntent = true)
                         return@launch
                     }
                     if (seedGoneProbes == 1) {
@@ -3076,7 +3083,7 @@ class ViewerSession(
             }
             is Incoming.KickUser -> {
                 _notices.tryEmit(ViewerNotice.Disconnected(m.reason.ifBlank { "You were disconnected by the simulator" }))
-                scope.launch { teardown() }
+                scope.launch { teardown(preserveVoiceIntent = true) }
             }
             Incoming.LogoutReply -> logoutDone?.complete(Unit)
             is Incoming.TerrainLayer -> try {
@@ -8464,7 +8471,7 @@ class ViewerSession(
         val targetFolder = targetFolderId
             ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == typeDefaultFolder }?.id
             ?: _inventory.value.rootId
-            ?: UUID(0, 0)
+            ?: Messages.NULL_UUID
         val cleanName = name.take(63)
         val cleanDesc = description.take(127)
         val reqMap = linkedMapOf<String, Any?>(
@@ -8554,9 +8561,11 @@ class ViewerSession(
 
     /**
      * Step 2 of `NewFileAgentInventory`: transmit encoded [payload] bytes to [quote.uploaderUrl],
-     * immediately insert `new_inventory_item` into [_inventory], and call [refreshBalance] so
-     * the resident's L$ balance reflects any fee charged. Throws [UploadQuoteExpiredException] if
-     * the one-time uploader URL has expired (HTTP 404/410 or expired-uploader simulator error).
+     * validate completion state and returned UUIDs, optimistically insert `new_inventory_item`
+     * into [_inventory], reconcile the target folder via [fetchInventoryFolder], and call
+     * [refreshBalance] so the resident's L$ balance reflects any fee charged. Throws
+     * [UploadQuoteExpiredException] if the one-time uploader URL has expired (HTTP 404/410 or
+     * expired-uploader simulator error).
      */
     suspend fun confirmAssetUpload(
         quote: AssetUploadQuote,
@@ -8577,40 +8586,65 @@ class ViewerSession(
             )
         }
         if (!step2.ok) throw java.io.IOException("Asset upload failed (HTTP ${step2.status})")
-        val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()
-        val state = m2["state"]?.toString()
-        if (state != null && state != "complete") {
-            val err = m2["error"].asLlsdMap()?.get("message")?.toString()
-                ?: m2["message"]?.toString()
-                ?: "Asset upload failed ($state)"
+        val m2 = Llsd.parseXml(step2.body).asLlsdMap()
+            ?: throw java.io.IOException("Malformed upload completion response")
+        val state = m2["state"]?.toString().orEmpty()
+        if (state != "complete") {
+            val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
+                ?: m2["message"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Asset upload failed (${state.ifBlank { "incomplete" }})"
             if (err.contains("expired", ignoreCase = true) || err.contains("invalid uploader", ignoreCase = true)) {
                 throw UploadQuoteExpiredException(err)
             }
             throw java.io.IOException(err)
         }
-        val newAssetId = (m2["new_asset"] as? UUID) ?: (m2["new_inventory_item"] as? UUID) ?: UUID(0, 0)
-        val newItemId = (m2["new_inventory_item"] as? UUID) ?: newAssetId
+        val rawAssetId = (m2["new_asset"] as? UUID)?.takeUnless { it == Messages.NULL_UUID }
+        val rawItemId = (m2["new_inventory_item"] as? UUID)?.takeUnless { it == Messages.NULL_UUID }
+        if (rawAssetId == null && rawItemId == null) {
+            val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Asset upload completed without returning an asset or inventory item ID"
+            throw java.io.IOException(err)
+        }
+        val resolvedAssetId = rawAssetId ?: rawItemId!!
+        val resolvedItemId = rawItemId ?: rawAssetId!!
 
-        if (newItemId != UUID(0, 0)) {
+        if (quote.folderId != Messages.NULL_UUID) {
             val createdItem = InventoryItem(
-                id = newItemId,
+                id = resolvedItemId,
                 parentId = quote.folderId,
                 name = quote.name,
                 assetType = quote.assetTypeCode,
                 invType = quote.invTypeCode,
                 description = quote.description,
-                assetId = newAssetId.takeUnless { it == UUID(0, 0) },
+                assetId = resolvedAssetId,
+                creatorId = agentId,
+                ownerId = agentId,
+                nextOwnerMask = quote.nextOwnerMask.toLong() and 0xFFFFFFFFL,
+                creationDate = (System.currentTimeMillis() / 1000L).toInt(),
             )
             _inventory.update { st ->
-                val existing = st.items[quote.folderId].orEmpty().filterNot { it.id == newItemId }
+                val existing = st.items[quote.folderId].orEmpty().filterNot { it.id == resolvedItemId }
                 st.copy(items = st.items + (quote.folderId to (existing + createdItem)))
             }
+            try {
+                fetchInventoryFolder(quote.folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep the optimistic inventory entry if the follow-up folder sync transiently fails.
+            }
         }
-        runCatching { refreshBalance() }
+        try {
+            refreshBalance()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Do not fail a completed upload if the follow-up balance refresh fails.
+        }
         system("Uploaded ${quote.assetType} \"${quote.name}\"")
         return AssetUploadResult(
-            assetId = newAssetId,
-            inventoryItemId = newItemId,
+            assetId = resolvedAssetId,
+            inventoryItemId = resolvedItemId,
             folderId = quote.folderId,
             uploadPrice = quote.uploadPrice,
         )
@@ -8800,14 +8834,16 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
         val activeQuote = quote ?: requestTextureUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, imageBytes).assetId
+        val res = confirmAssetUpload(activeQuote, imageBytes)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
     /**
-     * Upload a 3D mesh asset (`.llmesh` binary) via `NewFileAgentInventory`.
-     * Interactive UI flows should prefer [requestMeshUploadQuote] + [confirmAssetUpload].
+     * Upload a 3D mesh asset (`.llmesh` binary) via `NewFileAgentInventory` into the `Objects`
+     * folder (`typeDefault == 6`). Interactive UI flows should prefer [requestMeshUploadQuote] +
+     * [confirmAssetUpload].
      */
     suspend fun uploadMeshModel(
         name: String,
@@ -8817,16 +8853,17 @@ class ViewerSession(
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
         assetResources: Map<String, Any?>? = null,
-    ): UUID {
+    ): UploadedAssetResult {
         val activeQuote = quote ?: if (assetResources != null) {
             requestMeshUploadQuote(name, assetResources, description, targetFolderId, nextOwnerMask)
         } else {
             requestMeshUploadQuote(name, llMeshBytes, description, targetFolderId, nextOwnerMask)
         }
-        return confirmAssetUpload(activeQuote, llMeshBytes).assetId
+        val res = confirmAssetUpload(activeQuote, llMeshBytes)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
-    /** Upload an Ogg Vorbis sound asset (`asset_type = sound`) via `NewFileAgentInventory`. */
+    /** Upload a validated 44.1 kHz Ogg Vorbis sound asset (`asset_type = sound`) via `NewFileAgentInventory`. */
     suspend fun uploadSoundAsset(
         name: String,
         wavBytes: ByteArray,
@@ -8834,12 +8871,30 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
+        val info = try {
+            OggInfo.parse(wavBytes)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException(
+                "Sound upload requires validated 44.1 kHz Ogg Vorbis (.ogg) audio (${e.message ?: "invalid header"}).",
+                e,
+            )
+        }
+        require(info.sampleRate == 44_100) {
+            "Sound sample rate is ${info.sampleRate} Hz; Second Life requires 44,100 Hz Ogg Vorbis audio."
+        }
+        require(info.totalSamples > 0L) {
+            "Ogg Vorbis sound clip has zero duration."
+        }
+        require(info.durationSeconds <= 30.05f) {
+            "Sound clip is %.1fs; Second Life limits sound uploads to 30 seconds.".format(info.durationSeconds)
+        }
         val activeQuote = quote ?: requestSoundUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, wavBytes).assetId
+        val res = confirmAssetUpload(activeQuote, wavBytes)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
-    /** Upload a binary `.anim` animation asset (`asset_type = animation`) via `NewFileAgentInventory`. */
+    /** Upload a `.bvh` (compiled to SL `.anim` v1.0) or binary `.anim` asset (`asset_type = animation`) via `NewFileAgentInventory`. */
     suspend fun uploadAnimationAsset(
         name: String,
         animBytes: ByteArray,
@@ -8847,9 +8902,11 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
+        val preparedPayload = BvhToAnimCompiler.prepareForUpload(animBytes)
         val activeQuote = quote ?: requestAnimationUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, animBytes).assetId
+        val res = confirmAssetUpload(activeQuote, preparedPayload)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
     /** Upload a glTF 2.0 PBR material asset (`asset_type = material`, AT_MATERIAL = 57) via `NewFileAgentInventory`. */
@@ -8860,12 +8917,13 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
         val activeQuote = quote ?: requestMaterialUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, gltfMaterialBytes).assetId
+        val res = confirmAssetUpload(activeQuote, gltfMaterialBytes)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
-    /** Upload a plain-text notecard asset (`asset_type = notecard`, typeDefault = 7) via `NewFileAgentInventory`. */
+    /** Upload a plain-text or Linden-formatted notecard asset (`asset_type = notecard`, typeDefault = 7) via `NewFileAgentInventory`. */
     suspend fun uploadNotecardAsset(
         name: String,
         notecardBytes: ByteArray,
@@ -8873,9 +8931,11 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
+        val preparedPayload = NotecardParser.ensureLindenNotecard(notecardBytes)
         val activeQuote = quote ?: requestNotecardUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, notecardBytes).assetId
+        val res = confirmAssetUpload(activeQuote, preparedPayload)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
     /** Upload an LSL script source asset (`asset_type = lsltext`, typeDefault = 10) via `NewFileAgentInventory`. */
@@ -8886,13 +8946,14 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
         val activeQuote = quote ?: requestScriptUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, scriptBytes).assetId
+        val res = confirmAssetUpload(activeQuote, scriptBytes)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
     /** Save an EEP settings XML asset (`asset_type = settings`) to inventory via `NewFileAgentInventory`. */
-    suspend fun saveSettingsAsset(name: String, settingsXml: String): UUID {
+    suspend fun saveSettingsAsset(name: String, settingsXml: String): UploadedAssetResult {
         val quote = requestAssetUploadQuote(
             assetType = "settings",
             inventoryType = "settings",
@@ -8903,7 +8964,8 @@ class ViewerSession(
             description = "EEP Environment Settings",
             expectedCost = 0,
         )
-        return confirmAssetUpload(quote, settingsXml.toByteArray(Charsets.UTF_8)).assetId
+        val res = confirmAssetUpload(quote, settingsXml.toByteArray(Charsets.UTF_8))
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
     /**
@@ -10174,7 +10236,7 @@ class ViewerSession(
         "bodypart" -> 13
         "snapshot" -> 15
         "jpeg" -> 19
-        "animatn" -> 20
+        "animatn", "animation" -> 20
         "gesture" -> 21
         "simstate" -> 22
         "link" -> 24
@@ -11965,28 +12027,34 @@ class ViewerSession(
 
     /** Immediately aborts an in-flight connection or logout without waiting on simulator replies. */
     suspend fun cancelConnection() {
-        if (_state.value == ConnectionState.DISCONNECTED) return
+        if (_state.value == ConnectionState.DISCONNECTED) {
+            voice.onDisconnected(preserveIntent = false)
+            return
+        }
         logoutDone?.cancel()
         logoutDone = null
-        teardown()
+        teardown(preserveVoiceIntent = false)
     }
 
     suspend fun logout() {
         lovense.onSafetyStop("Logout")
         flushPendingObjectMetadata()
-        if (_state.value == ConnectionState.DISCONNECTED) return
+        if (_state.value == ConnectionState.DISCONNECTED) {
+            voice.onDisconnected(preserveIntent = false)
+            return
+        }
         _state.value = ConnectionState.LOGGING_OUT
         val done = CompletableDeferred<Unit>().also { logoutDone = it }
         circuit?.send(Messages.logoutRequest(agentId, sessionId))
         withTimeoutOrNull(5_000) { done.await() }
         if (logoutDone === done && _state.value == ConnectionState.LOGGING_OUT) {
             logoutDone = null
-            teardown()
+            teardown(preserveVoiceIntent = false)
         }
     }
 
-    private suspend fun teardown() {
-        voice.onDisconnected()
+    private suspend fun teardown(preserveVoiceIntent: Boolean = false) {
+        voice.onDisconnected(preserveIntent = preserveVoiceIntent)
         pendingOutgoingVoiceCall = null
         _activeVoiceChannelLabel.value = null
         _activeMultiagentCall.value = null
@@ -12509,7 +12577,7 @@ class ViewerSession(
                 val recovery = errorRecoveryManager
                 if (recovery == null) {
                     _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-                    teardown()
+                    teardown(preserveVoiceIntent = true)
                     return
                 }
                 _state.value = ConnectionState.RECONNECTING
@@ -12547,7 +12615,7 @@ class ViewerSession(
                 if (_state.value == ConnectionState.CONNECTED) continue
                 if (_state.value != ConnectionState.DISCONNECTED) {
                     _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-                    teardown()
+                    teardown(preserveVoiceIntent = true)
                     return
                 }
             }

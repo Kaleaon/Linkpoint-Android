@@ -459,6 +459,18 @@ class MockGrid(
                             )
                         }
                     }
+                    Msg.RemoveInventoryItem -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        val count = r.u8()
+                        val removedIds = HashSet<UUID>(count)
+                        repeat(count) { removedIds += r.uuid() }
+                        for (folderId in extraFolderItems.keys.toList()) {
+                            extraFolderItems.computeIfPresent(folderId) { _, existing ->
+                                existing.filterNot { it.id in removedIds }
+                            }
+                        }
+                    }
                     Msg.ObjectGrab -> {
                         val r = WireReader(p.body)
                         r.uuid(); r.uuid()
