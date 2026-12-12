@@ -362,7 +362,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                                 HttpResponse(200, llsdFolderResponse(outfitId, listOf(socksItem)))
                             }
                         }
-                        method == "POST" && url == "http://sim.test/ais/category/$cofId" -> {
+                        method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId?tid=") -> {
                             val reqText = body?.toString(Charsets.UTF_8).orEmpty()
                             delay(40)
                             val assignedId = when {
@@ -386,7 +386,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             }
 
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(http, scope)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 waitUntil { session.capabilities.value["InventoryAPIv3"] != null }
@@ -516,7 +516,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             }
 
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(http, scope)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = CopyOnWriteArrayList<ViewerNotice>()
             val noticeJob = scope.launch { session.notices.collect { notices += it } }
             try {
@@ -668,7 +668,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             }
 
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(http, scope)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, newOutfitId))
                 waitUntil { session.capabilities.value["InventoryAPIv3"] != null }
@@ -801,7 +801,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     HttpResponse(404, ByteArray(0))
             }
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(http, scope)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId).copy(seedCapability = ""))
                 seedFolderItems(session, cofId, emptyList(), markLoaded = true)

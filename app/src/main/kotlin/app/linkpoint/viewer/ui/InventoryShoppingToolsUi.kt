@@ -6,6 +6,8 @@ import app.linkpoint.viewer.R
 import android.content.ClipData
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -269,22 +271,29 @@ fun InventoryTexturePreviewDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        for (preset in listOf(1f, 2f, 4f)) {
-                            ThemedHudChip(
-                                label = "${preset.toInt()}x",
-                                active = kotlin.math.abs(zoom - preset) < 0.25f,
-                                onClick = {
-                                    zoom = preset
-                                    if (preset == 1f) pan = Offset.Zero
-                                },
-                                modifier = Modifier.testTag("texture_preview_zoom_${preset.toInt()}x"),
-                            )
+                        Row(
+                            modifier = Modifier.selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            for (preset in listOf(1f, 2f, 4f)) {
+                                ThemedHudChip(
+                                    label = "${preset.toInt()}x",
+                                    selected = kotlin.math.abs(zoom - preset) < 0.25f,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        zoom = preset
+                                        if (preset == 1f) pan = Offset.Zero
+                                    },
+                                    modifier = Modifier.testTag("texture_preview_zoom_${preset.toInt()}x"),
+                                )
+                            }
                         }
                         Spacer(Modifier.weight(1f))
                         ThemedHudChip(
                             label = "Alpha",
                             icon = Icons.Filled.GridOn,
-                            active = showCheckerboard,
+                            checked = showCheckerboard,
                             onClick = { showCheckerboard = !showCheckerboard },
                             modifier = Modifier.testTag("texture_preview_checkerboard_toggle"),
                         )

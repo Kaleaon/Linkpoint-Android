@@ -9,6 +9,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.activeAccentForeground
+import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
+import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.panelChromeStyle
@@ -392,6 +394,19 @@ class ThemeAndLayoutTest {
                         activeChipFg,
                         accentColor,
                         ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val activeCueColor = hudChipActiveBorderColor(accentColor, layout.navChrome, scheme, extra)
+                    assertContrast(
+                        "$tag active ThemedHudChip check glyph & border/bar ($accentName)",
+                        activeCueColor,
+                        accentColor,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    val expectedCueThickness = if (layout.navChrome == NavChrome.TOP_PIVOT) 3.dp else 2.dp
+                    assertEquals(
+                        "$tag active ThemedHudChip cue thickness",
+                        expectedCueThickness,
+                        hudChipActiveCueThickness(layout.navChrome),
                     )
                     val (inactiveChipFg, inactiveChipBg) = hudChipColors(
                         active = false,
