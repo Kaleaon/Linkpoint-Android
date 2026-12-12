@@ -13,7 +13,9 @@ import org.junit.Test
 
 /**
  * Logs in to the REAL Second Life main grid with a real account, looks around and logs out. Skipped unless SL_USERNAME and
- * SL_PASSWORD are set (the `live-secondlife` workflow takes them from repository secrets).
+ * SL_PASSWORD are set (run manually with local credentials:
+ *   SL_USERNAME="First Last" SL_PASSWORD=... ./gradlew :core:test --tests '*SecondLifeLiveTest*'
+ * Intentionally excluded from GitHub Actions workflows so pull requests never access Second Life credentials).
  *
  * Output goes to a public CI log, so this test prints ONLY counts and yes/no results: no avatar or region names, positions,
  * inventory or friends, and any failure text is scrubbed of the credentials. It does not chat, teleport or message anyone.

@@ -232,11 +232,13 @@ data class InventoryItem(
         )
 
     companion object {
+        /** Official Second Life inventory permission bits (`llpermissionsflags.h`). */
         const val PERM_TRANSFER = 0x00002000L
         const val PERM_MODIFY = 0x00004000L
         const val PERM_COPY = 0x00008000L
         const val PERM_MOVE = 0x00080000L
         const val PERM_ALL = 0x7FFFFFFFL
+
         private const val SALE_TYPE_CRC_MULTIPLIER = 0x07073096L
 
         private fun uuidCrc32(id: UUID): Long {
@@ -540,11 +542,17 @@ data class InventoryState(
     /** Resolve the [WearableType] for [item], inspecting loaded link targets when available. */
     fun resolveWearableType(item: InventoryItem): WearableType? {
         val resolved = resolveItem(item)
-        resolved.wearableType?.let { return it }
-        if (resolved.assetType == 24 && resolved.invType == 18) {
-            return WearableType.fromCode(resolved.flags and 0xFF)
+        return when (resolved.assetType) {
+            13 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { it.isBodyPart } ?: WearableType.SHAPE
+            5 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { !it.isBodyPart } ?: WearableType.SHIRT
+            24 -> if (resolved.invType == 18) {
+                val code = resolved.flags and 0xFF
+                if (code in 0..16) WearableType.fromCode(code) else null
+            } else {
+                null
+            }
+            else -> null
         }
-        return null
     }
 
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */

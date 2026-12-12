@@ -57,6 +57,11 @@
     <string name="social_info_add_stack_desc">Attach without replacing existing items on the same point</string>
     <string name="social_info_wear_replace">Wear (Replace)</string>
     <string name="social_info_wear_replace_desc">Replace existing attachment on the default point</string>
+    <string name="social_info_deactivate_gesture">Deactivate Gesture</string>
+    <string name="social_info_item_properties">Item Properties</string>
+    <string name="social_info_item_properties_supporting">View permissions, creator, and copy UUID</string>
+    <string name="social_info_item_uuid">Item UUID</string>
+    <string name="social_info_asset_uuid">Asset UUID</string>
     <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp; Copy Contents)</string>
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes box, copies contents into a folder, then cleans up</string>
     <string name="social_info_take_off">Take Off</string>
