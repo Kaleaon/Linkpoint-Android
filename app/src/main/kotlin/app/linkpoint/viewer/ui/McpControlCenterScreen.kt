@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +72,7 @@ import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -114,6 +116,8 @@ fun McpControlCenterScreen(
     val killEngaged by host.mcpKillSwitchEngaged.collectAsState()
 
     var showToken by remember { mutableStateOf(false) }
+    var showRotateTokenConfirm by remember { mutableStateOf(false) }
+    var showClearAuditConfirm by remember { mutableStateOf(false) }
     var copiedNotice by remember { mutableStateOf<String?>(null) }
     var presetNotice by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf<McpToolCategory?>(null) }
@@ -153,14 +157,18 @@ fun McpControlCenterScreen(
     }
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
 
-    fun copyText(label: String, text: String) {
+    fun copyText(
+        label: String,
+        text: String,
+    ) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, text))
         copiedNotice = "$label copied to clipboard"
     }
 
     LazyColumn(
-        modifier = modifier
+        modifier =
+        modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -170,10 +178,12 @@ fun McpControlCenterScreen(
         // ---- Emergency Kill Switch Banner / Panic Control ----
         item {
             Card(
-                colors = CardDefaults.cardColors(
+                colors =
+                CardDefaults.cardColors(
                     containerColor = if (killEngaged) cs.errorContainer else cs.surfaceContainerHigh,
                 ),
-                border = BorderStroke(
+                border =
+                BorderStroke(
                     width = if (killEngaged) 2.dp else 1.dp,
                     color = if (killEngaged) cs.error else cs.outlineVariant,
                 ),
@@ -194,13 +204,19 @@ fun McpControlCenterScreen(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (killEngaged) "Emergency Kill Switch Engaged" else "Agent Safety & Kill Switch",
+                                text =
+                                if (killEngaged) {
+                                    "Emergency Kill Switch Engaged"
+                                } else {
+                                    "Agent Safety & Kill Switch"
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (killEngaged) cs.onErrorContainer else cs.onSurface,
                             )
                             Text(
-                                text = if (killEngaged) {
+                                text =
+                                if (killEngaged) {
                                     "All MCP tool calls and avatar autopilot are halted. Re-arm when ready."
                                 } else {
                                     "Instantly halts active MCP tool calls, clears pending prompts, stops movement, and resets mutating tools."
@@ -214,7 +230,8 @@ fun McpControlCenterScreen(
                         if (killEngaged) {
                             ThemedButton(
                                 onClick = { host.resetMcpKillSwitch() },
-                                modifier = Modifier
+                                modifier =
+                                Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_rearm_kill_switch_button"),
                             ) {
@@ -223,11 +240,13 @@ fun McpControlCenterScreen(
                         } else {
                             ThemedButton(
                                 onClick = { host.triggerMcpKillSwitch("Control Center") },
-                                colors = ButtonDefaults.buttonColors(
+                                colors =
+                                ButtonDefaults.buttonColors(
                                     containerColor = cs.error,
                                     contentColor = cs.onError,
                                 ),
-                                modifier = Modifier
+                                modifier =
+                                Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_kill_switch_button"),
                             ) {
@@ -275,21 +294,28 @@ fun McpControlCenterScreen(
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            val statusSummary = when (val st = status) {
-                                is McpRuntimeStatus.Running -> {
-                                    if (st.scope == McpAccessScope.INTERNET_RELAY) {
-                                        "Running · ${st.scope.label} (${relayState.statusText})"
-                                    } else {
-                                        "Running · ${st.scope.label}"
+                            val statusSummary =
+                                when (val st = status) {
+                                    is McpRuntimeStatus.Running -> {
+                                        if (st.scope == McpAccessScope.INTERNET_RELAY) {
+                                            "Running · ${st.scope.label} (${relayState.statusText})"
+                                        } else {
+                                            "Running · ${st.scope.label}"
+                                        }
+                                    }
+
+                                    McpRuntimeStatus.Starting -> {
+                                        "Starting MCP server..."
+                                    }
+
+                                    is McpRuntimeStatus.Failed -> {
+                                        "Failed: ${st.message}"
+                                    }
+
+                                    McpRuntimeStatus.Stopped -> {
+                                        "Stopped · Toggle on to control & test Linkpoint via MCP"
                                     }
                                 }
-
-                                McpRuntimeStatus.Starting -> "Starting MCP server..."
-
-                                is McpRuntimeStatus.Failed -> "Failed: ${st.message}"
-
-                                McpRuntimeStatus.Stopped -> "Stopped · Toggle on to control & test Linkpoint via MCP"
-                            }
                             Text(
                                 text = statusSummary,
                                 style = MaterialTheme.typography.bodySmall,
@@ -300,7 +326,9 @@ fun McpControlCenterScreen(
 
                     ThemedSwitchRow(
                         title = "Enable MCP Server",
-                        summary = "Runs in a foreground service so agents can control & test the entire app (including before login).",
+                        summary =
+                        "Runs in a foreground service so agents can control & test the entire app " +
+                            "(including before login).",
                         checked = isRunning,
                         onCheckedChange = { host.setMcpServerEnabled(it) },
                         modifier = Modifier.testTag("mcp_enable_switch"),
@@ -312,25 +340,34 @@ fun McpControlCenterScreen(
                         color = cs.onSurfaceVariant,
                     )
                     Row(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         for (scopeMode in McpAccessScope.entries) {
-                            val icon = when (scopeMode) {
-                                McpAccessScope.LOOPBACK -> Icons.Filled.Shield
-                                McpAccessScope.LAN -> Icons.Filled.Wifi
-                                McpAccessScope.REMOTE_PUBLIC -> Icons.Filled.Public
-                                McpAccessScope.INTERNET_RELAY -> Icons.Filled.Cloud
-                            }
+                            val icon =
+                                when (scopeMode) {
+                                    McpAccessScope.LOOPBACK -> Icons.Filled.Shield
+                                    McpAccessScope.LAN -> Icons.Filled.Wifi
+                                    McpAccessScope.REMOTE_PUBLIC -> Icons.Filled.Public
+                                    McpAccessScope.INTERNET_RELAY -> Icons.Filled.Cloud
+                                }
                             ThemedChip(
                                 selected = accessScope == scopeMode,
                                 onClick = { host.setMcpAccessScope(scopeMode) },
-                                leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                leadingIcon = {
+                                    Icon(
+                                        icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
                                 label = { Text(scopeMode.label) },
-                                modifier = Modifier
+                                modifier =
+                                Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_scope_${scopeMode.name.lowercase()}"),
                             )
@@ -352,7 +389,10 @@ fun McpControlCenterScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = stringResource(R.string.settings_mcp_control_center_internet_security_active_tls_https),
+                                text =
+                                stringResource(
+                                    R.string.settings_mcp_control_center_internet_security_active_tls_https,
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onTertiaryContainer,
                                 modifier = Modifier.padding(10.dp),
@@ -366,22 +406,46 @@ fun McpControlCenterScreen(
                         ThemedTextField(
                             value = publicUrlInput,
                             onValueChange = { publicUrlInput = it },
-                            label = { Text(stringResource(R.string.settings_mcp_control_center_public_https_url_tunnel_reverse)) },
-                            placeholder = { Text(stringResource(R.string.settings_mcp_control_center_https_linkpoint_mcp_example_com)) },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        R.string.settings_mcp_control_center_public_https_url_tunnel_reverse,
+                                    ),
+                                )
+                            },
+                            placeholder = {
+                                Text(
+                                    stringResource(
+                                        R.string.settings_mcp_control_center_https_linkpoint_mcp_example_com,
+                                    ),
+                                )
+                            },
                             singleLine = true,
                             isError = isError,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             supportingText = {
                                 Text(
                                     when {
-                                        publicUrlInput.isBlank() -> "Point your reverse proxy/tunnel at 127.0.0.1:$port"
-                                        validation is McpUrlValidation.Invalid -> validation.reason
-                                        validation is McpUrlValidation.Valid -> "Allowlisted host active: ${validation.normalizedUrl}"
-                                        else -> ""
+                                        publicUrlInput.isBlank() -> {
+                                            "Point your reverse proxy/tunnel at 127.0.0.1:$port"
+                                        }
+
+                                        validation is McpUrlValidation.Invalid -> {
+                                            validation.reason
+                                        }
+
+                                        validation is McpUrlValidation.Valid -> {
+                                            "Allowlisted host active: ${validation.normalizedUrl}"
+                                        }
+
+                                        else -> {
+                                            ""
+                                        }
                                     },
                                 )
                             },
-                            modifier = Modifier
+                            modifier =
+                            Modifier
                                 .fillMaxWidth()
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("mcp_public_url_input"),
@@ -393,7 +457,8 @@ fun McpControlCenterScreen(
                                     copiedNotice = "Public HTTPS endpoint updated"
                                 },
                                 enabled = validation is McpUrlValidation.Valid,
-                                modifier = Modifier
+                                modifier =
+                                Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_apply_public_url_button"),
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -409,21 +474,40 @@ fun McpControlCenterScreen(
                         ThemedTextField(
                             value = relayUrlInput,
                             onValueChange = { relayUrlInput = it },
-                            label = { Text(stringResource(R.string.settings_mcp_control_center_encrypted_relay_websocket_url_wss)) },
-                            placeholder = { Text(stringResource(R.string.settings_mcp_control_center_wss_relay_example_com_mcp)) },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        R.string.settings_mcp_control_center_encrypted_relay_websocket_url_wss,
+                                    ),
+                                )
+                            },
+                            placeholder = {
+                                Text(
+                                    stringResource(R.string.settings_mcp_control_center_wss_relay_example_com_mcp),
+                                )
+                            },
                             singleLine = true,
                             isError = isError,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             supportingText = {
                                 Text(
                                     when {
-                                        relayUrlInput.isBlank() -> "Connects outbound via TLS WebSocket to bypass carrier CGNAT/NAT."
-                                        validation is McpUrlValidation.Invalid -> validation.reason
-                                        else -> "Relay status: ${relayState.statusText}"
+                                        relayUrlInput.isBlank() -> {
+                                            "Connects outbound via TLS WebSocket to bypass carrier CGNAT/NAT."
+                                        }
+
+                                        validation is McpUrlValidation.Invalid -> {
+                                            validation.reason
+                                        }
+
+                                        else -> {
+                                            "Relay status: ${relayState.statusText}"
+                                        }
                                     },
                                 )
                             },
-                            modifier = Modifier
+                            modifier =
+                            Modifier
                                 .fillMaxWidth()
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("mcp_relay_url_input"),
@@ -435,7 +519,8 @@ fun McpControlCenterScreen(
                                     copiedNotice = "WSS Relay URL updated"
                                 },
                                 enabled = validation is McpUrlValidation.Valid,
-                                modifier = Modifier
+                                modifier =
+                                Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_apply_relay_url_button"),
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -448,7 +533,14 @@ fun McpControlCenterScreen(
                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
                     Text(
-                        text = if (accessScope == McpAccessScope.INTERNET_RELAY) "Relay Endpoint URL" else "MCP Endpoint URL",
+                        text =
+                        if (accessScope ==
+                            McpAccessScope.INTERNET_RELAY
+                        ) {
+                            "Relay Endpoint URL"
+                        } else {
+                            "MCP Endpoint URL"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
@@ -464,8 +556,15 @@ fun McpControlCenterScreen(
                             )
                             if (running != null && running.localLoopbackUrl != primaryDisplayUrl) {
                                 Text(
-                                    text = stringResource(R.string.settings_mcp_control_center_local_loopback, running.localLoopbackUrl),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    text =
+                                    stringResource(
+                                        R.string.settings_mcp_control_center_local_loopback,
+                                        running.localLoopbackUrl,
+                                    ),
+                                    style =
+                                    MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                    ),
                                     color = cs.onSurfaceVariant,
                                 )
                             }
@@ -487,7 +586,8 @@ fun McpControlCenterScreen(
                             Text(
                                 text = tlsFingerprint,
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                modifier = Modifier
+                                modifier =
+                                Modifier
                                     .padding(10.dp)
                                     .testTag("mcp_tls_fingerprint_text"),
                             )
@@ -496,18 +596,27 @@ fun McpControlCenterScreen(
                             ThemedButton(
                                 onClick = { copyText("TLS SHA-256 Fingerprint", tlsFingerprint) },
                                 variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
+                                modifier =
+                                Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_copy_tls_fingerprint_button"),
                             ) {
-                                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(
+                                    Icons.Filled.ContentCopy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.settings_mcp_control_center_copy_tls_fingerprint))
                             }
                         }
                     }
 
-                    Text(stringResource(R.string.settings_mcp_control_center_bearer_token_android_keystore), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                    Text(
+                        stringResource(R.string.settings_mcp_control_center_bearer_token_android_keystore),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                    )
                     Surface(
                         color = cs.surfaceContainerHighest,
                         shape = MaterialTheme.shapes.small,
@@ -543,7 +652,8 @@ fun McpControlCenterScreen(
                             color = cs.onSurfaceVariant,
                         )
                         Row(
-                            modifier = Modifier
+                            modifier =
+                            Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -551,7 +661,8 @@ fun McpControlCenterScreen(
                             ThemedButton(
                                 onClick = { copyText("Relay Registration Token", relayToken) },
                                 variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
+                                modifier =
+                                Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_copy_relay_token_button"),
                             ) {
@@ -565,7 +676,8 @@ fun McpControlCenterScreen(
                                     copiedNotice = "Relay registration token rotated"
                                 },
                                 variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
+                                modifier =
+                                Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_rotate_relay_token_button"),
                             ) {
@@ -577,14 +689,16 @@ fun McpControlCenterScreen(
                     }
 
                     Row(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ThemedButton(
                             onClick = { copyText("MCP URL", primaryDisplayUrl) },
-                            modifier = Modifier
+                            modifier =
+                            Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("mcp_copy_url_button"),
                             variant = ThemedButtonVariant.OUTLINED,
@@ -595,7 +709,8 @@ fun McpControlCenterScreen(
                         }
                         ThemedButton(
                             onClick = { copyText("Bearer Token", token) },
-                            modifier = Modifier
+                            modifier =
+                            Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("mcp_copy_token_button"),
                             variant = ThemedButtonVariant.OUTLINED,
@@ -606,44 +721,49 @@ fun McpControlCenterScreen(
                         }
                         ThemedButton(
                             onClick = {
-                                val snippet = if (accessScope == McpAccessScope.INTERNET_RELAY) {
-                                    """
-                                    {
-                                      "mcpServers": {
-                                        "linkpoint": {
-                                          "type": "websocket-relay",
-                                          "relayUrl": "$primaryDisplayUrl",
-                                          "headers": {
-                                            "Authorization": "Bearer $relayToken"
-                                          },
-                                          "envelope": {
-                                            "bearerToken": "$token"
+                                val snippet =
+                                    if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                                        """
+                                        {
+                                          "mcpServers": {
+                                            "linkpoint": {
+                                              "type": "websocket-relay",
+                                              "relayUrl": "$primaryDisplayUrl",
+                                              "headers": {
+                                                "Authorization": "Bearer $relayToken"
+                                              },
+                                              "envelope": {
+                                                "bearerToken": "$token"
+                                              }
+                                            }
                                           }
                                         }
-                                      }
-                                    }
-                                    """.trimIndent()
-                                } else {
-                                    val tlsLine = running?.tlsCertFingerprintSha256?.let { fp ->
-                                        ",\n          \"tlsFingerprintSha256\": \"$fp\""
-                                    }.orEmpty()
-                                    """
-                                    {
-                                      "mcpServers": {
-                                        "linkpoint": {
-                                          "type": "streamable-http",
-                                          "url": "$primaryDisplayUrl"$tlsLine,
-                                          "headers": {
-                                            "Authorization": "Bearer $token"
+                                        """.trimIndent()
+                                    } else {
+                                        val tlsLine =
+                                            running
+                                                ?.tlsCertFingerprintSha256
+                                                ?.let { fp ->
+                                                    ",\n          \"tlsFingerprintSha256\": \"$fp\""
+                                                }.orEmpty()
+                                        """
+                                        {
+                                          "mcpServers": {
+                                            "linkpoint": {
+                                              "type": "streamable-http",
+                                              "url": "$primaryDisplayUrl"$tlsLine,
+                                              "headers": {
+                                                "Authorization": "Bearer $token"
+                                              }
+                                            }
                                           }
                                         }
-                                      }
+                                        """.trimIndent()
                                     }
-                                    """.trimIndent()
-                                }
                                 copyText("MCP Client JSON", snippet)
                             },
-                            modifier = Modifier
+                            modifier =
+                            Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("mcp_copy_snippet_button"),
                             variant = ThemedButtonVariant.OUTLINED,
@@ -655,7 +775,8 @@ fun McpControlCenterScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemedButton(
                             onClick = { showToken = !showToken },
-                            modifier = Modifier
+                            modifier =
+                            Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("mcp_reveal_token_button"),
                             variant = ThemedButtonVariant.OUTLINED,
@@ -669,11 +790,9 @@ fun McpControlCenterScreen(
                             Text(if (showToken) "Hide Token" else "Reveal Token")
                         }
                         ThemedButton(
-                            onClick = {
-                                host.rotateMcpBearerToken()
-                                copiedNotice = "Bearer token rotated"
-                            },
-                            modifier = Modifier
+                            onClick = { showRotateTokenConfirm = true },
+                            modifier =
+                            Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("mcp_rotate_token_button"),
                             variant = ThemedButtonVariant.OUTLINED,
@@ -689,7 +808,8 @@ fun McpControlCenterScreen(
                             text = msg,
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.primary,
-                            modifier = Modifier
+                            modifier =
+                            Modifier
                                 .linkpointPoliteStatus(msg)
                                 .testTag("mcp_server_copied_notice"),
                         )
@@ -720,7 +840,8 @@ fun McpControlCenterScreen(
                         color = cs.onSurfaceVariant,
                     )
                     Row(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -731,7 +852,8 @@ fun McpControlCenterScreen(
                                     host.applyMcpPermissionProfile(profile)
                                     presetNotice = "Applied preset: ${profile.label}"
                                 },
-                                modifier = Modifier
+                                modifier =
+                                Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_profile_${profile.name.lowercase()}"),
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -745,7 +867,8 @@ fun McpControlCenterScreen(
                             text = msg,
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.primary,
-                            modifier = Modifier
+                            modifier =
+                            Modifier
                                 .linkpointPoliteStatus(msg)
                                 .testTag("mcp_preset_confirmation_notice"),
                         )
@@ -758,7 +881,8 @@ fun McpControlCenterScreen(
         item {
             ThemedSectionTitle("Per-Tool Permissions (${McpCatalog.TOOLS.size} Tools)")
             Row(
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .selectableGroup(),
@@ -781,11 +905,12 @@ fun McpControlCenterScreen(
             }
         }
 
-        val filteredTools = if (selectedCategory == null) {
-            McpCatalog.TOOLS
-        } else {
-            McpCatalog.TOOLS.filter { it.category == selectedCategory }
-        }
+        val filteredTools =
+            if (selectedCategory == null) {
+                McpCatalog.TOOLS
+            } else {
+                McpCatalog.TOOLS.filter { it.category == selectedCategory }
+            }
         items(filteredTools, key = { it.name }) { tool ->
             val currentPerm = permissions[tool.name] ?: tool.defaultPermission
             Card(
@@ -820,7 +945,8 @@ fun McpControlCenterScreen(
                     )
                     @OptIn(ExperimentalLayoutApi::class)
                     FlowRow(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth()
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -840,7 +966,10 @@ fun McpControlCenterScreen(
                     }
                     if (tool.requireConfirmationFloor) {
                         Text(
-                            text = stringResource(R.string.settings_mcp_control_center_safety_floor_world_building_tools),
+                            text =
+                            stringResource(
+                                R.string.settings_mcp_control_center_safety_floor_world_building_tools,
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.tertiary,
                         )
@@ -859,8 +988,9 @@ fun McpControlCenterScreen(
                 ThemedSectionTitle("Live Audit Trail (${auditLog.size})")
                 if (auditLog.isNotEmpty()) {
                     ThemedButton(
-                        onClick = { host.clearMcpAuditLog() },
-                        modifier = Modifier
+                        onClick = { showClearAuditConfirm = true },
+                        modifier =
+                        Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("mcp_clear_audit_button"),
                         variant = ThemedButtonVariant.OUTLINED,
@@ -884,11 +1014,17 @@ fun McpControlCenterScreen(
             }
         } else {
             items(auditLog.take(30), key = { it.id }) { entry ->
-                val toneColor = when (entry.decision) {
-                    McpAuditDecision.KILLED, McpAuditDecision.DENIED_BY_USER, McpAuditDecision.DENIED_BY_POLICY -> cs.error
-                    McpAuditDecision.TIMED_OUT, McpAuditDecision.ERROR -> cs.tertiary
-                    else -> cs.primary
-                }
+                val toneColor =
+                    when (entry.decision) {
+                        McpAuditDecision.KILLED,
+                        McpAuditDecision.DENIED_BY_USER,
+                        McpAuditDecision.DENIED_BY_POLICY,
+                        -> cs.error
+
+                        McpAuditDecision.TIMED_OUT, McpAuditDecision.ERROR -> cs.tertiary
+
+                        else -> cs.primary
+                    }
                 Surface(
                     color = cs.surfaceContainerLowest,
                     shape = MaterialTheme.shapes.small,
@@ -926,5 +1062,39 @@ fun McpControlCenterScreen(
         }
 
         item { Spacer(Modifier.height(24.dp)) }
+    }
+
+    if (showRotateTokenConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.settings_mcp_confirm_rotate_token_title),
+            message = stringResource(R.string.settings_mcp_confirm_rotate_token_message),
+            confirmLabel = stringResource(R.string.settings_mcp_control_center_rotate_token),
+            onConfirm = {
+                showRotateTokenConfirm = false
+                host.rotateMcpBearerToken()
+                copiedNotice = "Bearer token rotated"
+            },
+            onDismiss = { showRotateTokenConfirm = false },
+            confirmTestTag = "mcp_rotate_token_confirm",
+        )
+    }
+
+    if (showClearAuditConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.settings_mcp_confirm_clear_audit_title),
+            message =
+            pluralStringResource(
+                R.plurals.settings_mcp_confirm_clear_audit_message,
+                auditLog.size,
+                auditLog.size,
+            ),
+            confirmLabel = stringResource(R.string.settings_cache_settings_clear),
+            onConfirm = {
+                showClearAuditConfirm = false
+                host.clearMcpAuditLog()
+            },
+            onDismiss = { showClearAuditConfirm = false },
+            confirmTestTag = "mcp_clear_audit_confirm",
+        )
     }
 }

@@ -6,7 +6,19 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -27,8 +39,29 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwitchAccount
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +83,7 @@ import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -112,15 +146,15 @@ fun PresenceStatusChip(
         shape = shape,
         color = container,
         border = BorderStroke(layout.borderWidth, border),
-        modifier = modifier
+        modifier =
+        modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
             .clickable(
                 role = Role.Button,
                 onClickLabel = "Presence status ${presence.status.label}. Tap to change.",
                 onClick = onClick,
-            )
-            .testTag("presence_status_chip"),
+            ).testTag("presence_status_chip"),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -159,7 +193,9 @@ fun PresenceSettingsDialog(
     var awayDraft by remember(presence.awayMessage) { mutableStateOf(presence.awayMessage) }
     var busyDraft by remember(presence.busyMessage) { mutableStateOf(presence.busyMessage) }
     var autoDeclineTp by remember(presence.busyAutoDeclineTp) { mutableStateOf(presence.busyAutoDeclineTp) }
-    var autoDeclineInventory by remember(presence.busyAutoDeclineInventory) { mutableStateOf(presence.busyAutoDeclineInventory) }
+    var autoDeclineInventory by remember(presence.busyAutoDeclineInventory) {
+        mutableStateOf(presence.busyAutoDeclineInventory)
+    }
 
     DisposableEffect(host.worldInput) {
         onDispose { host.worldInput.textInputFocused = false }
@@ -172,14 +208,16 @@ fun PresenceSettingsDialog(
         title = { Text(stringResource(R.string.social_presence_and_logs_presence_auto_response)) },
         text = {
             Column(
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ThemedSectionTitle("Current Status")
                 FlowRow(
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxWidth()
                         .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -206,7 +244,8 @@ fun PresenceSettingsDialog(
                     onValueChange = { awayDraft = it },
                     label = { Text(stringResource(R.string.social_presence_and_logs_away_auto_reply)) },
                     maxLines = 3,
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxWidth()
                         .worldTextInputFocus(host.worldInput)
                         .testTag("presence_away_message_input"),
@@ -216,7 +255,8 @@ fun PresenceSettingsDialog(
                     onValueChange = { busyDraft = it },
                     label = { Text(stringResource(R.string.social_presence_and_logs_busy_auto_reply)) },
                     maxLines = 3,
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxWidth()
                         .worldTextInputFocus(host.worldInput)
                         .testTag("presence_busy_message_input"),
@@ -248,7 +288,8 @@ fun PresenceSettingsDialog(
                     )
                     onDismiss()
                 },
-                modifier = Modifier
+                modifier =
+                Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("presence_settings_save"),
             ) {
@@ -292,9 +333,10 @@ fun ChatLogHistorySheet(
     var confirmClear by remember { mutableStateOf(false) }
 
     val channels = remember(allRecords) { ChatLogStore.channels(allRecords) }
-    val filtered = remember(allRecords, searchQuery, selectedChannel) {
-        ChatLogStore.filter(allRecords, searchQuery, selectedChannel).asReversed()
-    }
+    val filtered =
+        remember(allRecords, searchQuery, selectedChannel) {
+            ChatLogStore.filter(allRecords, searchQuery, selectedChannel).asReversed()
+        }
     val timeFmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
 
     LaunchedEffect(Unit) {
@@ -303,28 +345,32 @@ fun ChatLogHistorySheet(
         loading = false
     }
 
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/plain"),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val exportText = ChatLogStore.formatPlainTextExport(
-                records = filtered.asReversed(),
-                accountLabel = host.activeAccountLabel(),
-            )
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(exportText.toByteArray(Charsets.UTF_8))
-                    } ?: error("Unable to open destination file.")
-                }
+    val exportLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.CreateDocument("text/plain"),
+        ) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val exportText =
+                    ChatLogStore.formatPlainTextExport(
+                        records = filtered.asReversed(),
+                        accountLabel = host.activeAccountLabel(),
+                    )
+                val result =
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            context.contentResolver.openOutputStream(uri)?.use { out ->
+                                out.write(exportText.toByteArray(Charsets.UTF_8))
+                            } ?: error("Unable to open destination file.")
+                        }
+                    }
+                statusMessage =
+                    result.fold(
+                        onSuccess = { "Saved ${filtered.size} log lines." },
+                        onFailure = { "Export failed: ${it.message ?: "unknown error"}" },
+                    )
             }
-            statusMessage = result.fold(
-                onSuccess = { "Saved ${filtered.size} log lines." },
-                onFailure = { "Export failed: ${it.message ?: "unknown error"}" },
-            )
         }
-    }
 
     DisposableEffect(host.worldInput) {
         onDispose { host.worldInput.textInputFocused = false }
@@ -338,7 +384,8 @@ fun ChatLogHistorySheet(
         modifier = Modifier.testTag("chat_log_history_sheet"),
     ) {
         Column(
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxWidth()
                 .heightIn(min = 320.dp, max = 620.dp)
                 .padding(horizontal = 16.dp)
@@ -358,7 +405,12 @@ fun ChatLogHistorySheet(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = stringResource(R.string.social_presence_and_logs_stored_lines, host.activeAccountLabel(), allRecords.size),
+                        text =
+                        stringResource(
+                            R.string.social_presence_and_logs_stored_lines,
+                            host.activeAccountLabel(),
+                            allRecords.size,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -367,13 +419,16 @@ fun ChatLogHistorySheet(
                 }
                 IconButton(
                     onClick = {
-                        val safeName = host.activeAccountLabel()
-                            .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                            .ifBlank { "linkpoint" }
+                        val safeName =
+                            host
+                                .activeAccountLabel()
+                                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                .ifBlank { "linkpoint" }
                         exportLauncher.launch("linkpoint_chat_$safeName.txt")
                     },
                     enabled = filtered.isNotEmpty(),
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("chat_logs_save_button"),
                 ) {
@@ -381,15 +436,17 @@ fun ChatLogHistorySheet(
                 }
                 IconButton(
                     onClick = {
-                        val exportText = ChatLogStore.formatPlainTextExport(
-                            records = filtered.asReversed(),
-                            accountLabel = host.activeAccountLabel(),
-                        )
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "Linkpoint Chat Log — ${host.activeAccountLabel()}")
-                            putExtra(Intent.EXTRA_TEXT, exportText)
-                        }
+                        val exportText =
+                            ChatLogStore.formatPlainTextExport(
+                                records = filtered.asReversed(),
+                                accountLabel = host.activeAccountLabel(),
+                            )
+                        val shareIntent =
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "Linkpoint Chat Log — ${host.activeAccountLabel()}")
+                                putExtra(Intent.EXTRA_TEXT, exportText)
+                            }
                         runCatching {
                             context.startActivity(Intent.createChooser(shareIntent, "Share chat logs"))
                         }.onFailure {
@@ -397,7 +454,8 @@ fun ChatLogHistorySheet(
                         }
                     },
                     enabled = filtered.isNotEmpty(),
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("chat_logs_share_button"),
                 ) {
@@ -406,7 +464,8 @@ fun ChatLogHistorySheet(
                 IconButton(
                     onClick = { confirmClear = true },
                     enabled = allRecords.isNotEmpty(),
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("chat_logs_clear_button"),
                 ) {
@@ -436,7 +495,8 @@ fun ChatLogHistorySheet(
                     }
                 },
                 singleLine = true,
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .worldTextInputFocus(host.worldInput)
                     .testTag("chat_logs_search_input"),
@@ -444,7 +504,8 @@ fun ChatLogHistorySheet(
 
             if (channels.size > 1) {
                 Row(
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
                         .selectableGroup(),
@@ -477,7 +538,8 @@ fun ChatLogHistorySheet(
             when {
                 loading -> {
                     Box(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth()
                             .weight(1f),
                         contentAlignment = Alignment.Center,
@@ -491,13 +553,15 @@ fun ChatLogHistorySheet(
 
                 filtered.isEmpty() -> {
                     Box(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth()
                             .weight(1f),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = if (allRecords.isEmpty()) {
+                            text =
+                            if (allRecords.isEmpty()) {
                                 "No saved chat transcripts yet for this account."
                             } else {
                                 "No log entries match your current filter."
@@ -510,7 +574,8 @@ fun ChatLogHistorySheet(
 
                 else -> {
                     LazyColumn(
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth()
                             .weight(1f),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -542,10 +607,12 @@ fun ChatLogHistorySheet(
                                             color = if (entry.outgoing) cs.primary else cs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier
+                                            modifier =
+                                            Modifier
                                                 .weight(1f)
                                                 .semantics(
-                                                    properties = AccessibleControlsDefaults.buildStatusSemantics(
+                                                    properties =
+                                                    AccessibleControlsDefaults.buildStatusSemantics(
                                                         label = entry.senderName,
                                                         state = if (entry.outgoing) "Outgoing" else "Incoming",
                                                     ),
@@ -578,11 +645,17 @@ fun ChatLogHistorySheet(
             onDismissRequest = { confirmClear = false },
             title = { Text(stringResource(R.string.social_presence_and_logs_clear_chat_logs)) },
             text = {
-                Text(stringResource(R.string.social_presence_and_logs_delete_all_stored_local_chat, host.activeAccountLabel()))
+                Text(
+                    stringResource(
+                        R.string.social_presence_and_logs_delete_all_stored_local_chat,
+                        host.activeAccountLabel(),
+                    ),
+                )
             },
             confirmButton = {
                 ThemedButton(
-                    colors = ButtonDefaults.buttonColors(
+                    colors =
+                    ButtonDefaults.buttonColors(
                         containerColor = cs.error,
                         contentColor = cs.onError,
                     ),
@@ -597,7 +670,9 @@ fun ChatLogHistorySheet(
                 ) { Text(stringResource(R.string.social_presence_and_logs_clear)) }
             },
             dismissButton = {
-                ThemedButton(onClick = { confirmClear = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.social_info_cancel)) }
+                ThemedButton(onClick = {
+                    confirmClear = false
+                }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.social_info_cancel)) }
             },
         )
     }
@@ -622,6 +697,7 @@ fun AltAccountSwitcherDialog(
     val activeName = host.activeAccountLabel()
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
+    var pendingRemoveProfile by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -630,7 +706,8 @@ fun AltAccountSwitcherDialog(
         title = { Text(stringResource(R.string.social_presence_and_logs_presence_switch_alt)) },
         text = {
             Column(
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .heightIn(max = 460.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -655,7 +732,8 @@ fun AltAccountSwitcherDialog(
                     }
                 }
                 FlowRow(
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxWidth()
                         .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -691,10 +769,16 @@ fun AltAccountSwitcherDialog(
                             items = accounts,
                             key = { "${it.gridKey}|${it.residentName.lowercase()}" },
                         ) { profile ->
-                            val isActive = profile.gridKey.equals(activeGrid, ignoreCase = true) &&
-                                profile.residentName.equals(activeName, ignoreCase = true)
+                            val isActive =
+                                profile.gridKey.equals(activeGrid, ignoreCase = true) &&
+                                    profile.residentName.equals(activeName, ignoreCase = true)
                             val gridLabel = Grid.byKey(profile.gridKey, customGrids).label
-                            val hasSavedPwd = host.prefs.savedPassword(profile.gridKey, profile.residentName).isNotEmpty()
+                            val hasSavedPwd =
+                                host.prefs
+                                    .savedPassword(
+                                        profile.gridKey,
+                                        profile.residentName,
+                                    ).isNotEmpty()
                             SavedAccountRow(
                                 profile = profile,
                                 gridLabel = gridLabel,
@@ -706,7 +790,7 @@ fun AltAccountSwitcherDialog(
                                     onDismiss()
                                     host.switchToSavedAccount(profile)
                                 },
-                                onRemove = { host.removeSavedAccount(profile) },
+                                onRemove = { pendingRemoveProfile = profile to gridLabel },
                             )
                         }
                     }
@@ -724,6 +808,25 @@ fun AltAccountSwitcherDialog(
             }
         },
     )
+
+    pendingRemoveProfile?.let { (profile, gridLabel) ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.social_confirm_remove_account_title),
+            message =
+            stringResource(
+                R.string.social_confirm_remove_account_message,
+                profile.residentName,
+                gridLabel,
+            ),
+            confirmLabel = stringResource(R.string.social_confirm_remove_account_action),
+            onConfirm = {
+                pendingRemoveProfile = null
+                host.removeSavedAccount(profile)
+            },
+            onDismiss = { pendingRemoveProfile = null },
+            confirmTestTag = "alt_remove_confirm",
+        )
+    }
 }
 
 @Composable
@@ -745,7 +848,8 @@ private fun SavedAccountRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -792,7 +896,8 @@ private fun SavedAccountRow(
             }
             IconButton(
                 onClick = onRemove,
-                modifier = Modifier
+                modifier =
+                Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("alt_remove_${profile.gridKey}_${profile.residentName}"),
             ) {

@@ -3,13 +3,13 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
-import java.io.File
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.UUID
 
 /**
  * Behavioral and structural contract tests verifying the shared shell chrome primitives,
@@ -17,7 +17,6 @@ import org.junit.Test
  * placement, heading semantics, and localized tab labels across all 17 Linkpoint shells.
  */
 class ShellErgonomicsAndA11yContractTest {
-
     private fun repoRoot(): File {
         var dir = File(System.getProperty("user.dir") ?: ".")
         repeat(4) {
@@ -27,10 +26,12 @@ class ShellErgonomicsAndA11yContractTest {
         return File(".")
     }
 
-    private fun uiFile(name: String): String =
-        File(repoRoot(), "app/src/main/kotlin/app/linkpoint/viewer/ui/$name").readText()
+    private fun uiFile(name: String): String = File(repoRoot(), "app/src/main/kotlin/app/linkpoint/viewer/ui/$name").readText()
 
-    private fun sliceFunction(src: String, signature: String): String {
+    private fun sliceFunction(
+        src: String,
+        signature: String,
+    ): String {
         val start = src.indexOf(signature)
         assertTrue("Expected function $signature to exist", start >= 0)
         val bodyStart = src.indexOf('{', start)
@@ -39,7 +40,10 @@ class ShellErgonomicsAndA11yContractTest {
         var idx = bodyStart
         while (idx < src.length) {
             when (src[idx]) {
-                '{' -> depth++
+                '{' -> {
+                    depth++
+                }
+
                 '}' -> {
                     depth--
                     if (depth == 0) return src.substring(start, idx + 1)
@@ -65,29 +69,86 @@ class ShellErgonomicsAndA11yContractTest {
     fun chatUnreadBadgeTracker_tracksIncomingLocalAndGroupChatAndResetsOnChatTab() {
         val tracker = ChatUnreadBadgeTracker()
         val groupId = UUID.randomUUID()
-        val seedLocal = listOf(
-            ChatEntry(id = 1L, kind = ChatKind.LOCAL, fromId = null, fromName = "Alice", text = "History", outgoing = false, timestampMs = 1L),
-        )
-        val seedGroup = mapOf(
-            groupId to listOf(
-                GroupChatEntry(id = 10L, groupId = groupId, fromId = null, fromName = "Bob", text = "Old group", outgoing = false, timestampMs = 1L),
-            ),
-        )
+        val seedLocal =
+            listOf(
+                ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.LOCAL,
+                    fromId = null,
+                    fromName = "Alice",
+                    text = "History",
+                    outgoing = false,
+                    timestampMs = 1L,
+                ),
+            )
+        val seedGroup =
+            mapOf(
+                groupId to
+                    listOf(
+                        GroupChatEntry(
+                            id = 10L,
+                            groupId = groupId,
+                            fromId = null,
+                            fromName = "Bob",
+                            text = "Old group",
+                            outgoing = false,
+                            timestampMs = 1L,
+                        ),
+                    ),
+            )
 
         // Initial seed does not count pre-existing history as unread.
         assertEquals(0, tracker.update(seedLocal, seedGroup, Tab.WORLD))
 
         // Incoming local + incoming group increment while outgoing entries are ignored.
-        val updatedLocal = seedLocal + listOf(
-            ChatEntry(id = 2L, kind = ChatKind.LOCAL, fromId = null, fromName = "Alice", text = "Hello!", outgoing = false, timestampMs = 2L),
-            ChatEntry(id = 3L, kind = ChatKind.IM, fromId = null, fromName = "Me", text = "Self echo", outgoing = true, timestampMs = 3L),
-        )
-        val updatedGroup = mapOf(
-            groupId to (seedGroup.getValue(groupId) + listOf(
-                GroupChatEntry(id = 11L, groupId = groupId, fromId = null, fromName = "Carol", text = "Group ping", outgoing = false, timestampMs = 4L),
-                GroupChatEntry(id = 12L, groupId = groupId, fromId = null, fromName = "Me", text = "My reply", outgoing = true, timestampMs = 5L),
-            )),
-        )
+        val updatedLocal =
+            seedLocal +
+                listOf(
+                    ChatEntry(
+                        id = 2L,
+                        kind = ChatKind.LOCAL,
+                        fromId = null,
+                        fromName = "Alice",
+                        text = "Hello!",
+                        outgoing = false,
+                        timestampMs = 2L,
+                    ),
+                    ChatEntry(
+                        id = 3L,
+                        kind = ChatKind.IM,
+                        fromId = null,
+                        fromName = "Me",
+                        text = "Self echo",
+                        outgoing = true,
+                        timestampMs = 3L,
+                    ),
+                )
+        val updatedGroup =
+            mapOf(
+                groupId to (
+                    seedGroup.getValue(groupId) +
+                        listOf(
+                            GroupChatEntry(
+                                id = 11L,
+                                groupId = groupId,
+                                fromId = null,
+                                fromName = "Carol",
+                                text = "Group ping",
+                                outgoing = false,
+                                timestampMs = 4L,
+                            ),
+                            GroupChatEntry(
+                                id = 12L,
+                                groupId = groupId,
+                                fromId = null,
+                                fromName = "Me",
+                                text = "My reply",
+                                outgoing = true,
+                                timestampMs = 5L,
+                            ),
+                        )
+                    ),
+            )
         assertEquals(2, tracker.update(updatedLocal, updatedGroup, Tab.WORLD))
 
         // Re-emitting the same snapshot does not double-count.
@@ -95,27 +156,31 @@ class ShellErgonomicsAndA11yContractTest {
 
         // Opening Tab.CHAT clears unread and treats messages arriving on Tab.CHAT as read.
         assertEquals(0, tracker.update(updatedLocal, updatedGroup, Tab.CHAT))
-        val onChatTabLocal = updatedLocal + ChatEntry(
-            id = 4L,
-            kind = ChatKind.LOCAL,
-            fromId = null,
-            fromName = "Alice",
-            text = "Seen live",
-            outgoing = false,
-            timestampMs = 6L,
-        )
+        val onChatTabLocal =
+            updatedLocal +
+                ChatEntry(
+                    id = 4L,
+                    kind = ChatKind.LOCAL,
+                    fromId = null,
+                    fromName = "Alice",
+                    text = "Seen live",
+                    outgoing = false,
+                    timestampMs = 6L,
+                )
         assertEquals(0, tracker.update(onChatTabLocal, updatedGroup, Tab.CHAT))
 
         // Switching away again only counts messages arriving after leaving Tab.CHAT.
-        val afterLeavingLocal = onChatTabLocal + ChatEntry(
-            id = 5L,
-            kind = ChatKind.IM,
-            fromId = null,
-            fromName = "Dave",
-            text = "New IM",
-            outgoing = false,
-            timestampMs = 7L,
-        )
+        val afterLeavingLocal =
+            onChatTabLocal +
+                ChatEntry(
+                    id = 5L,
+                    kind = ChatKind.IM,
+                    fromId = null,
+                    fromName = "Dave",
+                    text = "New IM",
+                    outgoing = false,
+                    timestampMs = 7L,
+                )
         assertEquals(1, tracker.update(afterLeavingLocal, updatedGroup, Tab.MAP))
     }
 
@@ -135,7 +200,10 @@ class ShellErgonomicsAndA11yContractTest {
         assertTrue(primitivesSrc.contains("internal fun ShellTopBarFrame("))
         assertTrue(primitivesSrc.contains("ErrorRecoveryBanner(host)"))
         assertTrue(primitivesSrc.contains("internal fun ShellTitleHeading("))
-        assertTrue(primitivesSrc.contains("Modifier.semantics { heading() }") || primitivesSrc.contains("modifier.semantics { heading() }"))
+        assertTrue(
+            primitivesSrc.contains("Modifier.semantics { heading() }") ||
+                primitivesSrc.contains("modifier.semantics { heading() }"),
+        )
         assertTrue(primitivesSrc.contains("stringResource(tab.labelRes)"))
 
         assertFalse(
@@ -160,37 +228,41 @@ class ShellErgonomicsAndA11yContractTest {
 
         // Main derives live chat unread counts and passes ShellChromeState to all 17 shells.
         assertTrue(rootSrc.contains("rememberChatUnreadCount(session = session, selectedTab = tab)"))
-        assertTrue(rootSrc.contains("val chromeState = ShellChromeState("))
+        assertTrue(Regex("""val chromeState\s*=\s*ShellChromeState\(""").containsMatchIn(rootSrc))
 
-        val rootShellNames = listOf(
-            "private fun PolishedGlassShell(",
-            "private fun TerminalWireframeShell(",
-            "private fun LcarsSplitFrameShell(",
-            "private fun MetroPivotShell(",
-            "private fun RuleAndRailShell(",
-            "private fun PressEditorialShell(",
-            "private fun OrbitalHudShell(",
-            "private fun CompactDockShell(",
-        )
-        val designPackShellNames = listOf(
-            "internal fun PipBoyConsoleShell(",
-            "internal fun StargateCommandShell(",
-            "internal fun LiquidGlassShell(",
-            "internal fun M3ExpressiveShell(",
-        )
-        val classicShellNames = listOf(
-            "internal fun WinampClassicShell(",
-            "internal fun Win95ClassicShell(",
-            "internal fun FrutigerAeroShell(",
-            "internal fun PspXmbShell(",
-            "internal fun MacAquaShell(",
-        )
+        val rootShellNames =
+            listOf(
+                "private fun PolishedGlassShell(",
+                "private fun TerminalWireframeShell(",
+                "private fun LcarsSplitFrameShell(",
+                "private fun MetroPivotShell(",
+                "private fun RuleAndRailShell(",
+                "private fun PressEditorialShell(",
+                "private fun OrbitalHudShell(",
+                "private fun CompactDockShell(",
+            )
+        val designPackShellNames =
+            listOf(
+                "internal fun PipBoyConsoleShell(",
+                "internal fun StargateCommandShell(",
+                "internal fun LiquidGlassShell(",
+                "internal fun M3ExpressiveShell(",
+            )
+        val classicShellNames =
+            listOf(
+                "internal fun WinampClassicShell(",
+                "internal fun Win95ClassicShell(",
+                "internal fun FrutigerAeroShell(",
+                "internal fun PspXmbShell(",
+                "internal fun MacAquaShell(",
+            )
 
-        val allShellBodies = buildList {
-            rootShellNames.forEach { add(it to sliceFunction(rootSrc, it)) }
-            designPackShellNames.forEach { add(it to sliceFunction(designPackSrc, it)) }
-            classicShellNames.forEach { add(it to sliceFunction(classicSrc, it)) }
-        }
+        val allShellBodies =
+            buildList {
+                rootShellNames.forEach { add(it to sliceFunction(rootSrc, it)) }
+                designPackShellNames.forEach { add(it to sliceFunction(designPackSrc, it)) }
+                classicShellNames.forEach { add(it to sliceFunction(classicSrc, it)) }
+            }
         assertEquals("Expected all 17 layout-pack shells", 17, allShellBodies.size)
 
         val hardcodedLabelRegex = Regex("""\b(t|tab|selectedTab)\.label\b""")
@@ -210,7 +282,8 @@ class ShellErgonomicsAndA11yContractTest {
             )
             assertTrue(
                 "$sig must render unread badges via ShellBadgedTabIcon, ShellTabBadge, or WinampTransportTabButton",
-                body.contains("ShellBadgedTabIcon(") || body.contains("ShellTabBadge(") || body.contains("badgeCount = state.badgeCount("),
+                body.contains("ShellBadgedTabIcon(") || body.contains("ShellTabBadge(") ||
+                    body.contains("badgeCount = state.badgeCount("),
             )
             assertTrue(
                 "$sig must use localizedTabLabel( for tab labels",
@@ -229,9 +302,10 @@ class ShellErgonomicsAndA11yContractTest {
         assertFalse(hardcodedLabelRegex.containsMatchIn(winampTabButton))
 
         // Wide-screen rails: all custom rails use ScrollableShellRail, and M3 NavigationRails scroll vertically.
-        val customRailShells = allShellBodies.filterNot { (sig, _) ->
-            sig.contains("PolishedGlassShell") || sig.contains("M3ExpressiveShell")
-        }
+        val customRailShells =
+            allShellBodies.filterNot { (sig, _) ->
+                sig.contains("PolishedGlassShell") || sig.contains("M3ExpressiveShell")
+            }
         for ((sig, body) in customRailShells) {
             if (body.contains("_rail")) {
                 assertTrue("$sig wide rail must use ScrollableShellRail", body.contains("ScrollableShellRail("))
@@ -240,12 +314,18 @@ class ShellErgonomicsAndA11yContractTest {
         for (m3Sig in listOf("private fun PolishedGlassShell(", "internal fun M3ExpressiveShell(")) {
             val src = if (m3Sig.startsWith("private")) rootSrc else designPackSrc
             val body = sliceFunction(src, m3Sig)
-            assertTrue("$m3Sig NavigationRail must scroll vertically", body.contains(".verticalScroll(rememberScrollState())"))
+            assertTrue(
+                "$m3Sig NavigationRail must scroll vertically",
+                body.contains(".verticalScroll(rememberScrollState())"),
+            )
         }
 
         // Verify zero hardcoded Color(0x...) and zero CircularProgressIndicator in DesignPackShells & ClassicAppShells.
         for ((name, src) in listOf("DesignPackShells.kt" to designPackSrc, "ClassicAppShells.kt" to classicSrc)) {
-            assertFalse("$name must not contain hardcoded Color(0x...) literals", Regex("""Color\(\s*0x""").containsMatchIn(src))
+            assertFalse(
+                "$name must not contain hardcoded Color(0x...) literals",
+                Regex("""Color\(\s*0x""").containsMatchIn(src),
+            )
             assertFalse("$name must not use CircularProgressIndicator", src.contains("CircularProgressIndicator"))
         }
     }

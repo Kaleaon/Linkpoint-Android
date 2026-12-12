@@ -2,23 +2,47 @@ package app.linkpoint.viewer.ui
 
 import android.content.SharedPreferences
 import app.linkpoint.viewer.data.Prefs
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 private class BackgroundRetentionSharedPreferences : SharedPreferences {
     private val store = LinkedHashMap<String, Any?>()
 
     override fun getAll(): MutableMap<String, *> = LinkedHashMap(store)
-    override fun getString(key: String?, defValue: String?): String? = (store[key] as? String) ?: defValue
+
+    override fun getString(
+        key: String?,
+        defValue: String?,
+    ): String? = (store[key] as? String) ?: defValue
+
     @Suppress("UNCHECKED_CAST")
-    override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
-        (store[key] as? Set<String>)?.toMutableSet() ?: defValues
-    override fun getInt(key: String?, defValue: Int): Int = (store[key] as? Int) ?: defValue
-    override fun getLong(key: String?, defValue: Long): Long = (store[key] as? Long) ?: defValue
-    override fun getFloat(key: String?, defValue: Float): Float = (store[key] as? Float) ?: defValue
-    override fun getBoolean(key: String?, defValue: Boolean): Boolean = (store[key] as? Boolean) ?: defValue
+    override fun getStringSet(
+        key: String?,
+        defValues: MutableSet<String>?,
+    ): MutableSet<String>? = (store[key] as? Set<String>)?.toMutableSet() ?: defValues
+
+    override fun getInt(
+        key: String?,
+        defValue: Int,
+    ): Int = (store[key] as? Int) ?: defValue
+
+    override fun getLong(
+        key: String?,
+        defValue: Long,
+    ): Long = (store[key] as? Long) ?: defValue
+
+    override fun getFloat(
+        key: String?,
+        defValue: Float,
+    ): Float = (store[key] as? Float) ?: defValue
+
+    override fun getBoolean(
+        key: String?,
+        defValue: Boolean,
+    ): Boolean = (store[key] as? Boolean) ?: defValue
+
     override fun contains(key: String?): Boolean = store.containsKey(key)
 
     override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
@@ -26,32 +50,82 @@ private class BackgroundRetentionSharedPreferences : SharedPreferences {
         private val removals = HashSet<String>()
         private var clearAll = false
 
-        override fun putString(key: String, value: String?): SharedPreferences.Editor = apply {
-            if (value == null) removals += key else { removals -= key; staged[key] = value }
+        override fun putString(
+            key: String,
+            value: String?,
+        ): SharedPreferences.Editor = apply {
+            if (value == null) {
+                removals += key
+            } else {
+                removals -= key
+                staged[key] = value
+            }
         }
-        override fun putStringSet(key: String, values: MutableSet<String>?): SharedPreferences.Editor = apply {
-            if (values == null) removals += key else { removals -= key; staged[key] = values.toSet() }
+
+        override fun putStringSet(
+            key: String,
+            values: MutableSet<String>?,
+        ): SharedPreferences.Editor = apply {
+            if (values == null) {
+                removals += key
+            } else {
+                removals -= key
+                staged[key] = values.toSet()
+            }
         }
-        override fun putInt(key: String, value: Int): SharedPreferences.Editor = apply {
-            removals -= key; staged[key] = value
+
+        override fun putInt(
+            key: String,
+            value: Int,
+        ): SharedPreferences.Editor = apply {
+            removals -= key
+            staged[key] = value
         }
-        override fun putLong(key: String, value: Long): SharedPreferences.Editor = apply {
-            removals -= key; staged[key] = value
+
+        override fun putLong(
+            key: String,
+            value: Long,
+        ): SharedPreferences.Editor = apply {
+            removals -= key
+            staged[key] = value
         }
-        override fun putFloat(key: String, value: Float): SharedPreferences.Editor = apply {
-            removals -= key; staged[key] = value
+
+        override fun putFloat(
+            key: String,
+            value: Float,
+        ): SharedPreferences.Editor = apply {
+            removals -= key
+            staged[key] = value
         }
-        override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor = apply {
-            removals -= key; staged[key] = value
+
+        override fun putBoolean(
+            key: String,
+            value: Boolean,
+        ): SharedPreferences.Editor = apply {
+            removals -= key
+            staged[key] = value
         }
+
         override fun remove(key: String): SharedPreferences.Editor = apply {
-            staged.remove(key); removals += key
+            staged.remove(key)
+            removals += key
         }
+
         override fun clear(): SharedPreferences.Editor = apply {
-            clearAll = true; staged.clear(); removals.clear()
+            clearAll = true
+            staged.clear()
+            removals.clear()
         }
-        override fun commit(): Boolean { flush(); return true }
-        override fun apply() { flush() }
+
+        override fun commit(): Boolean {
+            flush()
+            return true
+        }
+
+        override fun apply() {
+            flush()
+        }
+
         private fun flush() {
             if (clearAll) store.clear()
             for (k in removals) store.remove(k)
@@ -62,13 +136,13 @@ private class BackgroundRetentionSharedPreferences : SharedPreferences {
     override fun registerOnSharedPreferenceChangeListener(
         listener: SharedPreferences.OnSharedPreferenceChangeListener?,
     ) = Unit
+
     override fun unregisterOnSharedPreferenceChangeListener(
         listener: SharedPreferences.OnSharedPreferenceChangeListener?,
     ) = Unit
 }
 
 class WorldBackgroundRetentionTest {
-
     private fun resolveAppFile(relativePath: String): File {
         val direct = File(relativePath)
         if (direct.exists()) return direct
@@ -93,10 +167,13 @@ class WorldBackgroundRetentionTest {
     fun `root keeps WorldScreen warm in background via movableContentOf and pauses cleanly on hidden tabs`() {
         val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
         val worldSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
-        val graphicsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt").readText()
+        val graphicsSrc =
+            resolveAppFile(
+                "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
+            ).readText()
         val hostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
 
-        assertTrue(rootSrc.contains("val worldViewport = remember(host)"))
+        assertTrue(Regex("""val worldViewport\s*=\s*remember\(host\)""").containsMatchIn(rootSrc))
         assertTrue(rootSrc.contains("movableContentOf"))
         assertTrue(rootSrc.contains("if (currentTab != Tab.WORLD && keepWorldReady)"))
         assertTrue(rootSrc.contains("worldViewport(false, false, toggleZen)"))
@@ -104,7 +181,9 @@ class WorldBackgroundRetentionTest {
         assertTrue(worldSrc.contains("isActive: Boolean = true"))
         assertTrue(worldSrc.contains("if (isActive) View.VISIBLE else View.GONE"))
         assertTrue(worldSrc.contains("BackHandler(enabled = isActive &&"))
-        assertTrue(worldSrc.contains("DisposableEffect(owner, isActive, renderer, keepWorldInBackground, batterySaver)"))
+        assertTrue(
+            worldSrc.contains("DisposableEffect(owner, isActive, renderer, keepWorldInBackground, batterySaver)"),
+        )
         assertTrue(worldSrc.contains("DisposableEffect(renderer)"))
         assertTrue(worldSrc.contains("LaunchedEffect(isActive)"))
 

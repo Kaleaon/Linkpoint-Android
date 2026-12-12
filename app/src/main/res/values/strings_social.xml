@@ -226,6 +226,9 @@
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa is active. No objects are currently imposing restrictions on your viewer.</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">Active RLVa 3.4+ guards: %1$s</string>
     <string name="social_voice_noise_suppression">Noise Suppression</string>
+    <string name="social_confirm_remove_account_title">Remove Saved Account?</string>
+    <string name="social_confirm_remove_account_message">Removes \"%1$s\" (%2$s) and any Keystore-encrypted password stored on this device.</string>
+    <string name="social_confirm_remove_account_action">Remove Account</string>
     <string name="social_voice_title">WebRTC Voice</string>
     <string name="social_voice_pill_idle">Voice</string>
     <string name="social_voice_pill_joining">Joining…</string>

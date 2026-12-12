@@ -86,9 +86,18 @@ class TerrainInfo(
 enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, LOGGING_OUT }
 
 sealed class ViewerNotice {
-    data class Teleport(val text: String) : ViewerNotice()
-    data class Disconnected(val reason: String, val kicked: Boolean = false) : ViewerNotice()
-    data class Error(val text: String) : ViewerNotice()
+    data class Teleport(
+        val text: String,
+    ) : ViewerNotice()
+
+    data class Disconnected(
+        val reason: String,
+        val kicked: Boolean = false,
+    ) : ViewerNotice()
+
+    data class Error(
+        val text: String,
+    ) : ViewerNotice()
 }
 
 data class InventoryFolder(
@@ -340,9 +349,18 @@ sealed class ShapeSaveResult {
         val assetId: UUID,
         val usedUdpFallback: Boolean = false,
     ) : ShapeSaveResult()
-    data class BlockedByRlva(val reason: String) : ShapeSaveResult()
-    data class NotModifiable(val reason: String) : ShapeSaveResult()
-    data class Error(val reason: String) : ShapeSaveResult()
+
+    data class BlockedByRlva(
+        val reason: String,
+    ) : ShapeSaveResult()
+
+    data class NotModifiable(
+        val reason: String,
+    ) : ShapeSaveResult()
+
+    data class Error(
+        val reason: String,
+    ) : ShapeSaveResult()
 }
 
 /** Standard Second Life / OpenSim wearable slots (including Bakes on Mesh Tattoo, Alpha, Physics, Universal). */
@@ -404,13 +422,19 @@ sealed class AppearanceSyncState {
     data object Idle : AppearanceSyncState()
 
     /** Serialized Shape wearable asset is being uploaded to the grid. */
-    data class Uploading(val message: String = "Uploading Shape wearable…") : AppearanceSyncState()
+    data class Uploading(
+        val message: String = "Uploading Shape wearable…",
+    ) : AppearanceSyncState()
 
     /** Simulator bake (`UpdateAvatarAppearance` or legacy `AgentSetAppearance`) is in progress. */
-    data class Baking(val message: String = "Requesting grid bake…") : AppearanceSyncState()
+    data class Baking(
+        val message: String = "Requesting grid bake…",
+    ) : AppearanceSyncState()
 
     /** Upload and/or bake completed and was accepted by the simulator. */
-    data class Succeeded(val message: String = "Appearance synced to grid") : AppearanceSyncState()
+    data class Succeeded(
+        val message: String = "Appearance synced to grid",
+    ) : AppearanceSyncState()
 
     /** Upload or bake failed, or the worn Shape requires saving as a new editable copy. */
     data class Failed(
@@ -764,7 +788,10 @@ data class InventoryState(
      * Searches across all known folders (excluding [rootId] itself) matching [query] case-insensitively.
      * Excludes Trash and its descendants unless [includeTrash] is true.
      */
-    fun searchFolders(query: String, includeTrash: Boolean = false): List<InventoryFolder> {
+    fun searchFolders(
+        query: String,
+        includeTrash: Boolean = false,
+    ): List<InventoryFolder> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
         val trashId = if (includeTrash) null else trashFolderId()
@@ -773,8 +800,7 @@ data class InventoryState(
                 folder.id != rootId &&
                     (trashId == null || !isInSubtree(folder.id, trashId)) &&
                     folder.name.contains(q, ignoreCase = true)
-            }
-            .sortedBy { it.name.lowercase() }
+            }.sortedBy { it.name.lowercase() }
     }
 
     /** Count of known folders in the skeleton whose contents have not yet been loaded. */
@@ -787,11 +813,12 @@ data class InventoryState(
         assetTypes: Set<Int> = emptySet(),
         sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
     ): List<InventoryItem> {
-        val filtered = if (assetTypes.isEmpty()) {
-            source
-        } else {
-            source.filter { effectiveAssetType(it) in assetTypes }
-        }
+        val filtered =
+            if (assetTypes.isEmpty()) {
+                source
+            } else {
+                source.filter { effectiveAssetType(it) in assetTypes }
+            }
         return sortItems(filtered, sortOrder)
     }
 
@@ -846,7 +873,9 @@ data class InventoryState(
             for (item in folderItems) {
                 if (trashId != null && isInSubtree(item.parentId, trashId)) continue
                 if (!assetTypes.isNullOrEmpty() && effectiveAssetType(item) !in assetTypes) continue
-                if ((item.name.contains(q, ignoreCase = true) || item.description.contains(q, ignoreCase = true)) && seen.add(item.id)) {
+                if ((item.name.contains(q, ignoreCase = true) || item.description.contains(q, ignoreCase = true)) &&
+                    seen.add(item.id)
+                ) {
                     matches.add(item)
                 }
             }
@@ -911,8 +940,12 @@ object GroupPowers {
     const val NOTICES_RECEIVE: Long = 1L shl 43
     const val ALL_POWERS: Long = -1L
 
-    fun hasPower(mask: Long, power: Long): Boolean = power != 0L && (mask and power) == power
+    fun hasPower(
+        mask: Long,
+        power: Long,
+    ): Boolean = power != 0L && (mask and power) == power
 }
+
 data class GroupInfo(
     val id: UUID,
     val name: String,
@@ -929,6 +962,79 @@ data class GroupInfo(
 
     /** True when the resident holds the `GP_LAND_DEED` ability to buy or deed land for this group. */
     val canBuyLandForGroup: Boolean get() = (powers and GroupPowers.GP_LAND_DEED) != 0L
+}
+
+/**
+ * Second Life group power bitmasks (`llgroupmgr.h`) that authorize land/parcel management
+ * on group-owned parcels.
+ */
+object ParcelGroupPowers {
+    const val LAND_CHANGE_IDENTITY = 1L shl 15
+    const val LAND_SET_LANDING_POINT = 1L shl 16
+    const val LAND_CHANGE_MEDIA = 1L shl 17
+    const val LAND_EDIT = 1L shl 18
+    const val LAND_OPTIONS = 1L shl 19
+    const val LAND_ALLOW_EDIT_LAND = 1L shl 20
+    const val LAND_ALLOW_FLY = 1L shl 21
+    const val LAND_ALLOW_CREATE = 1L shl 22
+    const val LAND_ALLOW_LANDMARK = 1L shl 23
+    const val LAND_ALLOW_SET_HOME = 1L shl 25
+    const val LAND_MANAGE_ALLOWED = 1L shl 26
+    const val LAND_MANAGE_BANNED = 1L shl 27
+    const val LAND_MANAGE_PASSES = 1L shl 28
+    const val LAND_ADMIN = 1L shl 29
+    const val LAND_RETURN_GROUP_SET = 1L shl 33
+    const val LAND_RETURN_NON_GROUP = 1L shl 34
+    const val SESSION_MODERATOR = 1L shl 37
+    const val LAND_RETURN_GROUP_OWNED = 1L shl 48
+
+    const val MANAGE_PARCEL_MASK: Long =
+        LAND_CHANGE_IDENTITY or
+            LAND_SET_LANDING_POINT or
+            LAND_CHANGE_MEDIA or
+            LAND_EDIT or
+            LAND_OPTIONS or
+            LAND_ALLOW_EDIT_LAND or
+            LAND_ALLOW_FLY or
+            LAND_ALLOW_CREATE or
+            LAND_ALLOW_LANDMARK or
+            LAND_ALLOW_SET_HOME or
+            LAND_MANAGE_ALLOWED or
+            LAND_MANAGE_BANNED or
+            LAND_MANAGE_PASSES or
+            LAND_ADMIN or
+            LAND_RETURN_GROUP_SET or
+            LAND_RETURN_NON_GROUP or
+            LAND_RETURN_GROUP_OWNED
+}
+
+/**
+ * Returns true when the resident identified by [selfId] is authorized to modify [parcel]
+ * properties, access/ban lists, or return objects:
+ * - Godlike agents
+ * - Estate owners of the current region
+ * - Direct parcel owners (`parcel.ownerId == selfId`)
+ * - Members of the owning group who hold at least one parcel-management group power
+ *
+ * Public/unowned parcels (`ownerId == null` or nil UUID) and parcels owned by another
+ * resident return `false` for non-god, non-estate-owner visitors.
+ */
+fun canManageParcel(
+    parcel: ParcelInfo?,
+    selfId: UUID?,
+    groups: List<GroupInfo>,
+    estateOwnerId: UUID? = null,
+    isGodlike: Boolean = false,
+): Boolean {
+    if (parcel == null || parcel.localId < 0) return false
+    if (isGodlike) return true
+    if (selfId == null || (selfId.mostSignificantBits == 0L && selfId.leastSignificantBits == 0L)) return false
+    if (estateOwnerId != null && estateOwnerId == selfId) return true
+    val owner = parcel.ownerId ?: return false
+    if (owner.mostSignificantBits == 0L && owner.leastSignificantBits == 0L) return false
+    if (owner == selfId) return true
+    val owningGroup = groups.firstOrNull { it.id == owner } ?: return false
+    return (owningGroup.powers and ParcelGroupPowers.MANAGE_PARCEL_MASK) != 0L
 }
 
 data class ParcelInfo(
@@ -1844,37 +1950,69 @@ sealed class PaymentSubmissionResult {
 }
 
 /** Raised when a one-time simulator `uploader` capability URL has expired and a fresh quote is required. */
-class UploadQuoteExpiredException(message: String) : java.io.IOException(message)
+class UploadQuoteExpiredException(
+    message: String,
+) : java.io.IOException(message)
 
 /** Quick pre-modal availability check for enabling/disabling the Buy Land entry button. */
 sealed class ParcelBuyAvailability {
     data object Available : ParcelBuyAvailability()
+
     data object NotForSale : ParcelBuyAvailability()
-    data class RestrictedToAnotherBuyer(val authorizedBuyerId: UUID) : ParcelBuyAvailability()
+
+    data class RestrictedToAnotherBuyer(
+        val authorizedBuyerId: UUID,
+    ) : ParcelBuyAvailability()
 }
 
 /** Local validation outcome before transmitting `ParcelBuy` or `ParcelBuyPass`. */
 sealed class ParcelPurchaseValidationResult {
-    data class Valid(val price: Int) : ParcelPurchaseValidationResult()
+    data class Valid(
+        val price: Int,
+    ) : ParcelPurchaseValidationResult()
+
     data object NoParcelSelected : ParcelPurchaseValidationResult()
+
     data object NotForSale : ParcelPurchaseValidationResult()
+
     data object InvalidPrice : ParcelPurchaseValidationResult()
-    data class RestrictedToAnotherBuyer(val authorizedBuyerId: UUID) : ParcelPurchaseValidationResult()
+
+    data class RestrictedToAnotherBuyer(
+        val authorizedBuyerId: UUID,
+    ) : ParcelPurchaseValidationResult()
+
     data object BalanceUnavailable : ParcelPurchaseValidationResult()
-    data class InsufficientBalance(val available: Int, val required: Int) : ParcelPurchaseValidationResult() {
+
+    data class InsufficientBalance(
+        val available: Int,
+        val required: Int,
+    ) : ParcelPurchaseValidationResult() {
         val shortfall: Int get() = (required - available).coerceAtLeast(0)
     }
+
     data object CovenantNotLoaded : ParcelPurchaseValidationResult()
+
     data object CovenantNotAccepted : ParcelPurchaseValidationResult()
+
     data object NoEligibleGroupSelected : ParcelPurchaseValidationResult()
-    data class MissingGroupLandDeedPower(val groupName: String) : ParcelPurchaseValidationResult()
+
+    data class MissingGroupLandDeedPower(
+        val groupName: String,
+    ) : ParcelPurchaseValidationResult()
+
     data object PassNotEnabled : ParcelPurchaseValidationResult()
 }
 
 /** Outcome of `ViewerSession.buyCurrentParcel` or `ViewerSession.buyParcelPass`. */
 sealed class ParcelPurchaseSubmissionResult {
-    data class Sent(val notice: PaymentNotice) : ParcelPurchaseSubmissionResult()
-    data class Rejected(val reason: ParcelPurchaseValidationResult) : ParcelPurchaseSubmissionResult()
+    data class Sent(
+        val notice: PaymentNotice,
+    ) : ParcelPurchaseSubmissionResult()
+
+    data class Rejected(
+        val reason: ParcelPurchaseValidationResult,
+    ) : ParcelPurchaseSubmissionResult()
+
     data object Disconnected : ParcelPurchaseSubmissionResult()
 }
 
@@ -1889,7 +2027,10 @@ object ParcelPurchaseValidator {
     fun requiresCovenantAcceptance(covenantId: UUID?): Boolean = covenantId != null && covenantId != ZERO_UUID
 
     /** Determine whether the Buy Land button should be enabled for [parcel] and [selfId]. */
-    fun checkAvailability(parcel: ParcelInfo, selfId: UUID?): ParcelBuyAvailability {
+    fun checkAvailability(
+        parcel: ParcelInfo,
+        selfId: UUID?,
+    ): ParcelBuyAvailability {
         if ((parcel.parcelFlags and ParcelFlags.FOR_SALE) == 0L) {
             return ParcelBuyAvailability.NotForSale
         }
@@ -2095,7 +2236,7 @@ object MuteListCodec {
         val sb = StringBuilder()
         for (e in entries) {
             when {
-                e.type == MuteType.EXTERNAL -> Unit
+                e.type == MuteType.EXTERNAL -> {}
 
                 e.type == MuteType.BY_NAME || e.id == NULL_UUID -> {
                     if (e.name.isNotEmpty()) {
@@ -2406,8 +2547,14 @@ data class ScriptCompileResult(
 /** Load lifecycle for an in-world object's task inventory Xfer. */
 sealed class TaskInventoryLoadState {
     data object Loading : TaskInventoryLoadState()
-    data class Loaded(val items: List<TaskInventoryItem>) : TaskInventoryLoadState()
-    data class Failed(val reason: String) : TaskInventoryLoadState()
+
+    data class Loaded(
+        val items: List<TaskInventoryItem>,
+    ) : TaskInventoryLoadState()
+
+    data class Failed(
+        val reason: String,
+    ) : TaskInventoryLoadState()
 }
 
 /**
@@ -2415,36 +2562,49 @@ sealed class TaskInventoryLoadState {
  * produced by `ReplyTaskInventory`.
  */
 object TaskInventoryParser {
-    private val assetTypeMap = mapOf(
-        "texture" to 0, "sound" to 1, "callcard" to 2, "landmark" to 3,
-        "clothing" to 5, "object" to 6, "notecard" to 7, "lsltext" to 10,
-        "lslbyte" to 11, "bodypart" to 13, "animation" to 20, "gesture" to 21,
-        "mesh" to 49, "settings" to 56, "material" to 57,
-    )
+    private val assetTypeMap =
+        mapOf(
+            "texture" to 0,
+            "sound" to 1,
+            "callcard" to 2,
+            "landmark" to 3,
+            "clothing" to 5,
+            "object" to 6,
+            "notecard" to 7,
+            "lsltext" to 10,
+            "lslbyte" to 11,
+            "bodypart" to 13,
+            "animation" to 20,
+            "gesture" to 21,
+            "mesh" to 49,
+            "settings" to 56,
+            "material" to 57,
+        )
 
-    private val invTypeMap = mapOf(
-        "texture" to 0,
-        "sound" to 1,
-        "callcard" to 2,
-        "landmark" to 3,
-        "clothing" to 18,
-        "wearable" to 18,
-        "bodypart" to 18,
-        "object" to 6,
-        "notecard" to 7,
-        "category" to 8,
-        "root" to 9,
-        "lsl" to 10,
-        "script" to 10,
-        "snapshot" to 15,
-        "attach" to 17,
-        "attachment" to 17,
-        "animation" to 19,
-        "gesture" to 20,
-        "mesh" to 22,
-        "settings" to 25,
-        "material" to 26,
-    )
+    private val invTypeMap =
+        mapOf(
+            "texture" to 0,
+            "sound" to 1,
+            "callcard" to 2,
+            "landmark" to 3,
+            "clothing" to 18,
+            "wearable" to 18,
+            "bodypart" to 18,
+            "object" to 6,
+            "notecard" to 7,
+            "category" to 8,
+            "root" to 9,
+            "lsl" to 10,
+            "script" to 10,
+            "snapshot" to 15,
+            "attach" to 17,
+            "attachment" to 17,
+            "animation" to 19,
+            "gesture" to 20,
+            "mesh" to 22,
+            "settings" to 25,
+            "material" to 26,
+        )
 
     fun parse(rawText: String): List<TaskInventoryItem> {
         if (rawText.isBlank()) return emptyList()

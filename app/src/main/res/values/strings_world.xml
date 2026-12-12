@@ -339,6 +339,14 @@
     <string name="world_world_menu">Menu</string>
     <string name="world_world_capturing_360_panorama">Capturing 360° Panorama</string>
     <string name="world_world_holding_steady_display_while_6">Holding steady display while 6 cubemap views are rendered…</string>
+    <string name="world_confirm_delete_object_title">Delete In-World Object?</string>
+    <string name="world_confirm_delete_object_message">Deletes \"%1$s\" from the region and sends it to Trash if you have permission. This action runs on the simulator.</string>
+    <string name="world_confirm_delete_action">Delete</string>
+    <string name="world_ao_confirm_delete_set_title">Delete AO Set?</string>
+    <string name="world_ao_confirm_delete_set_message">Permanently deletes the \"%1$s\" Animation Overrider set and its slot assignments.</string>
+    <string name="world_poser_confirm_delete_preset_title">Delete Pose Preset?</string>
+    <string name="world_poser_confirm_delete_preset_message">Permanently removes the saved custom pose preset \"%1$s\".</string>
+    <string name="world_poser_reset_all_undo">Reset all posed avatar bones</string>
     <string name="world_xr_head_track_on">Head Track: On</string>
     <string name="world_xr_head_track_off">Head Track: Off</string>
     <string name="world_diagnostic_inspect_reticle">Inspect Reticle</string>

@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +21,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import app.linkpoint.viewer.ui.components.SafeListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,25 +34,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.AoSlot
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * In-world **Client-Side Animation Overrider (AO)** manager sheet docked directly in the World HUD.
@@ -78,25 +78,28 @@ fun WorldAoDrawer(
     val activeSet = profile.activeSet()
     var selectedSlot by remember { mutableStateOf(AoSlot.STAND) }
     var showCreateSetDialog by remember { mutableStateOf(false) }
+    var showDeleteSetConfirm by remember { mutableStateOf(false) }
     var newSetName by remember { mutableStateOf("") }
     var showAnimPicker by remember { mutableStateOf(false) }
     var animSearch by remember { mutableStateOf("") }
     var loadingAnimFolder by remember { mutableStateOf(false) }
 
-    val loadedAnimations = remember(inv.items) {
-        inv.items.values
-            .flatten()
-            .filter { it.assetType == InventoryActionLogic.ASSET_ANIMATION }
-            .distinctBy { it.id }
-            .sortedBy { it.name.lowercase() }
-    }
+    val loadedAnimations =
+        remember(inv.items) {
+            inv.items.values
+                .flatten()
+                .filter { it.assetType == InventoryActionLogic.ASSET_ANIMATION }
+                .distinctBy { it.id }
+                .sortedBy { it.name.lowercase() }
+        }
 
-    val liveSubtitle = when {
-        !runtime.enabled -> "Off · ${activeSet.name} (${activeSet.totalAnimationCount()} anims)"
-        runtime.playingName != null -> "${runtime.detectedSlot.shortLabel} · ${runtime.playingName}"
-        runtime.detectedSlot == AoSlot.SIT && !activeSet.overrideSits -> "Paused on furniture sit"
-        else -> "Active · ${runtime.detectedSlot.shortLabel} (no override assigned)"
-    }
+    val liveSubtitle =
+        when {
+            !runtime.enabled -> "Off · ${activeSet.name} (${activeSet.totalAnimationCount()} anims)"
+            runtime.playingName != null -> "${runtime.detectedSlot.shortLabel} · ${runtime.playingName}"
+            runtime.detectedSlot == AoSlot.SIT && !activeSet.overrideSits -> "Paused on furniture sit"
+            else -> "Active · ${runtime.detectedSlot.shortLabel} (no override assigned)"
+        }
 
     ThemedToolPanel(
         title = "Animation Overrider",
@@ -106,7 +109,8 @@ fun WorldAoDrawer(
         modifier = modifier.testTag("world_ao_drawer"),
     ) {
         Column(
-            modifier = Modifier
+            modifier =
+            Modifier
                 .fillMaxWidth()
                 .heightIn(max = 430.dp)
                 .verticalScroll(rememberScrollState()),
@@ -123,7 +127,8 @@ fun WorldAoDrawer(
             // AO Set selector + create/delete controls
             ThemedSectionTitle("AO Sets")
             Row(
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -148,8 +153,9 @@ fun WorldAoDrawer(
                 )
                 if (profile.sets.size > 1) {
                     IconButton(
-                        onClick = { host.deleteAoSet(activeSet.id) },
-                        modifier = Modifier
+                        onClick = { showDeleteSetConfirm = true },
+                        modifier =
+                        Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("ao_delete_set_button"),
                     ) {
@@ -210,7 +216,8 @@ fun WorldAoDrawer(
             // Locomotion slot selector & assigned animations
             ThemedSectionTitle("Animation Slots")
             Row(
-                modifier = Modifier
+                modifier =
+                Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -272,7 +279,11 @@ fun WorldAoDrawer(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = stringResource(R.string.world_world_ao_no_animation_assigned_yet_tap, selectedSlot.label.lowercase()),
+                        text =
+                        stringResource(
+                            R.string.world_world_ao_no_animation_assigned_yet_tap,
+                            selectedSlot.label.lowercase(),
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.padding(12.dp),
@@ -284,11 +295,19 @@ fun WorldAoDrawer(
                         val isPlaying = runtime.enabled && runtime.playingAssetId == entry.assetId
                         Surface(
                             shape = MaterialTheme.shapes.small,
-                            color = if (isPlaying) cs.primaryContainer.copy(alpha = 0.72f) else cs.surfaceContainerHigh.copy(alpha = 0.65f),
+                            color =
+                            if (isPlaying) {
+                                cs.primaryContainer.copy(
+                                    alpha = 0.72f,
+                                )
+                            } else {
+                                cs.surfaceContainerHigh.copy(alpha = 0.65f)
+                            },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
-                                modifier = Modifier
+                                modifier =
+                                Modifier
                                     .fillMaxWidth()
                                     .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -317,11 +336,15 @@ fun WorldAoDrawer(
                                 }
                                 IconButton(
                                     onClick = { host.removeAnimationFromAo(selectedSlot, entry.assetId) },
-                                    modifier = Modifier
+                                    modifier =
+                                    Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("ao_remove_anim_${entry.assetId}"),
                                 ) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Remove ${entry.name} from ${selectedSlot.label}")
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "Remove ${entry.name} from ${selectedSlot.label}",
+                                    )
                                 }
                             }
                         }
@@ -329,6 +352,20 @@ fun WorldAoDrawer(
                 }
             }
         }
+    }
+
+    if (showDeleteSetConfirm && profile.sets.size > 1) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_ao_confirm_delete_set_title),
+            message = stringResource(R.string.world_ao_confirm_delete_set_message, activeSet.name),
+            confirmLabel = stringResource(R.string.world_confirm_delete_action),
+            onConfirm = {
+                showDeleteSetConfirm = false
+                host.deleteAoSet(activeSet.id)
+            },
+            onDismiss = { showDeleteSetConfirm = false },
+            confirmTestTag = "ao_delete_set_confirm",
+        )
     }
 
     if (showCreateSetDialog) {
@@ -342,7 +379,8 @@ fun WorldAoDrawer(
                     label = { Text(stringResource(R.string.world_world_ao_set_name)) },
                     placeholder = { Text(stringResource(R.string.world_world_ao_e_g_formal_club_casual)) },
                     singleLine = true,
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxWidth()
                         .worldTextInputFocus(host.worldInput)
                         .testTag("ao_new_set_name_input"),
@@ -358,17 +396,23 @@ fun WorldAoDrawer(
                 ) { Text(stringResource(R.string.world_world_ao_create)) }
             },
             dismissButton = {
-                ThemedButton(onClick = { showCreateSetDialog = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.world_world_ao_cancel)) }
+                ThemedButton(onClick = {
+                    showCreateSetDialog = false
+                }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.world_world_ao_cancel)) }
             },
         )
     }
 
     if (showAnimPicker) {
-        val filtered = remember(loadedAnimations, animSearch) {
-            val q = animSearch.trim().lowercase()
-            if (q.isEmpty()) loadedAnimations
-            else loadedAnimations.filter { it.name.lowercase().contains(q) }
-        }
+        val filtered =
+            remember(loadedAnimations, animSearch) {
+                val q = animSearch.trim().lowercase()
+                if (q.isEmpty()) {
+                    loadedAnimations
+                } else {
+                    loadedAnimations.filter { it.name.lowercase().contains(q) }
+                }
+            }
         AlertDialog(
             onDismissRequest = { showAnimPicker = false },
             modifier = Modifier.testTag("ao_anim_picker_dialog"),
@@ -383,7 +427,8 @@ fun WorldAoDrawer(
                         onValueChange = { animSearch = it },
                         label = { Text(stringResource(R.string.world_world_ao_filter_animations)) },
                         singleLine = true,
-                        modifier = Modifier
+                        modifier =
+                        Modifier
                             .fillMaxWidth()
                             .worldTextInputFocus(host.worldInput)
                             .testTag("ao_anim_picker_search"),
@@ -428,7 +473,8 @@ fun WorldAoDrawer(
                         }
                     } else {
                         Column(
-                            modifier = Modifier
+                            modifier =
+                            Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 280.dp)
                                 .verticalScroll(rememberScrollState()),
@@ -438,10 +484,12 @@ fun WorldAoDrawer(
                                     headlineContent = {
                                         Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     },
-                                    supportingContent = item.description.takeIf { it.isNotBlank() }?.let { desc ->
+                                    supportingContent =
+                                    item.description.takeIf { it.isNotBlank() }?.let { desc ->
                                         { Text(desc, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                     },
-                                    modifier = Modifier
+                                    modifier =
+                                    Modifier
                                         .clickable(role = Role.Button) {
                                             host.addAnimationToAo(selectedSlot, item)
                                             showAnimPicker = false
@@ -453,7 +501,9 @@ fun WorldAoDrawer(
                 }
             },
             confirmButton = {
-                ThemedButton(onClick = { showAnimPicker = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.world_world_ao_done)) }
+                ThemedButton(onClick = {
+                    showAnimPicker = false
+                }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.world_world_ao_done)) }
             },
         )
     }
@@ -490,7 +540,8 @@ fun AddAnimationToAoDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(
-                    modifier = Modifier
+                    modifier =
+                    Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -517,7 +568,9 @@ fun AddAnimationToAoDialog(
             ) { Text(stringResource(R.string.world_world_ao_add_to, chosenSlot.shortLabel)) }
         },
         dismissButton = {
-            ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.world_world_ao_cancel)) }
+            ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) {
+                Text(stringResource(R.string.world_world_ao_cancel))
+            }
         },
     )
 }
