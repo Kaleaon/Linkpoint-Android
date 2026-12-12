@@ -139,16 +139,26 @@ class PredictiveTexturePreloader(
         val upgraded = upgradedMipsCount()
         synchronized(stateLock) {
             totalMipsQueued += queued.size
-            _telemetry.value =
-                PredictivePreloadTelemetry(
-                    enabled = enabled,
-                    outerZoneObjects = outerCount,
-                    queuedThisPass = queued.size,
-                    totalMipsQueued = totalMipsQueued,
-                    totalMipsDecoded = decoded,
-                    totalMipsUpgraded = upgraded,
-                    lastPassTimestampMs = nowMs,
-                )
+            val prev = _telemetry.value
+            val currentEnabled = enabled
+            if (prev.enabled != currentEnabled ||
+                prev.outerZoneObjects != outerCount ||
+                prev.queuedThisPass != queued.size ||
+                prev.totalMipsQueued != totalMipsQueued ||
+                prev.totalMipsDecoded != decoded ||
+                prev.totalMipsUpgraded != upgraded
+            ) {
+                _telemetry.value =
+                    PredictivePreloadTelemetry(
+                        enabled = currentEnabled,
+                        outerZoneObjects = outerCount,
+                        queuedThisPass = queued.size,
+                        totalMipsQueued = totalMipsQueued,
+                        totalMipsDecoded = decoded,
+                        totalMipsUpgraded = upgraded,
+                        lastPassTimestampMs = nowMs,
+                    )
+            }
         }
         return queued
     }
