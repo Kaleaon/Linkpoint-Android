@@ -186,6 +186,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -248,6 +249,9 @@ fun WorldScreen(
                     scaleFactor = previous.hudScaleFactor,
                     offsetX = previous.hudOffsetX,
                     offsetY = previous.hudOffsetY,
+                    visibleHudIds = previous.visibleHudIds,
+                    layouts = previous.hudLayoutSnapshots(),
+                    knownWornHudIds = previous.wornHuds.map { it.localId },
                 )
                 engine.hudEditLayoutMode = previous.hudEditLayoutMode
                 engine.renderDebugFilter = previous.renderDebugFilter
@@ -397,7 +401,6 @@ fun WorldScreen(
     val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
     val activeTeleport by host.session.teleportSession.collectAsState()
     val activeError by host.errorRecoveryManager.activeError.collectAsState()
-    val axes by host.worldInput.axes.collectAsState()
     val inputConfig by host.worldInput.config.collectAsState()
 
     var selectedPick by remember { mutableStateOf<PickHit?>(null) }
@@ -789,6 +792,7 @@ fun WorldScreen(
     var stats by remember { mutableStateOf(renderer.stats) }
     var wornHuds by remember { mutableStateOf(renderer.wornHuds) }
     var displayedHud by remember { mutableStateOf(renderer.displayedHudId) }
+    var visibleHudIds by remember { mutableStateOf(renderer.visibleHudIds) }
     LaunchedEffect(displayedHud) {
         if (displayedHud == null) {
             hudEditLayoutMode = false
@@ -1173,6 +1177,7 @@ fun WorldScreen(
                 host.updateLatestWorldStats(stats)
                 wornHuds = renderer.wornHuds
                 displayedHud = renderer.displayedHudId
+                visibleHudIds = renderer.visibleHudIds
                 hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
                 if (displayedHud == null && hudEditLayoutMode) {
                     hudEditLayoutMode = false
@@ -1418,23 +1423,11 @@ fun WorldScreen(
 
             // Dual-ring center reticle crosshair in Mouselook or when using a game controller
             // (outer reticleHalo + inner primary ring holds >= 3.0:1 over both sunlit and dark 3D scenes).
-            if (!capturing360 && (renderer.cameraRig.mode == CameraMode.MOUSELOOK || axes.hardwareActive)) {
-                val lp = LocalLinkpoint.current
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(20.dp)
-                        .border(2.dp, lp.reticleHalo, CircleShape)
-                        .testTag("world_mouselook_reticle"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .border(1.5.dp, cs.primary, CircleShape),
-                    )
-                }
-            }
+            WorldCenterReticle(
+                capturing360 = capturing360,
+                isMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK,
+                hardwareActiveFlow = host.worldInput.hardwareActive,
+            )
 
             Box(
                 Modifier
@@ -1751,7 +1744,7 @@ fun WorldScreen(
                 }
             }
 
-            // 1-tap Zen 3D toggle (plus compact Notification Center badge while in Zen mode)
+            // 1-tap Zen 3D toggle (plus always-reachable MCP Kill Switch chip & Zen Notification Center badge)
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -1759,6 +1752,20 @@ fun WorldScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
+                    McpHudKillSwitchChip(
+                        killSwitchEngaged = mcpKillSwitchEngaged,
+                        pendingCount = mcpPendingApprovals.size,
+                        onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
+                        onOpenCenter = {
+                            selectedPick = null
+                            if (zenMode) {
+                                onToggleZen()
+                            }
+                            activeTool = ActiveWorldTool.MCP_CENTER
+                        },
+                    )
+                }
                 if (zenMode) {
                     MasterAudioMuteButton(
                         muted = audioSettings.masterMuted,
@@ -1965,19 +1972,19 @@ fun WorldScreen(
             // Accessible >= 48dp Movement Pad (non-overlapping top-start mode toggle above pad)
             if (!zenMode && !imeVisible) {
                 val layout = LocalLinkpointLayout.current
-                val padAlpha = when {
-                    hudEditLayoutMode -> 0.45f
-                    axes.hardwareActive && (inputConfig.keyboardEnabled || inputConfig.gamepadEnabled) -> 0.45f
-                    else -> 1f
-                }
-                Column(
-                    horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(layout.spacingUnit),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance)
-                        .alpha(padAlpha),
-                ) {
+                WorldMovementPadContainer(
+                    hardwareActiveFlow = host.worldInput.hardwareActive,
+                    hudEditLayoutMode = hudEditLayoutMode,
+                    hardwareInputEnabled = inputConfig.keyboardEnabled || inputConfig.gamepadEnabled,
+                ) { padAlpha ->
+                    Column(
+                        horizontalAlignment = Alignment.Start,
+                        verticalArrangement = Arrangement.spacedBy(layout.spacingUnit),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance)
+                            .alpha(padAlpha),
+                    ) {
                     // Non-overlapping 48dp circular tonal toggle above the movement pad
                     FilledTonalIconButton(
                         onClick = {
@@ -2056,6 +2063,7 @@ fun WorldScreen(
                             )
                         }
                     }
+                }
                 }
 
                 // Bottom-end Lumiya-style clean cluster: Fly + expandable Cam/Hover (+ Up/Down only while flying, HUD only when worn)
@@ -2709,47 +2717,112 @@ fun WorldScreen(
                         if (wornHuds.isNotEmpty()) {
                             Box {
                                 ThemedChip(
-                                    selected = displayedHud != null,
+                                    selected = visibleHudIds.isNotEmpty(),
                                     onClick = {
                                         performHaptic(HapticEffect.CHIP_TAP)
-                                        if (wornHuds.size == 1) {
-                                            val only = wornHuds[0].localId
-                                            val nextId = if (displayedHud == only) null else only
-                                            renderer.selectHud(nextId)
-                                            displayedHud = renderer.displayedHudId
-                                            hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                                            if (displayedHud == null) hudEditLayoutMode = false
-                                        } else {
-                                            hudMenuOpen = true
-                                        }
+                                        hudMenuOpen = true
                                     },
                                     shape = MaterialTheme.shapes.small,
-                                    label = { Text("HUD") },
+                                    label = {
+                                        Text(
+                                            if (visibleHudIds.size > 1) "HUD (${visibleHudIds.size})" else "HUD",
+                                        )
+                                    },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("world_hud_button"),
                                 )
                                 DropdownMenu(expanded = hudMenuOpen, onDismissRequest = { hudMenuOpen = false }) {
-                                    for (option in wornHuds) {
-                                        DropdownMenuItem(
-                                            text = { Text(if (displayedHud == option.localId) "${option.label} · shown" else option.label) },
-                                            onClick = {
-                                                renderer.selectHud(option.localId)
-                                                displayedHud = renderer.displayedHudId
-                                                hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                                                hudMenuOpen = false
-                                            },
-                                        )
-                                    }
                                     DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.world_world_none)) },
+                                        text = { Text(stringResource(R.string.world_hud_show_all)) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_hud_show_all"),
                                         onClick = {
-                                            renderer.selectHud(null)
-                                            displayedHud = null
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            renderer.showAllHuds()
+                                            visibleHudIds = renderer.visibleHudIds
+                                            displayedHud = renderer.displayedHudId
+                                            hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.world_hud_hide_all)) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_hud_hide_all"),
+                                        onClick = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            renderer.hideAllHuds()
+                                            visibleHudIds = renderer.visibleHudIds
+                                            displayedHud = renderer.displayedHudId
                                             hudEditLayoutMode = false
                                             hudMenuOpen = false
                                         },
                                     )
+                                    HorizontalDivider()
+                                    for (option in wornHuds) {
+                                        val isShown = option.localId in visibleHudIds
+                                        val statusLabel = stringResource(
+                                            if (isShown) R.string.world_hud_shown_badge else R.string.world_hud_hidden_badge,
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("${option.label} · $statusLabel") },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_hud_toggle_${option.localId}"),
+                                            onClick = {
+                                                performHaptic(HapticEffect.CHIP_TAP)
+                                                renderer.toggleHudVisibility(option.localId)
+                                                visibleHudIds = renderer.visibleHudIds
+                                                displayedHud = renderer.displayedHudId
+                                                hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                                if (displayedHud == null) hudEditLayoutMode = false
+                                            },
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 2.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            ThemedButton(
+                                                onClick = {
+                                                    performHaptic(HapticEffect.CHIP_TAP)
+                                                    renderer.startEditingHud(option.localId)
+                                                    visibleHudIds = renderer.visibleHudIds
+                                                    displayedHud = renderer.displayedHudId
+                                                    hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                                    hudEditLayoutMode = true
+                                                    hudMenuOpen = false
+                                                },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("world_hud_adjust_${option.localId}"),
+                                                variant = ThemedButtonVariant.TEXT,
+                                            ) {
+                                                Text(stringResource(R.string.world_hud_action_adjust))
+                                            }
+                                            ThemedButton(
+                                                onClick = {
+                                                    val detached = host.session.detachWornObject(
+                                                        localId = option.localId,
+                                                        attachmentPointName = option.pointName,
+                                                    )
+                                                    performHaptic(if (detached) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                                                    if (detached) {
+                                                        hudMenuOpen = false
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("world_hud_detach_${option.localId}"),
+                                                variant = ThemedButtonVariant.TEXT,
+                                            ) {
+                                                Text(stringResource(R.string.world_hud_action_detach))
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -3140,7 +3213,14 @@ fun WorldScreen(
                                 icon = Icons.Filled.Map,
                                 active = miniMapState.visible,
                                 accent = cs.primary,
-                                onClick = { host.setMiniMapVisible(!miniMapState.visible) },
+                                onClick = {
+                                    val enable = !miniMapState.visible
+                                    host.setMiniMapVisible(enable)
+                                    if (enable) {
+                                        selectedPick = null
+                                        activeTool = ActiveWorldTool.NONE
+                                    }
+                                },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_minimap_chip"),
@@ -3323,26 +3403,14 @@ fun WorldScreen(
                     miniMapState = miniMapState,
                     nearbyAvatars = nearbyAvatars,
                     autoPilotState = autoPilotState,
-                    cameraYawRad = renderer.cameraRig.yaw,
+                    cameraYawFlow = renderer.cameraRig.yawFlow,
                     rlvaEnabled = rlvaEnabled,
                     showMinimap = activeTool == ActiveWorldTool.NONE && pick == null,
                 )
+            }
 
-                // Always-reachable Local MCP Server Kill Switch chip & live Agent Action Approval Card
-                if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
-                    McpHudKillSwitchChip(
-                        killSwitchEngaged = mcpKillSwitchEngaged,
-                        pendingCount = mcpPendingApprovals.size,
-                        onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
-                        onOpenCenter = {
-                            selectedPick = null
-                            activeTool = ActiveWorldTool.MCP_CENTER
-                        },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 10.dp, end = 64.dp),
-                    )
-                }
+            // Always-reachable live Agent Action Approval Card (single-owner: suppressed while MCP_CENTER drawer renders its inline card)
+            if (activeTool != ActiveWorldTool.MCP_CENTER) {
                 mcpPendingApprovals.firstOrNull()?.let { pendingApproval ->
                     McpApprovalOverlayCard(
                         pending = pendingApproval,
@@ -3351,7 +3419,7 @@ fun WorldScreen(
                         onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 112.dp, start = 12.dp, end = 12.dp),
+                            .padding(top = if (zenMode) 68.dp else 112.dp, start = 12.dp, end = 12.dp),
                     )
                 }
             }
@@ -3467,52 +3535,103 @@ private fun DirectionalPadButton(
 }
 
 @Composable
+private fun BoxScope.WorldCenterReticle(
+    capturing360: Boolean,
+    isMouselook: Boolean,
+    hardwareActiveFlow: StateFlow<Boolean>,
+) {
+    val hardwareActive by hardwareActiveFlow.collectAsState()
+    if (!capturing360 && (isMouselook || hardwareActive)) {
+        val cs = MaterialTheme.colorScheme
+        val lp = LocalLinkpoint.current
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(20.dp)
+                .border(2.dp, lp.reticleHalo, CircleShape)
+                .testTag("world_mouselook_reticle"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .border(1.5.dp, cs.primary, CircleShape),
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorldMovementPadContainer(
+    hardwareActiveFlow: StateFlow<Boolean>,
+    hudEditLayoutMode: Boolean,
+    hardwareInputEnabled: Boolean,
+    content: @Composable (padAlpha: Float) -> Unit,
+) {
+    val hardwareActive by hardwareActiveFlow.collectAsState()
+    val padAlpha = when {
+        hudEditLayoutMode -> 0.45f
+        hardwareActive && hardwareInputEnabled -> 0.45f
+        else -> 1f
+    }
+    content(padAlpha)
+}
+
+@Composable
 private fun BoxScope.WorldMinimapAndAutopilotHud(
     host: ViewerHost,
     miniMapState: MiniMapState,
     nearbyAvatars: List<NearbyAvatar>,
     autoPilotState: AutoPilotState,
-    cameraYawRad: Float,
+    cameraYawFlow: StateFlow<Float>,
     rlvaEnabled: Boolean,
     showMinimap: Boolean,
 ) {
-    val needsMinimap = showMinimap && miniMapState.visible
+    val rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap()
+    val rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation()
+    val needsMinimap = showMinimap && miniMapState.visible && rlvaCanShowMinimap
     val needsAutopilot = miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle
     if (!needsMinimap && !needsAutopilot) return
     val agentPos by host.session.agentPosition.collectAsState()
     val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
-    if (showMinimap) {
-        WorldMinimapOverlay(
-            state = miniMapState,
-            selfPos = selfPosVec,
-            selfId = host.session.selfId,
-            cameraYawRad = cameraYawRad,
-            nearbyAvatars = nearbyAvatars,
-            rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap(),
-            rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation(),
-            onTapWalk = { x, y ->
-                host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
-            },
-            onLongPressTeleport = { x, y ->
-                host.session.teleportLocal(x, y, selfPosVec.z)
-            },
-            onCycleZoom = host::cycleMiniMapZoom,
-            onToggleRotate = host::toggleMiniMapRotation,
-            onClose = { host.setMiniMapVisible(false) },
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 64.dp, end = 10.dp),
-        )
-    }
-    WaypointAutopilotStrip(
-        selfPos = selfPosVec,
-        waypoint = miniMapState.activeWaypoint,
-        autoPilotState = autoPilotState,
-        onStop = { host.stopWalkToWaypoint("Cancelled by user") },
+    Column(
         modifier = Modifier
-            .align(Alignment.TopCenter)
-            .padding(top = 60.dp, start = 10.dp, end = 10.dp),
-    )
+            .align(Alignment.TopEnd)
+            .padding(top = 64.dp, end = 10.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (needsMinimap) {
+            val cameraYawRad by cameraYawFlow.collectAsState()
+            WorldMinimapOverlay(
+                state = miniMapState,
+                selfPos = selfPosVec,
+                selfId = host.session.selfId,
+                cameraYawRad = cameraYawRad,
+                nearbyAvatars = nearbyAvatars,
+                rlvaCanShowMinimap = rlvaCanShowMinimap,
+                rlvaCanShowLocation = rlvaCanShowLocation,
+                onTapWalk = { x, y ->
+                    host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
+                },
+                onLongPressTeleport = { x, y ->
+                    host.session.teleportLocal(x, y, selfPosVec.z)
+                },
+                onCycleZoom = host::cycleMiniMapZoom,
+                onToggleRotate = host::toggleMiniMapRotation,
+                onClose = { host.setMiniMapVisible(false) },
+            )
+        }
+        if (needsAutopilot) {
+            WaypointAutopilotStrip(
+                selfPos = selfPosVec,
+                waypoint = miniMapState.activeWaypoint,
+                autoPilotState = autoPilotState,
+                onStop = { host.stopWalkToWaypoint("Cancelled by user") },
+                modifier = if (needsMinimap) Modifier.widthIn(max = 176.dp) else Modifier,
+            )
+        }
+    }
 }
 
 internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {

@@ -105,4 +105,88 @@ class ShoppingSheetsAndUnpackTest {
         assertTrue(buildSrc.contains("wearFolderOutfitItems"))
         assertTrue(buildSrc.contains("linkpointPoliteStatus"))
     }
+
+    @Test
+    fun objectBuySheetLogicGatesConfirmBuyOnBalanceAndContents() {
+        assertEquals(10_000L, ObjectBuySheetLogic.LOAD_TIMEOUT_MS)
+        assertTrue(ObjectBuySheetLogic.requiresVerifiedBalance(450))
+        assertFalse(ObjectBuySheetLogic.requiresVerifiedBalance(0))
+        assertTrue(ObjectBuySheetLogic.requiresVerifiedContents(3))
+        assertFalse(ObjectBuySheetLogic.requiresVerifiedContents(1))
+        assertFalse(ObjectBuySheetLogic.requiresVerifiedContents(2))
+
+        // Paid original/copy sale requires verified balance, not contents.
+        assertFalse(ObjectBuySheetLogic.canConfirmPurchase(price = 450, saleType = 2, balance = null, contentsLoaded = false, submitting = false))
+        assertTrue(ObjectBuySheetLogic.canConfirmPurchase(price = 450, saleType = 2, balance = 1000, contentsLoaded = false, submitting = false))
+        assertFalse(ObjectBuySheetLogic.canConfirmPurchase(price = 450, saleType = 2, balance = 100, contentsLoaded = true, submitting = false))
+
+        // Contents-only sale (saleType == 3) requires loaded contents even when free.
+        assertFalse(ObjectBuySheetLogic.canConfirmPurchase(price = 0, saleType = 3, balance = null, contentsLoaded = false, submitting = false))
+        assertTrue(ObjectBuySheetLogic.canConfirmPurchase(price = 0, saleType = 3, balance = null, contentsLoaded = true, submitting = false))
+
+        // Paid contents-only sale requires both verified balance and loaded contents.
+        assertFalse(ObjectBuySheetLogic.canConfirmPurchase(price = 450, saleType = 3, balance = 1250, contentsLoaded = false, submitting = false))
+        assertFalse(ObjectBuySheetLogic.canConfirmPurchase(price = 450, saleType = 3, balance = null, contentsLoaded = true, submitting = false))
+        assertTrue(ObjectBuySheetLogic.canConfirmPurchase(price = 450, saleType = 3, balance = 1250, contentsLoaded = true, submitting = false))
+        assertFalse(ObjectBuySheetLogic.canConfirmPurchase(price = 450, saleType = 3, balance = 1250, contentsLoaded = true, submitting = true))
+
+        // Free non-contents sale is allowed immediately.
+        assertTrue(ObjectBuySheetLogic.canConfirmPurchase(price = 0, saleType = 2, balance = null, contentsLoaded = false, submitting = false))
+    }
+
+    @Test
+    fun objectBuySheetLogicComputesContentsHeaderAndBlockedReasons() {
+        assertEquals("Contents (loading…)", ObjectBuySheetLogic.contentsSectionHeader(null, null))
+        assertEquals("Contents (unavailable)", ObjectBuySheetLogic.contentsSectionHeader(null, "Timed out"))
+        assertEquals("Contents (1 item)", ObjectBuySheetLogic.contentsSectionHeader(1, null))
+        assertEquals("Contents (3 items)", ObjectBuySheetLogic.contentsSectionHeader(3, "Stale error"))
+
+        assertEquals(
+            "Waiting for L$ balance before purchase.",
+            ObjectBuySheetLogic.confirmBlockedReason(450, 2, null, false, null, null),
+        )
+        assertEquals(
+            "Unable to verify L$ balance before purchase.",
+            ObjectBuySheetLogic.confirmBlockedReason(450, 2, null, false, "Timeout", null),
+        )
+        assertEquals(
+            "Waiting for object contents before purchase.",
+            ObjectBuySheetLogic.confirmBlockedReason(450, 3, 1250, false, null, "Timed out"),
+        )
+        assertNull(ObjectBuySheetLogic.confirmBlockedReason(450, 3, 1250, true, null, null))
+        assertNull(ObjectBuySheetLogic.confirmBlockedReason(450, 3, 100, false, null, null))
+    }
+
+    @Test
+    fun errorStatesAndHonestWearableCopyContractsHoldAcrossScreens() {
+        val buySheetSrc = readAppSource("app/linkpoint/viewer/ui/ObjectBuySheet.kt")
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        val gridSplashSrc = readAppSource("app/linkpoint/viewer/ui/GridSplashPanel.kt")
+        val notifSrc = readAppSource("app/linkpoint/viewer/ui/NotificationCenterUi.kt")
+
+        // ObjectBuySheet: bounded timeout, retry UI, and Confirm Buy gating
+        assertTrue(buySheetSrc.contains("withTimeoutOrNull(ObjectBuySheetLogic.LOAD_TIMEOUT_MS)"))
+        assertTrue(buySheetSrc.contains("object_buy_contents_error"))
+        assertTrue(buySheetSrc.contains("object_buy_contents_retry"))
+        assertTrue(buySheetSrc.contains("ObjectBuySheetLogic.canConfirmPurchase("))
+
+        // InfoScreens: Edit Notecard gates editor on fetchNotecardText success, and no duplicate Add Layer
+        assertFalse(infoSrc.contains("getOrDefault(\"\")"))
+        assertTrue(infoSrc.contains("inventory_notecard_edit_load_modal"))
+        assertTrue(infoSrc.contains("inventory_notecard_edit_retry"))
+        assertFalse(infoSrc.contains("inventory_sheet_add_layer"))
+        assertFalse(infoSrc.contains("\"Add Layer\""))
+
+        // GridSplashPanel: preserves fetchGridLiveInfo errors and handles SlurlWebView browser launch failures
+        assertFalse(gridSplashSrc.contains("fetchGridLiveInfo(grid) }.getOrNull()"))
+        assertTrue(gridSplashSrc.contains("grid_info_error"))
+        assertTrue(gridSplashSrc.contains("grid_info_retry"))
+        assertTrue(gridSplashSrc.contains("slurl_webview_browser_error"))
+        assertTrue(gridSplashSrc.contains("slurl_webview_copy_link"))
+
+        // LoadUrlCautionModal: keeps dialog open on failure and offers Copy Link
+        assertTrue(notifSrc.contains("load_url_launch_error"))
+        assertTrue(notifSrc.contains("load_url_copy_link"))
+        assertTrue(notifSrc.contains("ActivityNotFoundException"))
+    }
 }
