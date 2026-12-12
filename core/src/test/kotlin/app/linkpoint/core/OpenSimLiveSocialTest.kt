@@ -5,7 +5,6 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.model.*
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import kotlinx.coroutines.*
 import org.junit.Assert.*
@@ -34,9 +33,9 @@ class OpenSimLiveSocialTest {
     private class Who(val name: String, val scope: CoroutineScope, val s: ViewerSession)
 
     private suspend fun enter(name: String, pw: String, start: String = "uri:$home&128&128&40"): Who {
-        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val http = UrlConnectionHttp()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val s = ViewerSession(http, scope)
         val end = System.currentTimeMillis() + 120_000
         while (true) {
             try { s.connect(LoginClient.login(http, LoginRequest(Grid("opensim-local", "Local OpenSim", url!!), name, pw, start = start, deviceId = "live-social-$name"))); break }

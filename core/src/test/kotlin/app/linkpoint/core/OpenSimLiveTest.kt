@@ -4,7 +4,6 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.*
@@ -27,10 +26,10 @@ class OpenSimLiveTest {
 
     @Test fun logsInAndStreamsTheRegion() = runBlocking {
         val url = System.getenv("OPENSIM_LOGIN_URL"); assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
-        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val http = UrlConnectionHttp()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val result = LoginClient.login(http, LoginRequest(Grid("opensim-local", "Local OpenSim", url!!), System.getenv("OPENSIM_USER") ?: "Linky Tester", System.getenv("OPENSIM_PASSWORD") ?: "testpass1", deviceId = "live-test"))
-        val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val s = ViewerSession(http, scope)
         s.connect(result)
         assertEquals(ConnectionState.CONNECTED, s.state.value)
         val region = eventually(what = "region handshake") { s.region.value?.takeIf { !it.name.isNullOrEmpty() } }
@@ -51,10 +50,10 @@ class OpenSimLiveTest {
     /** Needs content in the region, e.g. the OAR from `./gradlew :mockgrid:runOar` or any downloaded one. */
     @Test fun streamsAndDecodesRegionContent() = runBlocking {
         val url = System.getenv("OPENSIM_LOGIN_URL"); assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
-        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val http = UrlConnectionHttp()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val result = LoginClient.login(http, LoginRequest(Grid("opensim-local", "Local OpenSim", url!!), System.getenv("OPENSIM_USER") ?: "Linky Tester", System.getenv("OPENSIM_PASSWORD") ?: "testpass1", deviceId = "live-test"))
-        val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val s = ViewerSession(http, scope)
         s.connect(result)
         val caps = eventually(what = "capabilities") { s.capabilities.value.takeIf { "GetTexture" in it } }
         delay(8000)
@@ -97,10 +96,10 @@ class OpenSimLiveTest {
         val url = System.getenv("OPENSIM_LOGIN_URL"); assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         assumeTrue("OPENSIM_BIG not set", System.getenv("OPENSIM_BIG") != null)
         fun lim(n: String, d: Int) = System.getenv(n)?.toIntOrNull() ?: d
-        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val http = UrlConnectionHttp()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val result = LoginClient.login(http, LoginRequest(Grid("opensim-local", "Local OpenSim", url!!), System.getenv("OPENSIM_USER") ?: "Linky Tester", System.getenv("OPENSIM_PASSWORD") ?: "testpass1", deviceId = "live-test"))
-        val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val s = ViewerSession(http, scope)
         s.connect(result)
         val caps = eventually(what = "capabilities") { s.capabilities.value.takeIf { "GetTexture" in it } }
         // Wait for the object stream to settle.
