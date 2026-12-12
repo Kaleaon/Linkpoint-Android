@@ -235,6 +235,9 @@ class ViewerSession(
     initialDisplayNameFormat: DisplayNameFormat = DisplayNameFormat.DEFAULT,
     private val objectMetadataFlushWindowMs: Long = OBJECT_METADATA_FLUSH_WINDOW_MS,
     private val settleDelay: suspend (Long) -> Unit = { delay(it) },
+    private val udpUploadTimeoutMs: Long = UdpAssetUploader.DEFAULT_UPLOAD_TIMEOUT_MS,
+    private val udpXferRetryIntervalMs: Long = UdpAssetUploader.DEFAULT_XFER_RETRY_INTERVAL_MS,
+    private val udpXferMaxRetries: Int = UdpAssetUploader.DEFAULT_XFER_MAX_RETRIES,
 ) {
     private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
         scope = circuitScope,
@@ -1583,6 +1586,7 @@ class ViewerSession(
     private var login: LoginResult? = null
     private lateinit var agentId: UUID
     private lateinit var sessionId: UUID
+    private var secureSessionId: UUID = Messages.NULL_UUID
 
     @Volatile private var circuit: Circuit? = null
     private var jobs = mutableListOf<Job>()
@@ -1735,6 +1739,7 @@ class ViewerSession(
         mediaFrameQueue.clear()
         activeMuteXfers.clear()
         clearTaskInventoryXfers()
+        udpAssetUploader.cancelAll("Session reset during connect.")
         muteListSyncedFromServer = false
         offlineMsgsFetched.set(false)
         seenOfflineImKeys.clear()
@@ -1774,6 +1779,7 @@ class ViewerSession(
             login = result
             agentId = UUID.fromString(result.agentId)
             sessionId = UUID.fromString(result.sessionId)
+            secureSessionId = runCatching { UUID.fromString(result.secureSessionId) }.getOrDefault(Messages.NULL_UUID)
             // U-10/U-62: the voice session needs our id to recognise a
             // moderator-mute aimed at us, and the current
             // voice-processing settings to hand the engine at join.
@@ -3946,9 +3952,18 @@ class ViewerSession(
 
             is Incoming.GenericMessage -> onGenericMessage(m)
 
+            is Incoming.RequestXfer -> {
+                udpAssetUploader.onRequestXfer(m)
+            }
+
+            is Incoming.ConfirmXferPacket -> {
+                udpAssetUploader.onConfirmXferPacket(m)
+            }
+
             is Incoming.SendXferPacket -> onSendXferPacket(m)
 
             is Incoming.AbortXfer -> {
+                udpAssetUploader.onAbortXfer(m)
                 activeMuteXfers.remove(m.xferId)
                 val abortedTask = activeTaskInvXfers.remove(m.xferId)
                 if (abortedTask != null) {
@@ -4192,7 +4207,7 @@ class ViewerSession(
             }
 
             is Incoming.AssetUploadComplete -> {
-                pendingAssetUploads.poll()?.complete(m)
+                udpAssetUploader.onAssetUploadComplete(m)
             }
 
             is Incoming.DeRezAck -> {
@@ -9340,7 +9355,13 @@ class ViewerSession(
     suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean = true): Boolean = wearOutfitFolderResult(folderId, replace).isSuccess
 
     @Volatile private var localHoverHeightOverride: Float? = null
-    private val pendingAssetUploads = ConcurrentLinkedQueue<CompletableDeferred<Incoming.AssetUploadComplete>>()
+    private val udpAssetUploader = UdpAssetUploader(
+        scope = scope,
+        sendPacket = { packet -> circuit?.send(packet) },
+        uploadTimeoutMs = udpUploadTimeoutMs,
+        xferRetryIntervalMs = udpXferRetryIntervalMs,
+        xferMaxRetries = udpXferMaxRetries,
+    )
 
     @Volatile private var hoverPreferencesJob: Job? = null
 
@@ -9409,62 +9430,19 @@ class ViewerSession(
         return WearableAssetParser.parse(resp.body)
     }
 
-    private suspend fun updateAgentInventoryAsset(itemId: UUID, payload: ByteArray): UUID? {
-        val cap = _capabilities.value["UpdateAgentInventory"]?.takeIf { it.isNotBlank() }
-            ?: throw java.io.IOException("This region does not advertise UpdateAgentInventory.")
-        val reqBody = Llsd.toXml(mapOf("item_id" to itemId))
-        val step1 = http.post(
-            cap,
-            reqBody.toByteArray(Charsets.UTF_8),
-            "application/llsd+xml",
-            mapOf("Accept" to "application/llsd+xml"),
-            30_000,
-        )
-        if (!step1.ok) {
-            throw java.io.IOException("Shape update request failed (HTTP ${step1.status}).")
-        }
-        val m1 = Llsd.parseXml(step1.body).asLlsdMap()
-            ?: throw java.io.IOException("Malformed UpdateAgentInventory response.")
-        val uploader = m1["uploader"]?.toString()?.takeIf { it.isNotBlank() }
-        if (uploader == null) {
-            val err = m1["error"].asLlsdMap()?.get("message")?.toString()
-                ?: m1["message"]?.toString()
-                ?: m1["state"]?.toString()
-                ?: "Shape upload denied by region."
-            throw java.io.IOException(err)
-        }
-        val step2 = http.post(
-            uploader,
-            payload,
-            "application/octet-stream",
-            mapOf("Accept" to "application/llsd+xml"),
-            45_000,
-        )
-        if (!step2.ok) {
-            throw java.io.IOException("Shape asset upload failed (HTTP ${step2.status}).")
-        }
-        val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()
-        val state = m2["state"]?.toString()
-        if (state != null && state != "complete") {
-            val err = m2["error"].asLlsdMap()?.get("message")?.toString()
-                ?: m2["message"]?.toString()
-                ?: "Shape upload failed ($state)."
-            throw java.io.IOException(err)
-        }
-        return (m2["new_asset"] as? UUID) ?: (m2["asset_id"] as? UUID)
-    }
-
     /**
      * Persist edited [visualParams] to the grid and report live status via [appearanceSyncState]:
-     * - On SSA grids (`UpdateAvatarAppearance` advertised): serializes a valid `LLWearable` Shape
-     *   asset preserving existing metadata, uploads via `UpdateAgentInventory` (or creates & wears
-     *   a new modifiable Shape via `NewFileAgentInventory` + COF link update when [saveAsNew] is
-     *   true), and awaits `requestServerSideBake()` before emitting [AppearanceSyncState.Succeeded].
-     *   Never overwrites a worn Shape that lacks modify permission (`PERM_MODIFY`).
-     * - On non-SSA grids: sends `AgentSetAppearance` with [visualParams].
-     *
-     * Never throws when disconnected or when network/simulator operations fail; updates
-     * [appearanceSyncState] to [AppearanceSyncState.Failed] instead.
+     * - Serializes a valid `LLWearable` Shape asset preserving existing metadata, uploads it over
+     *   UDP `AssetUploadRequest` (+ outbound Xfer for >1000-byte payloads) and binds the confirmed
+     *   asset ID via `UpdateInventoryItem` when saving in-place, or creates & wears a new modifiable
+     *   Shape via `NewFileAgentInventory` (or `CreateInventoryItem` + UDP upload when the capability
+     *   is absent) when [saveAsNew] is true.
+     * - On SSA grids (`UpdateAvatarAppearance` advertised): awaits `requestServerSideBake()` before
+     *   emitting [AppearanceSyncState.Succeeded].
+     * - On non-SSA grids: persists the wearable asset first, then sends `AgentSetAppearance`.
+     * - Never overwrites a worn Shape that lacks modify permission (`PERM_MODIFY`) or is restricted
+     *   by RLVa. Never throws when disconnected or when network/simulator operations fail; updates
+     *   [appearanceSyncState] to [AppearanceSyncState.Failed] instead.
      */
     suspend fun saveAndSyncShape(
         visualParams: ByteArray,
@@ -9475,6 +9453,14 @@ class ViewerSession(
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 message = "Not connected to a grid.",
                 retryable = true,
+            )
+            return false
+        }
+
+        checkRlvaShapePermission()?.let { msg ->
+            _appearanceSyncState.value = AppearanceSyncState.Failed(
+                message = msg,
+                retryable = false,
             )
             return false
         }
@@ -9490,25 +9476,6 @@ class ViewerSession(
                 cofVersion = prev?.cofVersion ?: 1,
                 hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
             )
-        }
-
-        if (!appearanceBakeCoordinator.isSsaEnabled) {
-            _appearanceSyncState.value = AppearanceSyncState.Baking("Syncing body shape to grid…")
-            return try {
-                if (circuit == null) throw java.io.IOException("Not connected to a grid.")
-                sendAgentSetAppearance(visualParams)
-                _appearanceSyncState.value = AppearanceSyncState.Succeeded("Synced body shape to grid")
-                system("Synced body shape appearance to grid")
-                true
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _appearanceSyncState.value = AppearanceSyncState.Failed(
-                    message = e.message?.takeIf { it.isNotBlank() } ?: "Shape sync failed.",
-                    retryable = true,
-                )
-                false
-            }
         }
 
         return try {
@@ -9544,78 +9511,108 @@ class ViewerSession(
                 creatorId = if (saveAsNew) agentId else (shapeItem?.creatorId ?: agentId),
             )
 
-            val updateCap = _capabilities.value["UpdateAgentInventory"]?.takeIf { it.isNotBlank() }
             val newFileCap = _capabilities.value["NewFileAgentInventory"]?.takeIf { it.isNotBlank() }
-            val inPlaceItemId = shapeItem?.id ?: wornShape?.itemId?.takeUnless { it == Messages.NULL_UUID }
-            val shouldUpdateInPlace = !saveAsNew && inPlaceItemId != null && updateCap != null
+            val inPlaceItem = shapeItem ?: wornShape?.takeUnless { it.itemId == Messages.NULL_UUID }?.let { worn ->
+                val fallbackFolder = bodyPartsFolderId() ?: inv.rootId ?: Messages.NULL_UUID
+                InventoryItem(
+                    id = worn.itemId,
+                    parentId = fallbackFolder,
+                    name = targetName,
+                    assetType = 13,
+                    invType = 18,
+                    description = "",
+                    assetId = worn.assetId.takeUnless { it == Messages.NULL_UUID },
+                    flags = WearableType.SHAPE.code,
+                    creatorId = agentId,
+                    ownerId = agentId,
+                    baseMask = InventoryItem.PERM_ALL,
+                    ownerMask = InventoryItem.PERM_ALL,
+                )
+            }
+            val shouldUpdateInPlace = !saveAsNew && inPlaceItem != null
 
             _appearanceSyncState.value = AppearanceSyncState.Uploading(
                 if (saveAsNew) "Saving new Shape wearable…" else "Uploading Shape wearable…",
             )
 
             if (shouldUpdateInPlace) {
-                val newAssetId = updateAgentInventoryAsset(inPlaceItemId, serializedShape)
-                if (newAssetId != null && newAssetId != Messages.NULL_UUID) {
-                    if (shapeItem != null) {
-                        updateInventoryState { st, _ ->
-                            val list = st.items[shapeItem.parentId] ?: return@updateInventoryState st
-                            st.copy(
-                                items = st.items + (
-                                    shapeItem.parentId to list.map { cur ->
-                                        if (cur.id == shapeItem.id) cur.copy(assetId = newAssetId) else cur
-                                    }
-                                    ),
-                            )
-                        }
+                val (newAssetId, _) = uploadWearableAsset(inPlaceItem, serializedShape)
+                withContext(Dispatchers.IO) {
+                    assetDiskCache?.put("wearable_$newAssetId", serializedShape)
+                    assetDiskCache?.put(wearableAssetCacheKey(WearableType.SHAPE, newAssetId), serializedShape)
+                }
+                if (shapeItem != null) {
+                    updateInventoryState { st, _ ->
+                        val list = st.items[shapeItem.parentId] ?: return@updateInventoryState st
+                        st.copy(
+                            items = st.items + (
+                                shapeItem.parentId to list.map { cur ->
+                                    if (cur.id == shapeItem.id) cur.copy(assetId = newAssetId) else cur
+                                }
+                                ),
+                        )
                     }
-                    _wornWearables.update { current ->
-                        val prevList = current[WearableType.SHAPE].orEmpty()
-                        if (prevList.isEmpty()) return@update current
-                        val updatedList = prevList.mapIndexed { idx, prev ->
-                            if (prev.itemId == inPlaceItemId || idx == 0) prev.copy(assetId = newAssetId) else prev
-                        }
-                        current + (WearableType.SHAPE to updatedList)
+                }
+                val updatedWearables = LinkedHashMap(_wornWearables.value)
+                val prevList = updatedWearables[WearableType.SHAPE].orEmpty()
+                if (prevList.isNotEmpty()) {
+                    updatedWearables[WearableType.SHAPE] = prevList.mapIndexed { idx, prev ->
+                        if (prev.itemId == inPlaceItem.id || idx == 0) prev.copy(assetId = newAssetId) else prev
                     }
+                    _wornWearables.value = updatedWearables
+                    transmitWornWearables(updatedWearables)
                 }
             } else {
-                if (newFileCap == null) {
-                    throw java.io.IOException(
-                        if (saveAsNew) {
-                            "This region does not advertise NewFileAgentInventory to save a new Shape."
-                        } else {
-                            "This region does not advertise UpdateAgentInventory or NewFileAgentInventory."
-                        },
+                val newItem: InventoryItem
+                val newAssetId: UUID
+                if (newFileCap != null) {
+                    val quote = requestAssetUploadQuote(
+                        assetType = "bodypart",
+                        inventoryType = "wearable",
+                        assetTypeCode = 13,
+                        invTypeCode = 18,
+                        typeDefaultFolder = 13,
+                        name = targetName,
+                        description = "Edited in Linkpoint Body Shape Studio",
+                        expectedCost = 0,
                     )
+                    val uploadResult = confirmAssetUpload(quote, serializedShape)
+                    newAssetId = uploadResult.assetId
+                    newItem = InventoryItem(
+                        id = uploadResult.inventoryItemId,
+                        parentId = uploadResult.folderId,
+                        name = targetName,
+                        assetType = 13,
+                        invType = 18,
+                        description = "Edited in Linkpoint Body Shape Studio",
+                        assetId = newAssetId.takeUnless { it == Messages.NULL_UUID },
+                        flags = WearableType.SHAPE.code,
+                        creatorId = agentId,
+                        ownerId = agentId,
+                        baseMask = 0x7FFFFFFFL,
+                        ownerMask = 0x7FFFFFFFL,
+                    )
+                } else {
+                    val targetFolder = bodyPartsFolderId()
+                        ?: _inventory.value.rootId
+                        ?: throw java.io.IOException("Body Parts inventory folder is not available yet.")
+                    val createdItem = createShapeInventoryItemViaUdp(
+                        targetFolder = targetFolder,
+                        name = targetName,
+                        description = "Edited in Linkpoint Body Shape Studio",
+                    )
+                    val (uploadedAssetId, _) = uploadWearableAsset(createdItem, serializedShape)
+                    newAssetId = uploadedAssetId
+                    newItem = createdItem.copy(assetId = newAssetId)
                 }
-                val quote = requestAssetUploadQuote(
-                    assetType = "bodypart",
-                    inventoryType = "wearable",
-                    assetTypeCode = 13,
-                    invTypeCode = 18,
-                    typeDefaultFolder = 13,
-                    name = targetName,
-                    description = "Edited in Linkpoint Body Shape Studio",
-                    expectedCost = 0,
-                )
-                val uploadResult = confirmAssetUpload(quote, serializedShape)
-                val newItem = InventoryItem(
-                    id = uploadResult.inventoryItemId,
-                    parentId = uploadResult.folderId,
-                    name = targetName,
-                    assetType = 13,
-                    invType = 18,
-                    description = "Edited in Linkpoint Body Shape Studio",
-                    assetId = uploadResult.assetId.takeUnless { it == Messages.NULL_UUID },
-                    flags = WearableType.SHAPE.code,
-                    creatorId = agentId,
-                    ownerId = agentId,
-                    baseMask = 0x7FFFFFFFL,
-                    ownerMask = 0x7FFFFFFFL,
-                )
+                withContext(Dispatchers.IO) {
+                    assetDiskCache?.put("wearable_$newAssetId", serializedShape)
+                    assetDiskCache?.put(wearableAssetCacheKey(WearableType.SHAPE, newAssetId), serializedShape)
+                }
                 updateInventoryState { st, index ->
-                    val existing = st.items[uploadResult.folderId].orEmpty().filterNot { it.id == newItem.id }
-                    index[newItem.id] = uploadResult.folderId
-                    st.copy(items = st.items + (uploadResult.folderId to (existing + newItem)))
+                    val existing = st.items[newItem.parentId].orEmpty().filterNot { it.id == newItem.id }
+                    index[newItem.id] = newItem.parentId
+                    st.copy(items = st.items + (newItem.parentId to (existing + newItem)))
                 }
                 val previousShapeId = shapeItem?.id ?: wornShape?.itemId?.takeUnless { it == Messages.NULL_UUID }
                 val updatedWearables = LinkedHashMap(_wornWearables.value)
@@ -9623,7 +9620,7 @@ class ViewerSession(
                     WornWearable(
                         wearableType = WearableType.SHAPE,
                         itemId = newItem.id,
-                        assetId = uploadResult.assetId,
+                        assetId = newAssetId,
                         name = targetName,
                     ),
                 )
@@ -9638,20 +9635,31 @@ class ViewerSession(
                 }
             }
 
-            _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
-            val baked = requestServerSideBake()
-            if (baked) {
+            if (appearanceBakeCoordinator.isSsaEnabled) {
+                _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
+                val baked = requestServerSideBake()
+                if (baked) {
+                    _appearanceSyncState.value = AppearanceSyncState.Succeeded(
+                        if (saveAsNew) "Saved \"$targetName\" and baked on grid" else "Saved and synced Shape to grid",
+                    )
+                    system(if (saveAsNew) "Saved new Shape \"$targetName\" and synced to grid" else "Saved and synced body shape to grid")
+                    true
+                } else {
+                    _appearanceSyncState.value = AppearanceSyncState.Failed(
+                        message = "Shape uploaded, but the grid bake request failed. Tap Retry to rebake.",
+                        retryable = true,
+                    )
+                    false
+                }
+            } else {
+                _appearanceSyncState.value = AppearanceSyncState.Baking("Syncing body shape to grid…")
+                if (circuit == null) throw java.io.IOException("Not connected to a grid.")
+                sendAgentSetAppearance(visualParams)
                 _appearanceSyncState.value = AppearanceSyncState.Succeeded(
-                    if (saveAsNew) "Saved \"$targetName\" and baked on grid" else "Saved and synced Shape to grid",
+                    if (saveAsNew) "Saved \"$targetName\" and synced to grid" else "Saved and synced body shape to grid",
                 )
                 system(if (saveAsNew) "Saved new Shape \"$targetName\" and synced to grid" else "Saved and synced body shape to grid")
                 true
-            } else {
-                _appearanceSyncState.value = AppearanceSyncState.Failed(
-                    message = "Shape uploaded, but the grid bake request failed. Tap Retry to rebake.",
-                    retryable = true,
-                )
-                false
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -9662,6 +9670,66 @@ class ViewerSession(
             )
             false
         }
+    }
+
+    private suspend fun createShapeInventoryItemViaUdp(
+        targetFolder: UUID,
+        name: String,
+        description: String,
+    ): InventoryItem {
+        val c = circuit ?: throw java.io.IOException("Not connected to simulator.")
+        val beforeIds = _inventory.value.items[targetFolder].orEmpty().map { it.id }.toSet()
+        val txId = UUID.randomUUID()
+        c.send(
+            Messages.createInventoryItem(
+                agentId = agentId,
+                sessionId = sessionId,
+                folderId = targetFolder,
+                transactionId = txId,
+                nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+                assetType = 13,
+                invType = 18,
+                wearableType = WearableType.SHAPE.code,
+                name = name,
+                description = description,
+            ),
+        )
+        var created: InventoryItem? = null
+        for (attempt in 0 until 6) {
+            val existingCandidates = _inventory.value.items[targetFolder].orEmpty()
+                .filter { it.assetType == 13 && it.id !in beforeIds }
+            created = existingCandidates.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                ?: existingCandidates.firstOrNull()
+            if (created != null) break
+            delay(if (attempt == 0) 80L else 200L)
+            try {
+                fetchInventoryFolder(targetFolder)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Folder fetch may fail on sims without FetchInventoryDescendents2; rely on UpdateCreateInventoryItem.
+            }
+            val afterFetch = _inventory.value.items[targetFolder].orEmpty()
+                .filter { it.assetType == 13 && it.id !in beforeIds }
+            created = afterFetch.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                ?: afterFetch.firstOrNull()
+            if (created != null) break
+        }
+        return created ?: InventoryItem(
+            id = txId,
+            parentId = targetFolder,
+            name = name,
+            assetType = 13,
+            invType = 18,
+            description = description,
+            assetId = null,
+            flags = WearableType.SHAPE.code,
+            creatorId = agentId,
+            ownerId = agentId,
+            baseMask = LLWearablePermissions.PERM_ALL,
+            ownerMask = LLWearablePermissions.PERM_ALL,
+            nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+        )
     }
 
     /** Push current visual shape parameters to the simulator (uploads Shape wearable + SSA bake on SSA grids). */
@@ -9796,90 +9864,33 @@ class ViewerSession(
     }
 
     /**
-     * Upload a serialized `LLWearable` v22 payload into [item] using the two-step
-     * `UpdateAgentInventory` capability, falling back to legacy UDP `AssetUploadRequest` +
-     * `UpdateInventoryItem` on OpenSim or regions without the capability.
+     * Upload a serialized `LLWearable` v22 payload into [item] via standard Second Life / OpenSim
+     * UDP `AssetUploadRequest` (Low 333) + outbound Xfer (for payloads >1000 bytes), and bind the
+     * confirmed asset ID to [item] via `UpdateInventoryItem` (Low 266) only after
+     * `AssetUploadComplete` reports `success = true`.
      *
-     * Returns `(newAssetId, usedUdpFallback)`.
+     * Returns `(confirmedAssetId, usedUdpProtocol = true)`.
      */
     private suspend fun uploadWearableAsset(
         item: InventoryItem,
         payload: ByteArray,
     ): Pair<UUID, Boolean> {
-        val cap = _capabilities.value["UpdateAgentInventory"]?.takeIf { it.isNotBlank() }
-        if (cap != null) {
-            val reqBody = Llsd.toXml(mapOf("item_id" to item.id))
-            val step1 = http.post(
-                cap,
-                reqBody.toByteArray(),
-                "application/llsd+xml",
-                mapOf("Accept" to "application/llsd+xml"),
-                30_000,
-            )
-            if (!step1.ok) {
-                throw java.io.IOException("Wearable update request failed (HTTP ${step1.status}).")
-            }
-            val m1 = Llsd.parseXml(step1.body).asLlsdMap()
-                ?: throw java.io.IOException("Malformed UpdateAgentInventory response.")
-            val uploader = m1["uploader"]?.toString()
-            if (uploader.isNullOrBlank()) {
-                val err = m1["error"].asLlsdMap()?.get("message")?.toString()
-                    ?: m1["state"]?.toString()
-                    ?: "Wearable upload denied by region."
-                throw java.io.IOException(err)
-            }
-            val step2 = http.post(
-                uploader,
-                payload,
-                "application/octet-stream",
-                mapOf("Accept" to "application/llsd+xml"),
-                45_000,
-            )
-            if (!step2.ok) {
-                throw java.io.IOException("Wearable upload failed (HTTP ${step2.status}).")
-            }
-            val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()
-            val state = m2["state"]?.toString()
-            if (state != null && state != "complete") {
-                val err = m2["error"].asLlsdMap()?.get("message")?.toString()
-                    ?: "Wearable save failed ($state)."
-                throw java.io.IOException(err)
-            }
-            val newAssetId = (m2["new_asset"] as? UUID) ?: item.assetId ?: UUID.randomUUID()
-            return newAssetId to false
-        }
-
-        // Legacy UDP fallback: AssetUploadRequest (Low 333) + UpdateInventoryItem (Low 266)
         val c = circuit ?: throw java.io.IOException("Not connected to simulator.")
-        val txId = UUID.randomUUID()
-        val waiter = CompletableDeferred<Incoming.AssetUploadComplete>()
-        pendingAssetUploads.add(waiter)
-        c.send(
-            Messages.assetUploadRequest(
-                transactionId = txId,
-                assetType = item.assetType,
-                assetData = payload,
-            ),
+        val uploaded = udpAssetUploader.upload(
+            assetType = item.assetType,
+            payload = payload,
+            secureSessionId = secureSessionId,
         )
-        val reply = try {
-            withTimeoutOrNull(4_000L) { waiter.await() }
-        } finally {
-            pendingAssetUploads.remove(waiter)
-        }
-        if (reply != null && !reply.success) {
-            throw java.io.IOException("Simulator rejected wearable UDP asset upload.")
-        }
-        val newAssetId = reply?.assetId?.takeUnless { it == Messages.NULL_UUID } ?: txId
-        val updatedItem = item.copy(assetId = newAssetId)
+        val updatedItem = item.copy(assetId = uploaded.assetId)
         c.send(
             Messages.updateInventoryItem(
                 agentId = agentId,
                 sessionId = sessionId,
-                transactionId = txId,
+                transactionId = uploaded.transactionId,
                 item = updatedItem,
             ),
         )
-        return newAssetId to true
+        return uploaded.assetId to true
     }
 
     private fun updateInventoryItemAssetLocally(item: InventoryItem, newAssetId: UUID) {
@@ -10166,17 +10177,21 @@ class ViewerSession(
 
     /**
      * True when the worn wearable in [wearableType] can be updated in place:
-     * the resident has modify permission AND the region advertises `UpdateWearableAgentInventory`.
+     * the session is connected, a wearable is worn in that slot, the resident has modify
+     * permission, and RLVa rules allow modifying that wearable slot.
      */
     fun canSaveWearableInPlace(wearableType: WearableType): Boolean {
-        val hasCap = !_capabilities.value["UpdateWearableAgentInventory"].isNullOrBlank()
-        return hasCap && !_wornWearables.value[wearableType].isNullOrEmpty() && canModifyWearable(wearableType)
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) return false
+        if (_wornWearables.value[wearableType].isNullOrEmpty()) return false
+        if (!canModifyWearable(wearableType)) return false
+        val layerName = wearableType.rlvaName
+        return rlva.canModifyOutfit() && rlva.canAddOutfit(layerName) && rlva.canRemoveOutfit(layerName)
     }
 
     /**
-     * Save an edited [LLWearable] in place via Second Life's two-step `UpdateWearableAgentInventory`
-     * capability, preserving existing `My Outfits` links. Updates disk cache, `_inventory`,
-     * `_wornWearables`, transmits `AgentIsNowWearing`, and sends
+     * Save an edited [LLWearable] in place via standard UDP `AssetUploadRequest` (+ outbound Xfer
+     * for payloads >1000 bytes) and `UpdateInventoryItem`, preserving existing `My Outfits` links.
+     * Updates disk cache, `_inventory`, `_wornWearables`, transmits `AgentIsNowWearing`, and sends
      * `AgentSetAppearance` (or triggers an SSA rebake) to update avatar appearance.
      */
     suspend fun saveWearableInPlace(
@@ -10191,50 +10206,37 @@ class ViewerSession(
         if (invItem != null && !invItem.canModify) {
             throw IllegalStateException("\"${invItem.name}\" is no-modify. Use Save As Copy instead.")
         }
-        val cap = _capabilities.value["UpdateWearableAgentInventory"]?.takeIf { it.isNotBlank() }
-            ?: throw java.io.IOException("This region does not advertise UpdateWearableAgentInventory. Use Save As Copy instead.")
+        val layerName = wearableType.rlvaName
+        if (!rlva.canModifyOutfit() || !rlva.canAddOutfit(layerName) || !rlva.canRemoveOutfit(layerName)) {
+            val msg = "Outfit changes are restricted by RLVa"
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalStateException(msg)
+        }
 
         val targetItemId = invItem?.id ?: worn.itemId
-        val reqBody = Llsd.toXml(mapOf("item_id" to targetItemId))
-        val step1 = http.post(
-            cap,
-            reqBody.toByteArray(),
-            "application/llsd+xml",
-            mapOf("Accept" to "application/llsd+xml"),
-            30_000,
+        val isBodyPart = wearableType.isBodyPart
+        val targetItem = invItem ?: InventoryItem(
+            id = targetItemId,
+            parentId = (if (isBodyPart) bodyPartsFolderId() else null) ?: _inventory.value.rootId ?: Messages.NULL_UUID,
+            name = wearable.name.ifBlank { worn.name.ifBlank { wearableType.label } }.take(63),
+            assetType = if (isBodyPart) 13 else 5,
+            invType = 18,
+            description = wearable.description.take(127),
+            assetId = worn.assetId.takeUnless { it == Messages.NULL_UUID },
+            flags = wearableType.code,
+            creatorId = wearable.permissions.creatorId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+            ownerId = wearable.permissions.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+            lastOwnerId = wearable.permissions.lastOwnerId,
+            groupId = wearable.permissions.groupId,
+            baseMask = wearable.permissions.baseMask,
+            ownerMask = wearable.permissions.ownerMask,
+            groupMask = wearable.permissions.groupMask,
+            everyoneMask = wearable.permissions.everyoneMask,
+            nextOwnerMask = wearable.permissions.nextOwnerMask,
         )
-        if (!step1.ok) {
-            throw java.io.IOException("Wearable update request failed (HTTP ${step1.status}).")
-        }
-        val m1 = Llsd.parseXml(step1.body).asLlsdMap()
-            ?: throw java.io.IOException("Malformed UpdateWearableAgentInventory response.")
-        val uploader = m1["uploader"]?.toString()
-        if (uploader.isNullOrBlank()) {
-            val err = m1["error"].asLlsdMap()?.get("message")?.toString()
-                ?: m1["state"]?.toString()
-                ?: "Wearable upload denied by region."
-            throw java.io.IOException(err)
-        }
 
         val payload = wearable.copy(typeCode = wearableType.code).serializeBytes()
-        val step2 = http.post(
-            uploader,
-            payload,
-            "application/octet-stream",
-            mapOf("Accept" to "application/llsd+xml"),
-            45_000,
-        )
-        if (!step2.ok) {
-            throw java.io.IOException("Wearable upload failed (HTTP ${step2.status}).")
-        }
-        val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()
-        val state = m2["state"]?.toString()
-        if (state != null && state != "complete") {
-            val err = m2["error"].asLlsdMap()?.get("message")?.toString() ?: "Wearable save failed ($state)."
-            throw java.io.IOException(err)
-        }
-        val newAssetId = (m2["new_asset"] as? UUID)
-            ?: throw java.io.IOException("Region did not return a new asset ID for the saved wearable.")
+        val (newAssetId, _) = uploadWearableAsset(targetItem, payload)
 
         withContext(Dispatchers.IO) {
             assetDiskCache?.put(wearableAssetCacheKey(wearableType, newAssetId), payload)
@@ -16557,6 +16559,7 @@ class ViewerSession(
         activeSearchQueryId = null
         activeMuteXfers.clear()
         clearTaskInventoryXfers()
+        udpAssetUploader.cancelAll()
         clearOfferProvenance()
         muteListSyncedFromServer = false
         wearablesSyncedFromServer = false

@@ -167,7 +167,6 @@
     <string name="settings_outfits_appearance_loading_wearable">Loading wearable…</string>
     <string name="settings_outfits_appearance_saving_wearable">Saving wearable…</string>
     <string name="settings_outfits_appearance_no_modify_hint">No-modify item — use Save As Copy</string>
-    <string name="settings_outfits_appearance_copy_only_hint">Region requires Save As Copy</string>
     <string name="settings_outfits_appearance_editable_title">%1$s (Editable)</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (No Modify)</string>
     <string name="settings_outfits_appearance_textures_section">%1$s Textures</string>
