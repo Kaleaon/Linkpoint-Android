@@ -178,6 +178,7 @@ internal fun PipBoyConsoleShell(
                 state = state,
                 modifier = Modifier.weight(1f),
                 containerColor = cs.background,
+                hideBottomBarOnWide = false,
                 topBar = {
                     ShellTopBarFrame(
                         host = state.host,
