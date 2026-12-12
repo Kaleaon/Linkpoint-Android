@@ -2658,6 +2658,16 @@ class ViewerHost(
         requestAppNavigation(tab = "MAP")
     }
 
+    /** Query [friendId]'s live global position (`FindAgent`) and switch to the Map tab. */
+    fun locateFriendOnMap(friendId: UUID) {
+        try {
+            session.findFriendOnMap(friendId)
+        } catch (_: IllegalStateException) {
+            // Session disconnected while tapping Locate on Map; still switch to Map tab.
+        }
+        requestAppNavigation(tab = "MAP")
+    }
+
     fun consumePendingMapDestination() {
         pendingMapDestination.value = null
     }

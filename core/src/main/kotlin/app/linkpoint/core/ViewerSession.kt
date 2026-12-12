@@ -795,6 +795,10 @@ class ViewerSession(
 
     /** World map simulator metadata keyed by `(gridX, gridY)` from `MapBlockReply` and current region handshakes. */
     val mapBlocks: StateFlow<Map<Pair<Int, Int>, MapBlockInfo>> = _mapBlocks
+    private val _trackedFriendLocation = MutableStateFlow<TrackedFriendLocation?>(null)
+
+    /** Live friend map tracking state from `FindAgent` (Low 256), or null when no friend is tracked. */
+    val trackedFriendLocation: StateFlow<TrackedFriendLocation?> = _trackedFriendLocation
     private val _terrainVersion = MutableStateFlow(0)
 
     /** Monotonic terrain version updated whenever `LayerData` heightmap patches arrive or reset. */
@@ -1697,6 +1701,7 @@ class ViewerSession(
         _appearanceEditingDirty.value = false
         _mapServerUrl.value = result.mapServerUrl
         _mapBlocks.value = emptyMap()
+        _trackedFriendLocation.value = null
         pendingMapNameTarget = null
         mapBlockRequestActiveUntilMs = 0L
         synchronized(mapSearchLock) {
@@ -3444,8 +3449,46 @@ class ViewerSession(
                 clock(),
             )
 
-            is Incoming.OnlineStatus -> _friends.update { list ->
-                list.map { f -> if (f.id in m.ids) f.copy(online = m.online) else f }
+            is Incoming.OnlineStatus -> {
+                _friends.update { list ->
+                    list.map { f -> if (f.id in m.ids) f.copy(online = m.online) else f }
+                }
+                if (!m.online) {
+                    _trackedFriendLocation.update { tracked ->
+                        if (tracked != null && tracked.friendId in m.ids) {
+                            tracked.copy(
+                                status = TrackedFriendLocation.Status.UNAVAILABLE,
+                                globalX = 0.0,
+                                globalY = 0.0,
+                                gridX = 0,
+                                gridY = 0,
+                                regionHandle = 0L,
+                                updatedAtMs = System.currentTimeMillis(),
+                            )
+                        } else {
+                            tracked
+                        }
+                    }
+                }
+            }
+
+            is Incoming.FindAgent -> {
+                if (!::agentId.isInitialized || m.hunterId == Messages.NULL_UUID || m.hunterId == agentId) {
+                    val friendName = names[m.preyId]
+                        ?: _friends.value.firstOrNull { it.id == m.preyId }?.name
+                        ?: _trackedFriendLocation.value?.takeIf { it.friendId == m.preyId }?.friendName
+                    val tracked = TrackedFriendLocation.fromFindAgentReply(
+                        friendId = m.preyId,
+                        friendName = friendName,
+                        globalX = m.globalX,
+                        globalY = m.globalY,
+                        updatedAtMs = System.currentTimeMillis(),
+                    )
+                    _trackedFriendLocation.value = tracked
+                    if (tracked.status == TrackedFriendLocation.Status.LOCATED && _state.value == ConnectionState.CONNECTED) {
+                        requestMapBlocks(tracked.gridX, tracked.gridX, tracked.gridY, tracked.gridY)
+                    }
+                }
             }
 
             is Incoming.UuidNames -> {
@@ -4075,6 +4118,7 @@ class ViewerSession(
                 val exId = m.exFriendId
                 val exName = names[exId] ?: _friends.value.firstOrNull { it.id == exId }?.name ?: "Resident"
                 _friends.update { list -> list.filterNot { it.id == exId } }
+                _trackedFriendLocation.update { tracked -> if (tracked?.friendId == exId) null else tracked }
                 system("Friendship with $exName ended")
             }
 
@@ -4603,6 +4647,29 @@ class ViewerSession(
         _friends.update { list ->
             list.map { f -> if (f.id == friendId) f.copy(rightsGiven = clamped) else f }
         }
+    }
+
+    /**
+     * Query a friend's live global map position via `FindAgent` (Low 256).
+     * Updates [trackedFriendLocation] immediately to [TrackedFriendLocation.Status.SEARCHING],
+     * then transitions to [TrackedFriendLocation.Status.LOCATED] or [TrackedFriendLocation.Status.UNAVAILABLE]
+     * when the simulator replies.
+     */
+    fun findFriendOnMap(friendId: UUID) {
+        requireConnected()
+        val friendName = names[friendId] ?: _friends.value.firstOrNull { it.id == friendId }?.name
+        _trackedFriendLocation.value = TrackedFriendLocation(
+            friendId = friendId,
+            friendName = friendName,
+            status = TrackedFriendLocation.Status.SEARCHING,
+            updatedAtMs = System.currentTimeMillis(),
+        )
+        circuit!!.send(Messages.findAgent(agentId, friendId))
+    }
+
+    /** Clear any active friend beacon / tracking state on the world map. */
+    fun clearTrackedFriendLocation() {
+        _trackedFriendLocation.value = null
     }
 
     /** Set the resident's Home location to the current region & position (`SetStartLocationRequest`, Low 324). */
@@ -16457,6 +16524,7 @@ class ViewerSession(
         _estateCovenant.value = null
         _mapServerUrl.value = null
         _mapBlocks.value = emptyMap()
+        _trackedFriendLocation.value = null
         _terrainVersion.value = 0
         pendingMapNameTarget = null
         mapBlockRequestActiveUntilMs = 0L

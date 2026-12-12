@@ -209,6 +209,11 @@
     <string name="world_map_teleport_home">Teleport Home</string>
     <string name="world_map_set_home">Set Home</string>
     <string name="world_map_bookmark">Bookmark</string>
+    <string name="world_map_friend_locating">Locating %1$s on map…</string>
+    <string name="world_map_friend_unavailable">%1$s is offline or has not shared map location.</string>
+    <string name="world_map_friend_teleport">Teleport to %1$s</string>
+    <string name="world_map_friend_refresh">Refresh</string>
+    <string name="world_map_friend_dismiss">Dismiss</string>
     <string name="world_phototools_force_sky_aurora_preview">Force Sky Aurora Preview</string>
     <string name="world_phototools_tone">Tone: %1$s</string>
     <string name="world_phototools_gles_notice">OpenGL ES active · Dynamic resolution, Sky IBL, and spot projectors require Filament PBR</string>
