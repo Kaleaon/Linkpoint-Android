@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,6 +71,54 @@ class MouselookBehaviorTest {
         assertTrue(step.shouldDispatch)
         assertEquals(rig.yaw, step.avatarYaw, 1e-4f)
         assertEquals(1, step.effectiveTurn)
+    }
+
+    @Test
+    fun tappingTurnActionsRemapsToStrafeOnlyInMouselook() {
+        assertEquals(
+            WorldAction.STRAFE_LEFT,
+            remapHardwareMovementPulseForCameraMode(CameraMode.MOUSELOOK, WorldAction.TURN_LEFT),
+        )
+        assertEquals(
+            WorldAction.STRAFE_RIGHT,
+            remapHardwareMovementPulseForCameraMode(CameraMode.MOUSELOOK, WorldAction.TURN_RIGHT),
+        )
+        assertEquals(
+            WorldAction.STRAFE_LEFT,
+            remapHardwareMovementPulseForCameraMode(CameraMode.MOUSELOOK, WorldAction.STRAFE_LEFT),
+        )
+        assertEquals(
+            WorldAction.MOVE_FORWARD,
+            remapHardwareMovementPulseForCameraMode(CameraMode.MOUSELOOK, WorldAction.MOVE_FORWARD),
+        )
+
+        for (mode in listOf(CameraMode.ORBIT, CameraMode.FOCUS, CameraMode.FREE_PAN)) {
+            assertEquals(
+                WorldAction.TURN_LEFT,
+                remapHardwareMovementPulseForCameraMode(mode, WorldAction.TURN_LEFT),
+            )
+            assertEquals(
+                WorldAction.TURN_RIGHT,
+                remapHardwareMovementPulseForCameraMode(mode, WorldAction.TURN_RIGHT),
+            )
+            assertEquals(
+                WorldAction.STRAFE_LEFT,
+                remapHardwareMovementPulseForCameraMode(mode, WorldAction.STRAFE_LEFT),
+            )
+            assertEquals(
+                WorldAction.MOVE_FORWARD,
+                remapHardwareMovementPulseForCameraMode(mode, WorldAction.MOVE_FORWARD),
+            )
+        }
+
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val movementPulsesBlock = worldScreen
+            .substringAfter("host.worldInput.movementPulses.collect")
+            .substringBefore("host.worldInput.actions.collect")
+        assertTrue(
+            "WorldScreen movementPulses collector must remap actions through remapHardwareMovementPulseForCameraMode",
+            movementPulsesBlock.contains("remapHardwareMovementPulseForCameraMode(renderer.cameraRig.mode, action)"),
+        )
     }
 
     @Test

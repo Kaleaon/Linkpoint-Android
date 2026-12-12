@@ -74,6 +74,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
@@ -496,8 +497,9 @@ fun LoginScreen(host: ViewerHost) {
         val formContent: @Composable ColumnScope.() -> Unit = {
             val uriHandler = LocalUriHandler.current
             val brandHeader = if (layout.uppercaseHeaders) "LINKPOINT" else "Linkpoint"
-            when (layout.navChrome) {
-                NavChrome.LCARS_SPLIT_FRAME -> {
+            val look = LocalLinkpointLook.current
+            when (look.loginHeaderStyle) {
+                LoginHeaderStyle.LCARS_ELBOW -> {
                     Row(
                         modifier = Modifier.fillMaxWidth().height(20.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -521,14 +523,14 @@ fun LoginScreen(host: ViewerHost) {
                     Spacer(Modifier.height(8.dp))
                 }
 
-                NavChrome.BOTTOM_EDITORIAL -> {
+                LoginHeaderStyle.EDITORIAL_RULES -> {
                     HorizontalDivider(thickness = 2.dp, color = cs.onBackground)
                     Spacer(Modifier.height(2.dp))
                     HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
                     Spacer(Modifier.height(8.dp))
                 }
 
-                NavChrome.BOTTOM_TERMINAL -> {
+                LoginHeaderStyle.TERMINAL_BANNER -> {
                     Text(
                         text = stringResource(R.string.shell_login_grid_authentication_terminal),
                         style = MaterialTheme.typography.labelSmall,
@@ -536,7 +538,7 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
 
-                NavChrome.ORBITAL_HUD -> {
+                LoginHeaderStyle.ORBITAL_BEACON -> {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -555,7 +557,7 @@ fun LoginScreen(host: ViewerHost) {
                     }
                 }
 
-                NavChrome.PIP_BOY -> {
+                LoginHeaderStyle.PIP_BOY_CONSOLE -> {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -582,7 +584,7 @@ fun LoginScreen(host: ViewerHost) {
                     }
                 }
 
-                NavChrome.STARGATE_COMMAND -> {
+                LoginHeaderStyle.STARGATE_CHEVRONS -> {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -618,7 +620,7 @@ fun LoginScreen(host: ViewerHost) {
                     }
                 }
 
-                NavChrome.LIQUID_GLASS -> {
+                LoginHeaderStyle.LIQUID_GLASS_PILL -> {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = cs.primaryContainer.copy(alpha = 0.52f),
@@ -634,7 +636,7 @@ fun LoginScreen(host: ViewerHost) {
                     }
                 }
 
-                NavChrome.M3_EXPRESSIVE -> {
+                LoginHeaderStyle.M3_EXPRESSIVE_PILL -> {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = cs.primaryContainer,
@@ -649,7 +651,7 @@ fun LoginScreen(host: ViewerHost) {
                     }
                 }
 
-                NavChrome.WINAMP_CLASSIC -> {
+                LoginHeaderStyle.WINAMP_DECK -> {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -685,7 +687,7 @@ fun LoginScreen(host: ViewerHost) {
                     }
                 }
 
-                NavChrome.WIN95_CLASSIC -> {
+                LoginHeaderStyle.WIN95_TITLEBAR -> {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -703,7 +705,7 @@ fun LoginScreen(host: ViewerHost) {
                     }
                 }
 
-                NavChrome.FRUTIGER_AERO -> {
+                LoginHeaderStyle.FRUTIGER_AERO_GLOSS -> {
                     Box(
                         modifier = Modifier
                             .frutigerAeroGloss(cornerRadius = 20.dp, tint = cs.primaryContainer)
@@ -719,7 +721,7 @@ fun LoginScreen(host: ViewerHost) {
                     }
                 }
 
-                NavChrome.PSP_XMB -> {
+                LoginHeaderStyle.PSP_XMB_DOT -> {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -741,7 +743,7 @@ fun LoginScreen(host: ViewerHost) {
                     }
                 }
 
-                NavChrome.MAC_AQUA -> {
+                LoginHeaderStyle.MAC_AQUA_TITLEBAR -> {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -761,7 +763,88 @@ fun LoginScreen(host: ViewerHost) {
                     }
                 }
 
-                else -> Unit
+                LoginHeaderStyle.SWISS_GRID_RULE -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_header_swiss"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .background(cs.primary),
+                        )
+                        Text(
+                            text = stringResource(R.string.shell_login_swiss_grid_access),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface,
+                        )
+                        HorizontalDivider(thickness = 1.dp, color = look.headerDividerColor)
+                    }
+                }
+
+                LoginHeaderStyle.BRUTALIST_BLOCK -> {
+                    Surface(
+                        shape = look.cardShape,
+                        color = look.headerBackground,
+                        border = BorderStroke(look.controlBorderWidth, look.controlBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_header_brutalist"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shell_login_brutalist_grid_access),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = look.headerForeground,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+
+                LoginHeaderStyle.SKEUOMORPH_BEZEL -> {
+                    Surface(
+                        shape = look.tileShape,
+                        color = look.headerBackground,
+                        border = look.cardBorder,
+                        tonalElevation = 2.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_header_skeuomorph"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shell_login_skeuomorph_grid_access),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = look.headerForeground,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+
+                LoginHeaderStyle.CYBERPUNK_HUD -> {
+                    Surface(
+                        shape = look.cardShape,
+                        color = look.headerBackground,
+                        border = BorderStroke(1.25.dp, cs.primary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_header_cyberpunk"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shell_login_cyberpunk_grid_access),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = look.headerForeground,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+
+                LoginHeaderStyle.NONE -> Unit
             }
 
             Row(
