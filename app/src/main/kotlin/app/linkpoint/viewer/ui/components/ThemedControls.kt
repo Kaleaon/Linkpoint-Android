@@ -2,10 +2,16 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,16 +28,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
@@ -295,5 +310,142 @@ fun ThemedSwitch(
         contentAlignment = Alignment.Center,
     ) {
         SkinSwitchIndicator(checked = checked, enabled = enabled)
+    }
+}
+
+/**
+ * Semantic look-driven card surface reading [LocalLinkpointLook] for shape, surface color,
+ * WCAG-verified content color, border, elevation, left accent bar (`CAP` / `FLAT`),
+ * top hairline rule (`RULE`), and bottom hairline rule (`QUIET`).
+ *
+ * When [onClick] is supplied, guarantees >= 48dp touch target height and `Role.Button`
+ * TalkBack semantics.
+ */
+@Composable
+fun ThemedCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    shape: Shape? = null,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
+    border: BorderStroke? = null,
+    useDefaultBorder: Boolean = true,
+    tonalElevation: Dp? = null,
+    shadowElevation: Dp? = null,
+    accentBarColor: Color? = null,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val resolvedShape = shape ?: look.cardShape
+    val resolvedContainer = containerColor ?: look.cardSurface
+    val resolvedContent = contentColor ?: look.cardContentColor
+    val resolvedBorder = border ?: if (useDefaultBorder) look.cardBorder else null
+    val resolvedTonalElevation = tonalElevation ?: look.cardElevation
+    val resolvedShadowElevation = shadowElevation ?: look.cardElevation
+    val accentWidth = look.cardAccentBarWidth
+    val resolvedAccentColor = accentBarColor ?: look.cardAccentBarColor
+    val topRuleWidth = look.cardTopRuleWidth
+    val bottomRuleWidth = look.cardBottomRuleWidth
+    val ruleColor = look.headerDividerColor
+
+    val decorationModifier = Modifier.drawWithContent {
+        drawContent()
+        if (accentWidth > 0.dp && resolvedAccentColor != Color.Transparent) {
+            val barPx = accentWidth.toPx()
+            val xOffset = if (layoutDirection == LayoutDirection.Rtl) size.width - barPx else 0f
+            drawRect(
+                color = resolvedAccentColor,
+                topLeft = Offset(xOffset, 0f),
+                size = Size(barPx, size.height),
+            )
+        }
+        if (topRuleWidth > 0.dp) {
+            val rulePx = topRuleWidth.toPx()
+            drawRect(
+                color = ruleColor,
+                topLeft = Offset.Zero,
+                size = Size(size.width, rulePx),
+            )
+        }
+        if (bottomRuleWidth > 0.dp) {
+            val rulePx = bottomRuleWidth.toPx()
+            drawRect(
+                color = ruleColor,
+                topLeft = Offset(0f, size.height - rulePx),
+                size = Size(size.width, rulePx),
+            )
+        }
+    }
+
+    val body: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(decorationModifier)
+                .padding(start = accentWidth)
+                .padding(contentPadding),
+            content = content,
+        )
+    }
+
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .semantics { role = Role.Button },
+            shape = resolvedShape,
+            color = resolvedContainer,
+            contentColor = resolvedContent,
+            tonalElevation = resolvedTonalElevation,
+            shadowElevation = resolvedShadowElevation,
+            border = resolvedBorder,
+            content = body,
+        )
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = resolvedShape,
+            color = resolvedContainer,
+            contentColor = resolvedContent,
+            tonalElevation = resolvedTonalElevation,
+            shadowElevation = resolvedShadowElevation,
+            border = resolvedBorder,
+            content = body,
+        )
+    }
+}
+
+/**
+ * Semantic look-driven content column that enforces the active layout pack's reading
+ * [app.linkpoint.viewer.theme.ResolvedLook.measure] (centered max width when non-null, such as
+ * Press's 520dp column) and [app.linkpoint.viewer.theme.ResolvedLook.listSpacing] vertical spacing.
+ */
+@Composable
+fun ThemedContentColumn(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    verticalSpacing: Dp? = null,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val resolvedSpacing = verticalSpacing ?: look.listSpacing
+    val maxMeasure = look.measure
+
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
+            modifier = Modifier
+                .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
+                .fillMaxWidth()
+                .padding(contentPadding),
+            verticalArrangement = Arrangement.spacedBy(resolvedSpacing),
+            horizontalAlignment = horizontalAlignment,
+            content = content,
+        )
     }
 }

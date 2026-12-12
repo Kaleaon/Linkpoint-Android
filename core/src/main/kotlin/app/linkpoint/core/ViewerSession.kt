@@ -1144,7 +1144,18 @@ class ViewerSession(
         val profile = capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
         _capabilities.value = emptyMap()
         _gridCapabilityProfile.value = profile
-        voice.resetForGridSwitch(grid.key)
+        resetVoiceForGrid(grid.key)
+    }
+
+    private fun resetVoiceForGrid(newGridKey: String) {
+        val previousGridKey = voice.gridKey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val targetGridKey = newGridKey.trim().lowercase().takeIf { it.isNotEmpty() }
+        voice.resetForGridSwitch(newGridKey)
+        if (previousGridKey != null && previousGridKey != targetGridKey) {
+            pendingOutgoingVoiceCall = null
+            _activeVoiceChannelLabel.value = null
+            _activeMultiagentCall.value = null
+        }
     }
 
     /**
@@ -1615,7 +1626,7 @@ class ViewerSession(
         seedCapabilityConsumed = false
         environmentBaseUrl = null
         val baselineProfile = if (grid != null) {
-            voice.resetForGridSwitch(grid.key)
+            resetVoiceForGrid(grid.key)
             capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
         } else {
             capabilitySeparator.clearActiveCapabilities()
@@ -2573,7 +2584,7 @@ class ViewerSession(
                             if (goneRefreshes >= MAX_CAP_REFRESHES || seed.isBlank()) {
                                 _capabilities.value = emptyMap()
                                 environmentBaseUrl = null
-                                teardown()
+                                teardown(preserveVoiceIntent = true)
                                 _notices.tryEmit(
                                     ViewerNotice.Disconnected(
                                         "The region's event queue expired (HTTP 404)",
@@ -6246,6 +6257,319 @@ class ViewerSession(
         }
     }
 
+    private fun shouldThrottleBulkUdp(): Boolean {
+        val aisUrl = _capabilities.value["InventoryAPIv3"]?.takeIf { it.isNotBlank() }
+        return aisUrl == null || inventoryRepository().isAisDisabled
+    }
+
+    /**
+     * Move multiple inventory folders and/or items to [destinationFolderId], rate-limiting
+     * sequential UDP fallback calls to avoid flooding the simulator circuit on large selections.
+     */
+    suspend fun moveInventoryTargetsBulkAsync(
+        folderIds: List<UUID>,
+        itemIds: List<UUID>,
+        destinationFolderId: UUID,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        requireConnected()
+        val uniqueFolders = folderIds.distinct()
+        val uniqueItems = itemIds.distinct()
+        val total = uniqueFolders.size + uniqueItems.size
+        if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
+
+        var succeeded = 0
+        var failed = 0
+        val failedIds = LinkedHashSet<UUID>()
+        val errors = ArrayList<String>()
+        var done = 0
+
+        for (folderId in uniqueFolders) {
+            try {
+                moveInventoryFolderAsync(folderId, destinationFolderId)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(folderId)
+                errors.add(e.message ?: "Could not move folder")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total && shouldThrottleBulkUdp()) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        for (itemId in uniqueItems) {
+            try {
+                moveInventoryItemAsync(itemId, destinationFolderId)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(itemId)
+                errors.add(e.message ?: "Could not move item")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total && shouldThrottleBulkUdp()) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        return BulkInventoryResult(
+            succeeded = succeeded,
+            failed = failed,
+            failedIds = failedIds,
+            errors = errors,
+        )
+    }
+
+    /**
+     * Move multiple inventory folders and/or items to Trash, strictly guarding against
+     * protected system folders and Trash/Lost and Found roots while rate-limiting UDP fallbacks.
+     */
+    suspend fun trashInventoryTargetsBulkAsync(
+        folderIds: List<UUID>,
+        itemIds: List<UUID>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        requireConnected()
+        val trash = trashFolderId()
+            ?: throw IllegalStateException("This grid has no Trash folder.")
+        val uniqueFolders = folderIds.distinct()
+        val uniqueItems = itemIds.distinct()
+        val total = uniqueFolders.size + uniqueItems.size
+        if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
+
+        var succeeded = 0
+        var failed = 0
+        val failedIds = LinkedHashSet<UUID>()
+        val errors = ArrayList<String>()
+        var done = 0
+
+        for (folderId in uniqueFolders) {
+            try {
+                val state = _inventory.value
+                val folder = state.folders[folderId]
+                if (folder == null || state.isProtectedFolder(folderId) || folder.id == trash || folder.typeDefault == 14 || folder.typeDefault == 16) {
+                    throw IllegalArgumentException("Protected system folders cannot be moved to Trash.")
+                }
+                moveInventoryFolderAsync(folderId, trash)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(folderId)
+                errors.add(e.message ?: "Could not move folder to Trash")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total && shouldThrottleBulkUdp()) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        for (itemId in uniqueItems) {
+            try {
+                moveInventoryItemAsync(itemId, trash)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(itemId)
+                errors.add(e.message ?: "Could not move item to Trash")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total && shouldThrottleBulkUdp()) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        return BulkInventoryResult(
+            succeeded = succeeded,
+            failed = failed,
+            failedIds = failedIds,
+            errors = errors,
+        )
+    }
+
+    /**
+     * Wear/add multiple wearable or attachable inventory items together, rate-limiting
+     * UDP attachment/wearable calls to avoid flooding the simulator circuit.
+     */
+    suspend fun wearOrAddItemsBulkAsync(
+        items: List<InventoryItem>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        requireConnected()
+        val uniqueItems = items.distinctBy { it.id }
+        val total = uniqueItems.size
+        if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
+
+        var succeeded = 0
+        var failed = 0
+        val failedIds = LinkedHashSet<UUID>()
+        val errors = ArrayList<String>()
+        var done = 0
+
+        for (item in uniqueItems) {
+            val state = _inventory.value
+            val effType = state.effectiveAssetType(item)
+            val result = try {
+                when (effType) {
+                    5, 13 -> wearItemResult(item, replace = false)
+                    6, 49 -> attachInventoryItemResult(item, attachmentPt = 0, add = true)
+                    else -> OutfitActionResult.UnsupportedItem(effType, "Item cannot be worn or attached.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                OutfitActionResult.Failed(e.message ?: "Could not wear item")
+            }
+            if (result.isSuccess) {
+                succeeded++
+            } else {
+                failed++
+                failedIds.add(item.id)
+                errors.add(result.toString())
+            }
+            done++
+            onProgress(done, total)
+            if (done < total) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        return BulkInventoryResult(
+            succeeded = succeeded,
+            failed = failed,
+            failedIds = failedIds,
+            errors = errors,
+        )
+    }
+
+    /**
+     * Take off or detach multiple worn/attached inventory items, rate-limiting UDP packets.
+     */
+    suspend fun detachItemsBulkAsync(
+        items: List<InventoryItem>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        requireConnected()
+        val uniqueItems = items.distinctBy { it.id }
+        val total = uniqueItems.size
+        if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
+
+        var succeeded = 0
+        var failed = 0
+        val failedIds = LinkedHashSet<UUID>()
+        val errors = ArrayList<String>()
+        var done = 0
+
+        for (item in uniqueItems) {
+            val result = try {
+                takeOffOrDetachItemResult(item)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                OutfitActionResult.Failed(e.message ?: "Could not detach item")
+            }
+            if (result.isSuccess) {
+                succeeded++
+            } else {
+                failed++
+                failedIds.add(item.id)
+                errors.add(result.toString())
+            }
+            done++
+            onProgress(done, total)
+            if (done < total) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        return BulkInventoryResult(
+            succeeded = succeeded,
+            failed = failed,
+            failedIds = failedIds,
+            errors = errors,
+        )
+    }
+
+    /**
+     * Offer multiple transferable items and/or non-protected folders to [recipientId],
+     * rate-limiting outbound `ImprovedInstantMessage` inventory offers.
+     */
+    suspend fun shareInventoryTargetsBulkAsync(
+        folderIds: List<UUID>,
+        itemIds: List<UUID>,
+        recipientId: UUID,
+        recipientName: String = "",
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        requireConnected()
+        val uniqueFolders = folderIds.distinct()
+        val uniqueItems = itemIds.distinct()
+        val total = uniqueFolders.size + uniqueItems.size
+        if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
+
+        var succeeded = 0
+        var failed = 0
+        val failedIds = LinkedHashSet<UUID>()
+        val errors = ArrayList<String>()
+        var done = 0
+
+        for (folderId in uniqueFolders) {
+            try {
+                shareInventoryFolder(folderId, recipientId, recipientName)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(folderId)
+                errors.add(e.message ?: "Could not share folder")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        for (itemId in uniqueItems) {
+            try {
+                shareInventoryItem(itemId, recipientId, recipientName)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(itemId)
+                errors.add(e.message ?: "Could not share item")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        return BulkInventoryResult(
+            succeeded = succeeded,
+            failed = failed,
+            failedIds = failedIds,
+            errors = errors,
+        )
+    }
+
     /**
      * Offer [item] from local inventory to [toAgentId] using `ImprovedInstantMessage`
      * with `ImDialog.INVENTORY_OFFERED` and the `[assetType][itemId]` binary bucket.
@@ -7970,8 +8294,10 @@ class ViewerSession(
             }
         }
 
-        val hasSkirt = !wearablesSnapshot[WearableType.SKIRT].isNullOrEmpty()
+        val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         val parsedWearablesByAsset = HashMap<UUID, app.linkpoint.core.appearance.ParsedWearableAsset?>()
+        val hasSkirt = !wearablesSnapshot[WearableType.SKIRT].isNullOrEmpty() ||
+            hasValidTextureForLayer(BakedTextureLayer.SKIRT, WearableType.UNIVERSAL, wearablesSnapshot, parsedWearablesByAsset, viewerAssetCap)
         val resolvedBaked = LinkedHashMap<Int, UUID>()
         val failedLayers = ArrayList<BakedTextureLayer>()
         val existingTe = appearance?.textures
@@ -7980,6 +8306,12 @@ class ViewerSession(
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val layer = BakedTextureLayer.fromBakeIndex(bakeIdx) ?: continue
             if (layer == BakedTextureLayer.SKIRT && !hasSkirt) {
+                resolvedBaked[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+                lastBakedTextures[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+                lastBakeCacheHashes[bakeIdx] = hashId
+                continue
+            }
+            if (layer.isBomOnly && !hasValidTextureForLayer(layer, WearableType.UNIVERSAL, wearablesSnapshot, parsedWearablesByAsset, viewerAssetCap)) {
                 resolvedBaked[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
                 lastBakedTextures[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
                 lastBakeCacheHashes[bakeIdx] = hashId
@@ -7996,6 +8328,12 @@ class ViewerSession(
 
             // Cache miss or forced rebake: composite wearable textures off UI thread and upload baked J2K.
             val layerInputs = collectWearableLayerInputs(layer, wearablesSnapshot, parsedWearablesByAsset)
+            if (layer.isBomOnly && layerInputs.isEmpty()) {
+                resolvedBaked[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+                lastBakedTextures[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+                lastBakeCacheHashes[bakeIdx] = hashId
+                continue
+            }
             val j2kBytes = AvatarLayerCompositor.compositeToJ2k(layer, layerInputs)
             val uploadedId = uploadLegacyBakedTexture(layer, j2kBytes)
             if (uploadedId != null) {
@@ -8041,6 +8379,34 @@ class ViewerSession(
         }
     }
 
+    private suspend fun hasValidTextureForLayer(
+        layer: BakedTextureLayer,
+        wearableType: WearableType,
+        wearables: Map<WearableType, List<WornWearable>>,
+        parsedCache: MutableMap<UUID, app.linkpoint.core.appearance.ParsedWearableAsset?>,
+        viewerAssetCap: String?,
+    ): Boolean {
+        val wornList = wearables[wearableType].orEmpty()
+        if (wornList.isEmpty()) return false
+        val slots = layer.textureSlotsFor(wearableType)
+        if (slots.isEmpty()) return false
+        for (worn in wornList) {
+            val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
+            val textures = parsedCache.getOrPut(cacheKey) {
+                fetchWearableAsset(worn, viewerAssetCap)
+            }?.textures ?: continue
+            for (slotEntry in slots) {
+                val texId = textures[slotEntry.teIndex] ?: continue
+                if (!app.linkpoint.core.scene.AvatarTextureSlots.isUnsetTexture(texId) &&
+                    !app.linkpoint.core.scene.AvatarTextureSlots.isInvisibleTexture(texId)
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     private suspend fun collectWearableLayerInputs(
         layer: BakedTextureLayer,
         wearables: Map<WearableType, List<WornWearable>>,
@@ -8050,6 +8416,8 @@ class ViewerSession(
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         val textureCap = (_capabilities.value["GetTexture"] ?: viewerAssetCap)?.takeIf { it.isNotBlank() }
         for (wType in layer.contributingWearables) {
+            val slotsForWearable = layer.textureSlotsFor(wType)
+            if (slotsForWearable.isEmpty()) continue
             for (worn in wearables[wType].orEmpty()) {
                 val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
                 val parsed = parsedCache.getOrPut(cacheKey) {
@@ -8058,14 +8426,14 @@ class ViewerSession(
                 val textures = parsed.textures
                 if (textures.isEmpty() || textureCap == null) continue
                 val (tintR, tintG, tintB) = AvatarLayerCompositor.extractWearableTint(wType, parsed.parameters)
-                for (teSlot in layer.textureSlots) {
-                    val texId = textures[teSlot] ?: continue
-                    if (texId == Messages.NULL_UUID || texId == app.linkpoint.core.scene.AvatarTextureSlots.IMG_DEFAULT_AVATAR) continue
+                for (slotEntry in slotsForWearable) {
+                    val texId = textures[slotEntry.teIndex] ?: continue
+                    if (app.linkpoint.core.scene.AvatarTextureSlots.isUnsetTexture(texId)) continue
                     val j2k = fetchRawTextureBytes(textureCap, texId) ?: continue
                     val decoded = AvatarLayerCompositor.decodeBounded(j2k) ?: continue
                     inputs += AvatarLayerCompositor.LayerInput(
                         image = decoded,
-                        isAlphaMask = wType == WearableType.ALPHA,
+                        isAlphaMask = slotEntry.isAlphaMask,
                         tintR = tintR,
                         tintG = tintG,
                         tintB = tintB,
@@ -16074,6 +16442,9 @@ class ViewerSession(
         flushPendingObjectMetadata()
         if (_state.value == ConnectionState.DISCONNECTED) {
             voice.onDisconnected(preserveIntent = false)
+            pendingOutgoingVoiceCall = null
+            _activeVoiceChannelLabel.value = null
+            _activeMultiagentCall.value = null
             return
         }
         _state.value = ConnectionState.LOGGING_OUT
@@ -16095,8 +16466,10 @@ class ViewerSession(
         appearanceBakeCoordinator.onDisconnected()
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         pendingOutgoingVoiceCall = null
-        _activeVoiceChannelLabel.value = null
-        _activeMultiagentCall.value = null
+        if (!preserveVoiceIntent) {
+            _activeVoiceChannelLabel.value = null
+            _activeMultiagentCall.value = null
+        }
         teleportDeadlineJob?.cancel()
         teleportHandoffJob?.cancel()
         teleportCancelled = false
@@ -16736,6 +17109,9 @@ class ViewerSession(
 
         /** Maximum number of folder IDs batched into a single `FetchInventoryDescendents2` POST. */
         const val INVENTORY_FETCH_BATCH_SIZE = 12
+
+        /** Inter-packet pacing delay (ms) for sequential bulk UDP inventory operations. */
+        const val UDP_BULK_THROTTLE_MS = 50L
 
         /** Second Life limit on total simultaneously worn wearables per avatar. */
         const val MAX_WORN_WEARABLES = 60
