@@ -389,6 +389,9 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     if (showFavoritesBar) {
                         FavoritesBar(host = host)
                     }
+                    if (!isZen) {
+                        LovenseConsentBanner(host)
+                    }
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val availWidth = maxWidth
                         val canSplit = availWidth >= 840.dp
@@ -439,8 +442,8 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                     Tab.MORE -> MoreScreen(
                                         host = host,
                                         returnTab = returnTab,
-                                        onReturnTab = {
-                                            returnTab?.let { tab = it }
+                                        onReturnToTab = { target ->
+                                            tab = target
                                             returnTab = null
                                         },
                                     )
@@ -486,38 +489,39 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         zenMode = false
     }
 
-    if (zenMode && tab == Tab.WORLD) {
-        Scaffold(
-            snackbarHost = { LinkpointSnackbarHost(snack) },
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        ) { pad ->
-            Column(Modifier.keyboardSafeScaffoldBody(pad)) {
-                ErrorRecoveryBanner(host, modifier = Modifier.statusBarsPadding())
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    activeContent(tab, true) { zenMode = false }
+    Box(Modifier.fillMaxSize()) {
+        if (zenMode && tab == Tab.WORLD) {
+            Scaffold(
+                snackbarHost = { LinkpointSnackbarHost(snack) },
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            ) { pad ->
+                Column(Modifier.keyboardSafeScaffoldBody(pad)) {
+                    ErrorRecoveryBanner(host, modifier = Modifier.statusBarsPadding())
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        activeContent(tab, true) { zenMode = false }
+                    }
                 }
             }
-        }
-    } else {
-        val unreadChatCount = rememberChatUnreadCount(session = session, selectedTab = tab)
-        val unreadLocal by session.unreadLocalChat.collectAsState()
-        val unreadIms by session.unreadImCounts.collectAsState()
-        val unreadGroups by session.unreadGroupCounts.collectAsState()
-        val unreadNotices by session.unreadNoticeCount.collectAsState()
-        val pendingOffers by session.offers.collectAsState()
-        val tabBadges = remember(
-            unreadLocal,
-            unreadIms,
-            unreadGroups,
-            unreadChatCount,
-            unreadNotices,
-            pendingOffers.size,
-        ) {
-            mapOf(
-                Tab.CHAT to maxOf(unreadLocal + unreadIms.values.sum() + unreadGroups.values.sum(), unreadChatCount),
-                Tab.PEOPLE to (unreadNotices + pendingOffers.size),
-            )
-        }
+        } else {
+            val unreadChatCount = rememberChatUnreadCount(session = session, selectedTab = tab)
+            val unreadLocal by session.unreadLocalChat.collectAsState()
+            val unreadIms by session.unreadImCounts.collectAsState()
+            val unreadGroups by session.unreadGroupCounts.collectAsState()
+            val unreadNotices by session.unreadNoticeCount.collectAsState()
+            val pendingOffers by session.offers.collectAsState()
+            val tabBadges = remember(
+                unreadLocal,
+                unreadIms,
+                unreadGroups,
+                unreadChatCount,
+                unreadNotices,
+                pendingOffers.size,
+            ) {
+                mapOf(
+                    Tab.CHAT to maxOf(unreadLocal + unreadIms.values.sum() + unreadGroups.values.sum(), unreadChatCount),
+                    Tab.PEOPLE to (unreadNotices + pendingOffers.size),
+                )
+            }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val isWide = maxWidth >= 680.dp
             val onOpenBalancePill: () -> Unit = {
@@ -564,6 +568,11 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
             }
             }
         }
+        }
+        AlertToastHost(
+            host = host,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
     }
 
     if (showAppearanceSheet) {
@@ -598,6 +607,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
             onDismiss = host::closePlacesDrawer,
         )
     }
+    SimulatorAlertModalDialog(host)
     LoadUrlCautionModal(host)
     }
 }
@@ -754,6 +764,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                                     host.groupTarget.value = profile.groupId to profile.name
                                     host.dismissGroupInspector()
                                 },
+                                variant = ThemedButtonVariant.PRIMARY,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("uri_group_inspector_chat"),
@@ -763,6 +774,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         } else if (profile.openEnrollment) {
                             ThemedButton(
                                 enabled = !joining,
+                                variant = ThemedButtonVariant.PRIMARY,
                                 onClick = {
                                     scope.launch {
                                         joining = true
@@ -790,8 +802,8 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         } else {
                             ThemedButton(
                                 onClick = {},
-                                variant = ThemedButtonVariant.OUTLINED,
                                 enabled = false,
+                                variant = ThemedButtonVariant.OUTLINED,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             ) {
                                 Text(stringResource(R.string.uri_group_inspector_invite_only))
@@ -914,6 +926,7 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                                     host.dismissParcelInspector()
                                     host.pendingTeleportPrompt.value = dest
                                 },
+                                variant = ThemedButtonVariant.PRIMARY,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("uri_parcel_inspector_teleport"),
