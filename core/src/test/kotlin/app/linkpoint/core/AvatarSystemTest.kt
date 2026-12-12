@@ -1118,9 +1118,9 @@ class AvatarSystemTest {
             neckScale.z * headScale.z,
         )
 
-        // All 47 standard/Bento descendants of mHead inherit neck * head world scale.
+        // All 49 standard/Bento descendants of mHead inherit neck * head world scale.
         val headDescendants = standardDescendantsOf("mHead")
-        assertEquals("Expected 47 standard/Bento descendants of mHead", 47, headDescendants.size)
+        assertEquals("Expected 49 standard/Bento descendants of mHead", 49, headDescendants.size)
         for (j in headDescendants) {
             val ws = scaledPose.jointScale(j.name)
             assertEquals("${j.name} worldScale.x", expectedHeadWorldScale.x, ws.x, 1e-4f)

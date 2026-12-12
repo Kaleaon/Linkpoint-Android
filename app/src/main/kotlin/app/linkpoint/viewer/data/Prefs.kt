@@ -98,6 +98,12 @@ class Prefs(private val sp: SharedPreferences) {
     var earsAtCamera: Boolean
         get() = sp.getBoolean("ears_at_camera", true)
         set(v) = sp.edit().putBoolean("ears_at_camera", v).apply()
+    var voicePttEnabled: Boolean
+        get() = sp.getBoolean("voice_ptt_enabled", false)
+        set(v) = sp.edit { putBoolean("voice_ptt_enabled", v) }
+    var voicePttToggleMode: Boolean
+        get() = sp.getBoolean("voice_ptt_toggle_mode", false)
+        set(v) = sp.edit { putBoolean("voice_ptt_toggle_mode", v) }
     var customMusicUrl: String
         get() = sp.getString("custom_music_url", "") ?: ""
         set(v) = sp.edit().putString("custom_music_url", v.trim()).apply()
@@ -386,17 +392,17 @@ class Prefs(private val sp: SharedPreferences) {
     /** OpenXR-ready stereoscopic side-by-side preview toggle (off by default). */
     var stereoPreviewEnabled: Boolean
         get() = sp.getBoolean("stereo_preview_enabled", false)
-        set(v) = sp.edit().putBoolean("stereo_preview_enabled", v).apply()
+        set(v) = sp.edit { putBoolean("stereo_preview_enabled", v) }
 
     /** Hardware GPU bone skinning via Filament `prim_lit_skinned.filamat` (on by default). */
     var gpuSkinningEnabled: Boolean
         get() = sp.getBoolean("gpu_skinning_enabled", true)
-        set(v) = sp.edit().putBoolean("gpu_skinning_enabled", v).apply()
+        set(v) = sp.edit { putBoolean("gpu_skinning_enabled", v) }
 
     /** Directional Sun/Moon shadow map resolution multiplier (0.5x..1.5x, default 1.0x). */
     var shadowResolutionScale: Float
         get() = sp.getFloat("shadow_resolution_scale", 1.0f).coerceIn(0.5f, 1.5f)
-        set(v) = sp.edit().putFloat("shadow_resolution_scale", v.coerceIn(0.5f, 1.5f)).apply()
+        set(v) = sp.edit { putFloat("shadow_resolution_scale", v.coerceIn(0.5f, 1.5f)) }
 
     /** 3D viewport draw distance in meters (64..256 m, default 160 m). */
     var drawDistanceMeters: Float
@@ -510,7 +516,7 @@ class Prefs(private val sp: SharedPreferences) {
     /** OpenXR stereo Interpupillary Distance in millimeters (55..74 mm, default 64 mm). */
     var xrIpdMm: Float
         get() = sp.getFloat("xr_ipd_mm", 64f).coerceIn(55f, 74f)
-        set(v) = sp.edit().putFloat("xr_ipd_mm", v.coerceIn(55f, 74f)).apply()
+        set(v) = sp.edit { putFloat("xr_ipd_mm", v.coerceIn(55f, 74f)) }
 
     /** Use hardware IMU rotation vector sensor for stereo/OpenXR head tracking. */
     var xrHeadTrackingEnabled: Boolean

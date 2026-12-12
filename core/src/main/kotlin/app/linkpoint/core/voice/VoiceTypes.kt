@@ -1,5 +1,6 @@
 package app.linkpoint.core.voice
 
+import app.linkpoint.core.llsd.asLlsdMap
 import java.util.UUID
 
 /**
@@ -149,5 +150,39 @@ sealed interface VoiceEvent {
      */
     data class SelfModeratorMuted(val muted: Boolean) : VoiceEvent
 }
+
+/** Parsed `voice_channel_info` payload from `ChatSessionRequest` or `ChatterBox*` events. */
+data class VoiceChannelInfo(
+    val channel: String,
+    val credentials: String,
+) {
+    companion object {
+        fun parse(raw: Any?): VoiceChannelInfo? {
+            val map = raw.asLlsdMap() ?: return null
+            val channel = (map["channel"] ?: map["channel_uri"])?.toString()?.trim().orEmpty()
+            val credentials = (map["credentials"] ?: map["channel_credentials"])?.toString()?.trim().orEmpty()
+            if (channel.isEmpty() || credentials.isEmpty()) return null
+            return VoiceChannelInfo(channel = channel, credentials = credentials)
+        }
+    }
+}
+
+/** A pending incoming group or direct voice call invitation from `ChatterBoxInvitation`. */
+data class IncomingVoiceCall(
+    val sessionId: UUID,
+    val label: String,
+    val fromAgentId: UUID? = null,
+    val fromName: String = "",
+    val channelInfo: VoiceChannelInfo,
+    val isGroupCall: Boolean = false,
+)
+
+/** Metadata for an active or recently joined multiagent voice call so residents can switch channels. */
+data class ActiveVoiceCall(
+    val sessionId: UUID,
+    val label: String,
+    val channelInfo: VoiceChannelInfo,
+    val isGroupCall: Boolean = false,
+)
 
 class VoiceException(message: String) : Exception(message)
