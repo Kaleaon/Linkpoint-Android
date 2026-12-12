@@ -20,10 +20,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -655,6 +657,7 @@ fun ThemedToolPanel(
     closeTestTag: String? = null,
     showBody: Boolean = true,
     headerActions: (@Composable () -> Unit)? = null,
+    scrollableBody: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -719,7 +722,7 @@ fun ThemedToolPanel(
                         text = style.formatTitle(title),
                         style = style.titleStyle,
                         color = style.titleColor,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { heading() },
                     )
@@ -756,7 +759,18 @@ fun ThemedToolPanel(
                     )
                 }
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(style.bodyPadding),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (scrollableBody) {
+                                Modifier
+                                    .weight(1f, fill = false)
+                                    .verticalScroll(rememberScrollState())
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .padding(style.bodyPadding),
                     verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
                     content = content,
                 )
@@ -869,6 +883,7 @@ fun ThemedHudChip(
     enabled: Boolean = true,
     contentDescription: String? = null,
     stateDescription: String? = null,
+    accessibilityLabel: String? = null,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
@@ -965,9 +980,10 @@ fun ThemedHudChip(
             role = role,
         )
     }
-    val semanticsModifier = if (contentDescription != null || stateDescription != null) {
+    val effectiveContentDescription = contentDescription ?: accessibilityLabel?.takeIf { it.isNotBlank() }
+    val semanticsModifier = if (effectiveContentDescription != null || stateDescription != null) {
         Modifier.semantics(mergeDescendants = true) {
-            if (contentDescription != null) this.contentDescription = contentDescription
+            if (effectiveContentDescription != null) this.contentDescription = effectiveContentDescription
             if (stateDescription != null) this.stateDescription = stateDescription
         }
     } else {
@@ -991,8 +1007,8 @@ fun ThemedHudChip(
 
     Row(
         modifier = modifier
-            .then(interactionModifier)
             .then(semanticsModifier)
+            .then(interactionModifier)
             .minimumInteractiveComponentSize()
             .defaultMinSize(minHeight = 36.dp)
             .then(skinSurfaceModifier)
@@ -1031,6 +1047,7 @@ fun ThemedHudChip(
             color = effectiveFg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier,
         )
     }
 }

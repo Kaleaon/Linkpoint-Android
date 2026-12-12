@@ -155,6 +155,9 @@
     <string name="shell_bug_report_copy_report">Copy Report</string>
     <string name="shell_bug_report_send_bug_report_2">Send Bug Report</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s face(s) · %4$sv / %5$st</string>
+    <string name="shell_bug_report_inspect_full_stack_trace">Inspect Full Stack Trace</string>
+    <string name="shell_bug_report_inspect_full_3d_scene_report">Inspect Full 3D Scene Report</string>
+    <string name="shell_bug_report_recent_breadcrumbs">Recent Breadcrumbs:</string>
     <string name="shell_classic_app_playlist">PLAYLIST</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
@@ -183,6 +186,8 @@
     <string name="shell_grid_splash_refresh_live_grid_info">Refresh Live Grid Info</string>
     <string name="shell_grid_splash_reload">Reload</string>
     <string name="shell_grid_splash_open_in_browser">Open in Browser</string>
+    <string name="shell_grid_splash_open_splash_page">Open Splash Page</string>
+    <string name="shell_grid_splash_open_destinations_guide">Open Destinations Guide</string>
     <string name="shell_grid_splash_endpoint_help">Help</string>
     <string name="shell_grid_splash_endpoint_sign_up">Sign Up</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reset Password</string>
