@@ -7,6 +7,8 @@
 #      minor/patch-only grouping, and isolation of high-risk toolchain updates.
 #   4. Validates .github/rulesets/main-protection.json schema, enforcement, no admin
 #      bypass, strict up-to-date checks, and exact match against CI job names.
+#   5. Validates .githooks/pre-commit, AGENTS.md, and docs parity against
+#      .github/workflows/reusable-verify.yml (SDK package and key Gradle tasks).
 
 set -euo pipefail
 
@@ -260,10 +262,63 @@ if rsc
   end
 end
 
+# 3. Validate .githooks/pre-commit, AGENTS.md, and docs parity against reusable-verify.yml
+reusable_verify_path = File.join(repo_root, ".github", "workflows", "reusable-verify.yml")
+reusable_verify_text = File.read(reusable_verify_path, encoding: "UTF-8")
+reusable_verify = YAML.safe_load(reusable_verify_text, permitted_classes: [Symbol], aliases: true)
+ci_run_scripts = (reusable_verify["jobs"] || {}).values.flat_map do |job|
+  next [] unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+  job["steps"].map { |step| step.is_a?(Hash) ? step["run"].to_s : "" }
+end.join("\n")
+
+ci_sdk_packages = ci_run_scripts.scan(/platforms;android-[0-9.]+/).uniq
+if ci_sdk_packages.length != 1
+  errors << "reusable-verify.yml: expected exactly one Android SDK platform package token, found #{ci_sdk_packages.inspect}"
+else
+  expected_sdk_pkg = ci_sdk_packages.first
+  [".githooks/pre-commit", "AGENTS.md", "docs/AUTO-PUBLISH.md", "docs/android-kotlin-README.md"].each do |rel_path|
+    file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
+    unless file_text.include?(expected_sdk_pkg)
+      errors << "#{rel_path}: must reference active CI Android SDK package #{expected_sdk_pkg.inspect}"
+    end
+    stale_pkgs = file_text.scan(/platforms;android-[0-9.]+/).uniq - [expected_sdk_pkg]
+    unless stale_pkgs.empty?
+      errors << "#{rel_path}: references stale Android SDK package(s) #{stale_pkgs.inspect} (expected #{expected_sdk_pkg.inspect})"
+    end
+  end
+end
+
+required_ci_tasks = %w[
+  :mockgrid:test
+  :mockgrid:runOar
+  :app:verifyDesignTokensParity
+]
+required_ci_tasks.each do |task|
+  unless ci_run_scripts.include?(task)
+    errors << "reusable-verify.yml: expected active CI task #{task.inspect} not found in workflow steps"
+  end
+end
+
+[".githooks/pre-commit", "AGENTS.md"].each do |rel_path|
+  file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
+  required_ci_tasks.each do |task|
+    unless file_text.include?(task)
+      errors << "#{rel_path}: missing required CI task #{task.inspect}"
+    end
+  end
+  if file_text.include?("platforms;android-37.2")
+    errors << "#{rel_path}: must not reference stale SDK package \"platforms;android-37.2\""
+  end
+  if file_text.include?("app/lint-baseline.xml")
+    errors << "#{rel_path}: must not reference deleted \"app/lint-baseline.xml\""
+  end
+end
+
 unless errors.empty?
   errors.each { |e| STDERR.puts "check_repo_guardrails error: #{e}" }
   exit 1
 end
 
-puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, and pre-push hook verified."
+puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, pre-push hook, and pre-commit/docs CI parity verified."
 ' "$REPO_ROOT"
