@@ -490,11 +490,7 @@ private class AndroidBackgroundNotificationPoster(
     override fun cancel(notificationId: Int) {
         if (notificationId == NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        try {
-            nm.cancel(notificationId)
-        } catch (_: Exception) {
-            // Ignore platform NotificationManager cancel failures.
-        }
+        val _ = runCatching { nm.cancel(notificationId) }
     }
 
     private fun buildContentIntent(requestCode: Int, deepLink: NotificationDeepLink): PendingIntent {

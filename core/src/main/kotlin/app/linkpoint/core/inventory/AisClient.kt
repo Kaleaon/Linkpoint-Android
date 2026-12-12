@@ -941,9 +941,9 @@ class AisClient(
         if (entries.isNotEmpty()) return entries
 
         // Handle _embedded.links represented as a UUID-keyed JSON object map (HAL/AISv3 format)
-        try {
+        val _ = runCatching {
             val mapResponse = json.decodeFromString<AisItemEmbeddedMap>(responseBody)
-            val linksElem = mapResponse._embedded?.get("links")
+            val linksElem = mapResponse._embedded?.get("links") ?: return@runCatching
             when (linksElem) {
                 is JsonArray -> {
                     for (item in linksElem) {
@@ -970,8 +970,6 @@ class AisClient(
                 }
                 else -> Unit
             }
-        } catch (_: Exception) {
-            // Non-map or malformed HAL payload — return whatever entries were already parsed.
         }
         return entries
     }
