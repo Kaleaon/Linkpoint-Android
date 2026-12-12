@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.appearance.BakedTextureLayer
+import app.linkpoint.core.appearance.LegacyBakeHasher
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kImage
@@ -609,6 +610,14 @@ class AppearanceBakingPipelineTest {
                 assertNotEquals(Messages.NULL_UUID, upperBakedId)
                 assertTrue("Uploaded baked textures must contain upper body bake", uploadedPayloads.any { it.first == upperBakedId })
                 assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.SKIRT_BAKED).textureId)
+                // Non-BoM avatar: BoM-only channels (6..10) must be IMG_INVISIBLE with zero extra uploads.
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.LEFTARM_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.LEFTLEG_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.AUX1_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.AUX2_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.AUX3_BAKED).textureId)
+                // Only 4 classic cache-miss layers (UPPER, LOWER, EYES, HAIR) should be uploaded; HEAD hit cache, SKIRT + 6..10 skipped.
+                assertEquals(4, uploadedPayloads.size)
 
                 // Now simulate simulator sending RebakeAvatarTextures (Low 87) for the cached HEAD texture
                 val priorAppearanceCount = sim.appearancePackets.size
@@ -621,6 +630,287 @@ class AppearanceBakingPipelineTest {
                 val newHeadId = rebakedTe.face(AvatarTextureSlots.HEAD_BAKED).textureId
                 assertNotEquals("Rebaked HEAD texture must replace the invalidated cached texture", cachedHeadTexId, newHeadId)
                 assertTrue("Rebaked HEAD texture must come from a fresh upload", uploadedPayloads.any { it.first == newHeadId })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun bakedTextureLayerCoversAll11ChannelsAndLegacyBakeHasherBumpsVersionPrefix() {
+        assertEquals(11, BakedTextureLayer.entries.size)
+        assertEquals((0..10).toList(), BakedTextureLayer.entries.map { it.bakeIndex })
+        for (layer in BakedTextureLayer.entries) {
+            assertEquals(AvatarTextureSlots.bakedIndexToSlot(layer.bakeIndex), layer.textureEntrySlot)
+            assertTrue("${layer.name} must include WearableType.UNIVERSAL", WearableType.UNIVERSAL in layer.contributingWearables)
+            assertEquals(layer.bakeIndex >= 6, layer.isBomOnly)
+        }
+        assertEquals("linkpoint-legacy-bake-v2", LegacyBakeHasher.HASH_VERSION_PREFIX)
+        val hashes = LegacyBakeHasher.computeAllHashes(emptyMap(), VisualParams.defaultParams())
+        assertEquals((0..10).toList(), hashes.map { it.first })
+    }
+
+    @Test
+    fun legacyBakingCompositesClothingTattooAlphaAndUniversalOntoExactRegionsAndBakesBomOnDemand() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+        val uploaderUrl = "https://sim.legacy.test/cap/uploader"
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val getTextureCap = "https://sim.legacy.test/cap/get-texture"
+
+        fun solidJ2k(r: Int, g: Int, b: Int, a: Int): ByteArray = J2kEncoder.encode(
+            width = 16,
+            height = 16,
+            components = 4,
+            pixels = ByteArray(16 * 16 * 4) { idx ->
+                when (idx % 4) {
+                    0 -> r.toByte()
+                    1 -> g.toByte()
+                    2 -> b.toByte()
+                    else -> a.toByte()
+                }
+            },
+        ).bytes
+
+        fun wearableBytes(name: String, type: WearableType, textures: Map<Int, UUID>): ByteArray = buildString {
+            append("LLWearable version 22\n")
+            append(name).append('\n')
+            append("type ").append(type.code).append('\n')
+            append("parameters 0\n")
+            append("textures ").append(textures.size).append('\n')
+            for ((slot, id) in textures) {
+                append(slot).append(' ').append(id).append('\n')
+            }
+        }.toByteArray()
+
+        // Distinct solid colors per wearable slot to verify exact target baked channel compositing.
+        val jacketAssetId = UUID.randomUUID()
+        val upperJacketTexId = UUID.randomUUID()
+        val lowerJacketTexId = UUID.randomUUID()
+        val glovesAssetId = UUID.randomUUID()
+        val glovesTexId = UUID.randomUUID()
+        val undershirtAssetId = UUID.randomUUID()
+        val undershirtTexId = UUID.randomUUID()
+        val underpantsAssetId = UUID.randomUUID()
+        val underpantsTexId = UUID.randomUUID()
+        val socksAssetId = UUID.randomUUID()
+        val socksTexId = UUID.randomUUID()
+        val tattooAssetId = UUID.randomUUID()
+        val headTattooTexId = UUID.randomUUID()
+        val alphaAssetId = UUID.randomUUID()
+        val hairAlphaTexId = UUID.randomUUID()
+        val universalAssetId = UUID.randomUUID()
+        val leftArmUniTexId = UUID.randomUUID()
+        val aux2UniTexId = UUID.randomUUID()
+
+        val wearableAssets = mapOf(
+            jacketAssetId to wearableBytes(
+                "Two-Tone Jacket",
+                WearableType.JACKET,
+                mapOf(
+                    AvatarTextureSlots.UPPER_JACKET to upperJacketTexId,
+                    AvatarTextureSlots.LOWER_JACKET to lowerJacketTexId,
+                ),
+            ),
+            glovesAssetId to wearableBytes(
+                "Gloves",
+                WearableType.GLOVES,
+                mapOf(AvatarTextureSlots.UPPER_GLOVES to glovesTexId),
+            ),
+            undershirtAssetId to wearableBytes(
+                "Undershirt",
+                WearableType.UNDERSHIRT,
+                mapOf(AvatarTextureSlots.UPPER_UNDERSHIRT to undershirtTexId),
+            ),
+            underpantsAssetId to wearableBytes(
+                "Underpants",
+                WearableType.UNDERPANTS,
+                mapOf(AvatarTextureSlots.LOWER_UNDERPANTS to underpantsTexId),
+            ),
+            socksAssetId to wearableBytes(
+                "Socks",
+                WearableType.SOCKS,
+                mapOf(AvatarTextureSlots.LOWER_SOCKS to socksTexId),
+            ),
+            tattooAssetId to wearableBytes(
+                "Head Tattoo",
+                WearableType.TATTOO,
+                mapOf(AvatarTextureSlots.HEAD_TATTOO to headTattooTexId),
+            ),
+            alphaAssetId to wearableBytes(
+                "Hair Alpha",
+                WearableType.ALPHA,
+                mapOf(AvatarTextureSlots.HAIR_ALPHA to hairAlphaTexId),
+            ),
+            universalAssetId to wearableBytes(
+                "BoM Universal",
+                WearableType.UNIVERSAL,
+                mapOf(
+                    AvatarTextureSlots.LEFT_ARM_UNIVERSAL_TATTOO to leftArmUniTexId,
+                    AvatarTextureSlots.AUX2_UNIVERSAL_TATTOO to aux2UniTexId,
+                ),
+            ),
+        )
+
+        val textureAssets = mapOf(
+            // UPPER: jacket (topmost opaque clothing layer on UPPER) -> (180, 30, 40, 255)
+            undershirtTexId to solidJ2k(10, 20, 30, 255),
+            glovesTexId to solidJ2k(20, 40, 60, 255),
+            upperJacketTexId to solidJ2k(180, 30, 40, 255),
+            // LOWER: jacket (topmost opaque clothing layer on LOWER) -> (30, 170, 50, 255)
+            underpantsTexId to solidJ2k(15, 25, 35, 255),
+            socksTexId to solidJ2k(25, 35, 45, 255),
+            lowerJacketTexId to solidJ2k(30, 170, 50, 255),
+            // HEAD: opaque tattoo -> (40, 50, 190, 255)
+            headTattooTexId to solidJ2k(40, 50, 190, 255),
+            // HAIR: alpha mask with alpha=0 -> makes HAIR_BAKED fully transparent (alpha=0)
+            hairAlphaTexId to solidJ2k(255, 255, 255, 0),
+            // BoM LEFTARM (6): (210, 120, 15, 255)
+            leftArmUniTexId to solidJ2k(210, 120, 15, 255),
+            // BoM AUX2 (9): (125, 20, 205, 255)
+            aux2UniTexId to solidJ2k(125, 20, 205, 255),
+        )
+
+        val fetchedTextureIds = CopyOnWriteArrayList<UUID>()
+        val uploadedById = java.util.concurrent.ConcurrentHashMap<UUID, J2kImage>()
+        val uploadCount = AtomicInteger(0)
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                for ((assetId, bytes) in wearableAssets) {
+                    if (url.contains("clothing_id=$assetId")) return HttpResponse(200, bytes)
+                }
+                for ((texId, bytes) in textureAssets) {
+                    if (url.contains("texture_id=$texId")) {
+                        fetchedTextureIds += texId
+                        return HttpResponse(200, bytes)
+                    }
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadBakedCap -> {
+                    val xml = Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl))
+                    HttpResponse(200, xml.toByteArray())
+                }
+
+                uploaderUrl -> {
+                    val dec = J2kDecoder.decode(body)
+                    val newAsset = UUID.randomUUID()
+                    uploadedById[newAsset] = dec
+                    uploadCount.incrementAndGet()
+                    val xml = Llsd.toXml(mapOf("state" to "complete", "new_asset" to newAsset))
+                    HttpResponse(200, xml.toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = Messages.NULL_UUID, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadBakedCap,
+                        "ViewerAsset" to viewerAssetCap,
+                        "GetTexture" to getTextureCap,
+                    ),
+                )
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val wearItems = listOf(
+                    InventoryItem(UUID.randomUUID(), rootId, "Two-Tone Jacket", 5, 18, "", jacketAssetId, flags = WearableType.JACKET.code),
+                    InventoryItem(UUID.randomUUID(), rootId, "Gloves", 5, 18, "", glovesAssetId, flags = WearableType.GLOVES.code),
+                    InventoryItem(UUID.randomUUID(), rootId, "Undershirt", 5, 18, "", undershirtAssetId, flags = WearableType.UNDERSHIRT.code),
+                    InventoryItem(UUID.randomUUID(), rootId, "Underpants", 5, 18, "", underpantsAssetId, flags = WearableType.UNDERPANTS.code),
+                    InventoryItem(UUID.randomUUID(), rootId, "Socks", 5, 18, "", socksAssetId, flags = WearableType.SOCKS.code),
+                    InventoryItem(UUID.randomUUID(), rootId, "Head Tattoo", 5, 18, "", tattooAssetId, flags = WearableType.TATTOO.code),
+                    InventoryItem(UUID.randomUUID(), rootId, "Hair Alpha", 5, 18, "", alphaAssetId, flags = WearableType.ALPHA.code),
+                    InventoryItem(UUID.randomUUID(), rootId, "BoM Universal", 5, 18, "", universalAssetId, flags = WearableType.UNIVERSAL.code),
+                )
+                waitUntil { session.wearItem(wearItems.first()) }
+                for (item in wearItems.drop(1)) {
+                    assertTrue(session.wearItem(item))
+                }
+
+                // Wait for the final bake containing all wearables (including universal BoM LEFTARM & AUX2).
+                waitUntil(timeoutMs = 8_000) {
+                    val last = sim.appearancePackets.lastOrNull() ?: return@waitUntil false
+                    val te = TextureEntry.parse(last.textureEntry) ?: return@waitUntil false
+                    val leftArmId = te.face(AvatarTextureSlots.LEFTARM_BAKED).textureId
+                    val aux2Id = te.face(AvatarTextureSlots.AUX2_BAKED).textureId
+                    uploadedById.containsKey(leftArmId) && uploadedById.containsKey(aux2Id)
+                }
+
+                val app = sim.appearancePackets.last()
+                assertEquals(11, app.wearableData.size)
+                val te = TextureEntry.parse(app.textureEntry)!!
+
+                // Every wearable texture across jacket, gloves, undershirt, underpants, socks, tattoo, alpha, and universal was fetched.
+                for (expectedTexId in textureAssets.keys) {
+                    assertTrue("Expected wearable texture $expectedTexId to be fetched during legacy bake", expectedTexId in fetchedTextureIds)
+                }
+
+                // Verify composited pixel colors on each target baked region.
+                fun firstPixelRgba(bakedSlot: Int): List<Int> {
+                    val texId = te.face(bakedSlot).textureId
+                    val img = uploadedById[texId]
+                    assertNotNull("Expected uploaded baked image for slot $bakedSlot", img)
+                    return listOf(
+                        img!!.data[0].toInt() and 0xFF,
+                        img.data[1].toInt() and 0xFF,
+                        img.data[2].toInt() and 0xFF,
+                        img.data[3].toInt() and 0xFF,
+                    )
+                }
+
+                assertEquals(listOf(40, 50, 190, 255), firstPixelRgba(AvatarTextureSlots.HEAD_BAKED))
+                assertEquals(listOf(180, 30, 40, 255), firstPixelRgba(AvatarTextureSlots.UPPER_BAKED))
+                assertEquals(listOf(30, 170, 50, 255), firstPixelRgba(AvatarTextureSlots.LOWER_BAKED))
+                assertEquals(0, firstPixelRgba(AvatarTextureSlots.HAIR_BAKED)[3])
+                assertEquals(listOf(210, 120, 15, 255), firstPixelRgba(AvatarTextureSlots.LEFTARM_BAKED))
+                assertEquals(listOf(125, 20, 205, 255), firstPixelRgba(AvatarTextureSlots.AUX2_BAKED))
+
+                // Empty BoM channels (LEFTLEG, AUX1, AUX3) and unworn SKIRT must be IMG_INVISIBLE without uploads.
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.SKIRT_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.LEFTLEG_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.AUX1_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.AUX3_BAKED).textureId)
+
+                // Verify RebakeAvatarTextures matches and rebakes a BoM channel (LEFTARM = bakeIndex 6).
+                val oldLeftArmId = te.face(AvatarTextureSlots.LEFTARM_BAKED).textureId
+                val priorAppearanceCount = sim.appearancePackets.size
+                sim.inject(Messages.rebakeAvatarTextures(oldLeftArmId))
+
+                waitUntil(timeoutMs = 5_000) { sim.appearancePackets.size > priorAppearanceCount }
+                val rebakedTe = TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!
+                val newLeftArmId = rebakedTe.face(AvatarTextureSlots.LEFTARM_BAKED).textureId
+                assertNotEquals("RebakeAvatarTextures must re-upload BoM LEFTARM channel", oldLeftArmId, newLeftArmId)
+                assertTrue("Rebaked LEFTARM must be freshly uploaded", uploadedById.containsKey(newLeftArmId))
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, rebakedTe.face(AvatarTextureSlots.LEFTLEG_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, rebakedTe.face(AvatarTextureSlots.AUX1_BAKED).textureId)
+                assertEquals(AvatarTextureSlots.IMG_INVISIBLE, rebakedTe.face(AvatarTextureSlots.AUX3_BAKED).textureId)
             } finally {
                 session.logout()
                 scope.cancel()
