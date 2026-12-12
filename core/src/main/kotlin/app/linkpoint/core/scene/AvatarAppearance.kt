@@ -215,6 +215,7 @@ object AvatarAppearanceResolver {
         if (attachments.isEmpty()) return emptySet()
         val hidden = HashSet<Int>()
         for (obj in attachments) {
+            if (AttachmentPoint.isHud(obj.attachmentPoint)) continue
             if (readyAttachmentIds != null && obj.localId !in readyAttachmentIds) continue
             val te = obj.textures
             if (te != null) {

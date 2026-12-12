@@ -29,6 +29,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
@@ -39,6 +40,8 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
@@ -115,6 +118,9 @@ object AccessibleControlsDefaults {
     fun formatMeters(meters: Float): String =
         String.format(Locale.US, "%.1f m", meters)
 
+    fun formatSignedMeters(meters: Float): String =
+        String.format(Locale.US, "%+.2f m", meters)
+
     fun formatMultiplier(multiplier: Float): String =
         String.format(Locale.US, "%.2fx", multiplier)
 
@@ -154,6 +160,27 @@ object AccessibleControlsDefaults {
         liveRegion = LiveRegionMode.Assertive
         if (!announcement.isNullOrBlank()) {
             contentDescription = announcement
+        }
+    }
+
+    /**
+     * Exposes Android Autofill [ContentType] metadata (WCAG 2.2 SC 1.3.5 Identify Input Purpose).
+     */
+    fun buildAutofillSemantics(
+        type: ContentType,
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        contentType = type
+    }
+
+    /**
+     * Exposes TalkBack field-level validation error state via `SemanticsProperties.Error`
+     * (WCAG 2.2 SC 3.3.1 Error Identification, Technique ARIA21).
+     */
+    fun buildFieldErrorSemantics(
+        errorMessage: String?,
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        if (!errorMessage.isNullOrBlank()) {
+            error(errorMessage)
         }
     }
 
@@ -441,6 +468,29 @@ class ChatAnnouncementCoalescer(
 }
 
 /**
+ * Attaches Android Autofill [ContentType] semantics to a form input (WCAG 2.2 SC 1.3.5).
+ */
+fun Modifier.linkpointAutofill(
+    type: ContentType,
+): Modifier = semantics(
+    properties = AccessibleControlsDefaults.buildAutofillSemantics(type),
+)
+
+/**
+ * Attaches TalkBack field-level error semantics (`SemanticsProperties.Error`) when [errorMessage]
+ * is non-blank (WCAG 2.2 SC 3.3.1, Technique ARIA21).
+ */
+fun Modifier.linkpointFieldError(
+    errorMessage: String?,
+): Modifier = if (errorMessage.isNullOrBlank()) {
+    this
+} else {
+    semantics(
+        properties = AccessibleControlsDefaults.buildFieldErrorSemantics(errorMessage),
+    )
+}
+
+/**
  * Polite TalkBack live-region modifier (`LiveRegionMode.Polite`) for non-urgent status, filter
  * counts, validation feedback, and progress notices (WCAG 2.2 SC 4.1.3).
  */
@@ -615,6 +665,7 @@ fun ThemedSwitchRow(
     modifier: Modifier = Modifier,
     summary: String? = null,
     enabled: Boolean = true,
+    leadingContent: (@Composable () -> Unit)? = null,
     titleAccessory: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -638,6 +689,7 @@ fun ThemedSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        leadingContent?.invoke()
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

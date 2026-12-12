@@ -13,8 +13,11 @@ import app.linkpoint.core.model.DirPlaceResult
 import app.linkpoint.core.model.EstateCovenantInfo
 import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupNoticeSummary
 import app.linkpoint.core.model.GroupProfile
+import app.linkpoint.core.model.GroupRoleData
+import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.MeanCollisionEntry
@@ -317,6 +320,20 @@ sealed class Incoming {
     data class GroupNoticesListReply(val groupId: UUID, val notices: List<GroupNoticeSummary>) : Incoming()
     data class JoinGroupReply(val groupId: UUID, val success: Boolean) : Incoming()
     data class LeaveGroupReply(val groupId: UUID, val success: Boolean) : Incoming()
+    data class GroupTitlesReply(val groupId: UUID, val requestId: UUID, val titles: List<GroupTitle>) : Incoming()
+    data class GroupMembersReply(
+        val groupId: UUID,
+        val requestId: UUID,
+        val totalMemberCount: Int,
+        val members: List<GroupMember>,
+    ) : Incoming()
+    data class GroupRoleDataReply(
+        val groupId: UUID,
+        val requestId: UUID,
+        val totalRoleCount: Int,
+        val roles: List<GroupRoleData>,
+    ) : Incoming()
+    data class EjectGroupMemberReply(val groupId: UUID, val success: Boolean) : Incoming()
     data class ParcelInfoReply(val info: ParcelDirectoryInfo) : Incoming()
     data class EventInfoReply(val info: EventDirectoryInfo) : Incoming()
     data class ReplyTaskInventory(val taskId: UUID, val serial: Int, val filename: String) : Incoming()
@@ -1959,16 +1976,21 @@ object Messages {
         includeAllSlots: Boolean = false,
     ): Outgoing {
         val list = if (includeAllSlots) {
-            val byType = LinkedHashMap<Int, UUID>()
+            val byType = LinkedHashMap<Int, MutableList<UUID>>()
             for ((itemId, wearableType) in wearables) {
-                byType[wearableType] = itemId
+                byType.getOrPut(wearableType) { ArrayList() }.add(itemId)
             }
-            val standardSlots = WearableType.entries.sortedBy { it.code }.map { type ->
-                (byType[type.code] ?: NULL_UUID) to type.code
+            val standardSlots = WearableType.entries.sortedBy { it.code }.flatMap { type ->
+                val items = byType[type.code]
+                if (items.isNullOrEmpty()) {
+                    listOf(NULL_UUID to type.code)
+                } else {
+                    items.map { it to type.code }
+                }
             }
             val extraSlots = byType.entries
                 .filter { (code, _) -> WearableType.fromCode(code) == null }
-                .map { (code, itemId) -> itemId to code }
+                .flatMap { (code, items) -> items.map { it to code } }
             (standardSlots + extraSlots).take(255)
         } else {
             wearables.take(255)
@@ -2289,8 +2311,125 @@ object Messages {
         true,
     )
 
+    /** Update whether the resident receives group notices and lists this group in their profile (`SetGroupAcceptNotices`, Low 370). */
+    fun setGroupAcceptNotices(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        acceptNotices: Boolean,
+        listInProfile: Boolean,
+    ): Outgoing = Outgoing(
+        Msg.SetGroupAcceptNotices,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .bool(acceptNotices)
+            .bool(listInProfile)
+            .toByteArray(),
+        true,
+    )
+
+    /** Request the list of role titles available to this resident in [groupId] (`GroupTitlesRequest`, Low 375). */
+    fun groupTitlesRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        requestId: UUID = UUID.randomUUID(),
+    ): Outgoing = Outgoing(
+        Msg.GroupTitlesRequest,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .uuid(requestId)
+            .toByteArray(),
+        true,
+    )
+
+    /** Switch the resident's active role title within [groupId] (`GroupTitleUpdate`, Low 377). */
+    fun groupTitleUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        titleRoleId: UUID,
+    ): Outgoing = Outgoing(
+        Msg.GroupTitleUpdate,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .uuid(titleRoleId)
+            .toByteArray(),
+        true,
+    )
+
+    /** Request the member roster of [groupId] (`GroupMembersRequest`, Low 366). */
+    fun groupMembersRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        requestId: UUID = UUID.randomUUID(),
+    ): Outgoing = Outgoing(
+        Msg.GroupMembersRequest,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .uuid(requestId)
+            .toByteArray(),
+        true,
+    )
+
+    /** Request the role definitions of [groupId] (`GroupRoleDataRequest`, Low 371). */
+    fun groupRoleDataRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        requestId: UUID = UUID.randomUUID(),
+    ): Outgoing = Outgoing(
+        Msg.GroupRoleDataRequest,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .uuid(requestId)
+            .toByteArray(),
+        true,
+    )
+
+    /** Invite one or more residents to [groupId] with assigned role IDs (`InviteGroupRequest`, Low 349). */
+    fun inviteGroupRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        invites: List<Pair<UUID, UUID>>,
+    ): Outgoing {
+        require(invites.size in 1..255) { "Invite count must be between 1 and 255" }
+        val w = agentData(agentId, sessionId)
+            .uuid(groupId)
+            .u8(invites.size)
+        invites.forEach { (inviteeId, roleId) ->
+            w.uuid(inviteeId).uuid(roleId)
+        }
+        return Outgoing(Msg.InviteGroupRequest, w.toByteArray(), true)
+    }
+
+    /** Eject one or more members from [groupId] (`EjectGroupMemberRequest`, Low 345). */
+    fun ejectGroupMemberRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        ejecteeIds: List<UUID>,
+    ): Outgoing {
+        require(ejecteeIds.size in 1..255) { "Eject count must be between 1 and 255" }
+        val w = agentData(agentId, sessionId)
+            .uuid(groupId)
+            .u8(ejecteeIds.size)
+        ejecteeIds.forEach { w.uuid(it) }
+        return Outgoing(Msg.EjectGroupMemberRequest, w.toByteArray(), true)
+    }
+
     fun logoutRequest(agentId: UUID, sessionId: UUID) =
         Outgoing(Msg.LogoutRequest, agentData(agentId, sessionId).toByteArray(), true)
+
+    /** Pause simulator world/object updates while backgrounded (`AgentPause`, Low 78). */
+    fun agentPause(agentId: UUID, sessionId: UUID, serialNum: Int) =
+        Outgoing(Msg.AgentPause, agentData(agentId, sessionId).u32(serialNum.toLong() and 0xFFFFFFFFL).toByteArray(), true)
+
+    /** Resume simulator world/object updates when returning to foreground (`AgentResume`, Low 79). */
+    fun agentResume(agentId: UUID, sessionId: UUID, serialNum: Int) =
+        Outgoing(Msg.AgentResume, agentData(agentId, sessionId).u32(serialNum.toLong() and 0xFFFFFFFFL).toByteArray(), true)
 
     fun startPingCheck(pingId: Int, oldestUnacked: Int = 0) =
         Outgoing(Msg.StartPingCheck, WireWriter().u8(pingId and 0xFF).u32(oldestUnacked.toLong() and 0xFFFFFFFFL).toByteArray(), false)
@@ -2763,9 +2902,9 @@ object Messages {
                 val gid = r.uuid()
                 val name = r.str1()
                 val charter = r.str2()
-                r.bool() // ShowInList
+                val showInList = r.bool() // ShowInList
                 val memberTitle = r.str1()
-                r.u64() // PowersMask
+                val powersMask = r.u64() // PowersMask
                 val insigniaId = r.uuid()
                 val founderId = r.uuid()
                 val membershipFee = r.s32()
@@ -2775,7 +2914,7 @@ object Messages {
                 val roleCount = r.s32()
                 r.bool() // AllowPublish
                 r.bool() // MaturePublish
-                if (r.remaining >= 16) r.uuid() // OwnerRole (optional on older OpenSim)
+                val ownerRole = if (r.remaining >= 16) r.uuid() else NULL_UUID // OwnerRole (optional on older OpenSim)
                 Incoming.GroupProfileReply(
                     GroupProfile(
                         groupId = gid,
@@ -2788,6 +2927,9 @@ object Messages {
                         openEnrollment = openEnrollment,
                         memberCount = memberCount,
                         roleCount = roleCount,
+                        showInList = showInList,
+                        powersMask = powersMask,
+                        ownerRole = ownerRole,
                     ),
                 )
             }
@@ -2815,6 +2957,86 @@ object Messages {
             Msg.LeaveGroupReply -> {
                 r.uuid() // AgentID
                 Incoming.LeaveGroupReply(groupId = r.uuid(), success = r.bool())
+            }
+            Msg.GroupTitlesReply -> {
+                r.uuid() // AgentID
+                val gid = r.uuid()
+                val reqId = r.uuid()
+                val n = r.u8()
+                val titles = List(n) {
+                    val title = r.str1()
+                    val roleId = r.uuid()
+                    val selected = r.bool()
+                    GroupTitle(roleId = roleId, title = title, selected = selected)
+                }
+                Incoming.GroupTitlesReply(groupId = gid, requestId = reqId, titles = titles)
+            }
+            Msg.GroupMembersReply -> {
+                r.uuid() // AgentID
+                val gid = r.uuid()
+                val reqId = r.uuid()
+                val totalCount = r.s32().coerceAtLeast(0)
+                val n = r.u8()
+                val members = ArrayList<GroupMember>(n)
+                repeat(n) {
+                    val memberId = r.uuid()
+                    val contribution = r.s32()
+                    val onlineStatus = r.str1()
+                    val agentPowers = r.u64()
+                    val title = r.str1()
+                    val isOwner = r.bool()
+                    if (memberId != NULL_UUID) {
+                        members += GroupMember(
+                            agentId = memberId,
+                            contribution = contribution,
+                            onlineStatus = onlineStatus,
+                            agentPowers = agentPowers,
+                            title = title,
+                            isOwner = isOwner,
+                        )
+                    }
+                }
+                Incoming.GroupMembersReply(
+                    groupId = gid,
+                    requestId = reqId,
+                    totalMemberCount = totalCount,
+                    members = members,
+                )
+            }
+            Msg.GroupRoleDataReply -> {
+                r.uuid() // AgentID
+                val gid = r.uuid()
+                val reqId = r.uuid()
+                val totalCount = r.s32().coerceAtLeast(0)
+                val n = r.u8()
+                val roles = List(n) {
+                    val roleId = r.uuid()
+                    val name = r.str1()
+                    val title = r.str1()
+                    val description = r.str1()
+                    val powers = r.u64()
+                    val memberCount = r.u32().toInt().coerceAtLeast(0)
+                    GroupRoleData(
+                        roleId = roleId,
+                        name = name,
+                        title = title,
+                        description = description,
+                        powers = powers,
+                        memberCount = memberCount,
+                    )
+                }
+                Incoming.GroupRoleDataReply(
+                    groupId = gid,
+                    requestId = reqId,
+                    totalRoleCount = totalCount,
+                    roles = roles,
+                )
+            }
+            Msg.EjectGroupMemberReply -> {
+                r.uuid() // AgentID
+                val gid = r.uuid()
+                val success = r.bool()
+                Incoming.EjectGroupMemberReply(groupId = gid, success = success)
             }
             Msg.ParcelInfoReply -> {
                 r.uuid() // AgentID

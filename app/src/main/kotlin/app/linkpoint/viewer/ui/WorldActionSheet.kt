@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -555,6 +556,15 @@ fun WorldActionSheet(
                     icon = Icons.Filled.Code,
                     onClick = { onOpenBuildStudio(hit, BuildStudioTab.CONTENTS) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_contents"),
+                )
+                ThemedHudChip(
+                    label = "Unpack",
+                    icon = Icons.Filled.Unarchive,
+                    onClick = {
+                        host.unpackRezzedObject(obj, displayName)
+                        statusMsg = "Unpacking contents of $displayName to Inventory…"
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_unpack"),
                 )
                 ThemedHudChip(
                     label = "Take",

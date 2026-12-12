@@ -135,6 +135,7 @@ internal suspend fun executeInventoryFolderFetch(
  * **Outfits & Appearance Editor**:
  * - Tab 0: **Outfits & Worn** (`My Outfits` 1-tap Wear/Add + `Current Outfit` live Detach)
  * - Tab 1: **Appearance Editor** (Body Shape, Skin, Hair, Eyes, and worn Clothing/BoM layers)
+ * - Tab 2: **Body Shape Studio** (Reactive live-preview shape morphs + 3D world overlay)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -153,19 +154,22 @@ fun OutfitsAppearanceScreen(
             labelProvider = { entry ->
                 when (entry.id) {
                     "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
-                    else -> stringResource(R.string.settings_outfits_appearance_body_shape)
+                    "shape" -> stringResource(R.string.settings_outfits_appearance_body_shape)
+                    else -> stringResource(R.string.settings_outfits_appearance_body_shape_studio)
                 }
             },
             testTagProvider = { entry ->
                 when (entry.id) {
                     "outfits" -> "outfits_tab_outfits"
-                    else -> "outfits_tab_shape"
+                    "shape" -> "outfits_tab_shape"
+                    else -> "outfits_tab_shape_studio"
                 }
             },
         )
         when (activeSubView) {
             "outfits" -> OutfitsAndWornTab(host)
-            else -> AppearanceEditorTab(host)
+            "shape" -> AppearanceEditorTab(host)
+            else -> BodyShapeSlidersTab(host)
         }
     }
 }
@@ -209,7 +213,9 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
 
     val wornItems = cofId?.let { inv.items[it] }.orEmpty()
     val wornWearablesList = remember(wornWearables) {
-        wornWearables.values.sortedBy { it.wearableType.code }
+        wornWearables.entries
+            .sortedBy { it.key.code }
+            .flatMap { it.value }
     }
     val wornWearableItemIds = remember(wornWearablesList) {
         wornWearablesList.map { it.itemId }.toSet()
@@ -223,7 +229,8 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 targetId !in wornWearableItemIds &&
                 (item.assetId == null || item.assetId !in wornWearableItemIds) &&
                 effType != InventoryActionLogic.ASSET_CLOTHING &&
-                effType != InventoryActionLogic.ASSET_BODY_PART
+                effType != InventoryActionLogic.ASSET_BODY_PART &&
+                !host.session.isWearableItem(item, inv)
         }
     }
     val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size
@@ -405,6 +412,13 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
         items(wornWearablesList, key = { "worn_wearable_${it.wearableType.code}_${it.itemId}" }) { worn ->
             val label = worn.name.ifBlank { worn.wearableType.label }
             val isRequiredBodyPart = worn.isMandatoryBodyPart
+            val slotLayers = wornWearables[worn.wearableType].orEmpty()
+            val layerIndex = slotLayers.indexOfFirst { it.itemId == worn.itemId }
+            val slotSubtitle = when {
+                isRequiredBodyPart -> "${worn.wearableType.label} · Required body part"
+                slotLayers.size > 1 && layerIndex >= 0 -> "${worn.wearableType.label} · Layer ${layerIndex + 1}"
+                else -> worn.wearableType.label
+            }
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainerLow,
@@ -423,7 +437,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = if (isRequiredBodyPart) "${worn.wearableType.label} · Required body part" else worn.wearableType.label,
+                            text = slotSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
@@ -435,10 +449,10 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         icon = Icons.Filled.RemoveCircleOutline,
                         enabled = !isRequiredBodyPart,
                         onClick = {
-                            val ok = host.session.takeOffWearable(worn.wearableType)
+                            val ok = host.session.takeOffWearableItem(worn.itemId)
                             status = if (ok) "Took off $label" else "Cannot remove ${worn.wearableType.label}"
                         },
-                        modifier = Modifier.testTag("worn_takeoff_${worn.wearableType.name.lowercase()}"),
+                        modifier = Modifier.testTag("worn_takeoff_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                     )
                 }
             }
@@ -562,6 +576,20 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
 }
 
 @Composable
+private fun BodyShapeSlidersTab(host: ViewerHost) {
+    BodyShapeStudioContent(
+        host = host,
+        onOpenLivePreview = {
+            host.requestAppNavigation(
+                tab = "WORLD",
+                worldTool = "BODY_SHAPE",
+                zenMode = false,
+            )
+        },
+    )
+}
+
+@Composable
 private fun AppearanceEditorTab(host: ViewerHost) {
     val selfId = host.session.selfId
     val appearanceVersion by host.session.scene.avatarAppearanceVersion.collectAsState()
@@ -579,9 +607,12 @@ private fun AppearanceEditorTab(host: ViewerHost) {
         listOf(WearableType.SHAPE, WearableType.SKIN, WearableType.HAIR, WearableType.EYES)
     }
     val availableSlots = remember(wornWearables) {
-        val wornClothing = wornWearables.keys
-            .filter { !it.isBodyPart }
+        val wornClothing = wornWearables.entries
+            .asSequence()
+            .filter { (slot, layers) -> !slot.isBodyPart && layers.isNotEmpty() }
+            .map { it.key }
             .sortedBy { it.code }
+            .toList()
         baseSlots + wornClothing
     }
 
@@ -644,7 +675,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
         }
     }
 
-    val wornEntry = wornWearables[selectedSlot]
+    val wornEntry = wornWearables[selectedSlot]?.lastOrNull()
     val wornAssetId = wornEntry?.assetId
 
     LaunchedEffect(selectedSlot, wornAssetId) {

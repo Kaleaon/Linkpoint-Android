@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
@@ -208,9 +209,10 @@ fun AreaSearchPanel(
             )
         }
 
+        // Resolving object names status while region name replies arrive
         if (resolvingCount > 0) {
             Text(
-                text = "Resolving $resolvingCount object names…",
+                text = pluralStringResource(R.plurals.shell_area_search_resolving_names, resolvingCount, resolvingCount),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.linkpointPoliteStatus(),

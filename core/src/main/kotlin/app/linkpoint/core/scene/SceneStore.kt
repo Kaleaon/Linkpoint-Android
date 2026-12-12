@@ -3,9 +3,12 @@ package app.linkpoint.core.scene
 import app.linkpoint.core.net.Received
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.exp
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 /**
@@ -302,7 +305,7 @@ class SceneStore(
         overrides.clear()
         pendingMedia.clear()
         avatarStates.clear()
-        _avatarAppearanceVersion.update { it + 1L }
+        _appearanceRevision.update { it + 1L }
         structuralVersion++
         version++
     }
@@ -325,10 +328,20 @@ class SceneStore(
      * can arrive before or after the avatar's `ObjectUpdate`.
      */
     private val avatarStates = ConcurrentHashMap<java.util.UUID, AvatarAppearanceState>()
-    private val _avatarAppearanceVersion = MutableStateFlow(0L)
+    private val _appearanceRevision = MutableStateFlow(0L)
 
-    /** Monotonic counter bumped whenever any avatar's appearance or hover height changes. */
-    val avatarAppearanceVersion: StateFlow<Long> = _avatarAppearanceVersion.asStateFlow()
+    /**
+     * Monotonic revision counter incremented non-blockingly whenever any avatar's appearance,
+     * hover height, or animation state changes in [avatarStates].
+     */
+    val appearanceRevision: StateFlow<Long> = _appearanceRevision.asStateFlow()
+
+    /** Alias of [appearanceRevision] for callers observing avatar appearance/hover updates. */
+    val avatarAppearanceVersion: StateFlow<Long> = appearanceRevision
+
+    /** Observe the latest [AvatarAppearanceState] for [avatarId], emitting on arrival, rebake, or removal. */
+    fun observeAvatarAppearance(avatarId: java.util.UUID): Flow<AvatarAppearanceState?> =
+        appearanceRevision.map { avatarStates[avatarId] }.distinctUntilChanged()
 
     /** The latest appearance and animation state for [avatarId], or null when none has arrived. */
     fun avatarAppearance(avatarId: java.util.UUID?): AvatarAppearanceState? =
@@ -377,7 +390,7 @@ class SceneStore(
             )
         }
         if (applied) {
-            _avatarAppearanceVersion.update { it + 1L }
+            _appearanceRevision.update { it + 1L }
             structuralVersion++
             version++
         }
@@ -391,18 +404,22 @@ class SceneStore(
      */
     fun setAvatarHoverHeight(avatarId: java.util.UUID, hoverZMeters: Float) {
         val clamped = hoverZMeters.coerceIn(-0.5f, 0.5f)
+        var changed = false
         avatarStates.compute(avatarId) { _, prev ->
             val current = prev ?: AvatarAppearanceState(avatarId)
-            if (kotlin.math.abs(current.hoverHeight.z - clamped) < 1e-4f) {
+            if (prev != null && kotlin.math.abs(current.hoverHeight.z - clamped) < 1e-4f) {
                 current
             } else {
+                changed = true
                 current.copy(
                     hoverHeight = Vec3(current.hoverHeight.x, current.hoverHeight.y, clamped),
                     revision = current.revision + 1L,
                 )
             }
         }
-        _avatarAppearanceVersion.update { it + 1L }
+        if (changed) {
+            _appearanceRevision.update { it + 1L }
+        }
         structuralVersion++
         version++
     }
@@ -422,6 +439,7 @@ class SceneStore(
             }
         }
         if (changed) {
+            _appearanceRevision.update { it + 1L }
             structuralVersion++
             version++
         }
@@ -494,6 +512,7 @@ class SceneStore(
         val now = clockNanos()
         val need = ArrayList<Long>()
         var structuralChanged = false
+        var appearanceChanged = false
         for (c in ObjectDecoder.decode(rx.id, rx.body)) {
             when (c) {
                 is ObjectChange.Full -> {
@@ -524,6 +543,7 @@ class SceneStore(
                             )
                             (prevState ?: AvatarAppearanceState(id)).copy(textures = merged, revision = (prevState?.revision ?: 0L) + 1L)
                         }
+                        appearanceChanged = true
                     }
                     // A cap response that arrived before the object did: apply it
                     // only when its version matches the one the Full update carries.
@@ -561,6 +581,7 @@ class SceneStore(
                                 )
                                 (prev ?: AvatarAppearanceState(id)).copy(textures = merged, revision = (prev?.revision ?: 0L) + 1L)
                             }
+                            appearanceChanged = true
                         }
                         updated
                     }
@@ -584,13 +605,16 @@ class SceneStore(
                         dirtyWaterLocalIds.remove(removed.localId)
                         removed.fullId?.let { killedFullIds.add(it) }
                         if (removed.isAvatar && removed.fullId != null) {
-                            avatarStates.remove(removed.fullId)
+                            if (avatarStates.remove(removed.fullId) != null) {
+                                appearanceChanged = true
+                            }
                         }
                     }
                 }
                 is ObjectChange.NeedsFull -> need.addAll(c.localIds.filter { !objects.containsKey(it) })
             }
         }
+        if (appearanceChanged) _appearanceRevision.update { it + 1L }
         if (structuralChanged) structuralVersion++
         version++
         return need
