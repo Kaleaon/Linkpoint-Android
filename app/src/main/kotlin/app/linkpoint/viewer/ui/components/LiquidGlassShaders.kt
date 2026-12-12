@@ -451,6 +451,7 @@ fun Modifier.bevel3DFrame(
 /**
  * Authentic 45-degree chamfered corner [GenericShape] used by Stargate Command panels and chips.
  */
+@Suppress("ktlint:standard:function-naming")
 fun ChamferedCornerShape(cut: Dp = 8.dp): GenericShape = GenericShape { size, _ ->
     val c = minOf(size.width, size.height) * 0.25f
     val cutPx = (cut.value * 2.5f).coerceAtMost(c)
@@ -495,8 +496,9 @@ fun Modifier.pipBoyCornerBrackets(
 
 /**
  * Serene PlayStation PSP XMB undulating silk wave ribbon backdrop.
- * Gently animates when [animate] is true (respecting [LocalGlassEffectsEnabled]) and draws
- * a static luminous ribbon curve when animations are paused.
+ * Gently animates when [animate] is true (respecting [LocalGlassEffectsEnabled] and
+ * [rememberReducedMotionEnabled]) and draws a static luminous ribbon curve when animations
+ * are paused or reduced motion is active.
  */
 @Composable
 fun XmbSilkWaveBackdrop(
@@ -504,7 +506,13 @@ fun XmbSilkWaveBackdrop(
     animate: Boolean = LocalGlassEffectsEnabled.current,
 ) {
     val cs = MaterialTheme.colorScheme
-    val phase = if (animate) {
+    val reducedMotion = rememberReducedMotionEnabled()
+    val shouldAnimate =
+        AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+            requested = animate,
+            reducedMotion = reducedMotion,
+        )
+    val phase = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "xmb_wave")
         val anim by transition.animateFloat(
             initialValue = 0f,
@@ -588,7 +596,8 @@ fun XmbSilkWaveBackdrop(
 /**
  * Iconic Winamp 8-band segmented LED spectrum equalizer bar readout.
  * Uses theme semantic `ok` (bottom), `warn` (mid), and `error` (peak) colors so it stays
- * 100% palette-orthogonal and contrast-safe.
+ * 100% palette-orthogonal and contrast-safe. Respects [rememberReducedMotionEnabled] by
+ * freezing on its static bar pattern when reduced motion is active.
  */
 @Composable
 fun WinampEqVisualizer(
@@ -598,7 +607,13 @@ fun WinampEqVisualizer(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val tick = if (active) {
+    val reducedMotion = rememberReducedMotionEnabled()
+    val shouldAnimate =
+        AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+            requested = active,
+            reducedMotion = reducedMotion,
+        )
+    val tick = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "winamp_eq")
         val anim by transition.animateFloat(
             initialValue = 0f,

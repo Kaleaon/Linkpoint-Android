@@ -1,6 +1,9 @@
 <resources>
     <string name="render_fallback_gles_too_low">This device reports OpenGL ES %1$d.%2$d, while Filament requires OpenGL ES 3.0+. Linkpoint automatically switched to the OpenGL ES engine.</string>
     <string name="render_fallback_filament_init_failed">Filament could not initialize on this GPU (%1$s). Linkpoint automatically switched to the OpenGL ES engine.</string>
+    <string name="render_fallback_vulkan_unsupported">This device reports Vulkan %1$d.%2$d, while Linkpoint requires Vulkan 1.1+. Filament automatically switched to OpenGL ES.</string>
+    <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ hardware support is unavailable on this device. Filament automatically switched to OpenGL ES.</string>
+    <string name="render_fallback_vulkan_init_failed">Filament Vulkan could not initialize on this GPU (%1$s). Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_running_gles">Running on OpenGL ES (%1$s).</string>
     <string name="world_area_search_search_nearby_objects_avatars">Search nearby objects &amp; avatars</string>
     <string name="world_area_search_search_name_hover_text_owner">Search name, hover text, owner, UUID…</string>
@@ -209,6 +212,11 @@
     <string name="world_map_teleport_home">Teleport Home</string>
     <string name="world_map_set_home">Set Home</string>
     <string name="world_map_bookmark">Bookmark</string>
+    <string name="world_map_friend_locating">Locating %1$s on map…</string>
+    <string name="world_map_friend_unavailable">%1$s is offline or has not shared map location.</string>
+    <string name="world_map_friend_teleport">Teleport to %1$s</string>
+    <string name="world_map_friend_refresh">Refresh</string>
+    <string name="world_map_friend_dismiss">Dismiss</string>
     <string name="world_phototools_force_sky_aurora_preview">Force Sky Aurora Preview</string>
     <string name="world_phototools_tone">Tone: %1$s</string>
     <string name="world_phototools_gles_notice">OpenGL ES active · Dynamic resolution, Sky IBL, and spot projectors require Filament PBR</string>
@@ -279,6 +287,27 @@
     <string name="world_world_ao_add_to_client_side_ao">Add to Client-Side AO</string>
     <string name="world_world_ao_choose_which_locomotion_slot_this">Choose which locomotion slot this animation overrides:</string>
     <string name="world_world_ao_add_to">Add to %1$s</string>
+    <string name="world_world_ao_import_notecard">Import Notecard</string>
+    <string name="world_world_ao_import_zhao_title">Import ZHAO-II Notecard</string>
+    <string name="world_world_ao_filter_notecards">Filter notecards</string>
+    <string name="world_world_ao_loading_notecards_folder">Loading Notecards folder…</string>
+    <string name="world_world_ao_importing_notecard">Importing ZHAO-II notecard…</string>
+    <string name="world_world_ao_no_loaded_notecards_found">No loaded notecards found. Browse your AO folder in Inventory or load the Notecards folder now.</string>
+    <string name="world_world_ao_load_notecards_folder">Load Notecards Folder</string>
+    <string name="world_world_ao_import_failed">Could not import notecard: %1$s</string>
+    <string name="world_world_ao_import_result_title">AO Notecard Import</string>
+    <string name="world_world_ao_import_summary">Imported %1$s across %2$s into \"%3$s\".</string>
+    <string name="world_world_ao_import_none_matched">No animations from \"%1$s\" were matched in loaded inventory.</string>
+    <string name="world_world_ao_import_missing_heading">Unresolved animations (%1$d):</string>
+    <string name="world_world_ao_import_missing_hint">Open the folder containing these animations in Inventory and import again to include them.</string>
+    <plurals name="world_world_ao_animation_count">
+        <item quantity="one">%1$d animation</item>
+        <item quantity="other">%1$d animations</item>
+    </plurals>
+    <plurals name="world_world_ao_slot_count">
+        <item quantity="one">%1$d slot</item>
+        <item quantity="other">%1$d slots</item>
+    </plurals>
     <string name="world_world_chat_bar_local_chat">Local Chat</string>
     <string name="world_world_chat_bar_full_chat">Full Chat</string>
     <string name="world_world_chat_bar_no_nearby_chat_yet">No nearby chat yet.</string>
@@ -361,6 +390,15 @@
     <string name="world_cam_section_adjust">Zoom &amp; Pitch</string>
     <string name="world_cam_section_hover">Hover Height</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick Placement</string>
+    <string name="world_quick_prefs_joystick_horizontal_section">Joystick Horizontal</string>
+    <string name="world_joystick_mode_turn">Turn</string>
+    <string name="world_joystick_mode_strafe">Strafe</string>
+    <string name="world_always_run_on_cd">Always Run enabled. Tap to walk</string>
+    <string name="world_always_run_off_cd">Always Run disabled. Tap to run</string>
+    <string name="world_always_run_state_on">On</string>
+    <string name="world_always_run_state_off">Off</string>
+    <string name="world_joystick_mode_turn_cd">Joystick horizontal mode: Turn. Tap to switch to Strafe</string>
+    <string name="world_joystick_mode_strafe_cd">Joystick horizontal mode: Strafe. Tap to switch to Turn</string>
     <string name="world_movement_reveal_cd">Show movement pad</string>
     <string name="world_movement_hide_cd">Hide movement pad</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; environment edits locked by RLVa (@setenv=n)</string>
@@ -383,6 +421,18 @@
     <string name="world_shared_media_action_focus">Focus</string>
     <string name="world_shared_media_action_open_external">Open External</string>
     <string name="world_shared_media_details_heading">Object &amp; Media Details</string>
+    <string name="world_shared_media_scrubber_cd">Media playback position</string>
+    <string name="world_shared_media_scrubber_state">%1$s of %2$s</string>
+    <string name="world_map_canvas_cd">World map</string>
+    <string name="world_map_canvas_state">%1$s · %2$d%% zoom</string>
+    <string name="world_map_action_pan_north">Pan north</string>
+    <string name="world_map_action_pan_south">Pan south</string>
+    <string name="world_map_action_pan_east">Pan east</string>
+    <string name="world_map_action_pan_west">Pan west</string>
+    <string name="world_map_action_zoom_in">Zoom in</string>
+    <string name="world_map_action_zoom_out">Zoom out</string>
+    <string name="world_map_action_recenter">Recenter map</string>
+    <string name="world_snapshot_dismiss_cd">Dismiss snapshot preview</string>
     <string name="world_map_mini_title">Mini Map · %1$s</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <plurals name="world_map_mini_status">
