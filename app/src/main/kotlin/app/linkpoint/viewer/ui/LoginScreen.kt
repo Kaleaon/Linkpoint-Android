@@ -150,8 +150,7 @@ internal object LoginMfaUiLogic {
 internal object LoginRecoveryUiLogic {
     private val RESET_PASSWORD_FAILURE_CODES = setOf("bad_credentials", "login_failed")
 
-    fun sanitizedUrl(raw: String): String? =
-        LoginClient.sanitizeOptionalHttpUrl(raw).takeIf { it.isNotEmpty() }
+    fun sanitizedUrl(raw: String): String? = LoginClient.sanitizeOptionalHttpUrl(raw).takeIf { it.isNotEmpty() }
 
     fun registerUrl(grid: Grid): String? = sanitizedUrl(grid.registerUrl)
 
@@ -159,13 +158,11 @@ internal object LoginRecoveryUiLogic {
 
     fun helpUrl(grid: Grid): String? = sanitizedUrl(grid.helpUrl)
 
-    fun shouldShowResetPassword(ui: LoginUi, grid: Grid): Boolean =
-        ui is LoginUi.Failed &&
-            ui.code in RESET_PASSWORD_FAILURE_CODES &&
-            passwordUrl(grid) != null
+    fun shouldShowResetPassword(ui: LoginUi, grid: Grid): Boolean = ui is LoginUi.Failed &&
+        ui.code in RESET_PASSWORD_FAILURE_CODES &&
+        passwordUrl(grid) != null
 
-    fun shouldShowHelpInError(ui: LoginUi, grid: Grid): Boolean =
-        ui is LoginUi.Failed && helpUrl(grid) != null
+    fun shouldShowHelpInError(ui: LoginUi, grid: Grid): Boolean = ui is LoginUi.Failed && helpUrl(grid) != null
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -1251,6 +1248,7 @@ fun LoginScreen(host: ViewerHost) {
                         }
                     }
                 }
+
                 else -> Unit
             }
             if (working) {

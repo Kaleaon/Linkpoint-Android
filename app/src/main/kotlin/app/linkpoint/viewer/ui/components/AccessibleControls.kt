@@ -100,26 +100,19 @@ object AccessibleControlsDefaults {
     val MIN_CONTROL_ROW_HEIGHT: Dp = 48.dp
     const val CHAT_ANNOUNCE_THROTTLE_MS: Long = 1_500L
 
-    fun formatPercent(normalizedValue: Float): String =
-        "${(normalizedValue * 100f).roundToInt()}%"
+    fun formatPercent(normalizedValue: Float): String = "${(normalizedValue * 100f).roundToInt()}%"
 
-    fun formatDegrees(degrees: Float): String =
-        "${degrees.roundToInt()}°"
+    fun formatDegrees(degrees: Float): String = "${degrees.roundToInt()}°"
 
-    fun formatMegabytes(megabytes: Float): String =
-        "${megabytes.roundToInt()} MB"
+    fun formatMegabytes(megabytes: Float): String = "${megabytes.roundToInt()} MB"
 
-    fun formatMillimeters(millimeters: Float): String =
-        String.format(Locale.US, "%.1f mm", millimeters)
+    fun formatMillimeters(millimeters: Float): String = String.format(Locale.US, "%.1f mm", millimeters)
 
-    fun formatMeters(meters: Float): String =
-        String.format(Locale.US, "%.1f m", meters)
+    fun formatMeters(meters: Float): String = String.format(Locale.US, "%.1f m", meters)
 
-    fun formatMultiplier(multiplier: Float): String =
-        String.format(Locale.US, "%.2fx", multiplier)
+    fun formatMultiplier(multiplier: Float): String = String.format(Locale.US, "%.2fx", multiplier)
 
-    fun formatInteger(value: Float): String =
-        "${value.roundToInt()}"
+    fun formatInteger(value: Float): String = "${value.roundToInt()}"
 
     fun formatSliderValue(value: Float, unit: SliderValueUnit): String = when (unit) {
         SliderValueUnit.PERCENT -> formatPercent(value)
@@ -200,12 +193,14 @@ object AccessibleControlsDefaults {
 
         return when {
             milestoneIndex < activeIndex -> "Completed"
+
             milestoneIndex == activeIndex -> when {
                 isFailed -> "Failed"
                 nextThreshold != null && clamped >= nextThreshold -> "Completed"
                 clamped >= threshold || milestoneIndex == 0 -> "In progress"
                 else -> "Pending"
             }
+
             else -> "Pending"
         }
     }
@@ -266,13 +261,11 @@ object AccessibleControlsDefaults {
      * Non-color authorship prefix (`"You"` vs `"Incoming"`) so sender identity is never conveyed
      * by color alone (WCAG 1.4.1 / 1.3.1).
      */
-    fun chatAuthorshipPrefix(entry: ChatEntry): String =
-        if (entry.outgoing) "You" else "Incoming"
+    fun chatAuthorshipPrefix(entry: ChatEntry): String = if (entry.outgoing) "You" else "Incoming"
 
     const val MASTER_AUDIO_MUTE_LABEL: String = "Mute all audio"
 
-    fun masterAudioMuteStateDescription(muted: Boolean): String =
-        if (muted) "Muted" else "Unmuted"
+    fun masterAudioMuteStateDescription(muted: Boolean): String = if (muted) "Muted" else "Unmuted"
 
     fun buildMasterAudioMuteSemantics(muted: Boolean): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = MASTER_AUDIO_MUTE_LABEL
@@ -498,8 +491,7 @@ internal class WorldTextInputFocusHandle(
         private val lock = Any()
         private val activeCounts = WeakHashMap<WorldInputController, Int>()
 
-        internal fun activeFocusCount(worldInput: WorldInputController): Int =
-            synchronized(lock) { activeCounts[worldInput] ?: 0 }
+        internal fun activeFocusCount(worldInput: WorldInputController): Int = synchronized(lock) { activeCounts[worldInput] ?: 0 }
 
         private fun acquire(worldInput: WorldInputController) {
             synchronized(lock) {

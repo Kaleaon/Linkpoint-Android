@@ -688,6 +688,7 @@ class WorldRenderer(
         private set
     private val wornHudTracker = SharedWornHudTracker(session.scene, session::knownName)
     private val hudRenderer = HudRenderer(engine, session, meshes, sculpts, this)
+
     @Volatile private var activeHudGrab: HudPickHit? = null
 
     override fun hudTransformFor(id: Long): HudLayoutTransform = multiHudState.transformFor(id)
