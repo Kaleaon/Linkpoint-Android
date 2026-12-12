@@ -1,9 +1,16 @@
 package app.linkpoint.core.voice
 
 import app.linkpoint.core.FakeHttp
+import app.linkpoint.core.FakeSim
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +23,8 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** The voice session state machine against a fake engine and fake caps — no network, no sockets. */
 class VoiceSessionTest {
@@ -54,9 +63,14 @@ class VoiceSessionTest {
 
         @Volatile var closed = false
         var restartIceCount = 0
+        var createOfferIceRestartCount = 0
+        val offerIceRestartFlags = CopyOnWriteArrayList<Boolean>()
 
         /** Hook fired inside createOffer, to gather ICE before the answer exists. */
         var duringOffer: (() -> Unit)? = null
+
+        /** Optional suspending hook inside createOffer for concurrency/failure testing. */
+        var suspendOfferHook: (suspend (Boolean) -> String)? = null
 
         override fun createDataChannel(label: String): VoiceDataChannel {
             calls += "createDataChannel:$label"
@@ -66,10 +80,13 @@ class VoiceSessionTest {
             calls += "addMicrophoneTrack"
             return micCaptureAttached
         }
-        override suspend fun createOffer(): String {
-            calls += "createOffer"
+        override suspend fun createOffer(iceRestart: Boolean): String {
+            calls += if (iceRestart) "createOffer:iceRestart" else "createOffer"
+            offerIceRestartFlags += iceRestart
+            if (iceRestart) createOfferIceRestartCount++
             duringOffer?.invoke()
-            return OFFER_SDP
+            suspendOfferHook?.let { return it(iceRestart) }
+            return if (iceRestart) RESTART_OFFER_SDP else OFFER_SDP
         }
         override suspend fun setLocalDescription(sdp: String) {
             calls += "setLocalDescription"
@@ -139,14 +156,30 @@ class VoiceSessionTest {
         "ice_servers" to listOf(mapOf("urls" to listOf("stun:server.example:3478"))),
     )
 
+    private val reofferAnswerReply = mapOf(
+        "jsep" to mapOf("type" to "answer", "sdp" to REOFFER_ANSWER_SDP),
+    )
+
     private fun ok(map: Map<String, Any?>) = HttpResponse(200, Llsd.toXml(map).toByteArray())
 
-    private fun http(parcel: Map<String, Any?> = parcelReply, provisionStatus: Int = 200) = FakeHttp { url, body ->
+    private fun http(
+        parcel: Map<String, Any?> = parcelReply,
+        provisionStatus: Int = 200,
+        reofferStatus: Int = 200,
+        reofferBody: Map<String, Any?>? = reofferAnswerReply,
+    ) = FakeHttp { url, body ->
         when {
             url == "https://sim/parcelvoice" -> ok(parcel)
+
             url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+
             url == "https://sim/provision" -> if (provisionStatus == 200) ok(answerReply) else HttpResponse(provisionStatus, ByteArray(0))
+
+            url == "https://sim/signaling" && body.contains("<key>jsep</key>") ->
+                if (reofferStatus == 200 && reofferBody != null) ok(reofferBody) else HttpResponse(reofferStatus, ByteArray(0))
+
             url == "https://sim/signaling" -> ok(emptyMap())
+
             else -> HttpResponse(404, ByteArray(0))
         }
     }
@@ -1214,9 +1247,24 @@ class VoiceSessionTest {
             bodies(http, "https://sim/signaling").firstOrNull { it["candidate"].asLlsdMap()?.get("completed") == true }
         }
 
-        // Network handover triggers restartIce() and allows post-handover candidates to trickle.
+        // Network handover triggers ICE-restart offer/answer renegotiation and allows post-handover candidates to trickle.
         controller.onNetworkHandover()
-        assertEquals(1, peer.restartIceCount)
+        eventually {
+            if (peer.restartIceCount == 1 && peer.createOfferIceRestartCount == 1 &&
+                peer.remoteSdp?.replace("\r\n", "\n") == REOFFER_ANSWER_SDP.replace("\r\n", "\n")
+            ) {
+                Unit
+            } else {
+                null
+            }
+        }
+        val reofferPost = bodies(http, "https://sim/signaling").first { it.containsKey("jsep") }
+        assertEquals("vs-123", reofferPost["viewer_session"])
+        assertEquals("webrtc", reofferPost["voice_server_type"])
+        val reofferSdp = reofferPost["jsep"].asLlsdMap()!!["sdp"] as String
+        assertTrue("ICE-restart offer must be Opus-munged", reofferSdp.contains("a=rtpmap:111 opus/48000/2"))
+        assertTrue("ICE-restart offer must include SL stereo fmtp", reofferSdp.contains("stereo=1"))
+
         peer.iceCandidate("candidate:post-handover")
         eventually {
             bodies(http, "https://sim/signaling").firstOrNull { body ->
@@ -1228,6 +1276,434 @@ class VoiceSessionTest {
         assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
         controller.leave()
         sc.cancel()
+    }
+
+    @Test fun onNetworkHandoverStartsGraceTimerAndBoundsTrickleWithoutGatheringComplete() = runBlocking {
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
+        val s = VoiceChannelSession(
+            signaling = VoiceSignaling(http),
+            caps = { caps },
+            engine = engine,
+            parentScope = sc,
+            gridKey = { "agni" },
+            trickleFlushIntervalMs = 20,
+            spatialIntervalMs = 20,
+            iceDisconnectGraceMs = 300,
+            iceGatheringTimeoutMs = 90,
+        )
+        val seenEvents = CopyOnWriteArrayList<VoiceEvent>()
+        val collector = launch { s.events.collect { seenEvents += it } }
+        yield()
+
+        s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val peer = engine.peers.single()
+        peer.iceComplete()
+        eventually {
+            bodies(http, "https://sim/signaling").firstOrNull { it["candidate"].asLlsdMap()?.get("completed") == true }
+        }
+
+        // Trigger handover without ever calling peer.iceComplete() or peer.iceConnected().
+        s.onNetworkHandover()
+        eventually {
+            if (peer.createOfferIceRestartCount == 1 &&
+                peer.remoteSdp?.replace("\r\n", "\n") == REOFFER_ANSWER_SDP.replace("\r\n", "\n")
+            ) {
+                Unit
+            } else {
+                null
+            }
+        }
+        peer.iceCandidate("candidate:timeout-bound")
+
+        // Trickle loop must flush the candidate and emit a second completion sentinel when iceGatheringTimeoutMs elapses.
+        eventually {
+            val completedCount = bodies(http, "https://sim/signaling").count {
+                it["candidate"].asLlsdMap()?.get("completed") == true
+            }
+            if (completedCount >= 2) Unit else null
+        }
+
+        // Because ICE never reconnected before iceDisconnectGraceMs, the grace timer escalates to FAILED.
+        eventually { if (s.state.value == VoiceSessionState.FAILED) Unit else null }
+        eventually { seenEvents.firstOrNull { it == VoiceEvent.IceConnectionFailed } }
+        assertTrue(peer.closed)
+        collector.cancel()
+        sc.cancel()
+    }
+
+    @Test fun concurrentNetworkHandoversSerializeRenegotiationWithoutOverlap() = runBlocking {
+        val http = http()
+        val engine = FakeEngine()
+        val inFlightOffers = AtomicInteger(0)
+        val overlapDetected = AtomicBoolean(false)
+        val firstOfferEntered = CompletableDeferred<Unit>()
+        val releaseFirstOffer = CompletableDeferred<Unit>()
+        engine.configure = { peer ->
+            peer.suspendOfferHook = { iceRestart ->
+                if (iceRestart) {
+                    if (inFlightOffers.incrementAndGet() > 1) {
+                        overlapDetected.set(true)
+                    }
+                    try {
+                        if (!firstOfferEntered.isCompleted) {
+                            firstOfferEntered.complete(Unit)
+                            releaseFirstOffer.await()
+                        }
+                        RESTART_OFFER_SDP
+                    } finally {
+                        inFlightOffers.decrementAndGet()
+                    }
+                } else {
+                    OFFER_SDP
+                }
+            }
+        }
+        val sc = scope()
+        val s = session(http, engine, sc)
+        s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val peer = engine.peers.single()
+
+        // Fire first handover and wait until it is actively inside createOffer(iceRestart = true).
+        s.onNetworkHandover()
+        firstOfferEntered.await()
+
+        // Fire multiple concurrent handovers while the first renegotiation is in flight.
+        s.onNetworkHandover()
+        s.onNetworkHandover()
+        s.onNetworkHandover()
+        delay(50)
+        assertFalse("Concurrent handovers must never overlap createOffer", overlapDetected.get())
+
+        // Release the first offer; the coalesced second renegotiation runs sequentially after it.
+        releaseFirstOffer.complete(Unit)
+        eventually { if (peer.createOfferIceRestartCount == 2) Unit else null }
+        assertFalse("Serialized renegotiations must never overlap", overlapDetected.get())
+        assertEquals(VoiceSessionState.CONNECTED, s.state.value)
+        s.leave()
+        sc.cancel()
+    }
+
+    @Test fun rejectedReofferEscalatesToIceConnectionFailedAndReprovisionsWithCachedIceServers() = runBlocking {
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seed" -> ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+                url == "https://sim/parcelvoice" -> ok(parcelReply)
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+                url == "https://sim/provision" -> ok(turnAnswerReply)
+                url == "https://sim/signaling" && body.contains("<key>jsep</key>") -> HttpResponse(500, ByteArray(0))
+                url == "https://sim/signaling" -> ok(emptyMap())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val engine = FakeEngine()
+        val controller = VoiceController(
+            http = http,
+            scope = sc,
+            capabilities = { caps },
+            iceDisconnectGraceMs = 1_000,
+            iceRetryBaseBackoffMs = 20,
+        ).apply {
+            this.engine = engine
+            gridKey = "agni"
+        }
+        val seenEvents = CopyOnWriteArrayList<VoiceEvent>()
+        val collector = launch { controller.events.collect { seenEvents += it } }
+        yield()
+
+        controller.onRegionEntered("https://sim/seed")
+        controller.joinLocal()
+        val firstPeer = engine.peers.single()
+        val remotePeerId = UUID(91, 92)
+        controller.setMicrophoneMuted(true)
+        controller.setPeerVolume(remotePeerId, 0.75f)
+        assertTrue(controller.microphoneMuted.value)
+
+        // Handover re-offer returns HTTP 500 -> immediate IceConnectionFailed -> automatic re-provision with cached TURN.
+        controller.onNetworkHandover()
+        eventually { seenEvents.firstOrNull { it == VoiceEvent.IceConnectionFailed } }
+        eventually { if (engine.peers.size == 2 && controller.state.value == VoiceSessionState.CONNECTED) Unit else null }
+        assertTrue(firstPeer.closed)
+        assertEquals("turn:relay.secondlife.io:3478?transport=udp", engine.lastIceServers!!.single().urls.single())
+
+        // Mute state and per-peer volume override survive fallback re-provision.
+        val secondPeer = engine.peers[1]
+        assertTrue(controller.microphoneMuted.value)
+        assertEquals(false, secondPeer.micEnabled)
+        assertEquals(0.75f, controller.peerVolumes.value[remotePeerId]!!, 0.001f)
+        secondPeer.channel.open()
+        secondPeer.channel.incoming("{\"$remotePeerId\":{\"j\":{\"p\":true}}}")
+        eventually { secondPeer.channel.sent.firstOrNull { it == SlData.gainFrame(remotePeerId, 0.75f, initialJoin = true) } }
+
+        collector.cancel()
+        controller.leave()
+        sc.cancel()
+    }
+
+    @Test fun handoverGraceTimerExpiryReprovisionsWithCachedIceServers() = runBlocking {
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seed" -> ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+                url == "https://sim/parcelvoice" -> ok(parcelReply)
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+                url == "https://sim/provision" -> ok(turnAnswerReply)
+                url == "https://sim/signaling" && body.contains("<key>jsep</key>") -> ok(reofferAnswerReply)
+                url == "https://sim/signaling" -> ok(emptyMap())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val engine = FakeEngine()
+        val controller = VoiceController(
+            http = http,
+            scope = sc,
+            capabilities = { caps },
+            iceDisconnectGraceMs = 100,
+            iceRetryBaseBackoffMs = 20,
+        ).apply {
+            this.engine = engine
+            gridKey = "agni"
+        }
+        val seenEvents = CopyOnWriteArrayList<VoiceEvent>()
+        val collector = launch { controller.events.collect { seenEvents += it } }
+        yield()
+
+        controller.onRegionEntered("https://sim/seed")
+        controller.joinLocal()
+        val firstPeer = engine.peers.single()
+
+        // Handover succeeds on signaling, but ICE never reconnects before the 100 ms grace window expires.
+        controller.onNetworkHandover()
+        eventually { seenEvents.firstOrNull { it == VoiceEvent.IceConnectionFailed } }
+        eventually { if (engine.peers.size == 2 && controller.state.value == VoiceSessionState.CONNECTED) Unit else null }
+        assertTrue(firstPeer.closed)
+        assertEquals("turn:relay.secondlife.io:3478?transport=udp", engine.lastIceServers!!.single().urls.single())
+
+        collector.cancel()
+        controller.leave()
+        sc.cancel()
+    }
+
+    @Test fun resetForGridSwitchPreservesIntentOnSameGridAndClearsOnDifferentGrid() = runBlocking {
+        val currentParcel = parcelReplyFor(15, "sip:region-parcel15")
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seed" -> ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+                url == "https://sim/parcelvoice" -> ok(currentParcel)
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+                url == "https://sim/provision" -> ok(answerReply)
+                url == "https://sim/signaling" -> ok(emptyMap())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val engine = FakeEngine()
+        val controller = VoiceController(http, sc, capabilities = { caps }).apply {
+            this.engine = engine
+            gridKey = "agni"
+        }
+
+        // 1. Spatial voice intent survives involuntary disconnect + same-grid resetForGridSwitch("agni").
+        controller.onRegionEntered("https://sim/seed")
+        controller.joinLocal()
+        assertEquals(1, engine.peers.size)
+
+        controller.onDisconnected(preserveIntent = true)
+        eventually { if (engine.peers[0].closed && controller.state.value == VoiceSessionState.IDLE) Unit else null }
+
+        controller.resetForGridSwitch("agni")
+        assertEquals("agni", controller.gridKey)
+        controller.onRegionEntered("https://sim/seed")
+        controller.refreshParcelVoice()
+        assertEquals(2, engine.peers.size)
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+
+        // 2. Multiagent rejoin intent also survives involuntary disconnect + same-grid resetForGridSwitch("agni").
+        controller.joinMultiagent("group-chan-99", "group-cred-99", callLabel = "Builders Call")
+        assertEquals(3, engine.peers.size)
+        assertEquals("Builders Call", controller.activeCallLabel.value)
+
+        controller.onDisconnected(preserveIntent = true)
+        eventually { if (engine.peers[2].closed && controller.state.value == VoiceSessionState.IDLE) Unit else null }
+
+        controller.resetForGridSwitch("agni")
+        assertEquals("Builders Call", controller.activeCallLabel.value)
+        controller.onRegionEntered("https://sim/seed")
+        assertEquals(4, engine.peers.size)
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+
+        // 3. Cross-grid resetForGridSwitch("osgrid") clears rejoin intent and active call label immediately.
+        controller.onDisconnected(preserveIntent = true)
+        eventually { if (engine.peers[3].closed && controller.state.value == VoiceSessionState.IDLE) Unit else null }
+
+        controller.resetForGridSwitch("osgrid")
+        assertEquals("osgrid", controller.gridKey)
+        assertNull(controller.activeCallLabel.value)
+        controller.onRegionEntered("https://sim/seed")
+        controller.refreshParcelVoice()
+        assertEquals(4, engine.peers.size)
+        assertEquals(VoiceSessionState.IDLE, controller.state.value)
+
+        sc.cancel()
+    }
+
+    @Test fun eventQueue404ExhaustionPreservesVoiceIntentAndCallMetadataAcrossSameGridReconnect() = runBlocking {
+        val eq404Count = AtomicInteger(0)
+        val allowEqOk = AtomicBoolean(false)
+        val currentParcel = parcelReplyFor(77, "sip:eq404-parcel77")
+        val seedCapMap = mapOf(
+            "EventQueueGet" to "https://sim/eq",
+            "ProvisionVoiceAccountRequest" to "https://sim/provision",
+            "ParcelVoiceInfoRequest" to "https://sim/parcelvoice",
+            "VoiceSignalingRequest" to "https://sim/signaling",
+            "SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc"),
+        )
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seed" -> ok(seedCapMap)
+
+                url == "https://sim/eq" -> {
+                    if (allowEqOk.get()) {
+                        delay(500)
+                        ok(mapOf("id" to 1, "events" to emptyList<Any>()))
+                    } else {
+                        eq404Count.incrementAndGet()
+                        HttpResponse(404, ByteArray(0))
+                    }
+                }
+
+                url == "https://sim/parcelvoice" -> ok(currentParcel)
+
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+
+                url == "https://sim/provision" -> ok(answerReply)
+
+                url == "https://sim/signaling" -> ok(emptyMap())
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val engine = FakeEngine()
+        val sim = FakeSim("VoiceEq404Sim")
+        val viewer = ViewerSession(
+            http = http,
+            scope = sc,
+            eventQueueBaseBackoffMs = 5L,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        viewer.voice.engine = engine
+
+        fun makeLogin(seed: String) = LoginResult(
+            agentId = sim.agent.toString(),
+            sessionId = UUID.randomUUID().toString(),
+            secureSessionId = "",
+            circuitCode = 99,
+            simIp = "127.0.0.1",
+            simPort = sim.socket.localPort,
+            seedCapability = seed,
+            firstName = "Test",
+            lastName = "Resident",
+            regionX = 256000,
+            regionY = 256256,
+            message = "",
+            buddies = emptyList(),
+            inventoryRootId = null,
+            mfaHash = null,
+            raw = emptyMap(),
+        )
+
+        try {
+            // Connect with EQ temporarily healthy so we can join a multiagent call and populate metadata.
+            allowEqOk.set(true)
+            viewer.connect(makeLogin("https://sim/seed"), Grid.AGNI)
+            eventually { if (viewer.capabilities.value.containsKey("ProvisionVoiceAccountRequest")) Unit else null }
+            eventually { if (viewer.voice.availability.value == VoiceAvailability.WebRtc) Unit else null }
+
+            // Start a multiagent call via ViewerSession's active call metadata path.
+            val call = ActiveVoiceCall(
+                sessionId = UUID.randomUUID(),
+                label = "Squad Comms",
+                channelInfo = VoiceChannelInfo("sip:squad-chan", "squad-cred"),
+                isGroupCall = true,
+            )
+            // Populate activeMultiagentCall + activeVoiceChannelLabel by joining via reflection-free path:
+            // use incoming call invite + acceptIncomingVoiceCall or join via switchToActiveCall after invite.
+            viewer.voice.onIncomingCallInvite(
+                IncomingVoiceCall(
+                    sessionId = call.sessionId,
+                    label = call.label,
+                    channelInfo = call.channelInfo,
+                    isGroupCall = true,
+                ),
+            )
+            assertTrue(viewer.acceptIncomingVoiceCall())
+            assertEquals("Squad Comms", viewer.activeVoiceChannelLabel.value)
+            assertEquals("Squad Comms", viewer.activeMultiagentCall.value?.label)
+            assertEquals(VoiceSessionState.CONNECTED, viewer.voice.state.value)
+            assertEquals(1, engine.peers.size)
+
+            // Now simulate EventQueue 404 exhaustion -> involuntary teardown(preserveVoiceIntent = true).
+            allowEqOk.set(false)
+            eventually(timeoutMs = 10_000) {
+                if (viewer.state.value == ConnectionState.DISCONNECTED && eq404Count.get() >= 3) Unit else null
+            }
+
+            // Active call metadata must be retained after involuntary EventQueue 404 teardown.
+            assertEquals("Squad Comms", viewer.activeVoiceChannelLabel.value)
+            assertEquals("Squad Comms", viewer.activeMultiagentCall.value?.label)
+            assertEquals(Grid.AGNI.key, viewer.voice.gridKey)
+
+            // Same-grid auto-reconnect must preserve call metadata and automatically rejoin the multiagent call!
+            allowEqOk.set(true)
+            viewer.connect(makeLogin("https://sim/seed"), Grid.AGNI)
+            eventually(timeoutMs = 10_000) {
+                if (engine.peers.size == 2 && viewer.voice.state.value == VoiceSessionState.CONNECTED) Unit else null
+            }
+            assertEquals("Squad Comms", viewer.activeVoiceChannelLabel.value)
+            assertEquals("Squad Comms", viewer.activeMultiagentCall.value?.label)
+
+            // Explicit logout clears both metadata flows and voice intent immediately.
+            viewer.logout()
+            assertNull(viewer.activeVoiceChannelLabel.value)
+            assertNull(viewer.activeMultiagentCall.value)
+            eventually { if (viewer.voice.state.value == VoiceSessionState.IDLE) Unit else null }
+
+            // Rejoin multiagent call, trigger involuntary EventQueue 404 teardown, then switch grids -> metadata must clear.
+            allowEqOk.set(true)
+            viewer.connect(makeLogin("https://sim/seed"), Grid.AGNI)
+            eventually { if (viewer.capabilities.value.containsKey("ProvisionVoiceAccountRequest")) Unit else null }
+            eventually { if (viewer.voice.availability.value == VoiceAvailability.WebRtc) Unit else null }
+            viewer.voice.onIncomingCallInvite(
+                IncomingVoiceCall(
+                    sessionId = call.sessionId,
+                    label = call.label,
+                    channelInfo = call.channelInfo,
+                    isGroupCall = true,
+                ),
+            )
+            assertTrue(viewer.acceptIncomingVoiceCall())
+            assertEquals("Squad Comms", viewer.activeVoiceChannelLabel.value)
+            assertEquals("Squad Comms", viewer.activeMultiagentCall.value?.label)
+
+            allowEqOk.set(false)
+            val eqBeforeSecond404 = eq404Count.get()
+            eventually(timeoutMs = 10_000) {
+                if (viewer.state.value == ConnectionState.DISCONNECTED && eq404Count.get() >= eqBeforeSecond404 + 3) Unit else null
+            }
+            assertEquals("Squad Comms", viewer.activeVoiceChannelLabel.value)
+            assertEquals("Squad Comms", viewer.activeMultiagentCall.value?.label)
+
+            viewer.setActiveGrid(Grid.OSGRID)
+            assertNull(viewer.activeVoiceChannelLabel.value)
+            assertNull(viewer.activeMultiagentCall.value)
+            assertEquals(Grid.OSGRID.key, viewer.voice.gridKey)
+        } finally {
+            sim.close()
+            sc.cancel()
+        }
     }
 
     @Test fun boundedIceReprovisionRetriesUpToThreeTimesAndStopsWhenOffline() = runBlocking {
@@ -1356,8 +1832,12 @@ class VoiceSessionTest {
     }
     companion object {
         private const val ANSWER_SDP = "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n"
+        private const val REOFFER_ANSWER_SDP = "v=0\r\no=- 3 3 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\na=ice-ufrag:newufrag\r\n"
         private const val OFFER_SDP = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n" +
             "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/1\r\na=fmtp:111 minptime=10;useinbandfec=1\r\n" +
+            "m=application 9 DTLS/SCTP 5000\r\na=sctp-port:5000\r\n"
+        private const val RESTART_OFFER_SDP = "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n" +
+            "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/1\r\na=fmtp:111 minptime=10;useinbandfec=1\r\na=ice-ufrag:restart1\r\n" +
             "m=application 9 DTLS/SCTP 5000\r\na=sctp-port:5000\r\n"
     }
 }

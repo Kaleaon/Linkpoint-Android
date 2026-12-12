@@ -140,8 +140,8 @@ class ThemeAndLayoutTest {
 
     @Test
     fun allLayoutPacksHaveUniqueKeysPreserveOriginalsDistinctChromeAndValidLookup() {
-        assertEquals(13, CanonicalLayoutPacks.ALL.size)
-        assertEquals(8, AndroidExtensionLayoutPacks.ALL.size)
+        assertEquals(14, CanonicalLayoutPacks.ALL.size)
+        assertEquals(7, AndroidExtensionLayoutPacks.ALL.size)
         assertEquals(21, LayoutPacks.ALL.size)
         val layoutKeys = LayoutPacks.ALL.map { it.key }.toSet()
         assertEquals(21, layoutKeys.size)
@@ -181,6 +181,7 @@ class ThemeAndLayoutTest {
         assertEquals(LayoutPacks.RULE_RAIL, LayoutPacks.byKey("art_deco"))
         assertEquals(LayoutPacks.LIQUID_GLASS, LayoutPacks.byKey("modern_glass"))
         assertEquals(LayoutPacks.M3_EXPRESSIVE, LayoutPacks.byKey("material3"))
+        assertEquals(LayoutPacks.WIN95, LayoutPacks.byKey("retro_os"))
         assertEquals(LayoutPacks.DEFAULT, LayoutPacks.byKey("unknown"))
         assertEquals(LayoutPacks.DEFAULT, LayoutPacks.byKey(null))
     }

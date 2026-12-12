@@ -55,13 +55,18 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
@@ -69,7 +74,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -118,9 +122,11 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -132,6 +138,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -674,23 +681,21 @@ private fun Main(
                                         NavDestination.WORLD -> {
                                             worldViewport(true, isZen, toggleZen) { destination = NavDestination.CHAT }
                                             if (!isZen && availWidth >= 840.dp && !splitCockpitEnabled) {
-                                                FilledTonalIconButton(
+                                                ThemedHudChip(
+                                                    label = stringResource(R.string.shell_root_split_cockpit_label),
+                                                    icon = Icons.AutoMirrored.Filled.ViewSidebar,
                                                     onClick = { splitCockpitEnabled = true },
+                                                    accessibilityLabel =
+                                                    stringResource(
+                                                        R.string.shell_root_open_split_cockpit,
+                                                    ),
                                                     modifier =
                                                     Modifier
                                                         .align(Alignment.CenterEnd)
                                                         .padding(8.dp)
                                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                         .testTag("split_cockpit_expand"),
-                                                ) {
-                                                    Icon(
-                                                        Icons.AutoMirrored.Filled.ViewSidebar,
-                                                        contentDescription =
-                                                        stringResource(
-                                                            R.string.shell_root_open_split_cockpit,
-                                                        ),
-                                                    )
-                                                }
+                                                )
                                             }
                                         }
 
@@ -807,8 +812,13 @@ private fun Main(
                     }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val isWide = maxWidth >= 680.dp
+                    val isConnected = state == ConnectionState.CONNECTED
                     val onOpenBalancePill: () -> Unit = {
-                        session.refreshBalance()
+                        if (isConnected) {
+                            val _ = runConnectedSessionAction(session) {
+                                session.refreshBalance()
+                            }
+                        }
                         showBalanceDialog = true
                     }
                     val chromeState =
@@ -1417,6 +1427,7 @@ internal fun HeaderActionIcons(
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
+    var showVoiceControls by rememberSaveable { mutableStateOf(false) }
 
     // Anchor 0: Global Master Audio Mute toggle (first header action across all NavChrome shells)
     if (host != null) {
@@ -1429,6 +1440,107 @@ internal fun HeaderActionIcons(
                 .padding(end = 2.dp)
                 .testTag("topbar_master_mute_button"),
         )
+    }
+
+    var voiceStatusLabel: String? = null
+    var voiceIcon = Icons.Filled.RecordVoiceOver
+    if (host != null) {
+        val voice = host.session.voice
+        val voiceState by voice.state.collectAsState()
+        val voiceParticipants by voice.participants.collectAsState()
+        val voiceMicMuted by voice.microphoneMuted.collectAsState()
+        val voiceListenOnly by voice.listenOnly.collectAsState()
+        val voiceModeratorMuted by voice.moderatorMuted.collectAsState()
+        val voicePttEnabled by voice.pttEnabled.collectAsState()
+        val voicePttActive by voice.pttActive.collectAsState()
+        val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsState()
+        val activeSpeakers = voiceParticipants.values.count { it.speaking }
+        val resolvedLabel = when (voiceState) {
+            VoiceSessionState.IDLE, VoiceSessionState.CLOSED ->
+                stringResource(R.string.social_voice_pill_idle)
+
+            VoiceSessionState.CONNECTING ->
+                stringResource(R.string.social_voice_pill_joining)
+
+            VoiceSessionState.CLOSING ->
+                stringResource(R.string.social_voice_pill_leaving)
+
+            VoiceSessionState.FAILED ->
+                stringResource(R.string.social_voice_pill_error)
+
+            VoiceSessionState.CONNECTED -> when {
+                !activeCallLabel.isNullOrBlank() -> activeCallLabel.orEmpty()
+                voiceModeratorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
+                voiceListenOnly -> stringResource(R.string.social_voice_pill_listen_only)
+                voicePttEnabled && !voicePttActive -> stringResource(R.string.social_voice_pill_ptt)
+                activeSpeakers > 0 -> stringResource(R.string.social_voice_pill_live_count, activeSpeakers)
+                voiceMicMuted -> stringResource(R.string.social_voice_pill_muted)
+                else -> stringResource(R.string.social_voice_pill_live)
+            }
+        }
+        voiceStatusLabel = resolvedLabel
+        voiceIcon = when (voiceState) {
+            VoiceSessionState.CONNECTED -> when {
+                !activeCallLabel.isNullOrBlank() -> Icons.Filled.Call
+
+                voiceMicMuted || voiceListenOnly || voiceModeratorMuted ||
+                    (voicePttEnabled && !voicePttActive) -> Icons.Filled.MicOff
+
+                else -> Icons.Filled.Mic
+            }
+
+            VoiceSessionState.CONNECTING -> Icons.Filled.GraphicEq
+
+            else -> Icons.Filled.RecordVoiceOver
+        }
+        if (!collapseSecondary) {
+            val voiceIsLive = voiceState == VoiceSessionState.CONNECTED &&
+                !voiceMicMuted && !voiceListenOnly && !voiceModeratorMuted &&
+                (!voicePttEnabled || voicePttActive)
+            val voiceIsFailed = voiceState == VoiceSessionState.FAILED
+            val voiceCd = stringResource(R.string.shell_root_voice_status_cd)
+            val voiceContainerColor = when {
+                voiceIsLive -> cs.primaryContainer
+                voiceIsFailed -> cs.errorContainer
+                else -> cs.surface
+            }
+            val voiceBorderColor = when {
+                voiceIsLive -> cs.primary
+                voiceIsFailed -> cs.error
+                else -> cs.outlineVariant
+            }
+            val voiceIconTint = when {
+                voiceIsLive -> cs.onPrimaryContainer
+                voiceIsFailed -> cs.onErrorContainer
+                else -> cs.onSurfaceVariant
+            }
+            val voiceShape = MaterialTheme.shapes.medium
+            Box(
+                modifier =
+                Modifier
+                    .padding(end = 2.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .minimumInteractiveComponentSize()
+                    .clip(voiceShape)
+                    .background(voiceContainerColor, voiceShape)
+                    .border(BorderStroke(1.dp, voiceBorderColor), voiceShape)
+                    .clickable(
+                        role = Role.Button,
+                        onClick = { showVoiceControls = true },
+                    ).semantics(mergeDescendants = true) {
+                        contentDescription = voiceCd
+                        stateDescription = resolvedLabel
+                    }.testTag("topbar_voice_status_button"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = voiceIcon,
+                    contentDescription = null,
+                    tint = voiceIconTint,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
     }
 
     // Anchor 1: Compact L$ Balance pill
@@ -1492,8 +1604,20 @@ internal fun HeaderActionIcons(
                 ?.teleportHistory
                 ?.collectAsState()
                 ?.value
+        val voiceMenuLabel =
+            voiceStatusLabel?.let { stringResource(R.string.shell_root_voice_menu_item, it) }
         val overflowActions =
             buildList {
+                if (host != null && voiceMenuLabel != null) {
+                    add(
+                        OverflowMenuAction(
+                            label = voiceMenuLabel,
+                            icon = voiceIcon,
+                            onClick = { showVoiceControls = true },
+                            testTag = "topbar_voice_status_menu_item",
+                        ),
+                    )
+                }
                 if (host != null) {
                     add(
                         OverflowMenuAction(
@@ -1858,6 +1982,29 @@ internal fun HeaderActionIcons(
             host = host,
             onDismiss = { showPresenceDialog = false },
         )
+    }
+    if (host != null && showVoiceControls) {
+        val voiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showVoiceControls = false },
+            sheetState = voiceSheetState,
+            containerColor = cs.surfaceContainerLow,
+            contentColor = cs.onSurface,
+            modifier = Modifier.testTag("topbar_voice_controls_sheet"),
+        ) {
+            Box(
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 24.dp),
+            ) {
+                VoiceControlsSheet(
+                    host = host,
+                    onClose = { showVoiceControls = false },
+                )
+            }
+        }
     }
 }
 

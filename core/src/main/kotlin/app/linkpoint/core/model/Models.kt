@@ -921,6 +921,18 @@ enum class InventorySortOrder {
     NEWEST_FIRST,
 }
 
+/** Aggregated result of a bulk inventory mutation (move, trash, wear/add, detach, share). */
+data class BulkInventoryResult(
+    val succeeded: Int,
+    val failed: Int,
+    val failedIds: Set<UUID> = emptySet(),
+    val errors: List<String> = emptyList(),
+) {
+    val total: Int get() = succeeded + failed
+    val allSucceeded: Boolean get() = failed == 0 && succeeded > 0
+    val hasFailures: Boolean get() = failed > 0
+}
+
 /** Official Second Life group power bitmasks (`roles_constants.h`). */
 object GroupPowers {
     const val NONE: Long = 0L
