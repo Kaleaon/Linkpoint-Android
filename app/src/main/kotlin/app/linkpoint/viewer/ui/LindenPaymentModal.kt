@@ -925,8 +925,15 @@ fun BalanceAndPaymentsDialog(
         BuyLandModalDefaults.validatedHttpsUrl(activeGrid.transactionHistoryUrl)
     }
 
-    LaunchedEffect(Unit) {
-        session.refreshBalance()
+    val sessionState by session.state.collectAsState()
+    val isConnected = sessionState == app.linkpoint.core.model.ConnectionState.CONNECTED
+
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            val _ = runConnectedSessionAction(session) {
+                session.refreshBalance()
+            }
+        }
     }
 
     Dialog(
@@ -971,7 +978,12 @@ fun BalanceAndPaymentsDialog(
                         )
                     }
                     ThemedButton(
-                        onClick = { session.refreshBalance() },
+                        enabled = isConnected,
+                        onClick = {
+                            val _ = runConnectedSessionAction(session) {
+                                session.refreshBalance()
+                            }
+                        },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("balance_dialog_refresh_button"),
