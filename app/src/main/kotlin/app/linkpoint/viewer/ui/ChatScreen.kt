@@ -55,6 +55,7 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.notifications.ActiveChatView
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
@@ -86,6 +87,7 @@ fun ChatScreen(host: ViewerHost) {
     val unreadGroupTotal = remember(unreadGroups, unreadNotices) { unreadGroups.values.sum() + unreadNotices }
     val target by host.imTarget.collectAsState()
     val groupTarget by host.groupTarget.collectAsState()
+    val chatTabTarget by host.chatTabTarget.collectAsState()
     var mode by rememberSaveable { mutableIntStateOf(0) }
     val coalescer = remember { ChatAnnouncementCoalescer() }
     var liveAnnouncement by remember { mutableStateOf("") }
@@ -93,6 +95,20 @@ fun ChatScreen(host: ViewerHost) {
 
     LaunchedEffect(target) { if (target != null) mode = 1 }
     LaunchedEffect(groupTarget) { if (groupTarget != null) mode = 2 }
+    LaunchedEffect(chatTabTarget) {
+        chatTabTarget?.let { (_, requestedMode) ->
+            mode = requestedMode.coerceIn(0, 2)
+            host.chatTabTarget.value = null
+        }
+    }
+    LaunchedEffect(mode) {
+        if (mode == 0) {
+            host.setActiveChatView(ActiveChatView.LocalChat)
+        }
+    }
+    DisposableEffect(host) {
+        onDispose { host.setActiveChatView(ActiveChatView.None) }
+    }
     LaunchedEffect(mode, unreadLocal) {
         if (mode == 0 && unreadLocal > 0) {
             host.session.markLocalChatRead()
@@ -381,6 +397,25 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
     var openId by remember { mutableStateOf<UUID?>(null) }
     var openName by remember { mutableStateOf("") }
     LaunchedEffect(target) { target?.let { openId = it.first; openName = it.second; host.imTarget.value = null } }
+    val selfId = host.session.selfId
+    val openSessionId = remember(selfId, openId) {
+        val currentOpenId = openId
+        if (selfId != null && currentOpenId != null) {
+            app.linkpoint.core.net.Messages.imSessionId(selfId, currentOpenId)
+        } else {
+            null
+        }
+    }
+    LaunchedEffect(openId, openSessionId) {
+        val currentOpenId = openId
+        host.setActiveChatView(
+            if (currentOpenId != null) {
+                ActiveChatView.PrivateIm(peerId = currentOpenId, sessionId = openSessionId)
+            } else {
+                ActiveChatView.None
+            },
+        )
+    }
 
     val threads = remember(ims, offers, openId, openName, me) {
         buildImThreadSummaries(
@@ -669,6 +704,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
     val nearby by host.session.nearby.collectAsState()
     val contacts by host.contacts.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
+    val groupNoticeTarget by host.groupNoticeTarget.collectAsState()
     val unreadGroups by host.session.unreadGroupCounts.collectAsState()
     val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsState()
 
@@ -681,6 +717,12 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
             openGroupName = gname
             host.groupTarget.value = null
         }
+    }
+    LaunchedEffect(openGroupId) {
+        val currentGroupId = openGroupId
+        host.setActiveChatView(
+            if (currentGroupId != null) ActiveChatView.GroupChat(currentGroupId) else ActiveChatView.None,
+        )
     }
 
     val allGroups = remember(groups, groupChat, activeSessions, groupNotices) {
@@ -859,6 +901,12 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
         var showRoster by rememberSaveable(gid) { mutableStateOf(false) }
         LaunchedEffect(hasPendingNoticeAttachment) {
             if (hasPendingNoticeAttachment) showNotices = true
+        }
+        LaunchedEffect(gid, groupNoticeTarget) {
+            if (groupNoticeTarget == gid) {
+                showNotices = true
+                host.groupNoticeTarget.value = null
+            }
         }
         LaunchedEffect(gid, showNotices, sessionNotices.size) {
             if (showNotices) {

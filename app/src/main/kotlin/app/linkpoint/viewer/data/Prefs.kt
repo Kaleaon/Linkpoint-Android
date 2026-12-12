@@ -844,6 +844,13 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("chat_logs_enabled", true)
         set(v) = sp.edit { putBoolean("chat_logs_enabled", v) }
 
+    /** Resident display name presentation format (`display_only`, `display_and_username`, `legacy_only`). */
+    var displayNameFormat: app.linkpoint.core.model.DisplayNameFormat
+        get() = app.linkpoint.core.model.DisplayNameFormat.fromKey(
+            sp.getString("display_name_format", app.linkpoint.core.model.DisplayNameFormat.DEFAULT.key),
+        )
+        set(v) = sp.edit { putString("display_name_format", v.key) }
+
     /** Custom Away IM auto-response text. */
     var awayMessage: String
         get() = sp.getString("presence_away_message", app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE)
