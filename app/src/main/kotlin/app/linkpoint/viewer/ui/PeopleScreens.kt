@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,12 +72,17 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.scene.AreaSearchEngine
+import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -85,7 +91,6 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
-import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -101,6 +106,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -449,6 +455,23 @@ fun PeopleHubScreen(host: ViewerHost) {
             host.peopleHubTab.value = null
         }
     }
+    LaunchedEffect(selectedTab) {
+        host.activePeopleHubTab.value = selectedTab.name
+    }
+    DisposableEffect(Unit) {
+        onDispose { host.activePeopleHubTab.value = null }
+    }
+
+    val hubEntries = remember {
+        PeopleHubTab.entries.mapIndexed { idx, tab ->
+            SubViewEntry(
+                id = tab.name.lowercase(),
+                label = tab.label,
+                shortLabel = tab.label.uppercase(),
+                code = (idx + 1).toString().padStart(2, '0'),
+            )
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -461,42 +484,33 @@ fun PeopleHubScreen(host: ViewerHost) {
                 onStop = { host.session.stopAutoPilot("Auto-Pilot stopped") },
             )
         }
-        SecondaryScrollableTabRow(
-            selectedTabIndex = selectedTab.ordinal,
-            edgePadding = 8.dp,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            for (hubTab in PeopleHubTab.entries) {
+        ThemedSegmentedSubViewBar(
+            entries = hubEntries,
+            selectedId = selectedTab.name.lowercase(),
+            onSelect = { selectedId ->
+                PeopleHubTab.entries.firstOrNull { it.name.equals(selectedId, ignoreCase = true) }?.let {
+                    selectedTab = it
+                }
+            },
+            scrollable = true,
+            labelProvider = { entry ->
+                val hubTab = PeopleHubTab.entries.firstOrNull { it.name.equals(entry.id, ignoreCase = true) }
                 val countSuffix = when (hubTab) {
                     PeopleHubTab.FRIENDS -> if (friends.isNotEmpty()) " (${friends.size})" else ""
                     PeopleHubTab.NEARBY -> if (nearby.isNotEmpty()) " (${nearby.size})" else ""
                     PeopleHubTab.GROUPS -> if (groups.isNotEmpty()) " (${groups.size})" else ""
-                    PeopleHubTab.CONTACTS -> ""
+                    PeopleHubTab.CONTACTS, null -> ""
                 }
-                Tab(
-                    selected = selectedTab == hubTab,
-                    onClick = { selectedTab = hubTab },
-                    text = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = "${hubTab.label}$countSuffix",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (hubTab == PeopleHubTab.GROUPS) {
-                                LinkpointBadge(count = unreadNotices, tag = "people_tab_groups_badge")
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("people_hub_tab_${hubTab.name.lowercase()}"),
-                )
-            }
-        }
+                "${entry.label}$countSuffix"
+            },
+            badgeCountProvider = { entry ->
+                if (entry.id == PeopleHubTab.GROUPS.name.lowercase()) unreadNotices else 0
+            },
+            badgeTagProvider = { entry ->
+                if (entry.id == PeopleHubTab.GROUPS.name.lowercase()) "people_tab_groups_badge" else null
+            },
+            testTagProvider = { entry -> "people_hub_tab_${entry.id}" },
+        )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (selectedTab) {
                 PeopleHubTab.FRIENDS -> FriendsScreen(host)
@@ -516,7 +530,6 @@ fun FriendsScreen(host: ViewerHost) {
     val mutedIds by host.session.mutedIds.collectAsState()
     var selectedFriendId by remember { mutableStateOf<UUID?>(null) }
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
-    val peopleEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_PEOPLE) }
     val activePeopleSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_PEOPLE] ?: "all"
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriend by remember { mutableStateOf<Friend?>(null) }
@@ -779,12 +792,6 @@ fun FriendsScreen(host: ViewerHost) {
                         Text(stringResource(R.string.social_people_my_profile))
                     }
                 }
-                ThemedSegmentedSubViewBar(
-                    entries = peopleEntries,
-                    selectedId = activePeopleSubView,
-                    onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_PEOPLE, it) },
-                    testTagProvider = { entry -> "people_tab_${entry.id}" },
-                )
                 HorizontalDivider(color = cs.outlineVariant)
                 val filteredFriends = remember(friends, activePeopleSubView) {
                     when (activePeopleSubView) {
@@ -941,17 +948,38 @@ fun RadarScreen(host: ViewerHost) {
     val rawNearby by host.session.nearby.collectAsState()
     val region by host.session.region.collectAsState()
     val friends by host.session.friends.collectAsState()
+    val knownNames by host.session.knownNames.collectAsState()
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
-    val radarEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_RADAR) }
-    val activeRadarSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_RADAR] ?: "nearby"
-    val nearby = remember(rawNearby, friends, activeRadarSubView) {
-        if (activeRadarSubView == "friends") {
-            val friendIds = friends.mapTo(HashSet()) { it.id }
-            rawNearby.filter { it.id in friendIds }
-        } else {
-            rawNearby
+    val activeRadarSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_RADAR] ?: "avatar"
+    val isObjectMode = activeRadarSubView == "object"
+    val nearby = rawNearby
+    var objectTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(isObjectMode) {
+        if (isObjectMode) {
+            while (true) {
+                delay(1000)
+                objectTick++
+            }
         }
     }
+    val selfAgentPos by host.session.agentPosition.collectAsState()
+    val refPos = selfAgentPos ?: Vec3(128f, 128f, 30f)
+    val nearbyObjects = remember(isObjectMode, objectTick, knownNames, refPos) {
+        if (!isObjectMode) {
+            emptyList()
+        } else {
+            AreaSearchEngine.search(
+                scene = host.session.scene,
+                referencePos = refPos,
+                query = AreaSearchQuery(
+                    includeObjects = true,
+                    includeAvatars = false,
+                ),
+                nameLookup = { host.session.knownName(it) },
+            ).sortedBy { it.distanceMeters }
+        }
+    }
+    var selectedObjectLocalId by remember { mutableStateOf<Long?>(null) }
     val mutedIds by host.session.mutedIds.collectAsState()
     val autoPilot by host.session.autoPilot.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
@@ -1435,75 +1463,99 @@ fun RadarScreen(host: ViewerHost) {
                             }
                         }
 
-                        for (a in nearby) {
-                            val p = RadarAccessibility.regionCoordsToCanvasOffset(
-                                a.x.toFloat(),
-                                a.y.toFloat(),
-                                size.width,
-                                size.height,
-                            )
-                            val isSelected = selectedAvatar?.id == a.id
-                            if (isSelected) {
-                                drawCircle(
-                                    color = secondary,
-                                    radius = 14f,
-                                    center = p,
-                                    style = Stroke(width = 3f),
+                        if (isObjectMode) {
+                            for (obj in nearbyObjects) {
+                                val p = RadarAccessibility.regionCoordsToCanvasOffset(
+                                    obj.worldPos.x,
+                                    obj.worldPos.y,
+                                    size.width,
+                                    size.height,
                                 )
+                                val isSelectedObj = selectedObjectLocalId == obj.localId
+                                val inChatRange = obj.distanceMeters <= RadarAccessibility.SAY_RANGE_METERS
+                                val blipColor = if (inChatRange) okColor else primary
+                                if (isSelectedObj) {
+                                    drawCircle(
+                                        color = secondary,
+                                        radius = 13f,
+                                        center = p,
+                                        style = Stroke(width = 3f),
+                                    )
+                                }
+                                drawCircle(selfHalo, 8f, p)
+                                drawCircle(blipColor, 5.5f, p)
                             }
-                            when (RadarAccessibility.resolveMarkerKind(a.id, friendIdSet, mutedIds)) {
-                                RadarMarkerKind.FRIEND -> {
-                                    val haloPath = Path().apply {
-                                        moveTo(p.x, p.y - 10f)
-                                        lineTo(p.x + 10f, p.y)
-                                        lineTo(p.x, p.y + 10f)
-                                        lineTo(p.x - 10f, p.y)
-                                        close()
-                                    }
-                                    val diamondPath = Path().apply {
-                                        moveTo(p.x, p.y - 7.5f)
-                                        lineTo(p.x + 7.5f, p.y)
-                                        lineTo(p.x, p.y + 7.5f)
-                                        lineTo(p.x - 7.5f, p.y)
-                                        close()
-                                    }
-                                    drawPath(haloPath, color = selfHalo)
-                                    drawPath(diamondPath, color = okColor)
-                                    drawPath(diamondPath, color = selfHalo, style = Stroke(width = 1.25f))
-                                }
-
-                                RadarMarkerKind.BLOCKED -> {
-                                    val haloHalf = 9f
-                                    val half = 7f
-                                    drawRect(
-                                        color = selfHalo,
-                                        topLeft = Offset(p.x - haloHalf, p.y - haloHalf),
-                                        size = Size(haloHalf * 2f, haloHalf * 2f),
-                                    )
-                                    drawRect(
-                                        color = outline,
-                                        topLeft = Offset(p.x - half, p.y - half),
-                                        size = Size(half * 2f, half * 2f),
-                                        style = Stroke(width = 2f),
-                                    )
-                                    val cross = 4.5f
-                                    drawLine(
-                                        color = outline,
-                                        start = Offset(p.x - cross, p.y - cross),
-                                        end = Offset(p.x + cross, p.y + cross),
-                                        strokeWidth = 2f,
-                                    )
-                                    drawLine(
-                                        color = outline,
-                                        start = Offset(p.x + cross, p.y - cross),
-                                        end = Offset(p.x - cross, p.y + cross),
-                                        strokeWidth = 2f,
+                        } else {
+                            for (a in nearby) {
+                                val p = RadarAccessibility.regionCoordsToCanvasOffset(
+                                    a.x.toFloat(),
+                                    a.y.toFloat(),
+                                    size.width,
+                                    size.height,
+                                )
+                                val isSelected = selectedAvatar?.id == a.id
+                                if (isSelected) {
+                                    drawCircle(
+                                        color = secondary,
+                                        radius = 14f,
+                                        center = p,
+                                        style = Stroke(width = 3f),
                                     )
                                 }
+                                when (RadarAccessibility.resolveMarkerKind(a.id, friendIdSet, mutedIds)) {
+                                    RadarMarkerKind.FRIEND -> {
+                                        val haloPath = Path().apply {
+                                            moveTo(p.x, p.y - 10f)
+                                            lineTo(p.x + 10f, p.y)
+                                            lineTo(p.x, p.y + 10f)
+                                            lineTo(p.x - 10f, p.y)
+                                            close()
+                                        }
+                                        val diamondPath = Path().apply {
+                                            moveTo(p.x, p.y - 7.5f)
+                                            lineTo(p.x + 7.5f, p.y)
+                                            lineTo(p.x, p.y + 7.5f)
+                                            lineTo(p.x - 7.5f, p.y)
+                                            close()
+                                        }
+                                        drawPath(haloPath, color = selfHalo)
+                                        drawPath(diamondPath, color = okColor)
+                                        drawPath(diamondPath, color = selfHalo, style = Stroke(width = 1.25f))
+                                    }
 
-                                RadarMarkerKind.RESIDENT -> {
-                                    drawCircle(selfHalo, 9f, p)
-                                    drawCircle(primary, 7f, p)
+                                    RadarMarkerKind.BLOCKED -> {
+                                        val haloHalf = 9f
+                                        val half = 7f
+                                        drawRect(
+                                            color = selfHalo,
+                                            topLeft = Offset(p.x - haloHalf, p.y - haloHalf),
+                                            size = Size(haloHalf * 2f, haloHalf * 2f),
+                                        )
+                                        drawRect(
+                                            color = outline,
+                                            topLeft = Offset(p.x - half, p.y - half),
+                                            size = Size(half * 2f, half * 2f),
+                                            style = Stroke(width = 2f),
+                                        )
+                                        val cross = 4.5f
+                                        drawLine(
+                                            color = outline,
+                                            start = Offset(p.x - cross, p.y - cross),
+                                            end = Offset(p.x + cross, p.y + cross),
+                                            strokeWidth = 2f,
+                                        )
+                                        drawLine(
+                                            color = outline,
+                                            start = Offset(p.x + cross, p.y - cross),
+                                            end = Offset(p.x - cross, p.y + cross),
+                                            strokeWidth = 2f,
+                                        )
+                                    }
+
+                                    RadarMarkerKind.RESIDENT -> {
+                                        drawCircle(selfHalo, 9f, p)
+                                        drawCircle(primary, 7f, p)
+                                    }
                                 }
                             }
                         }
@@ -1742,6 +1794,11 @@ fun RadarScreen(host: ViewerHost) {
                 }
             }
 
+            val inChatCount = if (isObjectMode) {
+                nearbyObjects.count { it.distanceMeters <= RadarAccessibility.SAY_RANGE_METERS }
+            } else {
+                displayedNearby.count { (it.distance?.toFloat() ?: Float.MAX_VALUE) <= RadarAccessibility.SAY_RANGE_METERS }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1750,125 +1807,360 @@ fun RadarScreen(host: ViewerHost) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    pluralStringResource(R.plurals.radar_nearby_count_header, displayedNearby.size, displayedNearby.size),
+                    text = if (isObjectMode) {
+                        pluralStringResource(R.plurals.radar_object_census, nearbyObjects.size, nearbyObjects.size, inChatCount)
+                    } else {
+                        pluralStringResource(R.plurals.radar_avatar_census, displayedNearby.size, displayedNearby.size, inChatCount)
+                    },
                     style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.testTag("radar_census_header"),
                 )
-                ThemedChip(
-                    selected = freezeOrder,
-                    onClick = { freezeOrder = !freezeOrder },
-                    label = { Text(stringResource(R.string.social_radar_freeze_order)) },
-                    modifier = Modifier.testTag("radar_toggle_freeze_order"),
-                )
+                if (!isObjectMode) {
+                    ThemedChip(
+                        selected = freezeOrder,
+                        onClick = { freezeOrder = !freezeOrder },
+                        label = { Text(stringResource(R.string.social_radar_freeze_order)) },
+                        modifier = Modifier.testTag("radar_toggle_freeze_order"),
+                    )
+                }
             }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
-            ) {
-                items(displayedNearby, key = { it.id }) { a ->
-                    val blocked = a.id in mutedIds
-                    val isFriend = friends.any { it.id == a.id }
-                    val isSelected = selectedAvatar?.id == a.id
-                    val coordsDetail = if (hideLocation) "x —  y —  z —" else "x ${a.x}  y ${a.y}  z ≈ ${a.z}"
-                    val detail = "$coordsDetail  ·  " +
-                        (a.distance?.let { "%.0f m".format(it) } ?: "— m") +
-                        (if (isFriend) "  ·  Friend" else "") +
-                        (if (blocked) "  ·  Blocked" else "")
-                    val residentDisplayName = if (hideNames) "A resident" else a.name
-                    val markerKind = RadarAccessibility.resolveMarkerKind(a.id, friendIdSet, mutedIds)
-                    SafeListItem(
-                        leadingContent = {
-                            RadarMarkerIcon(
-                                kind = markerKind,
-                                color = when (markerKind) {
-                                    RadarMarkerKind.FRIEND -> okColor
-                                    RadarMarkerKind.BLOCKED -> cs.onSurfaceVariant
-                                    RadarMarkerKind.RESIDENT -> primary
-                                },
-                                outlineColor = cs.onSurfaceVariant,
+            if (isObjectMode) {
+                if (nearbyObjects.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.radar_objects_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("radar_objects_empty"),
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("radar_object_list"),
+                    ) {
+                        items(nearbyObjects, key = { it.localId }) { obj ->
+                            val isSelectedObj = selectedObjectLocalId == obj.localId
+                            val inChatRange = obj.distanceMeters <= RadarAccessibility.SAY_RANGE_METERS
+                            val zDelta = RadarElevationLogic.computeElevationDeltaMeters(obj.worldPos.z, refPos.z)
+                            val bearing = RadarElevationLogic.computeCompassBearing(
+                                obj.worldPos.x - refPos.x,
+                                obj.worldPos.y - refPos.y,
                             )
-                        },
-                        headlineContent = {
-                            Text(
-                                text = residentDisplayName ?: "—",
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        supportingContent = {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = detail,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (isFriend || blocked) {
-                                    @OptIn(ExperimentalLayoutApi::class)
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                            val attrLabel = when {
+                                obj.isScripted -> stringResource(R.string.radar_object_scripted)
+                                obj.isLight -> stringResource(R.string.radar_object_light)
+                                obj.isAttachment -> stringResource(R.string.radar_object_attachment)
+                                else -> stringResource(R.string.radar_object_static)
+                            }
+                            val displayName = obj.name.takeIf { it.isNotBlank() }
+                                ?: stringResource(R.string.radar_object_unnamed)
+                            SafeListItem(
+                                leadingContent = {
+                                    Surface(
+                                        shape = MaterialTheme.shapes.small,
+                                        color = cs.surfaceContainerHigh,
+                                        border = BorderStroke(1.dp, cs.outlineVariant),
+                                        modifier = Modifier.size(36.dp),
                                     ) {
-                                        if (isFriend) {
-                                            ThemedStatusBadge(
-                                                label = "Friend",
-                                                icon = Icons.Filled.Check,
-                                                tone = StatusBadgeTone.POSITIVE,
-                                                stateDescriptionText = "Friend",
-                                            )
-                                        }
-                                        if (blocked) {
-                                            ThemedStatusBadge(
-                                                label = "Blocked",
-                                                icon = Icons.Filled.Block,
-                                                tone = StatusBadgeTone.ERROR,
-                                                stateDescriptionText = "Blocked",
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Filled.ViewInAr,
+                                                contentDescription = null,
+                                                tint = if (inChatRange) okColor else primary,
+                                                modifier = Modifier.size(20.dp),
                                             )
                                         }
                                     }
-                                }
-                            }
-                        },
-                        containerColor = if (isSelected) cs.secondaryContainer.copy(alpha = 0.45f) else Color.Transparent,
-                        modifier = Modifier
-                            .testTag("radar_row_${a.id}")
-                            .semantics { selected = isSelected }
-                            .clickable(role = Role.Button) {
-                                selectedAvatarId = if (selectedAvatarId == a.id) null else a.id
+                                },
+                                headlineContent = {
+                                    Text(
+                                        text = displayName,
+                                        fontWeight = if (isSelectedObj) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                supportingContent = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = if (hideLocation) attrLabel else "$bearing · $attrLabel",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (isSelectedObj) {
+                                            ThemedFlowActionRow(
+                                                horizontalSpacing = 6.dp,
+                                                verticalSpacing = 4.dp,
+                                            ) {
+                                                ThemedHudChip(
+                                                    label = stringResource(R.string.radar_object_focus),
+                                                    icon = Icons.Filled.CenterFocusStrong,
+                                                    onClick = { host.focusCameraTarget.value = obj.worldPos },
+                                                    modifier = Modifier.testTag("radar_object_focus_${obj.localId}"),
+                                                )
+                                                ThemedHudChip(
+                                                    label = stringResource(R.string.radar_object_beacon),
+                                                    icon = Icons.Filled.Place,
+                                                    onClick = {
+                                                        host.activeBeacon.value = WorldBeacon(
+                                                            label = displayName,
+                                                            position = obj.worldPos,
+                                                            localId = obj.localId,
+                                                        )
+                                                    },
+                                                    modifier = Modifier.testTag("radar_object_track_${obj.localId}"),
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                trailingContent = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        RadarElevationBadge(
+                                            deltaMeters = zDelta,
+                                            hideLocation = hideLocation,
+                                        )
+                                        RadarDistanceChip(
+                                            distanceMeters = obj.distanceMeters,
+                                            inChatRange = inChatRange,
+                                        )
+                                    }
+                                },
+                                containerColor = if (isSelectedObj) cs.secondaryContainer.copy(alpha = 0.45f) else Color.Transparent,
+                                modifier = Modifier
+                                    .testTag("radar_object_row_${obj.localId}")
+                                    .semantics { selected = isSelectedObj }
+                                    .clickable(role = Role.Button) {
+                                        selectedObjectLocalId = if (selectedObjectLocalId == obj.localId) null else obj.localId
+                                    },
+                            )
+                            HorizontalDivider(color = cs.outlineVariant)
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
+                ) {
+                    items(displayedNearby, key = { it.id }) { a ->
+                        val blocked = a.id in mutedIds
+                        val isFriend = friends.any { it.id == a.id }
+                        val isSelected = selectedAvatar?.id == a.id
+                        val coordsDetail = if (hideLocation) "x —  y —  z —" else "x ${a.x}  y ${a.y}  z ≈ ${a.z}"
+                        val detail = "$coordsDetail  ·  " +
+                            (a.distance?.let { "%.0f m".format(it) } ?: "— m") +
+                            (if (isFriend) "  ·  Friend" else "") +
+                            (if (blocked) "  ·  Blocked" else "")
+                        val residentDisplayName = if (hideNames) "A resident" else a.name
+                        val markerKind = RadarAccessibility.resolveMarkerKind(a.id, friendIdSet, mutedIds)
+                        val avatarZDelta = RadarElevationLogic.computeElevationDeltaMeters(a.z.toFloat(), refPos.z)
+                        SafeListItem(
+                            leadingContent = {
+                                RadarMarkerIcon(
+                                    kind = markerKind,
+                                    color = when (markerKind) {
+                                        RadarMarkerKind.FRIEND -> okColor
+                                        RadarMarkerKind.BLOCKED -> cs.onSurfaceVariant
+                                        RadarMarkerKind.RESIDENT -> primary
+                                    },
+                                    outlineColor = cs.onSurfaceVariant,
+                                )
                             },
-                    )
-                    HorizontalDivider(color = cs.outlineVariant)
+                            headlineContent = {
+                                Text(
+                                    text = residentDisplayName ?: "—",
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            supportingContent = {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = detail,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (isFriend || blocked) {
+                                        @OptIn(ExperimentalLayoutApi::class)
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            if (isFriend) {
+                                                ThemedStatusBadge(
+                                                    label = "Friend",
+                                                    icon = Icons.Filled.Check,
+                                                    tone = StatusBadgeTone.POSITIVE,
+                                                    stateDescriptionText = "Friend",
+                                                )
+                                            }
+                                            if (blocked) {
+                                                ThemedStatusBadge(
+                                                    label = "Blocked",
+                                                    icon = Icons.Filled.Block,
+                                                    tone = StatusBadgeTone.ERROR,
+                                                    stateDescriptionText = "Blocked",
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            trailingContent = {
+                                RadarElevationBadge(
+                                    deltaMeters = avatarZDelta,
+                                    hideLocation = hideLocation,
+                                )
+                            },
+                            containerColor = if (isSelected) cs.secondaryContainer.copy(alpha = 0.45f) else Color.Transparent,
+                            modifier = Modifier
+                                .testTag("radar_row_${a.id}")
+                                .semantics { selected = isSelected }
+                                .clickable(role = Role.Button) {
+                                    selectedAvatarId = if (selectedAvatarId == a.id) null else a.id
+                                },
+                        )
+                        HorizontalDivider(color = cs.outlineVariant)
+                    }
                 }
             }
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        ThemedSegmentedSubViewBar(
-            entries = radarEntries,
-            selectedId = activeRadarSubView,
-            onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, it) },
-            testTagProvider = { entry -> "radar_tab_${entry.id}" },
-        )
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val availW = maxWidth
-            val availH = maxHeight
-            if (availW >= 600.dp) {
-                Row(Modifier.fillMaxSize()) {
-                    val plotSize = minOf(availH, availW * 0.45f)
-                    radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically))
-                    VerticalDivider(color = cs.outlineVariant)
-                    nearbyList(Modifier.weight(1f).fillMaxHeight())
-                }
-            } else {
-                val plotSize = minOf(availW, availH * 0.42f)
-                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    radarPlot(Modifier.size(plotSize))
-                    nearbyList(Modifier.weight(1f).fillMaxWidth())
-                }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val availW = maxWidth
+        val availH = maxHeight
+        if (availW >= 600.dp) {
+            Row(Modifier.fillMaxSize()) {
+                val plotSize = minOf(availH, availW * 0.45f)
+                radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically))
+                VerticalDivider(color = cs.outlineVariant)
+                nearbyList(Modifier.weight(1f).fillMaxHeight())
+            }
+        } else {
+            val plotSize = minOf(availW, availH * 0.42f)
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                radarPlot(Modifier.size(plotSize))
+                nearbyList(Modifier.weight(1f).fillMaxWidth())
             }
         }
+    }
+}
+
+internal object RadarElevationLogic {
+    private val COMPASS_POINTS = arrayOf(
+        "N", "NNE", "NE", "ENE",
+        "E", "ESE", "SE", "SSE",
+        "S", "SSW", "SW", "WSW",
+        "W", "WNW", "NW", "NNW",
+    )
+
+    fun computeElevationDeltaMeters(targetZ: Float, selfZ: Float): Int = (targetZ - selfZ).roundToInt()
+
+    fun formatElevationDelta(deltaMeters: Int): String = when {
+        deltaMeters > 0 -> "+${deltaMeters}m"
+        deltaMeters < 0 -> "${deltaMeters}m"
+        else -> "LEVEL"
+    }
+
+    fun computeCompassBearing(dx: Float, dy: Float): String {
+        if (dx == 0f && dy == 0f) return "N"
+        // In SL coordinates +Y is North and +X is East.
+        val deg = (Math.toDegrees(atan2(dx.toDouble(), dy.toDouble())) + 360.0) % 360.0
+        val index = ((deg + 11.25) / 22.5).toInt() % COMPASS_POINTS.size
+        return COMPASS_POINTS[index]
+    }
+}
+
+@Composable
+internal fun RadarElevationBadge(
+    deltaMeters: Int?,
+    hideLocation: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val label = when {
+        hideLocation || deltaMeters == null -> stringResource(R.string.radar_elevation_hidden)
+        deltaMeters == 0 -> stringResource(R.string.radar_elevation_level)
+        else -> RadarElevationLogic.formatElevationDelta(deltaMeters)
+    }
+    val containerColor = when {
+        hideLocation || deltaMeters == null || deltaMeters == 0 -> cs.surfaceContainerHigh
+        deltaMeters > 0 -> cs.tertiaryContainer.copy(alpha = 0.28f)
+        else -> lp.warn.copy(alpha = 0.22f)
+    }
+    val preferredFg = when {
+        hideLocation || deltaMeters == null || deltaMeters == 0 -> cs.onSurfaceVariant
+        deltaMeters > 0 -> cs.tertiary
+        else -> lp.warn
+    }
+    val contentColor = ColorContrast.ensureMinContrast(
+        fg = preferredFg,
+        bg = cs.surfaceContainerHigh,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    Surface(
+        modifier = modifier.testTag("radar_elevation_badge"),
+        shape = MaterialTheme.shapes.small,
+        color = containerColor,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = contentColor,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun RadarDistanceChip(
+    distanceMeters: Float,
+    inChatRange: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val bgColor = if (inChatRange) lp.ok.copy(alpha = 0.14f) else cs.surfaceContainerLow
+    val borderColor = if (inChatRange) lp.ok.copy(alpha = 0.55f) else cs.outlineVariant
+    val textColor = ColorContrast.ensureMinContrast(
+        fg = if (inChatRange) lp.ok else cs.onSurface,
+        bg = cs.surfaceContainerLow,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    Surface(
+        modifier = modifier.testTag("radar_distance_chip"),
+        shape = MaterialTheme.shapes.small,
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Text(
+            text = "${distanceMeters.roundToInt()}m",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = textColor,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
     }
 }
 

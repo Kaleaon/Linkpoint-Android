@@ -8,12 +8,12 @@ import androidx.compose.material.icons.filled.PersonAdd
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NotificationOfferSubtype
 import app.linkpoint.core.model.PendingOffer
-import java.io.File
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.UUID
 
 class GroupChatAndOffersSourceTest {
 
@@ -25,10 +25,11 @@ class GroupChatAndOffersSourceTest {
 
     @Test
     fun chatScreenIncludesGroupsTabLazySessionJoinAndSessionNoticeList() {
+        val rootSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
         val chatSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
-        assertTrue(chatSource.contains("chat_tab_local"))
-        assertTrue(chatSource.contains("chat_tab_messages"))
-        assertTrue(chatSource.contains("chat_tab_groups"))
+        assertTrue(rootSource.contains("chat_tab_local"))
+        assertTrue(rootSource.contains("chat_tab_messages"))
+        assertTrue(rootSource.contains("chat_tab_groups"))
         assertTrue(chatSource.contains("host.session.startGroupSession("))
         assertTrue(chatSource.contains("host.session.sendGroupChat("))
         assertTrue(chatSource.contains("group_session_notice_list"))
