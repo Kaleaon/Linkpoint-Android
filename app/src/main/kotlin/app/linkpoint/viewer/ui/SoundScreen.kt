@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -302,7 +303,11 @@ fun SoundScreen(host: ViewerHost) {
                                 }
                                 val muteTarget = src.objectId ?: src.ownerId
                                 if (muteTarget != null) {
-                                    IconButton(
+                                    ThemedEntityIconButton(
+                                        actionLabel = "Mute sound source",
+                                        entityName = src.label,
+                                        icon = Icons.Filled.Block,
+                                        tint = MaterialTheme.colorScheme.error,
                                         onClick = {
                                             host.session.muteEntity(
                                                 id = muteTarget,
@@ -310,10 +315,7 @@ fun SoundScreen(host: ViewerHost) {
                                                 isObject = src.objectId != null,
                                             )
                                         },
-                                        modifier = Modifier.defaultMinSize(48.dp, 48.dp),
-                                    ) {
-                                        Icon(Icons.Filled.Block, contentDescription = "Mute sound source", tint = MaterialTheme.colorScheme.error)
-                                    }
+                                    )
                                 }
                             }
                         }
