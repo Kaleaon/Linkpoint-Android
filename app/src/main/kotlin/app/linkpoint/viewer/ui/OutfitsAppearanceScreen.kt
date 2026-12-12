@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Close
@@ -42,16 +41,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,12 +67,15 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearableTextureSlotSpec
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -162,25 +161,29 @@ fun OutfitsAppearanceScreen(
     host: ViewerHost,
     modifier: Modifier = Modifier,
 ) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    val activeTab = tab.coerceIn(0, 1)
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val outfitEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_OUTFITS) }
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OUTFITS] ?: "outfits"
     Column(modifier = modifier.fillMaxSize()) {
-        SecondaryScrollableTabRow(selectedTabIndex = activeTab, edgePadding = 8.dp) {
-            Tab(
-                selected = activeTab == 0,
-                onClick = { tab = 0 },
-                text = { Text(stringResource(R.string.settings_outfits_appearance_outfits)) },
-                modifier = Modifier.testTag("outfits_tab_outfits"),
-            )
-            Tab(
-                selected = activeTab == 1,
-                onClick = { tab = 1 },
-                text = { Text(stringResource(R.string.settings_outfits_appearance_body_shape)) },
-                modifier = Modifier.testTag("outfits_tab_shape"),
-            )
-        }
-        when (activeTab) {
-            0 -> OutfitsAndWornTab(host)
+        ThemedSegmentedSubViewBar(
+            entries = outfitEntries,
+            selectedId = activeSubView,
+            onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, it) },
+            labelProvider = { entry ->
+                when (entry.id) {
+                    "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
+                    else -> stringResource(R.string.settings_outfits_appearance_body_shape)
+                }
+            },
+            testTagProvider = { entry ->
+                when (entry.id) {
+                    "outfits" -> "outfits_tab_outfits"
+                    else -> "outfits_tab_shape"
+                }
+            },
+        )
+        when (activeSubView) {
+            "outfits" -> OutfitsAndWornTab(host)
             else -> AppearanceEditorTab(host)
         }
     }
@@ -781,7 +784,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                     val chipHasDirty = slot in dirtySlots
                     Surface(
                         onClick = { selectedSlot = slot },
-                        shape = RoundedCornerShape(999.dp),
+                        shape = LocalLinkpointLook.current.chipShape,
                         color = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
                         contentColor = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
                         border = if (isSelected) null else BorderStroke(1.dp, cs.outlineVariant),
@@ -807,7 +810,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
         // 2. Compact Action Card (Title, Unsaved Status, Discard, Save, Save As Copy)
         item(key = "appearance_action_card") {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainer,
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier.fillMaxWidth().testTag("appearance_action_card"),
@@ -860,7 +863,6 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                     ) {
                         ThemedButton(
                             enabled = isSlotDirty && canSaveInPlace && !savingWearable && !loadingWearable,
-                            shape = RoundedCornerShape(999.dp),
                             onClick = {
                                 savingWearable = true
                                 errorMessage = null
@@ -892,7 +894,6 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                         ThemedButton(
                             enabled = !savingWearable && !loadingWearable,
                             variant = ThemedButtonVariant.OUTLINED,
-                            shape = RoundedCornerShape(999.dp),
                             onClick = {
                                 copyNameDraft = "$wearableDisplayName (Copy)".take(63)
                                 showSaveCopyDialog = true
@@ -981,7 +982,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
             } else {
                 item(key = "appearance_shape_group_${selectedShapeCategory}_$trimmedShapeQuery") {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = cs.surfaceContainer,
                         border = BorderStroke(1.dp, cs.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
@@ -1016,7 +1017,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                 }
                 item(key = "appearance_group_${selectedSlot.code}_$category") {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = cs.surfaceContainer,
                         border = BorderStroke(1.dp, cs.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
@@ -1053,7 +1054,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
             }
             item(key = "appearance_tex_card_${selectedSlot.code}") {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = cs.surfaceContainer,
                     border = BorderStroke(1.dp, cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth().testTag("appearance_textures_card"),
@@ -1084,9 +1085,9 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                         .size(48.dp)
                                         .background(
                                             if (hasTex) cs.surfaceContainerHigh else cs.surfaceContainerLow,
-                                            RoundedCornerShape(8.dp),
+                                            MaterialTheme.shapes.extraSmall,
                                         )
-                                        .border(1.dp, cs.outlineVariant, RoundedCornerShape(8.dp)),
+                                        .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Image,
@@ -1113,7 +1114,6 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                 }
                                 ThemedButton(
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    shape = RoundedCornerShape(999.dp),
                                     onClick = {
                                         manualTextureUuid = if (hasTex) currentTexId.toString() else ""
                                         pickingTextureSlot = slotSpec
