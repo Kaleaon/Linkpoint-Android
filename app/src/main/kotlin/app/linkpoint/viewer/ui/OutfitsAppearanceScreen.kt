@@ -62,11 +62,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.WearOutfitResult
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LLWearable
@@ -127,9 +127,9 @@ internal suspend fun executeOutfitWearAction(
     action: suspend () -> Any,
 ): String = try {
     when (val res = action()) {
-        is WearOutfitResult.Applied -> if (replace) "Wearing $folderName" else "Added $folderName"
-        is WearOutfitResult.BlockedByRlva -> res.message
-        is WearOutfitResult.Failed -> res.message
+        is OutfitActionResult -> InventoryActionLogic.formatOutfitActionResult(res) {
+            if (replace) "Wearing $folderName" else "Added $folderName"
+        }
         true -> if (replace) "Wearing $folderName" else "Added $folderName"
         false -> "Blocked by RLVa"
         else -> if (replace) "Could not wear $folderName" else "Could not add $folderName"
@@ -319,8 +319,7 @@ private fun OutfitsAndWornTab(
                 item.id !in wornWearableItemIds &&
                 targetId !in wornWearableItemIds &&
                 (item.assetId == null || item.assetId !in wornWearableItemIds) &&
-                effType != InventoryActionLogic.ASSET_CLOTHING &&
-                effType != InventoryActionLogic.ASSET_BODY_PART &&
+                !InventoryActionLogic.isWearable(inv, item) &&
                 !host.session.isWearableItem(item, inv)
         }
     }
@@ -400,6 +399,10 @@ private fun OutfitsAndWornTab(
                         host.session.rebakeAvatarTextures()
                         status = err
                     }
+                },
+                onTakeOffWearable = { slot, itemName ->
+                    val res = host.session.takeOffWearableResult(slot)
+                    status = InventoryActionLogic.formatOutfitActionResult(res) { "Took off $itemName" }
                 },
                 onOpenBodyShape = onOpenBodyShape,
                 onStatusMessage = { status = it },
@@ -553,7 +556,7 @@ private fun OutfitsAndWornTab(
                             val ok = host.session.takeOffWearableItem(worn.itemId)
                             status = if (ok) "Took off $label" else "Cannot remove ${worn.wearableType.label}"
                         },
-                        modifier = Modifier.testTag("worn_takeoff_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("worn_takeoff_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                     )
                 }
             }
@@ -593,14 +596,14 @@ private fun OutfitsAndWornTab(
                         icon = Icons.Filled.RemoveCircleOutline,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", item.name),
                         onClick = {
-                            val targetId = item.assetId ?: item.id
+                            val targetId = inv.linkTargetId(item)
                             val pointName = resolvedPointName.ifEmpty {
                                 host.session.resolveAttachmentPointName(targetId).orEmpty()
                             }
-                            val ok = host.session.detachInventoryItem(targetId, pointName)
-                            status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
+                            val res = host.session.detachInventoryItemResult(targetId, pointName)
+                            status = InventoryActionLogic.formatOutfitActionResult(res) { "Detached ${item.name}" }
                         },
-                        modifier = Modifier.testTag("cof_detach_${item.id}"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("cof_detach_${item.id}"),
                     )
                 }
             }
@@ -638,8 +641,8 @@ private fun OutfitsAndWornTab(
                 renameTarget = null
                 scope.launch {
                     try {
-                        host.session.renameInventoryFolderAsync(target.id, newName)
-                        status = "Renamed outfit to \"$newName\""
+                        val res = host.session.renameInventoryFolderResult(target.id, newName)
+                        status = InventoryActionLogic.formatOutfitActionResult(res) { "Renamed outfit to \"$newName\"" }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -663,9 +666,8 @@ private fun OutfitsAndWornTab(
                         deleteTarget = null
                         scope.launch {
                             try {
-                                host.session.purgeInventoryFolderAsync(target.id)
-                                host.session.removeInventoryFolderAsync(target.id)
-                                status = "Deleted outfit \"${target.name}\""
+                                val res = host.session.deleteInventoryFolderResult(target.id)
+                                status = InventoryActionLogic.formatOutfitActionResult(res) { "Deleted outfit \"${target.name}\"" }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {

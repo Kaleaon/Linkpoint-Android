@@ -125,15 +125,6 @@ private const val TELEPORT_ARRIVAL_TIMEOUT_MS = 12_000L
 /** Unanswered script dialogs kept in the queue; the oldest are dropped past this (React-Linkpoint's cap). */
 private const val MAX_PENDING_DIALOGS = 25
 
-/** Outcome of [ViewerSession.wearOutfitFolderResult], distinguishing RLVa blocks from other failures. */
-sealed class WearOutfitResult {
-    data class Applied(val itemCount: Int) : WearOutfitResult()
-    data class BlockedByRlva(val message: String = "Blocked by RLVa") : WearOutfitResult()
-    data class Failed(val message: String) : WearOutfitResult()
-
-    val isSuccess: Boolean get() = this is Applied
-}
-
 /** Maximum concurrent active group chat sessions kept joined at once so large group lists never stall mobile networks. */
 internal const val MAX_ACTIVE_GROUP_SESSIONS = 16
 
@@ -6860,6 +6851,46 @@ class ViewerSession(
     fun myOutfitsFolderId(): UUID? =
         _inventory.value.folders.values.firstOrNull { it.typeDefault == 48 }?.id
 
+    private fun isConnectedForOutfitAction(): Boolean =
+        _state.value == ConnectionState.CONNECTED && circuit != null
+
+    /** Rename an inventory/outfit folder and return a typed [OutfitActionResult] without throwing when disconnected. */
+    suspend fun renameInventoryFolderResult(folderId: UUID, newName: String): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        return try {
+            renameInventoryFolderAsync(folderId, newName)
+            OutfitActionResult.Success(detail = "Renamed folder")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message ?: "Could not rename folder"
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            OutfitActionResult.Failed(msg)
+        }
+    }
+
+    /** Purge and delete an inventory/outfit folder and return a typed [OutfitActionResult] without throwing when disconnected. */
+    suspend fun deleteInventoryFolderResult(folderId: UUID): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        return try {
+            purgeInventoryFolderAsync(folderId)
+            removeInventoryFolderAsync(folderId)
+            OutfitActionResult.Success(detail = "Deleted folder")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message ?: "Could not delete folder"
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            OutfitActionResult.Failed(msg)
+        }
+    }
+
     /** Resolve an `AT_LINK` (`assetType == 24`) inventory entry to its underlying target item (or synthesize an unwrapped target when not yet loaded). */
     private fun resolveLinkedItem(item: InventoryItem, inv: InventoryState = _inventory.value): InventoryItem {
         if (item.assetType != AT_LINK) return item
@@ -7434,18 +7465,22 @@ class ViewerSession(
     /**
      * Equip a clothing (`assetType == 5`) or body-part (`assetType == 13`) wearable via
      * `AgentWearablesUpdate` + `AgentIsNowWearing`, sync its Current Outfit Folder link, and push
-     * `AgentSetAppearance`. Objects/meshes (`assetType == 6 || 49`) are routed to [attachInventoryItem].
+     * `AgentSetAppearance`. Objects/meshes (`assetType == 6 || 49`) are routed to [attachInventoryItemResult].
      *
      * Single-layer slots (`isBodyPart` or `PHYSICS`) are always replaced. Stackable clothing and
      * Bakes on Mesh slots append when [replace] is `false` and replace the slot when [replace] is `true`.
      */
-    fun wearItem(item: InventoryItem, replace: Boolean = false): Boolean {
-        requireConnected()
+    fun wearItemResult(item: InventoryItem, replace: Boolean = false): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
         val inv = _inventory.value
         if (needsLinkTargetFetch(item, inv)) {
             if (!rlva.canAddOutfit()) {
-                _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
-                return false
+                val msg = "Outfit changes are restricted by RLVa"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.BlockedByRlva(msg)
             }
             if (hasItemFetchCapability()) {
                 scope.launch {
@@ -7460,23 +7495,27 @@ class ViewerSession(
                         requestAgentWearables()
                     }
                 }
-                return true
+                return OutfitActionResult.Success(itemCount = 1, detail = "Loading linked item \"${item.name}\"...")
             }
-            _notices.tryEmit(ViewerNotice.Error("Could not load linked item \"${item.name}\""))
+            val msg = "Could not load linked item \"${item.name}\""
+            _notices.tryEmit(ViewerNotice.Error(msg))
             requestAgentWearables()
-            return false
+            return OutfitActionResult.Failed(msg)
         }
         val resolved = resolveLinkedItem(item, inv)
         return wearResolvedItem(resolved, replace)
     }
 
-    private fun wearResolvedItem(resolved: InventoryItem, replace: Boolean = false): Boolean {
+    private fun wearResolvedItem(resolved: InventoryItem, replace: Boolean = false): OutfitActionResult {
         val slot = resolveWearableType(resolved)
         if (slot == null) {
             return if (resolved.assetType == 6 || resolved.assetType == 49) {
-                attachInventoryItem(resolved, 0)
+                attachInventoryItemResult(resolved, attachmentPt = 0, add = !replace)
             } else {
-                false
+                OutfitActionResult.UnsupportedItem(
+                    assetType = resolved.assetType,
+                    detail = "\"${resolved.name}\" cannot be worn or attached.",
+                )
             }
         }
         val effectiveReplace = replace || !slot.allowsMultipleLayers
@@ -7489,29 +7528,33 @@ class ViewerSession(
         }
         val layerName = slot.rlvaName
         if (!rlva.canAddOutfit(layerName) || (replacedIds.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
-            _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
-            return false
+            val msg = "Outfit changes are restricted by RLVa"
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.BlockedByRlva(msg)
         }
         val resolvedAssetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
         val matchingExisting = existingList.firstOrNull { it.itemId == resolved.id }
         val effectiveAssetId = resolvedAssetId
             ?: matchingExisting?.assetId?.takeUnless { it == Messages.NULL_UUID }
         if (effectiveAssetId == null) {
-            _notices.tryEmit(ViewerNotice.Error("Could not load linked item \"${resolved.name}\""))
+            val msg = "Could not load linked item \"${resolved.name}\""
+            _notices.tryEmit(ViewerNotice.Error(msg))
             requestAgentWearables()
-            return false
+            return OutfitActionResult.Failed(msg)
         }
         if (!wearablesSyncedFromServer) {
             circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
-            _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment"))
-            return false
+            val msg = "Syncing current wearables from server; try again in a moment"
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.Failed(msg)
         }
         val alreadyInSlot = existingList.any { it.itemId == resolved.id }
         val currentTotal = current.values.sumOf { it.size }
         val newTotal = currentTotal - replacedIds.size + if (alreadyInSlot) 0 else 1
         if (newTotal > WearableType.MAX_WORN_WEARABLES) {
-            _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
-            return false
+            val msg = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.Failed(msg)
         }
         val newWorn = WornWearable(
             wearableType = slot,
@@ -7537,30 +7580,47 @@ class ViewerSession(
             )
         }
         system("Wearing ${resolved.name} (${slot.label})")
-        return true
+        return OutfitActionResult.Success(itemCount = 1, detail = "Wearing ${resolved.name} (${slot.label})")
     }
+
+    /**
+     * Equip a clothing (`assetType == 5`) or body-part (`assetType == 13`) wearable via
+     * `AgentWearablesUpdate` + `AgentIsNowWearing`, sync its Current Outfit Folder link, and push
+     * `AgentSetAppearance`. Objects/meshes (`assetType == 6 || 49`) are routed to [attachInventoryItem].
+     *
+     * Single-layer slots (`isBodyPart` or `PHYSICS`) are always replaced. Stackable clothing and
+     * Bakes on Mesh slots append when [replace] is `false` and replace the slot when [replace] is `true`.
+     */
+    fun wearItem(item: InventoryItem, replace: Boolean = false): Boolean =
+        wearItemResult(item, replace).isSuccess
 
     /** Alias for [takeOffWearable]. */
     fun removeWearable(type: WearableType): Boolean = takeOffWearable(type)
 
     /**
      * Remove all worn clothing wearables from [wearableType], updating `AgentWearablesUpdate`,
-     * `AgentIsNowWearing`, COF links, and `AgentSetAppearance`.
+     * `AgentIsNowWearing`, COF links, and `AgentSetAppearance`, returning a typed [OutfitActionResult].
      * Refuses to remove mandatory base body parts (`SHAPE`, `SKIN`, `HAIR`, `EYES`) or RLVa-locked layers.
      */
-    fun takeOffWearable(wearableType: WearableType): Boolean {
-        requireConnected()
+    fun takeOffWearableResult(wearableType: WearableType): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
         if (wearableType.isBodyPart) {
             _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${wearableType.label}) without a replacement"))
-            return false
+            return OutfitActionResult.MandatoryBodyPart(wearableType)
         }
         if (!rlva.canRemoveOutfit(wearableType.rlvaName)) {
-            _notices.tryEmit(ViewerNotice.Error("Removing ${wearableType.label} is restricted by RLVa"))
-            return false
+            val msg = "Removing ${wearableType.label} is restricted by RLVa"
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.BlockedByRlva(msg)
         }
         val current = _wornWearables.value
         val existingList = current[wearableType].orEmpty()
-        if (existingList.isEmpty()) return false
+        if (existingList.isEmpty()) {
+            return OutfitActionResult.NotWorn("${wearableType.label} is not currently worn.")
+        }
         val updated = LinkedHashMap(current)
         updated.remove(wearableType)
         _wornWearables.value = updated
@@ -7578,12 +7638,22 @@ class ViewerSession(
             "${existingList.size} ${wearableType.label} layers"
         }
         system("Took off $removedLabel")
-        return true
+        return OutfitActionResult.Success(itemCount = existingList.size, detail = "Took off $removedLabel")
     }
 
-    /** Remove a single currently worn wearable identified by its inventory [itemId] (or link ID). */
-    fun takeOffWearableItem(itemId: UUID): Boolean {
-        requireConnected()
+    /**
+     * Remove all worn clothing wearables from [wearableType], updating `AgentWearablesUpdate`,
+     * `AgentIsNowWearing`, COF links, and `AgentSetAppearance`.
+     * Refuses to remove mandatory base body parts (`SHAPE`, `SKIN`, `HAIR`, `EYES`) or RLVa-locked layers.
+     */
+    fun takeOffWearable(wearableType: WearableType): Boolean = takeOffWearableResult(wearableType).isSuccess
+
+    /** Remove a single currently worn wearable identified by its inventory [itemId] (or link ID), returning a typed [OutfitActionResult]. */
+    fun takeOffWearableItemResult(itemId: UUID): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
         val inv = _inventory.value
         val unwrappedId = inv.findItem(itemId)?.let { inv.linkTargetId(it) }
         val current = _wornWearables.value
@@ -7598,11 +7668,12 @@ class ViewerSession(
             val (slot, targetWearable) = matched
             if (slot.isBodyPart) {
                 _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${slot.label}) without a replacement"))
-                return false
+                return OutfitActionResult.MandatoryBodyPart(slot)
             }
             if (!rlva.canRemoveOutfit(slot.rlvaName)) {
-                _notices.tryEmit(ViewerNotice.Error("Removing ${slot.label} is restricted by RLVa"))
-                return false
+                val msg = "Removing ${slot.label} is restricted by RLVa"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.BlockedByRlva(msg)
             }
             val remaining = current[slot].orEmpty().filterNot { it.itemId == targetWearable.itemId }
             val updated = LinkedHashMap(current)
@@ -7620,8 +7691,9 @@ class ViewerSession(
                     cofCoordinator.removeLinksMatching(cofId, targetIds, requestBake = false)
                 }
             }
-            system("Took off ${targetWearable.name.ifBlank { slot.label }}")
-            return true
+            val displayName = targetWearable.name.ifBlank { slot.label }
+            system("Took off $displayName")
+            return OutfitActionResult.Success(itemCount = 1, detail = "Took off $displayName")
         }
         val cofId = currentOutfitFolderId()
         val cofItem = cofId?.let { inv.items[it] }?.firstOrNull {
@@ -7633,21 +7705,51 @@ class ViewerSession(
             if (isBodyPartItem(cofItem, inv)) {
                 val slot = resolveWearableSlot(cofItem, inv)
                 _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${slot?.label ?: "Body part"}) without a replacement"))
-                return false
+                return OutfitActionResult.MandatoryBodyPart(slot)
             }
             val slot = resolveWearableSlot(cofItem, inv)
             if (slot != null) {
                 if (!rlva.canRemoveOutfit(slot.rlvaName)) {
-                    _notices.tryEmit(ViewerNotice.Error("Removing ${slot.label} is restricted by RLVa"))
-                    return false
+                    val msg = "Removing ${slot.label} is restricted by RLVa"
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    return OutfitActionResult.BlockedByRlva(msg)
                 }
                 appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
                     cofCoordinator.removeLinksByIds(cofId, listOf(cofItem.id), requestBake = false)
                 }
-                return true
+                return OutfitActionResult.Success(itemCount = 1, detail = "Took off ${slot.label}")
             }
         }
-        return false
+        return OutfitActionResult.NotWorn("Item is not currently worn.")
+    }
+
+    /** Remove a currently worn wearable identified by its inventory [itemId]. */
+    fun takeOffWearableItem(itemId: UUID): Boolean = takeOffWearableItemResult(itemId).isSuccess
+
+    /**
+     * Take off a wearable (`AgentWearablesUpdate` + `AgentIsNowWearing`) or detach an object/mesh
+     * attachment (`DetachAttachmentIntoInv`) for [item], unwrapping `AT_LINK` items cleanly.
+     * Refuses to remove mandatory base body parts without a replacement.
+     */
+    fun takeOffOrDetachItemResult(item: InventoryItem): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        val inv = _inventory.value
+        if (isBodyPartItem(item, inv)) {
+            val slot = resolveWearableSlot(item, inv)
+            _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${slot?.label ?: "Body part"}) without a replacement"))
+            return OutfitActionResult.MandatoryBodyPart(slot)
+        }
+        val targetId = inv.linkTargetId(item)
+        if (isWearableItem(item, inv)) {
+            val primary = takeOffWearableItemResult(targetId)
+            if (primary !is OutfitActionResult.NotWorn || item.id == targetId) return primary
+            return takeOffWearableItemResult(item.id)
+        }
+        val pointName = resolveAttachmentPointName(targetId) ?: resolveAttachmentPointName(item.id) ?: ""
+        return detachInventoryItemResult(targetId, pointName)
     }
 
     /** Suspend variant of [takeOffWearableItem] that fetches an unloaded COF before lookup. */
@@ -7662,42 +7764,23 @@ class ViewerSession(
      * attachment (`DetachAttachmentIntoInv`) for [item], unwrapping `AT_LINK` items cleanly.
      * Refuses to remove mandatory base body parts without a replacement.
      */
-    fun takeOffOrDetachItem(item: InventoryItem): Boolean {
-        requireConnected()
-        val inv = _inventory.value
-        if (isBodyPartItem(item, inv)) {
-            val slot = resolveWearableSlot(item, inv)
-            _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${slot?.label ?: "Body part"}) without a replacement"))
-            return false
-        }
-        val targetId = inv.linkTargetId(item)
-        if (isWearableItem(item, inv)) {
-            return takeOffWearableItem(targetId) || (item.id != targetId && takeOffWearableItem(item.id))
-        }
-        val pointName = resolveAttachmentPointName(targetId) ?: resolveAttachmentPointName(item.id) ?: ""
-        return detachInventoryItem(targetId, pointName)
-    }
+    fun takeOffOrDetachItem(item: InventoryItem): Boolean = takeOffOrDetachItemResult(item).isSuccess
 
     /**
-     * Wear an outfit folder (fetching contents if needed): equips clothing & body parts via
-     * `AgentIsNowWearing`, rezzes object/mesh attachments via `RezSingleAttachmentFromInv`,
-     * syncs `FT_CURRENT_OUTFIT` links, and pushes `AgentSetAppearance`.
+     * Wear an outfit folder (fetching contents if needed) and return a typed [OutfitActionResult]
+     * that distinguishes disconnected state, RLVa denials, empty folders, pending wearable sync,
+     * and folder load failures.
      */
-    suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean = true): Boolean =
-        wearOutfitFolderResult(folderId, replace).isSuccess
-
-    /**
-     * Same as [wearOutfitFolder], returning a [WearOutfitResult] that distinguishes RLVa denials
-     * from other failures (e.g. disconnected state, folder load errors, empty folder, or pending wearable sync).
-     */
-    suspend fun wearOutfitFolderResult(folderId: UUID, replace: Boolean = true): WearOutfitResult {
-        if (_state.value != ConnectionState.CONNECTED || circuit == null) {
-            return WearOutfitResult.Failed("Not connected to simulator")
+    suspend fun wearOutfitFolderResult(folderId: UUID, replace: Boolean = true): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
         }
         val rlvAllowed = if (replace) rlva.canModifyOutfit() else rlva.canAddOutfit()
         if (!rlvAllowed) {
-            _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
-            return WearOutfitResult.BlockedByRlva()
+            val msg = "Outfit changes are restricted by RLVa"
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.BlockedByRlva(msg)
         }
         val cofId = currentOutfitFolderId()
         val loadedBefore = _inventory.value.loaded
@@ -7718,7 +7801,9 @@ class ViewerSession(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            return WearOutfitResult.Failed(e.message ?: "Could not load outfit folder")
+                            val msg = e.message ?: "Could not load outfit folder"
+                            _notices.tryEmit(ViewerNotice.Error(msg))
+                            return OutfitActionResult.Failed(msg)
                         }
                     }
                 }
@@ -7729,7 +7814,9 @@ class ViewerSession(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    return WearOutfitResult.Failed(e.message ?: "Could not load outfit folder")
+                    val msg = e.message ?: "Could not load outfit folder"
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    return OutfitActionResult.Failed(msg)
                 }
             }
             needCof -> {
@@ -7778,11 +7865,11 @@ class ViewerSession(
             }
         }
         if (folderItems.isEmpty()) {
-            return WearOutfitResult.Failed("Outfit folder is empty")
+            return OutfitActionResult.Failed("Outfit folder is empty")
         }
         if (wearableItems.isNotEmpty() && !wearablesSyncedFromServer) {
             circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
-            return WearOutfitResult.Failed("Syncing current wearables from server; try again in a moment")
+            return OutfitActionResult.Failed("Syncing current wearables from server; try again in a moment")
         }
 
         val incomingTargetIds = (wearableItems.map { inv.linkTargetId(it.second) } + attachmentItems.map { inv.linkTargetId(it) }).toSet()
@@ -7829,12 +7916,12 @@ class ViewerSession(
                         }
                         cofEffType == 6 || cofEffType == 49 -> {
                             val pointName = resolveAttachmentPointName(cofTargetId).orEmpty()
-                            val detached = detachInventoryItemInternal(
+                            val detachResult = detachInventoryItemInternal(
                                 itemId = cofTargetId,
                                 attachmentPointName = pointName,
                                 syncCof = false,
                             )
-                            if (detached) {
+                            if (detachResult.isSuccess) {
                                 staleLinkIds += cofEntry.id
                             }
                         }
@@ -7983,7 +8070,9 @@ class ViewerSession(
 
         val totalApplied = appliedWearableItems.size + appliedAttachmentItems.size
         if (totalApplied == 0 && rlvaBlockedCount > 0) {
-            return WearOutfitResult.BlockedByRlva()
+            val msg = "Outfit changes are restricted by RLVa"
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.BlockedByRlva(msg)
         }
 
         val folder = _inventory.value.folders[folderId]
@@ -8001,8 +8090,16 @@ class ViewerSession(
 
         val folderName = folder?.name ?: "Outfit"
         system("Applied outfit \"$folderName\" ($totalApplied items)")
-        return WearOutfitResult.Applied(totalApplied)
+        return OutfitActionResult.Success(itemCount = totalApplied, detail = "Applied outfit \"$folderName\"")
     }
+
+    /**
+     * Wear an outfit folder (fetching contents if needed): equips clothing & body parts via
+     * `AgentWearablesUpdate` + `AgentIsNowWearing`, rezzes object/mesh attachments via
+     * `RezSingleAttachmentFromInv`, syncs `FT_CURRENT_OUTFIT` links, and pushes `AgentSetAppearance`.
+     */
+    suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean = true): Boolean =
+        wearOutfitFolderResult(folderId, replace).isSuccess
 
     @Volatile private var localHoverHeightOverride: Float? = null
     @Volatile private var hoverPreferencesJob: Job? = null
@@ -8957,29 +9054,40 @@ class ViewerSession(
     }
 
     /**
-     * Attach an object/mesh inventory item to [attachmentPt] (0 = Default) via `RezSingleAttachmentFromInv`.
-     * When [add] is true, sets bit `0x80` ([Messages.ATTACHMENT_ADD_FLAG]) to stack without replacing
-     * existing attachments on that point, and syncs a link into the Current Outfit Folder.
-     * Clothing (`assetType == 5`) and body parts (`assetType == 13`) are automatically routed to [wearItem].
+     * Attach an object/mesh inventory item to [attachmentPt] (0 = Default) via `RezSingleAttachmentFromInv`,
+     * returning a typed [OutfitActionResult].
+     * When [add] is true (or bit `0x80` is set in [attachmentPt]), sets bit `0x80` ([Messages.ATTACHMENT_ADD_FLAG])
+     * to stack without replacing existing attachments on that point, and syncs a link into the Current Outfit Folder.
+     * Clothing (`assetType == 5`) and body parts (`assetType == 13`) are automatically routed to [wearItemResult].
      */
-    fun attachInventoryItem(
+    fun attachInventoryItemResult(
         item: InventoryItem,
         attachmentPt: Int = 0,
-        add: Boolean = true,
-    ): Boolean {
-        requireConnected()
+        add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
+    ): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
         val inv = _inventory.value
         val resolved = inv.resolveItem(item)
         val effType = inv.effectiveAssetType(resolved)
         if (effType == 5 || effType == 13) {
-            return wearItem(resolved)
+            return wearItemResult(resolved, replace = !add)
+        }
+        if (effType != 6 && effType != 49) {
+            return OutfitActionResult.UnsupportedItem(
+                assetType = effType,
+                detail = "\"${resolved.name}\" cannot be attached.",
+            )
         }
         val basePt = attachmentPt and 0x7F
         val ptName = if (basePt > 0) AttachmentPoints.nameOf(basePt).lowercase() else ""
         val allowed = if (add) rlva.canAddOutfit() else (rlva.canModifyOutfit() && rlva.canDetach(ptName))
         if (!allowed) {
-            _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
-            return false
+            val msg = "Outfit changes are restricted by RLVa"
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.BlockedByRlva(msg)
         }
         val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
         val targetId = inv.linkTargetId(resolved)
@@ -9001,8 +9109,8 @@ class ViewerSession(
         attachedItemIds += targetId
         attachedItemIds += item.id
         syncWornAttachmentIds()
-        wornAttachmentTracker.recordFallback(targetId, attachmentPt)
-        if (item.id != targetId) wornAttachmentTracker.recordFallback(item.id, attachmentPt)
+        wornAttachmentTracker.recordFallback(targetId, wirePt)
+        if (item.id != targetId) wornAttachmentTracker.recordFallback(item.id, wirePt)
         scope.launch {
             try {
                 cofCoordinator.syncAddItems(itemsToLink = listOf(resolved))
@@ -9010,35 +9118,54 @@ class ViewerSession(
                 if (e is kotlinx.coroutines.CancellationException) throw e
             }
         }
-        system(if (add) "Adding ${resolved.name}…" else "Attaching ${resolved.name}…")
-        return true
+        val statusText = if (add) "Adding ${resolved.name}…" else "Attaching ${resolved.name}…"
+        system(statusText)
+        return OutfitActionResult.Success(itemCount = 1, detail = statusText)
     }
 
-    /** Detach an attachment back into inventory (or remove a single clothing wearable). Respects RLVa `@detach=n` / `@detach:<point>=n` / `@remoutfit=n`. */
-    fun detachInventoryItem(itemId: UUID, attachmentPointName: String = ""): Boolean =
+    /**
+     * Attach an object/mesh inventory item to [attachmentPt] (0 = Default) via `RezSingleAttachmentFromInv`.
+     * When [add] is true, sets bit `0x80` ([Messages.ATTACHMENT_ADD_FLAG]) to stack without replacing
+     * existing attachments on that point, and syncs a link into the Current Outfit Folder.
+     * Clothing (`assetType == 5`) and body parts (`assetType == 13`) are automatically routed to [wearItem].
+     */
+    fun attachInventoryItem(
+        item: InventoryItem,
+        attachmentPt: Int = 0,
+        add: Boolean = true,
+    ): Boolean = attachInventoryItemResult(item, attachmentPt, add).isSuccess
+
+    /** Detach an attachment back into inventory (or remove a single clothing wearable), returning a typed [OutfitActionResult]. */
+    fun detachInventoryItemResult(itemId: UUID, attachmentPointName: String = ""): OutfitActionResult =
         detachInventoryItemInternal(itemId, attachmentPointName, syncCof = true)
 
     private fun detachInventoryItemInternal(
         itemId: UUID,
         attachmentPointName: String,
         syncCof: Boolean,
-    ): Boolean {
-        requireConnected()
+    ): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        val inv = _inventory.value
         val wornMatch = allWornWearables().firstOrNull { it.itemId == itemId }
             ?: run {
                 val cofId = currentOutfitFolderId()
-                val cofLink = cofId?.let { _inventory.value.items[it] }?.firstOrNull { it.id == itemId }
+                val cofLink = cofId?.let { inv.items[it] }?.firstOrNull { it.id == itemId }
                 val targetId = cofLink?.assetId
                 if (targetId != null) allWornWearables().firstOrNull { it.itemId == targetId } else null
             }
         if (wornMatch != null) {
-            return takeOffWearableItem(wornMatch.itemId)
+            return takeOffWearableItemResult(wornMatch.itemId)
         }
         val cofId = currentOutfitFolderId()
         val targetId = cofId
-            ?.let { _inventory.value.items[it] }
+            ?.let { inv.items[it] }
             ?.firstOrNull { it.id == itemId && it.assetType == AT_LINK }
-            ?.assetId ?: itemId
+            ?.assetId
+            ?: inv.findItem(itemId)?.let { inv.linkTargetId(it) }
+            ?: itemId
         val resolvedPointId = resolveAttachmentPointId(targetId) ?: resolveAttachmentPointId(itemId)
         val effectivePointName = attachmentPointName.trim().ifEmpty {
             resolvedPointId?.let(WornAttachmentTracker::canonicalNameForPointId).orEmpty()
@@ -9053,7 +9180,7 @@ class ViewerSession(
                 "Detaching is restricted by RLVa"
             }
             _notices.tryEmit(ViewerNotice.Error(detail))
-            return false
+            return OutfitActionResult.BlockedByRlva(detail)
         }
         circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
         attachedItemIds.remove(targetId)
@@ -9089,8 +9216,12 @@ class ViewerSession(
                 syncAppearanceToGrid()
             }
         }
-        return true
+        return OutfitActionResult.Success(itemCount = 1, detail = "Detached attachment")
     }
+
+    /** Detach an attachment back into inventory (or remove a clothing wearable). Respects RLVa `@detach=n` / `@remoutfit=n`. */
+    fun detachInventoryItem(itemId: UUID, attachmentPointName: String = ""): Boolean =
+        detachInventoryItemResult(itemId, attachmentPointName).isSuccess
 
     /**
      * Offer an inventory item to another resident via `ImprovedInstantMessage` (`ImDialog.INVENTORY_OFFERED`)
@@ -9223,10 +9354,7 @@ class ViewerSession(
         return true
     }
 
-    /** Rez an inventory object 2 meters in front of our avatar with authentic metadata and CRC32, returning the target rez position. */
-    fun rezInventoryItem(item: InventoryItem): Vec3 {
-        requireConnected()
-        val resolved = resolveLinkedItem(item)
+    private fun sendRezObjectPacket(resolved: InventoryItem): Vec3 {
         val p = _agentPosition.value
         val ox = p?.x ?: 128f
         val oy = p?.y ?: 128f
@@ -9267,6 +9395,35 @@ class ViewerSession(
         )
         system("Rezzing ${resolved.name}…")
         return rayEnd
+    }
+
+    /** Rez an inventory object/mesh 2 meters in front of our avatar, returning a typed [OutfitActionResult]. */
+    fun rezInventoryItemResult(item: InventoryItem): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        val inv = _inventory.value
+        val resolved = inv.resolveItem(item)
+        val effType = inv.effectiveAssetType(item)
+        if (effType != 6 && effType != 49) {
+            return OutfitActionResult.UnsupportedItem(
+                assetType = effType,
+                detail = "\"${resolved.name}\" cannot be rezzed in world.",
+            )
+        }
+        if (resolved.assetType == AT_LINK) {
+            return OutfitActionResult.Failed("Open the original item's folder first before rezzing \"${item.name}\".")
+        }
+        sendRezObjectPacket(resolved)
+        return OutfitActionResult.Success(itemCount = 1, detail = "Rezzed ${resolved.name} in front of avatar")
+    }
+
+    /** Rez an inventory object 2 meters in front of our avatar with authentic metadata and CRC32, returning the target rez position. */
+    fun rezInventoryItem(item: InventoryItem): Vec3 {
+        requireConnected()
+        val resolved = resolveLinkedItem(item)
+        return sendRezObjectPacket(resolved)
     }
 
     /**

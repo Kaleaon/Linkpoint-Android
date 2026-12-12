@@ -415,6 +415,39 @@ data class WornWearable(
     val isMandatoryBodyPart: Boolean get() = wearableType.isMandatoryBodyPart
 }
 
+/** Typed outcome for outfit, wearable, attachment, rez, and outfit-folder actions. */
+sealed interface OutfitActionResult {
+    val isSuccess: Boolean get() = this is Success
+
+    data class Success(
+        val itemCount: Int = 1,
+        val detail: String? = null,
+    ) : OutfitActionResult
+
+    data object NotConnected : OutfitActionResult
+
+    data class BlockedByRlva(
+        val reason: String? = null,
+    ) : OutfitActionResult
+
+    data class MandatoryBodyPart(
+        val wearableType: WearableType? = null,
+    ) : OutfitActionResult
+
+    data class UnsupportedItem(
+        val assetType: Int? = null,
+        val detail: String? = null,
+    ) : OutfitActionResult
+
+    data class NotWorn(
+        val detail: String? = null,
+    ) : OutfitActionResult
+
+    data class Failed(
+        val reason: String,
+    ) : OutfitActionResult
+}
+
 /** The resident's inventory as far as it has been fetched: the folder tree from login plus folder contents on demand. */
 data class InventoryState(
     val rootId: UUID? = null,
