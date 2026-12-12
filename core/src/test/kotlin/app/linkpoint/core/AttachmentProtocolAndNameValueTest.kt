@@ -593,12 +593,53 @@ class AttachmentProtocolAndNameValueTest {
                     Msg.LinkInventoryItem -> {
                         val r = WireReader(p.body)
                         r.uuid(); r.uuid()
-                        r.u32() // CallbackID
+                        val callbackId = r.u32()
                         val folderId = r.uuid()
-                        r.uuid() // TransactionID
+                        val transactionId = r.uuid()
                         val oldItemId = r.uuid()
                         val assetType = r.u8()
+                        val invType = r.u8()
+                        val name = r.str1()
+                        val description = r.str1()
                         linkedItems += Triple(folderId, oldItemId, assetType)
+                        var linkId = UUID.randomUUID()
+                        while (linkId == oldItemId || linkId == Messages.NULL_UUID) {
+                            linkId = UUID.randomUUID()
+                        }
+                        send(
+                            Outgoing(
+                                Msg.UpdateCreateInventoryItem,
+                                WireWriter()
+                                    .uuid(agent)
+                                    .bool(true)
+                                    .uuid(transactionId)
+                                    .u8(1)
+                                    .uuid(linkId)
+                                    .uuid(folderId)
+                                    .u32(callbackId)
+                                    .uuid(agent)
+                                    .uuid(agent)
+                                    .uuid(Messages.NULL_UUID)
+                                    .u32(0x7FFFFFFFL)
+                                    .u32(0x7FFFFFFFL)
+                                    .u32(0L)
+                                    .u32(0L)
+                                    .u32(0x7FFFFFFFL)
+                                    .bool(false)
+                                    .uuid(oldItemId)
+                                    .u8(assetType and 0xFF)
+                                    .u8(invType and 0xFF)
+                                    .u32(0L)
+                                    .u8(0)
+                                    .s32(0)
+                                    .str1(name)
+                                    .str1(description)
+                                    .s32(0)
+                                    .u32(0L)
+                                    .toByteArray(),
+                                true,
+                            ),
+                        )
                     }
                     Msg.RemoveInventoryItem -> {
                         val r = WireReader(p.body)
