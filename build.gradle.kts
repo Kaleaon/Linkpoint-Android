@@ -57,8 +57,8 @@ listOf(
     ":core" to "compileKotlin",
     ":mockgrid" to "compileKotlin",
 ).forEach { (projectPath, taskName) ->
-    project(projectPath) {
-        tasks.matching { it.name == taskName }.configureEach {
+    findProject(projectPath)?.let { targetProject ->
+        targetProject.tasks.matching { it.name == taskName }.configureEach {
             dependsOn(installGitHooks)
         }
     }
