@@ -164,6 +164,7 @@ fun InventoryScreen(host: ViewerHost) {
     var loading by remember { mutableStateOf(false) }
     var inventoryLoadAttempt by remember { mutableIntStateOf(0) }
     var forceRefreshNonce by remember { mutableIntStateOf(0) }
+    var lastHandledRefreshNonce by remember { mutableIntStateOf(0) }
     var canRetryInventoryLoad by remember { mutableStateOf(false) }
     var mutationBusy by remember { mutableStateOf(false) }
 
@@ -281,9 +282,13 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    // Fetch a folder's contents the first time it is opened.
-    LaunchedEffect(current, inventoryLoadAttempt) {
-        if (current in inv.loaded) {
+    // Fetch a folder's contents the first time it is opened, or whenever the user taps Refresh.
+    LaunchedEffect(current, inventoryLoadAttempt, forceRefreshNonce) {
+        val isForcedRefresh = forceRefreshNonce != lastHandledRefreshNonce
+        if (isForcedRefresh) {
+            lastHandledRefreshNonce = forceRefreshNonce
+        }
+        if (!isForcedRefresh && current in inv.loaded) {
             error = null
             canRetryInventoryLoad = false
             return@LaunchedEffect
@@ -292,7 +297,7 @@ fun InventoryScreen(host: ViewerHost) {
         error = null
         canRetryInventoryLoad = false
         try {
-            host.session.fetchInventoryFolder(current)
+            host.session.fetchInventoryFolder(current, force = isForcedRefresh)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -371,13 +376,16 @@ fun InventoryScreen(host: ViewerHost) {
     val isLoaded = (filterState.tab != InventoryTab.ALL || visible.isGlobalSearch || visible.isRecentView || current in inv.loaded) && !loading && error == null
 
     fun triggerManualRefresh(folderId: UUID) {
-        forceRefreshNonce++
+        if (folderId == current) {
+            forceRefreshNonce++
+            return
+        }
         uiScope.launch {
             loading = true
             error = null
             canRetryInventoryLoad = false
             try {
-                host.session.fetchInventoryFolder(folderId)
+                host.session.fetchInventoryFolder(folderId, force = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -527,6 +535,7 @@ fun InventoryScreen(host: ViewerHost) {
             }
             IconButton(
                 onClick = { triggerManualRefresh(current) },
+                enabled = !loading && !mutationBusy,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("inventory_refresh"),
