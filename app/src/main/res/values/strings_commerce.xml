@@ -96,6 +96,7 @@
     <string name="commerce_object_buy_your_balance_label">"Your balance: "</string>
     <string name="commerce_object_buy_remaining_label">"Remaining: "</string>
     <string name="commerce_object_buy_contents_loading">Contents (loading…)</string>
+    <string name="commerce_object_buy_contents_unavailable">Contents (unavailable)</string>
     <plurals name="commerce_object_buy_contents_count">
         <item quantity="one">Contents (%1$d item)</item>
         <item quantity="other">Contents (%1$d items)</item>
