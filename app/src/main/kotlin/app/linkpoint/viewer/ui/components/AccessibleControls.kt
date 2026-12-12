@@ -115,6 +115,9 @@ object AccessibleControlsDefaults {
     fun formatMeters(meters: Float): String =
         String.format(Locale.US, "%.1f m", meters)
 
+    fun formatSignedMeters(meters: Float): String =
+        String.format(Locale.US, "%+.2f m", meters)
+
     fun formatMultiplier(multiplier: Float): String =
         String.format(Locale.US, "%.2fx", multiplier)
 
@@ -615,6 +618,7 @@ fun ThemedSwitchRow(
     modifier: Modifier = Modifier,
     summary: String? = null,
     enabled: Boolean = true,
+    leadingContent: (@Composable () -> Unit)? = null,
     titleAccessory: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -638,6 +642,7 @@ fun ThemedSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        leadingContent?.invoke()
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

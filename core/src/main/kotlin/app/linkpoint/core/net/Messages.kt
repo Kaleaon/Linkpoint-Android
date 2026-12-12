@@ -1949,16 +1949,21 @@ object Messages {
         includeAllSlots: Boolean = false,
     ): Outgoing {
         val list = if (includeAllSlots) {
-            val byType = LinkedHashMap<Int, UUID>()
+            val byType = LinkedHashMap<Int, MutableList<UUID>>()
             for ((itemId, wearableType) in wearables) {
-                byType[wearableType] = itemId
+                byType.getOrPut(wearableType) { ArrayList() }.add(itemId)
             }
-            val standardSlots = WearableType.entries.sortedBy { it.code }.map { type ->
-                (byType[type.code] ?: NULL_UUID) to type.code
+            val standardSlots = WearableType.entries.sortedBy { it.code }.flatMap { type ->
+                val items = byType[type.code]
+                if (items.isNullOrEmpty()) {
+                    listOf(NULL_UUID to type.code)
+                } else {
+                    items.map { it to type.code }
+                }
             }
             val extraSlots = byType.entries
                 .filter { (code, _) -> WearableType.fromCode(code) == null }
-                .map { (code, itemId) -> itemId to code }
+                .flatMap { (code, items) -> items.map { it to code } }
             (standardSlots + extraSlots).take(255)
         } else {
             wearables.take(255)
