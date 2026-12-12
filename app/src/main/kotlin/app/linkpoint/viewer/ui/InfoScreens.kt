@@ -2190,7 +2190,8 @@ fun GroupsScreen(host: ViewerHost) {
                             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { host.session.requestGroupNoticeBody(n.noticeId) },
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { host.session.requestGroupNoticeBody(n.noticeId) },
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -2245,7 +2246,8 @@ fun GroupsScreen(host: ViewerHost) {
                         border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedGroup = g }
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { selectedGroup = g }
                             .testTag("group_row_${g.id}"),
                     ) {
                         Row(

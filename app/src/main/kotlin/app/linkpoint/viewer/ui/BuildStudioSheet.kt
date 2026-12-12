@@ -89,14 +89,15 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -1321,10 +1322,11 @@ private fun ResponsiveAxisTripleRow(
 
 @Composable
 private fun FlagToggle(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        ThemedSwitch(checked = checked, onCheckedChange = onCheckedChange)
-        Text(label, style = MaterialTheme.typography.labelMedium)
-    }
+    ThemedSwitchRow(
+        title = label,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+    )
 }
 
 @Composable
@@ -1334,7 +1336,7 @@ private fun ShapeSlider(label: String, value: Float, range: ClosedFloatingPointR
         value = value.coerceIn(range.start, range.endInclusive),
         onValueChange = onValueChange,
         valueRange = range,
-        valueFormatter = { "%.2f".format(it) },
+        valueFormatter = { String.format(Locale.US, "%.2f", it) },
     )
 }
 
