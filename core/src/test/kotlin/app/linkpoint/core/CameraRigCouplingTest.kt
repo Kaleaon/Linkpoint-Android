@@ -257,5 +257,222 @@ class CameraRigCouplingTest {
         assertEquals(source.freeOffset, target.freeOffset)
         assertEquals(source.lockedYawOffset, target.lockedYawOffset, 1e-5f)
         assertEquals(source.stereo, target.stereo)
+        assertEquals(source.yaw, target.yawFlow.value, 1e-5f)
+    }
+
+    @Test
+    fun yawFlowEmitsOnStationaryOrbitAndCameraMutations() {
+        val rig = CameraRig()
+        assertEquals(0f, rig.yawFlow.value, 1e-5f)
+
+        // Direct assignment updates yawFlow immediately.
+        rig.yaw = 0.5f
+        assertEquals(0.5f, rig.yawFlow.value, 1e-5f)
+
+        // Stationary camera orbit via touch drag updates yawFlow and changes minimap tap projection.
+        val tapBefore = app.linkpoint.core.scene.MiniMapNavigation.normalizedTapToRegionCoord(
+            u = 0.5f,
+            v = 0.25f,
+            centerX = 128f,
+            centerY = 128f,
+            zoom = app.linkpoint.core.scene.MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = true,
+            cameraYawRad = rig.yawFlow.value,
+        )
+        rig.handleTouchDrag(deltaXPx = -120f, deltaYPx = 0f)
+        assertEquals(rig.yaw, rig.yawFlow.value, 1e-5f)
+        assertTrue("Stationary orbit drag must update yawFlow", abs(rig.yawFlow.value - 0.5f) > 0.2f)
+
+        val tapAfter = app.linkpoint.core.scene.MiniMapNavigation.normalizedTapToRegionCoord(
+            u = 0.5f,
+            v = 0.25f,
+            centerX = 128f,
+            centerY = 128f,
+            zoom = app.linkpoint.core.scene.MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = true,
+            cameraYawRad = rig.yawFlow.value,
+        )
+        assertTrue(
+            "Minimap tap world coordinates must rotate with yawFlow",
+            abs(tapAfter.first - tapBefore.first) > 1f || abs(tapAfter.second - tapBefore.second) > 1f,
+        )
+
+        // Snap preset and reset also keep yawFlow synchronized.
+        rig.snapToPreset(CameraSnapPreset.LEFT, avatarYaw = 0f)
+        assertEquals(rig.yaw, rig.yawFlow.value, 1e-5f)
+
+        rig.resetToDefault(avatarYaw = 1.1f)
+        assertEquals(1.1f, rig.yawFlow.value, 1e-5f)
+    }
+
+    @Test
+    fun coupledContinuousTurnsRespectMoveRefreshDueAndSettleImmediately() {
+        val rig = CameraRig()
+        rig.enterMovementFollow(0f)
+        rig.handleTouchDrag(deltaXPx = -60f, deltaYPx = 0f)
+        val firstYaw = rig.yaw
+
+        // Initial camera drag edge starts the turn pulse immediately.
+        val startStep = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = firstYaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = 0f,
+            lastDispatchedAvatarYaw = 0f,
+            hasMovementInput = false,
+            explicitTurn = 0,
+            stateChanged = false,
+            moveRefreshDue = false,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = false,
+        )
+        assertTrue(startStep.shouldDispatch)
+        assertEquals(1, startStep.effectiveTurn)
+
+        // Subsequent 16ms frames during a continuous camera drag must wait for moveRefreshDue (96ms cadence).
+        rig.handleTouchDrag(deltaXPx = -60f, deltaYPx = 0f)
+        val midDragThrottled = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = firstYaw,
+            lastDispatchedAvatarYaw = firstYaw,
+            hasMovementInput = false,
+            explicitTurn = 0,
+            stateChanged = false,
+            moveRefreshDue = false,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = true,
+        )
+        assertFalse("Continuous coupled camera drag must not flood at 60 Hz", midDragThrottled.shouldDispatch)
+
+        // Once the 96ms refresh is due, dispatch occurs with the latest yaw.
+        val midDragDue = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = firstYaw,
+            lastDispatchedAvatarYaw = firstYaw,
+            hasMovementInput = false,
+            explicitTurn = 0,
+            stateChanged = false,
+            moveRefreshDue = true,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = true,
+        )
+        assertTrue(midDragDue.shouldDispatch)
+        assertEquals(rig.yaw, midDragDue.avatarYaw, 1e-4f)
+        assertEquals(1, midDragDue.effectiveTurn)
+
+        // Held explicit turn in coupled mode (hasMovementInput=true, stateChanged=false) also respects moveRefreshDue.
+        rig.orbit(deltaYaw = 0.2f, deltaPitch = 0f)
+        val heldTurnThrottled = CameraRig.resolveMovementStep(
+            mode = CameraMode.ORBIT,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = midDragDue.avatarYaw,
+            lastDispatchedAvatarYaw = midDragDue.avatarYaw,
+            hasMovementInput = true,
+            explicitTurn = 1,
+            stateChanged = false,
+            moveRefreshDue = false,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = false,
+        )
+        assertFalse("Held coupled turn must gate on moveRefreshDue", heldTurnThrottled.shouldDispatch)
+
+        val heldTurnDue = CameraRig.resolveMovementStep(
+            mode = CameraMode.ORBIT,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = midDragDue.avatarYaw,
+            lastDispatchedAvatarYaw = midDragDue.avatarYaw,
+            hasMovementInput = true,
+            explicitTurn = 1,
+            stateChanged = false,
+            moveRefreshDue = true,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = false,
+        )
+        assertTrue(heldTurnDue.shouldDispatch)
+        assertEquals(rig.yaw, heldTurnDue.avatarYaw, 1e-4f)
+        assertEquals(1, heldTurnDue.effectiveTurn)
+    }
+
+    @Test
+    fun decoupledExplicitTurnsDispatchOnCadenceWhileCameraOnlyDragsNeverTurnAvatar() {
+        val rig = CameraRig()
+        rig.enterCameraOnlyOrbit()
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        rig.handleTouchDrag(deltaXPx = -180f, deltaYPx = 0f)
+
+        // Camera-only drag in FOCUS mode must never dispatch even when moveRefreshDue is true.
+        val cameraOnlyStep = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = 0.5f,
+            lastDispatchedAvatarYaw = 0.5f,
+            hasMovementInput = false,
+            explicitTurn = 0,
+            stateChanged = false,
+            moveRefreshDue = true,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = false,
+        )
+        assertFalse(cameraOnlyStep.shouldDispatch)
+        assertEquals(0, cameraOnlyStep.effectiveTurn)
+        assertEquals(0.5f, cameraOnlyStep.avatarYaw, 1e-5f)
+
+        // Explicit turn start in decoupled mode dispatches immediately on stateChanged.
+        val decoupledStart = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = 0.54f,
+            lastDispatchedAvatarYaw = 0.5f,
+            hasMovementInput = true,
+            explicitTurn = 1,
+            stateChanged = true,
+            moveRefreshDue = false,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = false,
+        )
+        assertTrue(decoupledStart.shouldDispatch)
+        assertEquals(0.54f, decoupledStart.avatarYaw, 1e-5f)
+        assertEquals(1, decoupledStart.effectiveTurn)
+
+        // Intermediate 16ms tick waits for moveRefreshDue, then dispatches accumulated yaw on cadence.
+        val decoupledMid = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = 0.65f,
+            lastDispatchedAvatarYaw = 0.54f,
+            hasMovementInput = true,
+            explicitTurn = 1,
+            stateChanged = false,
+            moveRefreshDue = false,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = false,
+        )
+        assertFalse(decoupledMid.shouldDispatch)
+
+        val decoupledDue = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = 0.74f,
+            lastDispatchedAvatarYaw = 0.54f,
+            hasMovementInput = true,
+            explicitTurn = 1,
+            stateChanged = false,
+            moveRefreshDue = true,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = false,
+        )
+        assertTrue(decoupledDue.shouldDispatch)
+        assertEquals(0.74f, decoupledDue.avatarYaw, 1e-5f)
+        assertEquals(1, decoupledDue.effectiveTurn)
     }
 }

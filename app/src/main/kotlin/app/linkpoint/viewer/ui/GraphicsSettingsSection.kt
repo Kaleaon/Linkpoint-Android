@@ -164,12 +164,12 @@ internal fun resolveRenderBackendCapabilities(status: RenderBackendStatus): Rend
         } else {
             null
         },
-        auroraWeatherEnabled = !isGles,
-        auroraWeatherBadge = filamentBadge,
-        cinematicLookEnabled = !isGles,
-        cinematicLookBadge = filamentBadge,
+        auroraWeatherEnabled = true,
+        auroraWeatherBadge = null,
+        cinematicLookEnabled = !isEs2Only,
+        cinematicLookBadge = if (isEs2Only) "ES 3.0+" else null,
         phototoolsGlesNotice = if (isGles) {
-            "OpenGL ES active · Weather and Cinematic Look require Filament PBR"
+            "OpenGL ES active · Dynamic resolution, Sky IBL, and spot projectors require Filament PBR"
         } else {
             null
         },

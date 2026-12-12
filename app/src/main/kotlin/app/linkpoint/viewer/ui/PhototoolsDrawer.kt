@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,14 +14,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
@@ -53,24 +54,78 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import java.util.UUID
-import kotlin.math.roundToInt
-import kotlinx.coroutines.CancellationException
-
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Tune
-import app.linkpoint.viewer.ui.components.ThemedChip
+import kotlinx.coroutines.CancellationException
+import java.util.UUID
+import kotlin.math.roundToInt
+
+internal enum class PhototoolsCapabilityMode {
+    FILAMENT_FULL,
+    GLES3_FULL,
+    GLES2_DIRECT,
+    BATTERY_SAVER,
+}
+
+internal data class PhototoolsBackendCapability(
+    val mode: PhototoolsCapabilityMode,
+    val backendLabel: String,
+    val gradingAndDofEnabled: Boolean,
+)
+
+internal fun resolvePhototoolsBackendCapability(
+    status: RenderBackendStatus,
+    batterySaverEnabled: Boolean,
+): PhototoolsBackendCapability {
+    val isFilament = status.activeBackend == RenderEngineBackend.FILAMENT
+    val backendLabel = if (isFilament) "Filament" else status.detectedGlesLabel
+    return when {
+        batterySaverEnabled -> {
+            PhototoolsBackendCapability(
+                mode = PhototoolsCapabilityMode.BATTERY_SAVER,
+                backendLabel = backendLabel,
+                gradingAndDofEnabled = false,
+            )
+        }
+
+        isFilament -> {
+            PhototoolsBackendCapability(
+                mode = PhototoolsCapabilityMode.FILAMENT_FULL,
+                backendLabel = backendLabel,
+                gradingAndDofEnabled = true,
+            )
+        }
+
+        status.detectedGlesMajor in 1..2 -> {
+            PhototoolsBackendCapability(
+                mode = PhototoolsCapabilityMode.GLES2_DIRECT,
+                backendLabel = backendLabel,
+                gradingAndDofEnabled = false,
+            )
+        }
+
+        else -> {
+            PhototoolsBackendCapability(
+                mode = PhototoolsCapabilityMode.GLES3_FULL,
+                backendLabel = backendLabel,
+                gradingAndDofEnabled = true,
+            )
+        }
+    }
+}
 
 /**
  * **Phototools Studio** floating/docked drawer offering live EEP sky presets, sun azimuth &
@@ -102,28 +157,41 @@ fun PhototoolsDrawer(
     val weatherSettings by host.weatherSettings.collectAsState()
     val cinematicLook by host.cinematicLook.collectAsState()
     val skyState by host.phototoolsSkyState.collectAsState()
-    val renderBackendStatus by host.renderBackendStatus.collectAsState()
-    val backendCap = remember(renderBackendStatus) {
-        resolveRenderBackendCapabilities(renderBackendStatus)
-    }
     val glowOn by host.glowOn.collectAsState()
+    val renderBackendStatus by host.renderBackendStatus.collectAsState()
+    val backendCap =
+        remember(renderBackendStatus) {
+            resolveRenderBackendCapabilities(renderBackendStatus)
+        }
+    val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
+    val backendCapability =
+        remember(renderBackendStatus, batterySaverEnabled) {
+            resolvePhototoolsBackendCapability(renderBackendStatus, batterySaverEnabled)
+        }
+    val offscreenPostEnabled = backendCapability.gradingAndDofEnabled
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
-    val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
-        rlvaEnabled && !host.session.rlva.canSetEnvironment()
-    }
+    val envLockedByRlva =
+        remember(rlvaEnabled, rlvaRestrictions) {
+            rlvaEnabled && !host.session.rlva.canSetEnvironment()
+        }
     val cs = MaterialTheme.colorScheme
 
     var fovDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.fovDegrees ?: 60f) }
     var rollDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.rollDegrees ?: 0f) }
     var camMode by remember(cameraRig) { mutableStateOf(cameraRig?.mode ?: CameraMode.ORBIT) }
 
-    fun applyCustomSun(azimuthDeg: Float, elevationDeg: Float, base: Sky = Env.DEFAULT_SKY) {
-        val sky = buildPhototoolsSky(
-            base = base,
-            azimuthDeg = azimuthDeg.toDouble(),
-            elevationDeg = elevationDeg.toDouble(),
-        )
+    fun applyCustomSun(
+        azimuthDeg: Float,
+        elevationDeg: Float,
+        base: Sky = Env.DEFAULT_SKY,
+    ) {
+        val sky =
+            buildPhototoolsSky(
+                base = base,
+                azimuthDeg = azimuthDeg.toDouble(),
+                elevationDeg = elevationDeg.toDouble(),
+            )
         host.session.setFixedEnvironment(sky, Env.DEFAULT_WATER)
     }
 
@@ -135,12 +203,68 @@ fun PhototoolsDrawer(
         modifier = modifier.testTag("phototools_drawer"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 440.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            val capabilityLabel =
+                when (backendCapability.mode) {
+                    PhototoolsCapabilityMode.FILAMENT_FULL -> {
+                        stringResource(R.string.phototools_backend_filament_full)
+                    }
+
+                    PhototoolsCapabilityMode.GLES3_FULL -> {
+                        stringResource(
+                            R.string.phototools_backend_gles_full,
+                            backendCapability.backendLabel,
+                        )
+                    }
+
+                    PhototoolsCapabilityMode.GLES2_DIRECT -> {
+                        stringResource(
+                            R.string.phototools_backend_gles2_direct,
+                            backendCapability.backendLabel,
+                        )
+                    }
+
+                    PhototoolsCapabilityMode.BATTERY_SAVER -> {
+                        stringResource(
+                            R.string.phototools_backend_battery_saver,
+                            backendCapability.backendLabel,
+                        )
+                    }
+                }
+            Surface(
+                shape = RoundedCornerShape(50),
+                color =
+                    if (offscreenPostEnabled) {
+                        cs.primaryContainer.copy(alpha = 0.18f)
+                    } else {
+                        cs.surfaceVariant.copy(alpha = 0.7f)
+                    },
+                border =
+                    BorderStroke(
+                        width = 1.dp,
+                        color =
+                            if (offscreenPostEnabled) {
+                                cs.primaryContainer.copy(alpha = 0.55f)
+                            } else {
+                                cs.outlineVariant
+                            },
+                    ),
+                modifier = Modifier.testTag("phototools_backend_capability_chip"),
+            ) {
+                Text(
+                    text = capabilityLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (offscreenPostEnabled) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+
             // Snapshot capture actions
             ThemedSectionTitle("Capture & Export")
             if (!captureStatus.isNullOrBlank()) {
@@ -152,9 +276,10 @@ fun PhototoolsDrawer(
                 )
             }
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
@@ -189,18 +314,24 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedHudChip(
-                    label = stringResource(
-                        if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
-                    ),
+                    label =
+                        stringResource(
+                            if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
+                        ),
                     icon = Icons.Filled.CameraAlt,
                     active = true,
                     onClick = { if (!capturing) onCapture2d() },
                     modifier = Modifier.weight(1f).testTag("phototools_capture_2d"),
                 )
                 ThemedHudChip(
-                    label = stringResource(
-                        if (capturing) R.string.phototools_action_stitching else R.string.phototools_action_360_pano,
-                    ),
+                    label =
+                        stringResource(
+                            if (capturing) {
+                                R.string.phototools_action_stitching
+                            } else {
+                                R.string.phototools_action_360_pano
+                            },
+                        ),
                     icon = Icons.Filled.PanoramaPhotosphere,
                     active = true,
                     accent = cs.tertiary,
@@ -213,9 +344,14 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedHudChip(
-                    label = stringResource(
-                        if (capturing) R.string.phototools_action_uploading else R.string.phototools_action_upload_sl,
-                    ),
+                    label =
+                        stringResource(
+                            if (capturing) {
+                                R.string.phototools_action_uploading
+                            } else {
+                                R.string.phototools_action_upload_sl
+                            },
+                        ),
                     icon = Icons.Filled.CloudUpload,
                     onClick = { if (!capturing) onUploadSnapshotToSl() },
                     modifier = Modifier.weight(1f).testTag("phototools_upload_sl"),
@@ -238,9 +374,14 @@ fun PhototoolsDrawer(
             ) {
                 ThemedSectionTitle("EEP Sky & Lighting")
                 ThemedHudChip(
-                    label = stringResource(
-                        if (envLockedByRlva) R.string.phototools_action_locked_rlva else R.string.phototools_action_full_eep_studio,
-                    ),
+                    label =
+                        stringResource(
+                            if (envLockedByRlva) {
+                                R.string.phototools_action_locked_rlva
+                            } else {
+                                R.string.phototools_action_full_eep_studio
+                            },
+                        ),
                     icon = Icons.Filled.Tune,
                     active = !envLockedByRlva,
                     onClick = { if (!envLockedByRlva) onOpenEepEditor() },
@@ -256,10 +397,11 @@ fun PhototoolsDrawer(
                 )
             }
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (preset in listOf("Region", "Midday", "Golden Hour", "Sunset", "Midnight")) {
@@ -273,18 +415,22 @@ fun PhototoolsDrawer(
                                     host.setPhototoolsSkyPreset("Region")
                                     host.session.clearFixedEnvironment()
                                 }
+
                                 "Midday" -> {
                                     host.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
                                     host.session.setFixedEnvironment(middaySky(), Env.DEFAULT_WATER)
                                 }
+
                                 "Golden Hour" -> {
                                     host.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
                                     host.session.setFixedEnvironment(goldenHourSky(), Env.DEFAULT_WATER)
                                 }
+
                                 "Sunset" -> {
                                     host.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
                                     host.session.setFixedEnvironment(sunsetSky(), Env.DEFAULT_WATER)
                                 }
+
                                 "Midnight" -> {
                                     host.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
                                     host.session.setFixedEnvironment(midnightSky(), Env.DEFAULT_WATER)
@@ -332,9 +478,10 @@ fun PhototoolsDrawer(
                 selected = auroraSettings.skyAuroraForcePreview,
                 onClick = { host.setAuroraSkyForcePreview(!auroraSettings.skyAuroraForcePreview) },
                 label = { Text(stringResource(R.string.world_phototools_force_sky_aurora_preview)) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("phototools_aurora_preview"),
+                modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("phototools_aurora_preview"),
             )
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_phototools_god_rays),
@@ -386,9 +533,10 @@ fun PhototoolsDrawer(
                     color = cs.surfaceContainerLow.copy(alpha = 0.85f),
                     contentColor = cs.onSurfaceVariant,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("phototools_gles_notice"),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("phototools_gles_notice"),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -410,140 +558,145 @@ fun PhototoolsDrawer(
                 }
             }
 
-            val weatherEnabled = backendCap.auroraWeatherEnabled
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .alpha(if (weatherEnabled) 1f else 0.55f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedSectionTitle(stringResource(R.string.world_phototools_aurora_dynamic_weather))
-                    backendCap.auroraWeatherBadge?.let { BackendCapabilityBadge(it) }
-                }
-                Row(
-                    modifier = Modifier
+                ThemedSectionTitle(stringResource(R.string.world_phototools_aurora_dynamic_weather))
+                backendCap.auroraWeatherBadge?.let { BackendCapabilityBadge(it) }
+            }
+            Row(
+                modifier =
+                    Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (preset in WeatherPreset.entries) {
-                        ThemedChip(
-                            selected = weatherSettings.preset == preset,
-                            enabled = weatherEnabled,
-                            onClick = { if (weatherEnabled) host.setWeatherPreset(preset) },
-                            label = { Text(preset.label) },
-                            modifier = Modifier.testTag("phototools_weather_${preset.name.lowercase()}"),
-                        )
-                    }
-                }
-                if (weatherSettings.preset != WeatherPreset.CLEAR) {
-                    ThemedLabeledSlider(
-                        label = stringResource(R.string.world_phototools_precipitation_intensity),
-                        value = weatherSettings.intensity,
-                        enabled = weatherEnabled,
-                        onValueChange = { if (weatherEnabled) host.updateWeatherSettings(weatherSettings.copy(intensity = it)) },
-                        valueRange = 0f..1f,
-                        unit = SliderValueUnit.PERCENT,
-                        sliderModifier = Modifier.testTag("phototools_weather_intensity"),
-                    )
-                    ThemedLabeledSlider(
-                        label = stringResource(R.string.world_phototools_wind_strength),
-                        value = weatherSettings.windSpeed,
-                        enabled = weatherEnabled,
-                        onValueChange = { if (weatherEnabled) host.updateWeatherSettings(weatherSettings.copy(windSpeed = it)) },
-                        valueRange = 0f..1f,
-                        unit = SliderValueUnit.PERCENT,
-                        sliderModifier = Modifier.testTag("phototools_weather_wind"),
-                    )
-                    ThemedLabeledSlider(
-                        label = stringResource(R.string.world_phototools_lightning_activity),
-                        value = weatherSettings.lightningFrequency,
-                        enabled = weatherEnabled,
-                        onValueChange = { if (weatherEnabled) host.updateWeatherSettings(weatherSettings.copy(lightningFrequency = it)) },
-                        valueRange = 0f..1f,
-                        unit = SliderValueUnit.PERCENT,
-                        sliderModifier = Modifier.testTag("phototools_weather_lightning"),
-                    )
-                    ThemedSwitchRow(
-                        title = "Indoor Roof Shelter Culling",
-                        summary = "Hide precipitation under solid ceilings and underwater",
-                        checked = weatherSettings.shelterCullingEnabled,
-                        enabled = weatherEnabled,
-                        onCheckedChange = {
-                            if (weatherEnabled) {
-                                host.updateWeatherSettings(weatherSettings.copy(shelterCullingEnabled = it))
-                            }
-                        },
-                        modifier = Modifier.testTag("phototools_weather_shelter"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (preset in WeatherPreset.entries) {
+                    ThemedChip(
+                        selected = weatherSettings.preset == preset,
+                        onClick = { host.setWeatherPreset(preset) },
+                        label = { Text(preset.label) },
+                        modifier = Modifier.testTag("phototools_weather_${preset.name.lowercase()}"),
                     )
                 }
             }
+            if (weatherSettings.preset != WeatherPreset.CLEAR) {
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_phototools_precipitation_intensity),
+                    value = weatherSettings.intensity,
+                    onValueChange = { host.updateWeatherSettings(weatherSettings.copy(intensity = it)) },
+                    valueRange = 0f..1f,
+                    unit = SliderValueUnit.PERCENT,
+                    sliderModifier = Modifier.testTag("phototools_weather_intensity"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_phototools_wind_strength),
+                    value = weatherSettings.windSpeed,
+                    onValueChange = { host.updateWeatherSettings(weatherSettings.copy(windSpeed = it)) },
+                    valueRange = 0f..1f,
+                    unit = SliderValueUnit.PERCENT,
+                    sliderModifier = Modifier.testTag("phototools_weather_wind"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_phototools_lightning_activity),
+                    value = weatherSettings.lightningFrequency,
+                    onValueChange = { host.updateWeatherSettings(weatherSettings.copy(lightningFrequency = it)) },
+                    valueRange = 0f..1f,
+                    unit = SliderValueUnit.PERCENT,
+                    sliderModifier = Modifier.testTag("phototools_weather_lightning"),
+                )
+                ThemedSwitchRow(
+                    title = "Indoor Roof Shelter Culling",
+                    summary = "Hide precipitation under solid ceilings and underwater",
+                    checked = weatherSettings.shelterCullingEnabled,
+                    onCheckedChange = {
+                        host.updateWeatherSettings(weatherSettings.copy(shelterCullingEnabled = it))
+                    },
+                    modifier = Modifier.testTag("phototools_weather_shelter"),
+                )
+            }
 
-            val cinematicEnabled = backendCap.cinematicLookEnabled
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedSectionTitle(stringResource(R.string.world_phototools_cinematic_look_studio))
+                    backendCap.cinematicLookBadge?.let { BackendCapabilityBadge(it) }
+                }
+                ThemedHudChip(
+                    label = stringResource(R.string.world_phototools_reset_look),
+                    icon = Icons.Filled.RestartAlt,
+                    onClick = { host.resetCinematicLook() },
+                    modifier = Modifier.testTag("phototools_reset_cinematic"),
+                )
+            }
+            if (!offscreenPostEnabled) {
+                val disabledReason =
+                    when (backendCapability.mode) {
+                        PhototoolsCapabilityMode.BATTERY_SAVER -> {
+                            stringResource(R.string.phototools_offscreen_disabled_battery_saver)
+                        }
+
+                        else -> {
+                            stringResource(R.string.phototools_offscreen_disabled_es2)
+                        }
+                    }
+                Text(
+                    text = disabledReason,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("phototools_offscreen_disabled_note"),
+                )
+            }
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .alpha(if (cinematicEnabled) 1f else 0.55f),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .alpha(if (offscreenPostEnabled) 1f else 0.55f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ThemedSectionTitle(stringResource(R.string.world_phototools_cinematic_look_studio))
-                        backendCap.cinematicLookBadge?.let { BackendCapabilityBadge(it) }
-                    }
-                    ThemedHudChip(
-                        label = stringResource(R.string.world_phototools_reset_look),
-                        icon = Icons.Filled.RestartAlt,
-                        enabled = cinematicEnabled,
-                        onClick = { if (cinematicEnabled) host.resetCinematicLook() },
-                        modifier = Modifier.testTag("phototools_reset_cinematic"),
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (filter in PhotoLookFilter.entries) {
                         ThemedChip(
                             selected = cinematicLook.lookFilter == filter,
-                            enabled = cinematicEnabled,
-                            onClick = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(lookFilter = filter)) },
+                            enabled = offscreenPostEnabled,
+                            onClick = { host.updateCinematicLook(cinematicLook.copy(lookFilter = filter)) },
                             label = { Text(filter.label) },
                             modifier = Modifier.testTag("phototools_look_${filter.name.lowercase()}"),
                         )
                     }
                 }
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (tm in ToneMapperCurve.entries) {
                         ThemedChip(
                             selected = cinematicLook.toneMapper == tm,
-                            enabled = cinematicEnabled,
-                            onClick = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(toneMapper = tm)) },
+                            enabled = offscreenPostEnabled,
+                            onClick = { host.updateCinematicLook(cinematicLook.copy(toneMapper = tm)) },
                             label = { Text(stringResource(R.string.world_phototools_tone, tm.label)) },
                             modifier = Modifier.testTag("phototools_tone_${tm.name.lowercase()}"),
                         )
@@ -552,82 +705,81 @@ fun PhototoolsDrawer(
                 ThemedLabeledSlider(
                     label = "Exposure",
                     value = cinematicLook.exposureEv,
-                    enabled = cinematicEnabled,
-                    onValueChange = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(exposureEv = it)) },
+                    onValueChange = { host.updateCinematicLook(cinematicLook.copy(exposureEv = it)) },
                     valueRange = -2.0f..2.0f,
+                    enabled = offscreenPostEnabled,
                     valueFormatter = { v -> "%+.2f EV".format(v) },
                     sliderModifier = Modifier.testTag("phototools_exposure"),
                 )
                 ThemedLabeledSlider(
                     label = "Contrast",
                     value = cinematicLook.contrast,
-                    enabled = cinematicEnabled,
-                    onValueChange = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(contrast = it)) },
+                    onValueChange = { host.updateCinematicLook(cinematicLook.copy(contrast = it)) },
                     valueRange = 0.5f..1.6f,
+                    enabled = offscreenPostEnabled,
                     unit = SliderValueUnit.MULTIPLIER,
                     sliderModifier = Modifier.testTag("phototools_contrast"),
                 )
                 ThemedLabeledSlider(
                     label = "Saturation",
                     value = cinematicLook.saturation,
-                    enabled = cinematicEnabled,
-                    onValueChange = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(saturation = it)) },
+                    onValueChange = { host.updateCinematicLook(cinematicLook.copy(saturation = it)) },
                     valueRange = 0f..1.8f,
+                    enabled = offscreenPostEnabled,
                     unit = SliderValueUnit.MULTIPLIER,
                     sliderModifier = Modifier.testTag("phototools_saturation"),
                 )
                 ThemedSwitchRow(
                     title = "Depth of Field (Bokeh)",
-                    summary = "Real-time Filament lens blur for portraits",
+                    summary = stringResource(R.string.phototools_dof_summary),
                     checked = cinematicLook.dofEnabled,
-                    enabled = cinematicEnabled,
-                    onCheckedChange = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(dofEnabled = it)) },
+                    enabled = offscreenPostEnabled,
+                    onCheckedChange = { host.updateCinematicLook(cinematicLook.copy(dofEnabled = it)) },
                     modifier = Modifier.testTag("phototools_dof_switch"),
                 )
                 if (cinematicLook.dofEnabled) {
                     ThemedLabeledSlider(
                         label = "Focus Distance",
                         value = cinematicLook.dofFocusDistanceMeters,
-                        enabled = cinematicEnabled,
-                        onValueChange = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(dofFocusDistanceMeters = it)) },
+                        onValueChange = { host.updateCinematicLook(cinematicLook.copy(dofFocusDistanceMeters = it)) },
                         valueRange = 0.8f..40f,
+                        enabled = offscreenPostEnabled,
                         unit = SliderValueUnit.METERS,
                         sliderModifier = Modifier.testTag("phototools_dof_focus"),
                     )
                     ThemedLabeledSlider(
                         label = "Aperture (f-stop)",
                         value = cinematicLook.dofApertureFStop,
-                        enabled = cinematicEnabled,
-                        onValueChange = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(dofApertureFStop = it)) },
+                        onValueChange = { host.updateCinematicLook(cinematicLook.copy(dofApertureFStop = it)) },
                         valueRange = 1.4f..11f,
+                        enabled = offscreenPostEnabled,
                         valueFormatter = { v -> "f/%.1f".format(v) },
                         sliderModifier = Modifier.testTag("phototools_dof_aperture"),
                     )
                 }
-                ThemedSwitchRow(
-                    title = "Isolate Self Avatar Only",
-                    summary = "Hide other avatars for clean studio portraits",
-                    checked = cinematicLook.isolateSelfOnly,
-                    enabled = cinematicEnabled,
-                    onCheckedChange = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(isolateSelfOnly = it)) },
-                    modifier = Modifier.testTag("phototools_isolate_self"),
-                )
-                Row(
-                    modifier = Modifier
+            }
+            ThemedSwitchRow(
+                title = "Isolate Self Avatar Only",
+                summary = "Hide other avatars for clean studio portraits",
+                checked = cinematicLook.isolateSelfOnly,
+                onCheckedChange = { host.updateCinematicLook(cinematicLook.copy(isolateSelfOnly = it)) },
+                modifier = Modifier.testTag("phototools_isolate_self"),
+            )
+            Row(
+                modifier =
+                    Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (backdrop in StudioBackdropMode.entries) {
-                        ThemedChip(
-                            selected = cinematicLook.studioBackdrop == backdrop,
-                            enabled = cinematicEnabled,
-                            onClick = { if (cinematicEnabled) host.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop)) },
-                            label = { Text(backdrop.label) },
-                            modifier = Modifier.testTag("phototools_backdrop_${backdrop.name.lowercase()}"),
-                        )
-                    }
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (backdrop in StudioBackdropMode.entries) {
+                    ThemedChip(
+                        selected = cinematicLook.studioBackdrop == backdrop,
+                        onClick = { host.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop)) },
+                        label = { Text(backdrop.label) },
+                        modifier = Modifier.testTag("phototools_backdrop_${backdrop.name.lowercase()}"),
+                    )
                 }
             }
 
@@ -636,10 +788,11 @@ fun PhototoolsDrawer(
                 ThemedSectionTitle("Camera Lens & Rig")
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (m in CameraMode.entries) {
@@ -746,7 +899,11 @@ fun PhototoolsDrawer(
                                 onClick = { host.removeCameraBookmark(b.name) },
                                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Delete preset", modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = "Delete preset",
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
                         }
                     }
@@ -813,53 +970,57 @@ internal fun buildPhototoolsSky(
     )
 }
 
-private fun middaySky(): Sky = buildPhototoolsSky(
-    base = Env.DEFAULT_SKY,
-    azimuthDeg = 20.0,
-    elevationDeg = 76.0,
-    sunlight = doubleArrayOf(0.95, 0.96, 1.0),
-    ambient = doubleArrayOf(0.32, 0.34, 0.38),
-    blueHorizon = doubleArrayOf(0.45, 0.56, 0.78),
-    blueDensity = doubleArrayOf(0.22, 0.48, 0.84),
-    hazeHorizon = 0.14,
-    starBrightness = 0.0,
-)
+private fun middaySky(): Sky =
+    buildPhototoolsSky(
+        base = Env.DEFAULT_SKY,
+        azimuthDeg = 20.0,
+        elevationDeg = 76.0,
+        sunlight = doubleArrayOf(0.95, 0.96, 1.0),
+        ambient = doubleArrayOf(0.32, 0.34, 0.38),
+        blueHorizon = doubleArrayOf(0.45, 0.56, 0.78),
+        blueDensity = doubleArrayOf(0.22, 0.48, 0.84),
+        hazeHorizon = 0.14,
+        starBrightness = 0.0,
+    )
 
-private fun goldenHourSky(): Sky = buildPhototoolsSky(
-    base = Env.DEFAULT_SKY,
-    azimuthDeg = 245.0,
-    elevationDeg = 18.0,
-    sunlight = doubleArrayOf(1.0, 0.72, 0.42),
-    ambient = doubleArrayOf(0.28, 0.22, 0.20),
-    blueHorizon = doubleArrayOf(0.88, 0.55, 0.34),
-    blueDensity = doubleArrayOf(0.32, 0.42, 0.64),
-    hazeHorizon = 0.34,
-    starBrightness = 20.0,
-)
+private fun goldenHourSky(): Sky =
+    buildPhototoolsSky(
+        base = Env.DEFAULT_SKY,
+        azimuthDeg = 245.0,
+        elevationDeg = 18.0,
+        sunlight = doubleArrayOf(1.0, 0.72, 0.42),
+        ambient = doubleArrayOf(0.28, 0.22, 0.20),
+        blueHorizon = doubleArrayOf(0.88, 0.55, 0.34),
+        blueDensity = doubleArrayOf(0.32, 0.42, 0.64),
+        hazeHorizon = 0.34,
+        starBrightness = 20.0,
+    )
 
-private fun sunsetSky(): Sky = buildPhototoolsSky(
-    base = Env.DEFAULT_SKY,
-    azimuthDeg = 265.0,
-    elevationDeg = 6.0,
-    sunlight = doubleArrayOf(0.98, 0.44, 0.24),
-    ambient = doubleArrayOf(0.22, 0.16, 0.22),
-    blueHorizon = doubleArrayOf(0.84, 0.34, 0.28),
-    blueDensity = doubleArrayOf(0.22, 0.24, 0.48),
-    hazeHorizon = 0.46,
-    starBrightness = 120.0,
-)
+private fun sunsetSky(): Sky =
+    buildPhototoolsSky(
+        base = Env.DEFAULT_SKY,
+        azimuthDeg = 265.0,
+        elevationDeg = 6.0,
+        sunlight = doubleArrayOf(0.98, 0.44, 0.24),
+        ambient = doubleArrayOf(0.22, 0.16, 0.22),
+        blueHorizon = doubleArrayOf(0.84, 0.34, 0.28),
+        blueDensity = doubleArrayOf(0.22, 0.24, 0.48),
+        hazeHorizon = 0.46,
+        starBrightness = 120.0,
+    )
 
-private fun midnightSky(): Sky = buildPhototoolsSky(
-    base = Env.DEFAULT_SKY,
-    azimuthDeg = 180.0,
-    elevationDeg = -28.0,
-    sunlight = doubleArrayOf(0.08, 0.10, 0.16),
-    ambient = doubleArrayOf(0.08, 0.10, 0.16),
-    blueHorizon = doubleArrayOf(0.06, 0.09, 0.18),
-    blueDensity = doubleArrayOf(0.04, 0.07, 0.16),
-    hazeHorizon = 0.20,
-    starBrightness = 500.0,
-)
+private fun midnightSky(): Sky =
+    buildPhototoolsSky(
+        base = Env.DEFAULT_SKY,
+        azimuthDeg = 180.0,
+        elevationDeg = -28.0,
+        sunlight = doubleArrayOf(0.08, 0.10, 0.16),
+        ambient = doubleArrayOf(0.08, 0.10, 0.16),
+        blueHorizon = doubleArrayOf(0.06, 0.09, 0.18),
+        blueDensity = doubleArrayOf(0.04, 0.07, 0.16),
+        hazeHorizon = 0.20,
+        starBrightness = 500.0,
+    )
 
 internal fun canOpenEepEditor(
     rlvaEnabled: Boolean,

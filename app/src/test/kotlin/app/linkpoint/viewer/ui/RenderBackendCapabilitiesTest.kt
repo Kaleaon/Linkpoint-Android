@@ -70,19 +70,19 @@ class RenderBackendCapabilitiesTest {
         assertFalse(cap.projectorsEnabled)
         assertFalse(cap.dynamicResolutionEnabled)
         assertFalse(cap.dynamicSkyIblEnabled)
-        assertFalse(cap.auroraWeatherEnabled)
-        assertFalse(cap.cinematicLookEnabled)
+        assertTrue(cap.auroraWeatherEnabled)
+        assertTrue(cap.cinematicLookEnabled)
 
         assertNull(cap.sunMoonBadge)
         assertEquals("Filament only", cap.projectorsBadge)
         assertEquals("Filament only", cap.dynamicResolutionBadge)
         assertEquals("Filament only", cap.dynamicSkyIblBadge)
-        assertEquals("Filament only", cap.auroraWeatherBadge)
-        assertEquals("Filament only", cap.cinematicLookBadge)
+        assertNull(cap.auroraWeatherBadge)
+        assertNull(cap.cinematicLookBadge)
         assertNotNull(cap.dynamicResolutionUnsupportedSummary)
         assertNotNull(cap.dynamicSkyIblUnsupportedSummary)
         assertEquals(
-            "OpenGL ES active · Weather and Cinematic Look require Filament PBR",
+            "OpenGL ES active · Dynamic resolution, Sky IBL, and spot projectors require Filament PBR",
             cap.phototoolsGlesNotice,
         )
         assertEquals(1, cap.effectiveSelectedDetail(2))
@@ -105,13 +105,13 @@ class RenderBackendCapabilitiesTest {
         assertFalse(cap.projectorsEnabled)
         assertFalse(cap.dynamicResolutionEnabled)
         assertFalse(cap.dynamicSkyIblEnabled)
-        assertFalse(cap.auroraWeatherEnabled)
+        assertTrue(cap.auroraWeatherEnabled)
         assertFalse(cap.cinematicLookEnabled)
         assertEquals("ES 3.0+", cap.sunMoonBadge)
         assertEquals("Filament only", cap.dynamicResolutionBadge)
         assertEquals("Filament only", cap.dynamicSkyIblBadge)
-        assertEquals("Filament only", cap.auroraWeatherBadge)
-        assertEquals("Filament only", cap.cinematicLookBadge)
+        assertNull(cap.auroraWeatherBadge)
+        assertEquals("ES 3.0+", cap.cinematicLookBadge)
         assertEquals(0, cap.effectiveSelectedDetail(2))
     }
 
@@ -139,8 +139,8 @@ class RenderBackendCapabilitiesTest {
         val phototools = resolveAppSource("ui/PhototoolsDrawer.kt")
         assertTrue("PhototoolsDrawer must observe host.renderBackendStatus", phototools.contains("host.renderBackendStatus"))
         assertTrue("PhototoolsDrawer must render phototools_gles_notice", phototools.contains("phototools_gles_notice"))
-        assertTrue("PhototoolsDrawer must gate Aurora weather on backendCap.auroraWeatherEnabled", phototools.contains("backendCap.auroraWeatherEnabled"))
-        assertTrue("PhototoolsDrawer must gate Cinematic look on backendCap.cinematicLookEnabled", phototools.contains("backendCap.cinematicLookEnabled"))
+        assertTrue("PhototoolsDrawer must render capability chip", phototools.contains("phototools_backend_capability_chip"))
+        assertTrue("PhototoolsDrawer must gate offscreen grading/DoF on offscreenPostEnabled", phototools.contains("enabled = offscreenPostEnabled"))
         assertTrue("PhototoolsDrawer must share host.phototoolsSkyState", phototools.contains("host.phototoolsSkyState"))
         assertTrue("PhototoolsDrawer must write via host.setPhototoolsSkyPreset", phototools.contains("host.setPhototoolsSkyPreset("))
 
@@ -151,7 +151,7 @@ class RenderBackendCapabilitiesTest {
         assertTrue("WorldScreen must pass onSelectResolution to PhototoolsDrawer", worldScreen.contains("onSelectResolution = { selectedSnapshotResolution = it }"))
         assertTrue(
             "WorldScreen must pass onOpenEepEditor to PhototoolsDrawer",
-            worldScreen.contains("onOpenEepEditor = {") && worldScreen.contains("showEepEditor = true"),
+            worldScreen.contains("onOpenEepEditor = {") && worldScreen.contains("activeTool = ActiveWorldTool.EEP_EDITOR"),
         )
         assertTrue("WorldScreen must capture 2D snapshots with SnapshotCapture.capture2dBytes", worldScreen.contains("SnapshotCapture.capture2dBytes("))
         assertTrue("WorldScreen must mount EepEditorDialog", worldScreen.contains("EepEditorDialog("))
