@@ -8,6 +8,7 @@ import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.PCode
@@ -16,11 +17,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.AoSlot
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.util.UUID
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +28,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Verifies session-owned flight state (`ViewerSession.isFlying`), movement halting that preserves
@@ -62,8 +63,16 @@ class SessionFlightStateTest {
         raw = emptyMap(),
     )
 
-    private fun controlFlagsOf(agentUpdateBody: ByteArray): Long =
-        ByteBuffer.wrap(agentUpdateBody).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
+    private fun controlFlagsOf(agentUpdateBody: ByteArray): Long = ByteBuffer.wrap(agentUpdateBody).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
+
+    private fun alwaysRunFlags(sim: FakeSim): List<Boolean> = sim.packets
+        .filter { it.first == Msg.SetAlwaysRun }
+        .map { (_, body) ->
+            val r = WireReader(body)
+            r.uuid() // agentId
+            r.uuid() // sessionId
+            r.bool()
+        }
 
     private fun avatarAnimationPacket(avatarId: UUID, vararg animIds: UUID): Outgoing {
         val w = WireWriter()
@@ -147,6 +156,111 @@ class SessionFlightStateTest {
                 assertEquals(AgentControl.FLY, haltedFlags)
             } finally {
                 s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun haltMovementResetsTransientSprintWithoutAlteringPersistentAlwaysRun() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertFalse(s.alwaysRun.value)
+
+                // Transient sprint sends SetAlwaysRun(true); haltMovement resets it to false.
+                s.setMovement(forward = 1, strafe = 0, fast = true)
+                eventually { alwaysRunFlags(sim).takeIf { it == listOf(true) } }
+                assertFalse(s.alwaysRun.value)
+                assertTrue(s.locomotion.value.isRunning)
+
+                s.haltMovement()
+                eventually { alwaysRunFlags(sim).takeIf { it == listOf(true, false) } }
+                assertFalse("haltMovement must not enable persistent alwaysRun", s.alwaysRun.value)
+                assertFalse(s.locomotion.value.isRunning)
+
+                // Persistent alwaysRun remains true across haltMovement without emitting SetAlwaysRun(false).
+                s.setAlwaysRun(true)
+                eventually { alwaysRunFlags(sim).takeIf { it == listOf(true, false, true) } }
+                s.setMovement(forward = 1, strafe = 0, fast = true)
+                s.haltMovement()
+                delay(80)
+                assertTrue("haltMovement must preserve persistent alwaysRun", s.alwaysRun.value)
+                assertEquals(listOf(true, false, true), alwaysRunFlags(sim))
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun haltMovementEmitsPrimaryFireReleaseFlagsAndClearsPendingFlagsWhenDisconnected() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+
+                // 1. Third-person primary fire held -> haltMovement emits LBUTTON_UP once.
+                s.setMovement(forward = 1, strafe = 0, mouselook = false, primaryFire = true)
+                eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                        (f and AgentControl.LBUTTON_DOWN) != 0L
+                    }
+                }
+                sim.agentUpdates.clear()
+                s.haltMovement()
+                val thirdPersonUp = eventually {
+                    sim.agentUpdates.map(::controlFlagsOf).firstOrNull { f ->
+                        (f and AgentControl.LBUTTON_UP) != 0L
+                    }
+                }
+                assertEquals(0L, thirdPersonUp and AgentControl.LBUTTON_DOWN)
+                assertEquals(0L, thirdPersonUp and AgentControl.AT_POS)
+
+                // Subsequent haltMovement must not re-emit LBUTTON_UP.
+                sim.agentUpdates.clear()
+                s.haltMovement()
+                val afterClear = eventually { sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf) }
+                assertEquals(0L, afterClear and AgentControl.LBUTTON_UP)
+
+                // 2. Mouselook primary fire while flying -> haltMovement preserves FLY and emits ML_LBUTTON_UP.
+                s.setFlying(true)
+                s.setMovement(forward = 1, strafe = 0, fly = true, mouselook = true, primaryFire = true)
+                eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                        (f and AgentControl.ML_LBUTTON_DOWN) != 0L && (f and AgentControl.FLY) != 0L
+                    }
+                }
+                sim.agentUpdates.clear()
+                s.haltMovement()
+                val mouselookUp = eventually {
+                    sim.agentUpdates.map(::controlFlagsOf).firstOrNull { f ->
+                        (f and AgentControl.ML_LBUTTON_UP) != 0L
+                    }
+                }
+                assertEquals(AgentControl.FLY or AgentControl.ML_LBUTTON_UP, mouselookUp)
+                assertTrue(s.isFlying.value)
+
+                // 3. Disconnected haltMovement clears pendingFireUpFlags and transientRunActive so nothing leaks on reconnect.
+                s.logout()
+                assertEquals(ConnectionState.DISCONNECTED, s.state.value)
+                s.setMovement(forward = 1, strafe = 0, fast = true, mouselook = true, primaryFire = true)
+                s.haltMovement()
+
+                sim.agentUpdates.clear()
+                sim.packets.clear()
+                s.connect(login(sim.socket.localPort, sim.agent))
+                s.setMovement(forward = 0, strafe = 0)
+                val reconnectedFlags = eventually { sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf) }
+                assertEquals(0L, reconnectedFlags and (AgentControl.LBUTTON_UP or AgentControl.ML_LBUTTON_UP))
+                delay(80)
+                assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) s.logout()
                 sc.cancel()
             }
         }
@@ -337,12 +451,14 @@ class SessionFlightStateTest {
                         200,
                         Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
                     )
+
                     url.endsWith("/eq") -> events.poll()?.let {
                         HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to listOf(it))).toByteArray())
                     } ?: run {
                         Thread.sleep(25)
                         HttpResponse(499, ByteArray(0))
                     }
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }

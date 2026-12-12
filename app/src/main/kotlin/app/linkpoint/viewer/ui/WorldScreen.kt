@@ -912,9 +912,42 @@ fun WorldScreen(
         }
     }
 
+    var stepFwd by remember { mutableIntStateOf(0) }
+    var stepStrafe by remember { mutableIntStateOf(0) }
+    var stepTurn by remember { mutableIntStateOf(0) }
+    var stepUp by remember { mutableIntStateOf(0) }
+    var fwdStepJob by remember { mutableStateOf<Job?>(null) }
+    var strafeStepJob by remember { mutableStateOf<Job?>(null) }
+    var turnStepJob by remember { mutableStateOf<Job?>(null) }
+    var upStepJob by remember { mutableStateOf<Job?>(null) }
+
+    fun haltWorldInputs() {
+        fwdStepJob?.cancel()
+        fwdStepJob = null
+        strafeStepJob?.cancel()
+        strafeStepJob = null
+        turnStepJob?.cancel()
+        turnStepJob = null
+        upStepJob?.cancel()
+        upStepJob = null
+        stepFwd = 0
+        stepStrafe = 0
+        stepTurn = 0
+        stepUp = 0
+        touchFirePressed = false
+        touchJoystickState = TouchJoystickState.NEUTRAL
+        host.worldInput.clearHeld()
+        host.session.haltMovement()
+    }
+
     val owner = LocalLifecycleOwner.current
+    var isLifecycleResumed by remember(owner) {
+        mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    val isWorldResumed = isActive && isLifecycleResumed
     DisposableEffect(owner, isActive, renderer, keepWorldInBackground, batterySaver) {
         fun syncActiveState(resumed: Boolean) {
+            isLifecycleResumed = resumed
             val shouldRenderVisible = isActive && resumed
             val shouldWarmInBackground = !isActive && resumed && keepWorldInBackground && !batterySaver
             host.worldInput.worldActive = shouldRenderVisible
@@ -922,8 +955,7 @@ fun WorldScreen(
                 host.worldInput.viewportFocused = viewportHoldsFocus
                 renderer.start()
             } else {
-                host.worldInput.clearHeld()
-                host.session.haltMovement()
+                haltWorldInputs()
                 diagnosticPickMode = false
                 renderer.diagnosticPickMode = false
                 if (shouldWarmInBackground) {
@@ -944,8 +976,7 @@ fun WorldScreen(
         onDispose {
             owner.lifecycle.removeObserver(obs)
             host.worldInput.worldActive = false
-            host.worldInput.clearHeld()
-            host.session.haltMovement()
+            haltWorldInputs()
             renderer.stop()
         }
     }
@@ -956,8 +987,7 @@ fun WorldScreen(
             host.worldInput.worldActive = false
             host.worldInput.overlayOpen = false
             host.worldInput.viewportFocused = true
-            host.worldInput.clearHeld()
-            host.session.haltMovement()
+            haltWorldInputs()
             renderer.diagnosticPickMode = false
             renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
@@ -1010,14 +1040,6 @@ fun WorldScreen(
     LaunchedEffect(pitchUpPressed) { if (pitchUpPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
     LaunchedEffect(pitchDownPressed) { if (pitchDownPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
 
-    var stepFwd by remember { mutableIntStateOf(0) }
-    var stepStrafe by remember { mutableIntStateOf(0) }
-    var stepTurn by remember { mutableIntStateOf(0) }
-    var stepUp by remember { mutableIntStateOf(0) }
-    var fwdStepJob by remember { mutableStateOf<Job?>(null) }
-    var strafeStepJob by remember { mutableStateOf<Job?>(null) }
-    var turnStepJob by remember { mutableStateOf<Job?>(null) }
-    var upStepJob by remember { mutableStateOf<Job?>(null) }
     val decoupledYawState = remember(host.session) { DecoupledYawAccumulator(host.session.bodyYawRadians) }
     LaunchedEffect(isSeated, isFlying) {
         if (isSeated || !isFlying) {
@@ -1073,8 +1095,8 @@ fun WorldScreen(
     }
 
     // Ensure rapid hardware nav-key taps (ACTION_DOWN + ACTION_UP between ticks) always produce a crisp step/turn.
-    LaunchedEffect(host.worldInput, isActive, renderer) {
-        if (!isActive) return@LaunchedEffect
+    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
+        if (!isWorldResumed) return@LaunchedEffect
         host.worldInput.movementPulses.collect { action ->
             when (action) {
                 WorldAction.MOVE_FORWARD -> pulseForwardStep(1, durationMs = KEY_TAP_PULSE_MS)
@@ -1091,8 +1113,8 @@ fun WorldScreen(
     }
 
     // Discrete one-shot hardware keyboard & gamepad actions (Standard SL defaults, editable in Settings).
-    LaunchedEffect(host.worldInput, isActive, renderer) {
-        if (!isActive) return@LaunchedEffect
+    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
+        if (!isWorldResumed) return@LaunchedEffect
         host.worldInput.actions.collect { action ->
             when (action) {
                 WorldAction.TOGGLE_FLY -> {
@@ -1210,19 +1232,9 @@ fun WorldScreen(
     }
 
     // Smooth ~60 Hz (or 30 Hz when power/adaptive capped) look/turn/zoom + immediate-edge & 10 Hz simulator AgentUpdate movement dispatch.
-    LaunchedEffect(isActive, renderer) {
-        if (!isActive) {
-            fwdStepJob?.cancel()
-            strafeStepJob?.cancel()
-            turnStepJob?.cancel()
-            upStepJob?.cancel()
-            stepFwd = 0
-            stepStrafe = 0
-            stepTurn = 0
-            stepUp = 0
-            touchFirePressed = false
-            host.worldInput.clearHeld()
-            host.session.haltMovement()
+    LaunchedEffect(isWorldResumed, renderer) {
+        if (!isWorldResumed) {
+            haltWorldInputs()
             return@LaunchedEffect
         }
         var statsAccumMs = 0L
