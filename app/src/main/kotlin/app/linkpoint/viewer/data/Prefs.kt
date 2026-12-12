@@ -989,9 +989,10 @@ class Prefs(
 
     /** Resident display name presentation format (`display_only`, `display_and_username`, `legacy_only`). */
     var displayNameFormat: app.linkpoint.core.model.DisplayNameFormat
-        get() = app.linkpoint.core.model.DisplayNameFormat.fromKey(
-            sp.getString("display_name_format", app.linkpoint.core.model.DisplayNameFormat.DEFAULT.key),
-        )
+        get() =
+            app.linkpoint.core.model.DisplayNameFormat.fromKey(
+                sp.getString("display_name_format", app.linkpoint.core.model.DisplayNameFormat.DEFAULT.key),
+            )
         set(v) = sp.edit { putString("display_name_format", v.key) }
 
     /** Custom Away IM auto-response text. */
