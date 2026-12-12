@@ -71,11 +71,11 @@ object CanonicalLayoutPacks {
         spacingUnit = 16.dp,
         headerLetterSpacing = 0.2f,
         look = LayoutLook(
-            head = HeadStyle.RULE,
+            head = HeadStyle.STACK,
             card = CardStyle.RULE,
             seg = SegStyle.TEXT,
             chips = false,
-            gap = 0.dp,
+            gap = 16.dp,
         ),
     )
 
@@ -97,9 +97,9 @@ object CanonicalLayoutPacks {
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.BOX,
-            seg = SegStyle.FILL,
-            chips = true,
-            gap = 8.dp,
+            seg = SegStyle.TEXT,
+            chips = false,
+            gap = 4.dp,
         ),
     )
 
@@ -160,7 +160,7 @@ object CanonicalLayoutPacks {
         cornerMedium = 0.dp,
         cornerLarge = 0.dp,
         borderWidth = 0.dp,
-        useVoidBackground = false,
+        useVoidBackground = true,
         uppercaseHeaders = false,
         displayFontFamily = FontFamily.SansSerif,
         bodyFontFamily = FontFamily.SansSerif,
@@ -316,7 +316,31 @@ object CanonicalLayoutPacks {
             card = CardStyle.CHAMFER,
             seg = SegStyle.FILL,
             chips = true,
-            gap = 10.dp,
+            gap = 4.dp,
+        ),
+    )
+
+    val WIN95 = LayoutPack(
+        key = "win95",
+        name = "Windows 95",
+        subtitle = "Chiseled 3D beveled frames, classic titlebars & Start taskbar",
+        navChrome = NavChrome.WIN95_CLASSIC,
+        cornerSmall = 0.dp,
+        cornerMedium = 0.dp,
+        cornerLarge = 0.dp,
+        borderWidth = 1.5.dp,
+        useVoidBackground = false,
+        uppercaseHeaders = false,
+        displayFontFamily = FontFamily.SansSerif,
+        bodyFontFamily = FontFamily.SansSerif,
+        spacingUnit = 8.dp,
+        headerLetterSpacing = 0.0f,
+        look = LayoutLook(
+            head = HeadStyle.SWEEP,
+            card = CardStyle.BOX,
+            seg = SegStyle.FILL,
+            chips = false,
+            gap = 8.dp,
         ),
     )
 
@@ -334,6 +358,7 @@ object CanonicalLayoutPacks {
         LIQUID_GLASS,
         M3_EXPRESSIVE,
         CYBERPUNK,
+        WIN95,
     )
 
     val CANONICAL_KEYS: Set<String> = ALL.map { it.key }.toSet()
@@ -342,6 +367,7 @@ object CanonicalLayoutPacks {
         "art_deco" to "rule_rail",
         "modern_glass" to "liquid_glass",
         "material3" to "m3_expressive",
+        "retro_os" to "win95",
         "sweep" to "lcars",
         "tiles" to "metro",
         "glass" to "frutiger_aero",

@@ -197,17 +197,16 @@ data class LayoutPack(
 }
 
 object LayoutPacks {
-    // Hand-maintained Android-only layout packs (8)
+    // Hand-maintained Android-only layout packs (7)
     val POLISHED: LayoutPack = AndroidExtensionLayoutPacks.POLISHED
     val ORBITAL: LayoutPack = AndroidExtensionLayoutPacks.ORBITAL
     val COMPACT: LayoutPack = AndroidExtensionLayoutPacks.COMPACT
     val STARGATE: LayoutPack = AndroidExtensionLayoutPacks.STARGATE
     val WINAMP: LayoutPack = AndroidExtensionLayoutPacks.WINAMP
-    val WIN95: LayoutPack = AndroidExtensionLayoutPacks.WIN95
     val PSP_XMB: LayoutPack = AndroidExtensionLayoutPacks.PSP_XMB
     val MAC_AQUA: LayoutPack = AndroidExtensionLayoutPacks.MAC_AQUA
 
-    // Build-time generated canonical layout packs from linkpoint-design (13)
+    // Build-time generated canonical layout packs from linkpoint-design (14)
     val TERMINAL: LayoutPack = CanonicalLayoutPacks.TERMINAL
     val PIP_BOY: LayoutPack = CanonicalLayoutPacks.PIP_BOY
     val SWISS: LayoutPack = CanonicalLayoutPacks.SWISS
@@ -221,8 +220,10 @@ object LayoutPacks {
     val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS
     val M3_EXPRESSIVE: LayoutPack = CanonicalLayoutPacks.M3_EXPRESSIVE
     val CYBERPUNK: LayoutPack = CanonicalLayoutPacks.CYBERPUNK
+    val WIN95: LayoutPack = CanonicalLayoutPacks.WIN95
+    val RETRO_OS: LayoutPack = CanonicalLayoutPacks.WIN95
 
-    /** All 21 layout packs: 13 canonical packs from linkpoint-design + 8 Android extras. */
+    /** All 21 layout packs: 14 canonical packs from linkpoint-design + 7 Android extras. */
     val ALL: List<LayoutPack> = listOf(
         POLISHED, TERMINAL, LCARS, METRO, RULE_RAIL, PRESS, ORBITAL, COMPACT,
         PIP_BOY, STARGATE, LIQUID_GLASS, M3_EXPRESSIVE,
