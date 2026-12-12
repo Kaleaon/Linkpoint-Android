@@ -1,34 +1,50 @@
 package app.linkpoint.viewer.update
 
 import android.app.Application
-import app.linkpoint.viewer.BuildConfig
+import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.data.Prefs
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.io.File
 
 /** UI states for the self-update flow, observed by both the popup gate and the Settings row. */
 sealed interface UpdateUiState {
     data object Idle : UpdateUiState
+
     data object Checking : UpdateUiState
 
     /** A manual check finished and the installed build is the latest one. */
-    data class UpToDate(val versionName: String) : UpdateUiState
+    data class UpToDate(
+        val versionName: String,
+    ) : UpdateUiState
 
-    data class Available(val release: ReleaseInfo, val currentVersionName: String) : UpdateUiState
+    data class Available(
+        val release: ReleaseInfo,
+        val currentVersionName: String,
+    ) : UpdateUiState
 
-    data class Downloading(val release: ReleaseInfo, val downloaded: Long, val total: Long) : UpdateUiState {
+    data class Downloading(
+        val release: ReleaseInfo,
+        val downloaded: Long,
+        val total: Long,
+    ) : UpdateUiState {
         val fraction: Float
             get() = if (total > 0) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
         val percent: Int get() = (fraction * 100).toInt()
     }
 
     /** The APK is downloaded but Android still needs this app's per-app install grant. */
-    data class NeedsInstallPermission(val release: ReleaseInfo, val apk: File) : UpdateUiState
+    data class NeedsInstallPermission(
+        val release: ReleaseInfo,
+        val apk: File,
+    ) : UpdateUiState
 
-    data class Failed(val message: String, val release: ReleaseInfo? = null) : UpdateUiState
+    data class Failed(
+        val message: String,
+        val release: ReleaseInfo? = null,
+    ) : UpdateUiState
 }
 
 /**
@@ -42,7 +58,7 @@ class UpdateController(
     private val app: Application,
     private val prefs: Prefs,
     private val scope: CoroutineScope,
-    private val checker: UpdateChecker = UpdateChecker(),
+    private val checker: UpdateChecker = UpdateChecker(versionName = AppVersion.read(app).versionName),
 ) {
     private val _state = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
     val state: StateFlow<UpdateUiState> = _state
@@ -52,10 +68,14 @@ class UpdateController(
         const val AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
     }
 
-    private fun currentRun(): Int = installedRun(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+    private fun currentVersion() = AppVersion.read(app)
 
-    private fun busy(): Boolean =
-        _state.value is UpdateUiState.Checking || _state.value is UpdateUiState.Downloading
+    private fun currentRun(): Int {
+        val version = currentVersion()
+        return installedRun(version.versionName, version.versionCode)
+    }
+
+    private fun busy(): Boolean = _state.value is UpdateUiState.Checking || _state.value is UpdateUiState.Downloading
 
     /**
      * Once-per-launch automatic check. Throttled by [Prefs.updateLastCheckMs]
@@ -69,7 +89,7 @@ class UpdateController(
         scope.launch {
             val release = checker.fetchLatest() ?: return@launch
             if (isUpdateAvailable(release, currentRun(), prefs.updateSkippedTag)) {
-                _state.value = UpdateUiState.Available(release, BuildConfig.VERSION_NAME)
+                _state.value = UpdateUiState.Available(release, currentVersion().versionName)
             }
         }
     }
@@ -85,34 +105,44 @@ class UpdateController(
         _state.value = UpdateUiState.Checking
         scope.launch {
             val release = checker.fetchLatest()
-            _state.value = when {
-                release == null -> UpdateUiState.Failed(
-                    "Couldn't check for updates — GitHub didn't answer. Check your connection and try again.",
-                )
-                isUpdateAvailable(release, currentRun(), skippedTag = null) ->
-                    UpdateUiState.Available(release, BuildConfig.VERSION_NAME)
-                else -> UpdateUiState.UpToDate(BuildConfig.VERSION_NAME)
-            }
+            _state.value =
+                when {
+                    release == null -> {
+                        UpdateUiState.Failed(
+                            "Couldn't check for updates — GitHub didn't answer. Check your connection and try again.",
+                        )
+                    }
+
+                    isUpdateAvailable(release, currentRun(), skippedTag = null) -> {
+                        UpdateUiState.Available(release, currentVersion().versionName)
+                    }
+
+                    else -> {
+                        UpdateUiState.UpToDate(currentVersion().versionName)
+                    }
+                }
         }
     }
 
     /** Download the release APK, then hand it to the installer (or the permission detour). */
     fun downloadAndInstall(release: ReleaseInfo) {
-        val asset = release.apk ?: run {
-            _state.value = UpdateUiState.Failed("That release has no APK to install.", release)
-            return
-        }
+        val asset =
+            release.apk ?: run {
+                _state.value = UpdateUiState.Failed("That release has no APK to install.", release)
+                return
+            }
         _state.value = UpdateUiState.Downloading(release, 0L, asset.sizeBytes)
         scope.launch {
             val dest = File(File(app.cacheDir, "updates"), asset.name)
             var lastPercent = -1
-            val result = checker.download(asset, dest) { downloaded, total ->
-                val pct = if (total > 0) (downloaded * 100 / total).toInt() else 0
-                if (pct != lastPercent) {
-                    lastPercent = pct
-                    _state.value = UpdateUiState.Downloading(release, downloaded, total)
+            val result =
+                checker.download(asset, dest) { downloaded, total ->
+                    val pct = if (total > 0) (downloaded * 100 / total).toInt() else 0
+                    if (pct != lastPercent) {
+                        lastPercent = pct
+                        _state.value = UpdateUiState.Downloading(release, downloaded, total)
+                    }
                 }
-            }
             result.fold(
                 onSuccess = { file ->
                     // Signer gate (TeleFlip parity): the downloaded APK must
@@ -122,32 +152,38 @@ class UpdateController(
                         installOrAskPermission(release, file)
                     } else {
                         file.delete()
-                        _state.value = UpdateUiState.Failed(
-                            "The downloaded update isn't signed with Linkpoint's key, " +
-                                "so it wasn't installed.",
-                            release,
-                        )
+                        _state.value =
+                            UpdateUiState.Failed(
+                                "The downloaded update isn't signed with Linkpoint's key, " +
+                                    "so it wasn't installed.",
+                                release,
+                            )
                     }
                 },
                 onFailure = { e ->
-                    _state.value = UpdateUiState.Failed(
-                        e.message ?: "The update download failed.",
-                        release,
-                    )
+                    _state.value =
+                        UpdateUiState.Failed(
+                            e.message ?: "The update download failed.",
+                            release,
+                        )
                 },
             )
         }
     }
 
-    private fun installOrAskPermission(release: ReleaseInfo, apk: File) {
+    private fun installOrAskPermission(
+        release: ReleaseInfo,
+        apk: File,
+    ) {
         if (UpdateInstaller.canRequestInstall(app)) {
             runCatching { UpdateInstaller.launchInstall(app, apk) }
                 .onSuccess { _state.value = UpdateUiState.Idle }
                 .onFailure { e ->
-                    _state.value = UpdateUiState.Failed(
-                        "Couldn't open the installer: ${e.message ?: "unknown error"}",
-                        release,
-                    )
+                    _state.value =
+                        UpdateUiState.Failed(
+                            "Couldn't open the installer: ${e.message ?: "unknown error"}",
+                            release,
+                        )
                 }
         } else {
             _state.value = UpdateUiState.NeedsInstallPermission(release, apk)

@@ -1,11 +1,6 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '**.md'
-      - 'docs/**'
   pull_request:
   workflow_dispatch:
 
@@ -20,5 +15,5 @@ jobs:
   verify:
     uses: ./.github/workflows/reusable-verify.yml
     with:
-      assemble_apks: ${{ github.event_name != 'push' }}
+      assemble_apks: true
       verify_mockgrid_oar: true

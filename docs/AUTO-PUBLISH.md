@@ -4,12 +4,13 @@ Linkpoint-Android verifies every pull request and publishes releases automatical
 
 ## Continuous integration (`.github/workflows/ci.yml`)
 
-Every `pull_request` and `push` to `main` (including documentation-only PRs so required branch-protection checks never hang) runs two isolated read-only jobs with per-PR concurrency cancellation:
+Every `pull_request` (and manual `workflow_dispatch`) delegates to `.github/workflows/reusable-verify.yml`, running three parallel isolated read-only jobs with per-PR concurrency cancellation. Each job first checks changed files against the PR base: if a pull request touches only `**.md` or `docs/**`, JDK, Android SDK, and Gradle steps are skipped so all required branch-protection checks still conclude with `success` immediately.
 
-1. **Core & MockGrid JVM Tests** — `./gradlew :core:test :mockgrid:classes --dependency-verification=strict --continue --build-cache --no-daemon`, followed by `:mockgrid:runOar` writing `${RUNNER_TEMP:-/tmp}/linkpoint-test.oar` and verifying a non-empty `.oar` archive (exercising `/mock/` classpath assets at runtime)
-2. **Android App Unit Tests, Lint & Debug APK** — `./gradlew :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon`
+1. **Core & MockGrid JVM Tests** (`verify / Core & MockGrid JVM Tests`) — runs purely on JDK 21 without setting up the Android SDK by skipping `:app` in `settings.gradle.kts` (`-Plinkpoint.jvmOnly=true`): ratcheted `spotlessCheck`, `./gradlew :core:test :mockgrid:classes -Plinkpoint.jvmOnly=true --dependency-verification=strict --continue --build-cache --no-daemon`, and `:mockgrid:runOar` archive verification
+2. **Android App Unit Tests & Lint** (`verify / Android App Unit Tests & Lint`) — compiles and checks Filament `.filamat` freshness, then runs `./gradlew :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:lintDebug --dependency-verification=strict --continue --build-cache --no-daemon`
+3. **Android App Debug & Release APKs** (`verify / Android App Debug & Release APKs`) — runs `./gradlew :app:checkReleaseAarMetadata :app:assembleDebug :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon` in parallel with tests and lint
 
-Both workflows cache Gradle state via `gradle/actions/setup-gradle@v5` and cache `$ANDROID_HOME/platforms/android-37.0` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5` (re-accepting SDK licenses on every run while skipping `sdkmanager` package downloads on cache hits). On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
+Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `$ANDROID_HOME/platforms/android-37.0` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5` (using targeted non-recursive ownership on `platforms/android-37.0`, `build-tools/37.0.0`, and `licenses`, re-accepting SDK licenses on every run while skipping `sdkmanager` package downloads on cache hits). On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
 To enable the matching local pre-commit and pre-push guardrails in your clone:
 
@@ -66,25 +67,29 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
 
 ## Automatic release publishing (`.github/workflows/publish.yml`)
 
-`.github/workflows/publish.yml` defaults to `permissions: contents: read` and splits building from publishing across two jobs:
+`.github/workflows/publish.yml` is the unified `main` verification and release pipeline. It defaults to `permissions: contents: read` and splits building from publishing across isolated jobs:
 
 1. **Trigger** — every push to `main` that changes code or build files.
-   Pushes that only touch Markdown or `docs/` do not publish.
+   Pushes that only touch Markdown (`**.md`) or `docs/**` do not trigger either workflow.
    The workflow can also be run by hand from the Actions tab
    ("Publish Android release" → "Run workflow").
-2. **`build` job (`contents: read`)** —
-   - Stamps the build with `versionName = 2.0.0.<run number>` and
+2. **`verify` job (`contents: read`)** — calls `./.github/workflows/reusable-verify.yml` (`assemble_apks: false`, `verify_mockgrid_oar: true`) in parallel with `build`, running repository guardrails, Filament `.filamat` freshness, ratcheted `spotlessCheck`, `:core:test`, `:mockgrid:classes`, `:mockgrid:runOar`, `:app:verifyDesignTokensParity`, `:app:testDebugUnitTest`, `:app:checkDebugAarMetadata`, and `:app:lintDebug`.
+3. **`build` job (`contents: read`)** —
+   - Verifies repository guardrails (`tools/ci/check_repo_guardrails.sh`) and runs in parallel with `verify`.
+   - Stamps the release APK manifest with `versionName = 2.0.<run-102>` (tag `v2.0.0.<run number>`) and
      `versionCode = 1000 + <run number>` (passed to Gradle via `env:` as
-     `-PlinkpointVersionCode` / `-PlinkpointVersionName`; see
-     `app/build.gradle.kts`). The code strictly increases, so each APK
+     `LINKPOINT_VERSION_CODE` / `LINKPOINT_VERSION_NAME` — with optional
+     `-PlinkpointVersionCode` / `-PlinkpointVersionName` CLI fallback — and
+     injected lazily into `SingleArtifact.MERGED_MANIFEST` via
+     `androidComponents` in `app/build.gradle.kts` so `BuildConfig` stays static
+     and Gradle configuration/compilation caches stay warm across runs; runtime
+     code reads the installed version from Android `PackageInfo` with `BuildConfig`
+     fallback for JVM tests). The code strictly increases, so each APK
      installs as an update over the previous one.
-   - Runs `:core:test`, `:app:testDebugUnitTest`, `:mockgrid:classes`,
-     `:app:lintDebug`, `:app:assembleRelease` (which also runs
-     `checkReleaseAarMetadata` and release lint checks) and
+   - Runs `:app:checkReleaseAarMetadata`, `:app:assembleRelease`, and
      `:app:mergeReleaseNativeDebugMetadata` with `-PrequireReleaseSigning=true`
      using an ephemeral keystore decoded from GitHub Actions secrets into
-     `$RUNNER_TEMP` (shredded immediately after the build), and
-     `:mockgrid:runOar` (verifying a non-empty `.oar` archive output).
+     `$RUNNER_TEMP` (shredded immediately after the build).
    - Verifies the release APK signature with
      `apksigner verify --min-sdk-version 26 --print-certs` (rejecting
      `CN=Android Debug` and the retired `debug.keystore` certificate), then
@@ -99,7 +104,7 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
        are pre-stripped)
      and uploads them as a versioned workflow artifact
      (`linkpoint-release-apk-<run number>`).
-3. **`release` job (`needs: build`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
+4. **`release` job (`needs: [verify, build]`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
    - Runs in an isolated workspace **without** checking out repository code
      or build scripts.
    - Downloads the build artifact and re-verifies `sha256sum -c` for the APK
