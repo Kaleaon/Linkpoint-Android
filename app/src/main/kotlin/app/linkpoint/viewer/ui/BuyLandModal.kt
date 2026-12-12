@@ -763,7 +763,7 @@ private fun OwnershipTogglePill(
     val cs = MaterialTheme.colorScheme
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(CircleShape)
             .background(if (selected) cs.primaryContainer else cs.surfaceContainerLow)
             .selectable(

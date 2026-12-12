@@ -25,7 +25,9 @@ import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
@@ -95,7 +97,9 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedContentColumn
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -116,6 +120,9 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+/** True when [friend] is online, not the local resident, and has granted map location permission. */
+internal fun canLocateFriendOnMap(friend: Friend, selfId: UUID?): Boolean = friend.id != selfId && friend.online == true && (friend.rightsHas and FriendRights.MAP) != 0
 
 internal enum class RadarMarkerKind {
     FRIEND,
@@ -597,11 +604,11 @@ fun FriendsScreen(host: ViewerHost) {
                 .fillMaxWidth()
                 .testTag("friend_detail_sheet"),
         ) {
-            Column(
+            ThemedContentColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalSpacing = 10.dp,
             ) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -650,6 +657,22 @@ fun FriendsScreen(host: ViewerHost) {
                         ),
                         onClick = { host.session.requestTeleport(f.id) },
                         modifier = Modifier.testTag("friend_request_tp_${f.id}"),
+                    )
+                    val locateOnMapLabel = stringResource(R.string.social_people_locate_on_map)
+                    ThemedHudChip(
+                        label = locateOnMapLabel,
+                        icon = Icons.Filled.MyLocation,
+                        enabled = canLocateFriendOnMap(f, host.session.selfId),
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            locateOnMapLabel,
+                            f.name,
+                            "resident",
+                        ),
+                        onClick = {
+                            onClose()
+                            host.locateFriendOnMap(f.id)
+                        },
+                        modifier = Modifier.testTag("friend_locate_map_${f.id}"),
                     )
                     val payLabel = stringResource(R.string.social_people_pay_linden)
                     ThemedHudChip(
@@ -716,6 +739,27 @@ fun FriendsScreen(host: ViewerHost) {
                             }
                         },
                         modifier = Modifier.testTag("friend_block_${f.id}"),
+                    )
+                    val reportFriendLabel = stringResource(R.string.report_abuse_title)
+                    ThemedHudChip(
+                        label = reportFriendLabel,
+                        icon = Icons.Filled.Flag,
+                        accent = cs.error,
+                        enabled = f.id != host.session.selfId,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            reportFriendLabel,
+                            f.name,
+                            "resident",
+                        ),
+                        onClick = {
+                            host.openAbuseReport(
+                                ViewerHost.AbuseReportTarget(
+                                    abuserId = f.id,
+                                    abuserName = f.name,
+                                ),
+                            )
+                        },
+                        modifier = Modifier.testTag("friend_report_abuse_${f.id}"),
                     )
                     val removeFriendLabel = stringResource(R.string.social_people_remove_friend)
                     ThemedHudChip(
@@ -814,93 +858,106 @@ fun FriendsScreen(host: ViewerHost) {
                     val sorted = filteredFriends.sortedWith(
                         compareByDescending<Friend> { it.online == true }.thenBy { it.name ?: "~" },
                     )
-                    LazyColumn(
+                    val look = LocalLinkpointLook.current
+                    Box(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(vertical = 4.dp),
+                        contentAlignment = Alignment.TopCenter,
                     ) {
-                        items(sorted, key = { it.id }) { f ->
-                            val blocked = f.id in mutedIds
-                            val isSelected = selectedFriend?.id == f.id
-                            val presenceLabel = when (f.online) {
-                                true -> "Online"
-                                false -> "Offline"
-                                null -> "Status unknown"
-                            }
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        text = f.name ?: "—",
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                supportingContent = {
-                                    @OptIn(ExperimentalLayoutApi::class)
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        ThemedStatusBadge(
-                                            label = presenceLabel,
-                                            icon = if (f.online == true) Icons.Filled.Check else null,
-                                            tone = if (f.online == true) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
-                                            stateDescriptionText = presenceLabel,
-                                        )
-                                        if (blocked) {
-                                            ThemedStatusBadge(
-                                                label = "Blocked",
-                                                icon = Icons.Filled.Block,
-                                                tone = StatusBadgeTone.ERROR,
-                                                stateDescriptionText = "Blocked",
+                        LazyColumn(
+                            modifier = Modifier
+                                .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                                .fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(look.listSpacing),
+                        ) {
+                            items(sorted, key = { it.id }) { f ->
+                                val blocked = f.id in mutedIds
+                                val isSelected = selectedFriend?.id == f.id
+                                val presenceLabel = when (f.online) {
+                                    true -> "Online"
+                                    false -> "Offline"
+                                    null -> "Status unknown"
+                                }
+                                ThemedCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clip(look.cardShape)
+                                        .clickable(role = Role.Button) { selectedFriendId = f.id }
+                                        .testTag("friend_row_${f.id}"),
+                                    containerColor = if (isSelected) cs.secondaryContainer.copy(alpha = 0.35f) else null,
+                                ) {
+                                    SafeListItem(
+                                        headlineContent = {
+                                            Text(
+                                                text = f.name ?: "—",
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
-                                        }
-                                    }
-                                },
-                                leadingContent = {
-                                    Box(Modifier.size(40.dp)) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clip(CircleShape)
-                                                .background(cs.surfaceContainerHigh),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
+                                        },
+                                        supportingContent = {
+                                            @OptIn(ExperimentalLayoutApi::class)
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                ThemedStatusBadge(
+                                                    label = presenceLabel,
+                                                    icon = if (f.online == true) Icons.Filled.Check else null,
+                                                    tone = if (f.online == true) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                                                    stateDescriptionText = presenceLabel,
+                                                )
+                                                if (blocked) {
+                                                    ThemedStatusBadge(
+                                                        label = "Blocked",
+                                                        icon = Icons.Filled.Block,
+                                                        tone = StatusBadgeTone.ERROR,
+                                                        stateDescriptionText = "Blocked",
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        leadingContent = {
+                                            Box(Modifier.size(40.dp)) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .clip(CircleShape)
+                                                        .background(cs.surfaceContainerHigh),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Person,
+                                                        contentDescription = null,
+                                                        tint = cs.onSurfaceVariant,
+                                                        modifier = Modifier.size(22.dp),
+                                                    )
+                                                }
+                                                RadarMarkerIcon(
+                                                    kind = if (blocked) RadarMarkerKind.BLOCKED else RadarMarkerKind.FRIEND,
+                                                    color = when {
+                                                        blocked -> cs.error
+                                                        f.online == true -> LocalLinkpoint.current.ok
+                                                        else -> cs.outlineVariant
+                                                    },
+                                                    outlineColor = cs.onSurfaceVariant,
+                                                    modifier = Modifier.align(Alignment.BottomEnd),
+                                                )
+                                            }
+                                        },
+                                        trailingContent = {
                                             Icon(
-                                                imageVector = Icons.Filled.Person,
+                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                                 contentDescription = null,
                                                 tint = cs.onSurfaceVariant,
-                                                modifier = Modifier.size(22.dp),
+                                                modifier = Modifier.testTag("friend_more_${f.id}"),
                                             )
-                                        }
-                                        RadarMarkerIcon(
-                                            kind = if (blocked) RadarMarkerKind.BLOCKED else RadarMarkerKind.FRIEND,
-                                            color = when {
-                                                blocked -> cs.error
-                                                f.online == true -> LocalLinkpoint.current.ok
-                                                else -> cs.outlineVariant
-                                            },
-                                            outlineColor = cs.onSurfaceVariant,
-                                            modifier = Modifier.align(Alignment.BottomEnd),
-                                        )
-                                    }
-                                },
-                                trailingContent = {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = cs.onSurfaceVariant,
-                                        modifier = Modifier.testTag("friend_more_${f.id}"),
+                                        },
+                                        containerColor = Color.Transparent,
                                     )
-                                },
-                                containerColor = if (isSelected) cs.secondaryContainer.copy(alpha = 0.35f) else Color.Transparent,
-                                modifier = Modifier
-                                    .testTag("friend_row_${f.id}")
-                                    .clickable(role = Role.Button) {
-                                        selectedFriendId = f.id
-                                    },
-                            )
-                            HorizontalDivider(color = cs.outlineVariant)
+                                }
+                            }
                         }
                     }
                 }
@@ -1789,6 +1846,27 @@ fun RadarScreen(host: ViewerHost) {
                                 }
                             },
                             modifier = Modifier.testTag("radar_action_block"),
+                        )
+                        val reportRadarLabel = stringResource(R.string.report_abuse_title)
+                        ThemedHudChip(
+                            label = reportRadarLabel,
+                            icon = Icons.Filled.Flag,
+                            accent = cs.error,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                reportRadarLabel,
+                                selectedDisplayName,
+                                "resident",
+                            ),
+                            onClick = {
+                                host.openAbuseReport(
+                                    ViewerHost.AbuseReportTarget(
+                                        abuserId = target.id,
+                                        abuserName = target.name,
+                                        position = Vec3(target.x.toFloat(), target.y.toFloat(), target.z.toFloat()),
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.testTag("radar_action_report_abuse"),
                         )
                     }
                 }
