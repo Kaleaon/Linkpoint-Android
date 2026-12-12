@@ -92,6 +92,10 @@ object Msg {
     val TeleportCancel = low(72)
     val TeleportStart = low(73)
     val TeleportFailed = low(74)
+    /** AgentPause: Low 78, NotTrusted, Unencoded (message_template.msg). Pauses simulator world updates while backgrounded. */
+    val AgentPause = low(78)
+    /** AgentResume: Low 79, NotTrusted, Unencoded (message_template.msg). Resumes simulator world updates on returning to foreground. */
+    val AgentResume = low(79)
     val ChatFromViewer = low(80)
     val AgentThrottle = low(81)
     val AgentSetAppearance = low(84)
@@ -111,6 +115,9 @@ object Msg {
     val ObjectDescription = low(108)
     val ObjectSelect = low(110)
     val ObjectDeselect = low(111)
+    /** ObjectAttach: Low 112, NotTrusted, Zerocoded (message_template.msg). Attach rezzed world objects to the avatar. */
+    val ObjectAttach = low(112)
+    /** ObjectDetach: Low 113, NotTrusted, Unencoded (message_template.msg). Detach worn scene objects by local ID. */
     val ObjectDetach = low(113)
     val ObjectLink = low(115)
     val ObjectDelink = low(116)
@@ -222,9 +229,21 @@ object Msg {
     val SetStartLocationRequest = low(324)
     val JoinGroupRequest = low(343)
     val JoinGroupReply = low(344)
+    val EjectGroupMemberRequest = low(345)
+    val EjectGroupMemberReply = low(346)
+    /** InviteGroupRequest (Low 349, NotTrusted, Unencoded): invite one or more agents to a group role. */
+    val InviteGroupRequest = low(349)
     val GroupProfileRequest = low(351)
     val GroupProfileReply = low(352)
+    val GroupMembersRequest = low(366)
+    val GroupMembersReply = low(367)
     val ActivateGroup = low(368)
+    val SetGroupAcceptNotices = low(370)
+    val GroupRoleDataRequest = low(371)
+    val GroupRoleDataReply = low(372)
+    val GroupTitlesRequest = low(375)
+    val GroupTitlesReply = low(376)
+    val GroupTitleUpdate = low(377)
     val AgentWearablesRequest = low(381)
     val AgentWearablesUpdate = low(382)
     val AgentIsNowWearing = low(383)
@@ -236,6 +255,8 @@ object Msg {
     val LeaveGroupRequest = low(393)
     val LeaveGroupReply = low(394)
     val RezSingleAttachmentFromInv = low(395)
+    /** RezMultipleAttachmentsFromInv: Low 396, NotTrusted, Zerocoded (message_template.msg). Batch attach inventory items. */
+    val RezMultipleAttachmentsFromInv = low(396)
     val DetachAttachmentIntoInv = low(397)
     val MapBlockRequest = low(407)
     val MapNameRequest = low(408)

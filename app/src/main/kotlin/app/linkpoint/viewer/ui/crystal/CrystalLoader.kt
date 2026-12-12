@@ -1,20 +1,18 @@
 package app.linkpoint.viewer.ui.crystal
 
-import android.provider.Settings
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -23,6 +21,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import kotlin.math.min
 
 enum class CrystalLoaderVariant {
@@ -33,6 +32,8 @@ enum class CrystalLoaderVariant {
 object CrystalLoaderDefaults {
     const val DEFAULT_CONTENT_DESCRIPTION = "Loading"
     const val STATIC_CONVERGENCE_PROGRESS = 1f
+    /** Single bounded convergence cycle duration (< 4.5s) satisfying WCAG 2.2 SC 2.2.2 (< 5.0s). */
+    const val BOUNDED_DURATION_MS = 2_600
 
     fun isReducedMotion(animatorDurationScale: Float): Boolean = animatorDurationScale <= 0f
 
@@ -52,8 +53,10 @@ internal fun Modifier.crystalImageSemantics(contentDescription: String?): Modifi
 /**
  * Animated crystal loading indicator matching `src/components/CrystalLoader.jsx`.
  * Two pyramid halves converge into the octahedron with a pulsing core and expanding ring.
- * Respects Android reduced motion (`Settings.Global.ANIMATOR_DURATION_SCALE == 0f`) by
- * rendering the converged static crystal frame without starting infinite transitions.
+ * Respects live reduced motion via [rememberReducedMotionEnabled] by snapping immediately
+ * to the converged static crystal frame. When [bounded] is `true` (e.g. persistent banners
+ * beside interactive UI), runs a single bounded [Animatable] cycle under 4.5 seconds
+ * ([CrystalLoaderDefaults.BOUNDED_DURATION_MS]) and settles in the converged frame.
  */
 @Composable
 fun CrystalLoader(
@@ -61,14 +64,9 @@ fun CrystalLoader(
     size: Dp? = null,
     variant: CrystalLoaderVariant = CrystalLoaderVariant.Block,
     contentDescription: String? = CrystalLoaderDefaults.DEFAULT_CONTENT_DESCRIPTION,
+    bounded: Boolean = false,
 ) {
-    val context = LocalContext.current
-    val animatorScale = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        }.getOrDefault(1f)
-    }
-    val reducedMotion = CrystalLoaderDefaults.isReducedMotion(animatorScale)
+    val reducedMotion = rememberReducedMotionEnabled()
 
     val colorScheme = MaterialTheme.colorScheme
 
@@ -110,29 +108,50 @@ fun CrystalLoader(
     val ridgeStroke = remember { Stroke(width = 1f) }
     val ringStroke = remember { Stroke(width = 1f) }
 
-    // Hardware-accelerated infinite transition over 2.6s (2600ms) cycle unless reduced motion is enabled
+    // Bounded or active-operation Animatable cycle; snaps immediately when reduced motion is enabled.
+    val convergence = remember {
+        Animatable(if (reducedMotion) CrystalLoaderDefaults.STATIC_CONVERGENCE_PROGRESS else 0f)
+    }
+    LaunchedEffect(reducedMotion, bounded) {
+        if (reducedMotion) {
+            convergence.snapTo(CrystalLoaderDefaults.STATIC_CONVERGENCE_PROGRESS)
+            return@LaunchedEffect
+        }
+        if (bounded) {
+            convergence.snapTo(0f)
+            convergence.animateTo(
+                targetValue = CrystalLoaderDefaults.STATIC_CONVERGENCE_PROGRESS,
+                animationSpec = keyframes {
+                    durationMillis = CrystalLoaderDefaults.BOUNDED_DURATION_MS
+                    0f at 0 using FastOutSlowInEasing
+                    0f at 260 using FastOutSlowInEasing
+                    1f at 1100 using FastOutSlowInEasing
+                    0.35f at 1800 using FastOutSlowInEasing
+                    CrystalLoaderDefaults.STATIC_CONVERGENCE_PROGRESS at CrystalLoaderDefaults.BOUNDED_DURATION_MS using FastOutSlowInEasing
+                },
+            )
+        } else {
+            while (true) {
+                convergence.snapTo(0f)
+                convergence.animateTo(
+                    targetValue = 0f,
+                    animationSpec = keyframes {
+                        durationMillis = CrystalLoaderDefaults.BOUNDED_DURATION_MS
+                        0f at 0 using FastOutSlowInEasing
+                        0f at 312 using FastOutSlowInEasing
+                        1f at 1040 using FastOutSlowInEasing
+                        1f at 1612 using FastOutSlowInEasing
+                        0f at 2288 using FastOutSlowInEasing
+                        0f at CrystalLoaderDefaults.BOUNDED_DURATION_MS using FastOutSlowInEasing
+                    },
+                )
+            }
+        }
+    }
     val convergenceProgress = if (reducedMotion) {
         CrystalLoaderDefaults.STATIC_CONVERGENCE_PROGRESS
     } else {
-        val transition = rememberInfiniteTransition(label = "CrystalLoaderTransition")
-        val animatedProgress by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 0f,
-            animationSpec = infiniteRepeatable(
-                animation = keyframes {
-                    durationMillis = 2600
-                    0f at 0 using FastOutSlowInEasing
-                    0f at 312 using FastOutSlowInEasing
-                    1f at 1040 using FastOutSlowInEasing
-                    1f at 1612 using FastOutSlowInEasing
-                    0f at 2288 using FastOutSlowInEasing
-                    0f at 2600 using FastOutSlowInEasing
-                },
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "convergenceProgress"
-        )
-        animatedProgress
+        convergence.value
     }
 
     val defaultDp = if (variant == CrystalLoaderVariant.Inline) 16.dp else 88.dp
