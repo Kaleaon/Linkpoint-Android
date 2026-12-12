@@ -605,7 +605,13 @@ fun NotecardEditorDialog(
 
     val byteCount = remember(body) { body.toByteArray(Charsets.UTF_8).size }
     val isDirty = isCreate || body != initialBody
-    val canSave = !saving && (!isCreate || title.isNotBlank())
+    val canSave = InventoryActionLogic.canSaveNotecard(
+        isCreate = isCreate,
+        title = title,
+        body = body,
+        initialBody = initialBody,
+        saving = saving,
+    )
 
     DisposableEffect(host.worldInput) {
         onDispose { host.worldInput.textInputFocused = false }

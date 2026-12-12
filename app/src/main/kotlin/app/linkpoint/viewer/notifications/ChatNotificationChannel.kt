@@ -131,6 +131,6 @@ object ChatNotificationChannelManager {
                 enableVibration(spec.enableVibration)
             }
         }
-        runCatching { nm.createNotificationChannels(channels) }
+        val _ = runCatching { nm.createNotificationChannels(channels) }
     }
 }
