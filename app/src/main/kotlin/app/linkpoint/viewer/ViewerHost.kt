@@ -150,6 +150,7 @@ import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPreset
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
+import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
@@ -1006,6 +1007,9 @@ class ViewerHost(
     /** Active resident profile modal target (self or another resident), or null when closed. */
     val profileTarget = MutableStateFlow<Pair<UUID, String>?>(null)
 
+    /** Active Report Abuse modal target (resident, object, or general region report), or null when closed. */
+    val abuseReportTarget = MutableStateFlow<AbuseReportTarget?>(null)
+
     /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
     val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
 
@@ -1303,6 +1307,7 @@ class ViewerHost(
                     parcelInspectorJob?.cancel()
                     parcelInspectorState.value = null
                     paymentTarget.value = null
+                    abuseReportTarget.value = null
                     groupTarget.value = null
                     groupNoticeTarget.value = null
                     peopleHubTab.value = null
@@ -2459,6 +2464,7 @@ class ViewerHost(
             activeBeacon.value = null
             paymentTarget.value = null
             profileTarget.value = null
+            abuseReportTarget.value = null
             peopleHubTab.value = null
             pendingTeleportPrompt.value = null
             pendingMapDestination.value = null
@@ -2500,6 +2506,48 @@ class ViewerHost(
 
     fun dismissProfile() {
         profileTarget.value = null
+    }
+
+    /** Pre-filled target context for [app.linkpoint.viewer.ui.ReportAbuseDialog]. */
+    data class AbuseReportTarget(
+        val abuserId: UUID? = null,
+        val abuserName: String? = null,
+        val objectId: UUID? = null,
+        val objectName: String? = null,
+        val position: Vec3? = null,
+        val regionName: String? = null,
+        val regionId: UUID? = null,
+    )
+
+    /** Open the Report Abuse dialog with optional pre-populated offender, object, and location metadata. */
+    fun openAbuseReport(target: AbuseReportTarget = AbuseReportTarget()) {
+        val currentRegion = session.region.value
+        val resolvedPos = target.position ?: session.agentPosition.value
+        val resolvedRegionName = target.regionName?.takeIf { it.isNotBlank() } ?: currentRegion?.name
+        val resolvedRegionId = target.regionId ?: currentRegion?.regionId
+        abuseReportTarget.value = target.copy(
+            position = resolvedPos,
+            regionName = resolvedRegionName,
+            regionId = resolvedRegionId,
+        )
+    }
+
+    fun dismissAbuseReport() {
+        abuseReportTarget.value = null
+    }
+
+    /**
+     * Capture the current 3D viewport (or reuse the latest cached viewport snapshot) and encode it
+     * to JPEG2000 (`.j2c`) via [SnapshotCapture] and [app.linkpoint.core.image.J2kEncoder].
+     */
+    suspend fun captureAbuseReportScreenshotJ2k(maxDimension: Int = 512): ByteArray? {
+        val bundle = captureFullSceneForBugReport(
+            includeScene = false,
+            includeSnapshot = true,
+            resolveMissingNames = false,
+        )
+        val snap = bundle.snapshot ?: return null
+        return SnapshotCapture.encodeJpegBytesToJ2c(snap.jpegBytes, maxDimension = maxDimension)?.bytes
     }
 
     /** Persist and apply the resident display name format preference immediately across the active session. */
@@ -4153,6 +4201,7 @@ class ViewerHost(
                 activeBeacon.value = null
                 paymentTarget.value = null
                 profileTarget.value = null
+                abuseReportTarget.value = null
                 pendingTeleportPrompt.value = null
                 pendingMapDestination.value = null
                 session.logout()

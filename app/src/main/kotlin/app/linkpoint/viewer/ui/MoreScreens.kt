@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
@@ -305,6 +306,12 @@ private enum class MoreScreen(
         icon = Icons.Filled.BugReport,
         section = MoreSection.VIEWER_SYSTEM,
     ),
+    REPORT_ABUSE(
+        labelRes = R.string.more_report_abuse_label,
+        subtitleRes = R.string.more_report_abuse_subtitle,
+        icon = Icons.Filled.Flag,
+        section = MoreSection.VIEWER_SYSTEM,
+    ),
     OFFLINE_GRID(
         labelRes = R.string.more_offline_grid_label,
         subtitleRes = R.string.more_offline_grid_subtitle,
@@ -382,7 +389,13 @@ fun MoreScreen(
         val navChrome = layout.navChrome
         val presence by host.session.presenceConfig.collectAsState()
         val quickTiles = remember { MoreScreen.entries.filter { it.isQuickTile } }
-        val openItem: (MoreScreen) -> Unit = { target -> openRoute(target) }
+        val openItem: (MoreScreen) -> Unit = { target ->
+            if (target == MoreScreen.REPORT_ABUSE) {
+                host.openAbuseReport()
+            } else {
+                openRoute(target)
+            }
+        }
 
         val hubSpacing = look.listSpacing
         val profileShape = look.cardShape
@@ -856,6 +869,26 @@ fun MoreScreen(
             MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
 
             MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
+
+            MoreScreen.REPORT_ABUSE -> {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.report_abuse_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    ThemedButton(
+                        onClick = { host.openAbuseReport() },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("more_open_report_abuse_btn"),
+                    ) {
+                        Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.report_abuse_title))
+                    }
+                }
+            }
 
             MoreScreen.OFFLINE_GRID -> OfflineGridScreen()
 

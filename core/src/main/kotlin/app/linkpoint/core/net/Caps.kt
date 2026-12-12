@@ -64,6 +64,7 @@ object Caps {
         "MapLayer",
         "ServerReleaseNotes",
         "UploadBakedTexture",
+        "SendUserReportWithScreenshot",
     )
 
     private val LOCAL_WANTED = listOf(

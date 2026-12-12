@@ -333,6 +333,7 @@ private fun Main(
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
     val profileTarget by host.profileTarget.collectAsState()
+    val abuseReportTarget by host.abuseReportTarget.collectAsState()
     val snack = remember { SnackbarHostState() }
     val imTarget by host.imTarget.collectAsState()
     LaunchedEffect(imTarget) {
@@ -842,6 +843,13 @@ private fun Main(
                 id = id,
                 name = name,
                 onDismiss = host::dismissProfile,
+            )
+        }
+        abuseReportTarget?.let { target ->
+            ReportAbuseDialog(
+                host = host,
+                target = target,
+                onDismiss = host::dismissAbuseReport,
             )
         }
         ExternalTeleportConfirmDialog(host)

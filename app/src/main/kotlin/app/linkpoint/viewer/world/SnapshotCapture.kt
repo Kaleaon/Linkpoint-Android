@@ -335,6 +335,31 @@ object SnapshotCapture {
     }
 
     /**
+     * Decode an existing [CapturedSnapshot.jpegBytes] buffer and encode it into a power-of-two
+     * `.j2c` codestream via [encodeBitmapToJ2c] and [J2kEncoder], reusing the canonical snapshot
+     * encoding pipeline without introducing a duplicate capture path.
+     */
+    suspend fun encodeJpegBytesToJ2c(
+        jpegBytes: ByteArray,
+        maxDimension: Int = 512,
+    ): SnapshotJ2kPayload? = withContext(Dispatchers.Default) {
+        if (jpegBytes.isEmpty()) return@withContext null
+        val bmp = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size) ?: return@withContext null
+        try {
+            encodeBitmapToJ2c(
+                bitmap = bmp,
+                resolution = SnapshotResolution.NATIVE,
+                framingMode = SnapshotFramingMode.FIT,
+                maxDimension = maxDimension,
+            )
+        } finally {
+            if (!bmp.isRecycled) {
+                bmp.recycle()
+            }
+        }
+    }
+
+    /**
      * Save a frozen [bitmap] to `Pictures/Linkpoint` via [MediaStore] at full selected [resolution]
      * using aspect-preserving [framingMode]. Does NOT recycle [bitmap].
      */
