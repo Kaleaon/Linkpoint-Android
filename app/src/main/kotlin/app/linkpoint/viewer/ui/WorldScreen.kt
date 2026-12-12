@@ -125,6 +125,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -138,6 +139,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.isVisible
@@ -203,7 +205,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 
-private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, PHOTOTOOLS, EEP_EDITOR, POSER, BODY_SHAPE, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO }
+internal enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, PHOTOTOOLS, EEP_EDITOR, POSER, BODY_SHAPE, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO }
 
 @Composable
 internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
@@ -487,19 +489,6 @@ fun WorldScreen(
         }
     }
     val mcpWorldToolReq by host.pendingWorldToolNavigation.collectAsState()
-    LaunchedEffect(mcpWorldToolReq) {
-        val req = mcpWorldToolReq ?: return@LaunchedEffect
-        when (req.second.uppercase()) {
-            "GESTURES" -> onOpenMoreDestination("GESTURES")
-            "AREA_SEARCH" -> onOpenMoreDestination("AREA_SEARCH")
-            "MCP_CENTER", "MCP_AGENT" -> onOpenMoreDestination("MCP_AGENT")
-            "DIAGNOSTICS" -> onOpenMoreDestination("DIAGNOSTICS")
-            else -> ActiveWorldTool.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
-                activeTool = target
-            }
-        }
-        host.consumeWorldToolNavigation(req.first)
-    }
     var camMode by remember { mutableStateOf(renderer.cameraRig.mode) }
     var camModeLabel by remember { mutableStateOf(renderer.cameraRig.mode.label) }
     val sitCamera by host.session.sitCamera.collectAsState()
@@ -536,6 +525,61 @@ fun WorldScreen(
     var movementPadRevealed by remember { mutableStateOf(false) }
     var showToolsTeleports by remember { mutableStateOf(false) }
     var diagnosticPickMode by remember { mutableStateOf(false) }
+    var topHudHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val hudTopClearance = computeHudTopClearance(
+        measuredTopHudHeight = with(density) { topHudHeightPx.toDp() },
+    )
+
+    fun currentOverlayState(): WorldHudOverlayState = WorldHudOverlayState(
+        activeTool = activeTool,
+        hasSelectedPick = selectedPick != null,
+        camControlsExpanded = camControlsExpanded,
+        showHoverPopover = false,
+        hudMenuOpen = hudMenuOpen,
+        hudEditLayoutMode = hudEditLayoutMode,
+        diagnosticPickMode = diagnosticPickMode,
+    )
+
+    fun applyOverlayState(next: WorldHudOverlayState, nextPick: PickHit? = selectedPick) {
+        activeTool = next.activeTool
+        selectedPick = if (next.hasSelectedPick) nextPick else null
+        camControlsExpanded = next.camControlsExpanded
+        hudMenuOpen = next.hudMenuOpen
+        hudEditLayoutMode = next.hudEditLayoutMode
+        diagnosticPickMode = next.diagnosticPickMode
+    }
+
+    fun openTool(tool: ActiveWorldTool) {
+        applyOverlayState(currentOverlayState().openTool(tool), nextPick = null)
+    }
+
+    fun toggleTool(tool: ActiveWorldTool) {
+        applyOverlayState(currentOverlayState().toggleTool(tool), nextPick = null)
+    }
+
+    fun openPick(hit: PickHit) {
+        applyOverlayState(currentOverlayState().openPick(), nextPick = hit)
+    }
+
+    fun setCameraControlsExpanded(expanded: Boolean) {
+        applyOverlayState(currentOverlayState().setCameraControlsExpanded(expanded))
+    }
+
+    LaunchedEffect(mcpWorldToolReq) {
+        val req = mcpWorldToolReq ?: return@LaunchedEffect
+        when (req.second.uppercase()) {
+            "GESTURES" -> onOpenMoreDestination("GESTURES")
+            "AREA_SEARCH" -> onOpenMoreDestination("AREA_SEARCH")
+            "MCP_CENTER", "MCP_AGENT" -> onOpenMoreDestination("MCP_AGENT")
+            "DIAGNOSTICS" -> onOpenMoreDestination("DIAGNOSTICS")
+            else -> ActiveWorldTool.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
+                openTool(target)
+            }
+        }
+        host.consumeWorldToolNavigation(req.first)
+    }
+
     LaunchedEffect(zenMode) {
         if (zenMode) {
             camControlsExpanded = false
@@ -721,8 +765,7 @@ fun WorldScreen(
                     enabled = host.hapticFeedbackEnabled.value,
                 )
                 quickTouchBanner = null
-                selectedPick = hit
-                activeTool = ActiveWorldTool.NONE
+                openPick(hit)
             }
         }
         renderer.onDiagnosticPick = { hits ->
@@ -732,7 +775,6 @@ fun WorldScreen(
                 enabled = host.hapticFeedbackEnabled.value,
             )
             diagnosticPickMode = false
-            selectedPick = null
             quickTouchBanner = null
             scope.launch {
                 surfaceViewRef?.let { SnapshotCapture.captureBugReportSnapshot(it)?.let(host::updateCachedViewportSnapshot) }
@@ -794,13 +836,13 @@ fun WorldScreen(
         }
     }
 
-    // Back button closes diagnostic pick mode, HUD Adjust mode, Cam sheet, HUD menu, shared media sheet, pick sheet, or active bottom sheet first.
-    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || camControlsExpanded || sharedMediaTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
+    // Back button closes diagnostic pick mode, HUD Adjust mode, HUD menu, Cam sheet, shared media sheet, pick sheet, or active bottom sheet first.
+    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || hudMenuOpen || camControlsExpanded || sharedMediaTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE)) {
         when {
             diagnosticPickMode -> diagnosticPickMode = false
             hudEditLayoutMode -> hudEditLayoutMode = false
-            camControlsExpanded -> camControlsExpanded = false
             hudMenuOpen -> hudMenuOpen = false
+            camControlsExpanded -> camControlsExpanded = false
             sharedMediaTarget != null -> sharedMediaTarget = null
             selectedPick != null -> selectedPick = null
             else -> activeTool = ActiveWorldTool.NONE
@@ -1018,8 +1060,7 @@ fun WorldScreen(
                         renderer.pickCenter()?.let { hit ->
                             val targetId = hit.fullId ?: hit.obj.fullId
                             if (!hit.isAvatar) host.session.requestObjectProperties(hit.obj.localId, targetId)
-                            selectedPick = hit
-                            activeTool = ActiveWorldTool.NONE
+                            openPick(hit)
                         }
                     }
                 }
@@ -1081,8 +1122,7 @@ fun WorldScreen(
                     if (currentSplitCockpitDocked && openDocked != null) {
                         openDocked(SplitCockpitPane.SEARCH)
                     } else {
-                        camControlsExpanded = false
-                        activeTool = if (activeTool == ActiveWorldTool.TOOLS_MENU) ActiveWorldTool.NONE else ActiveWorldTool.TOOLS_MENU
+                        toggleTool(ActiveWorldTool.TOOLS_MENU)
                     }
                 }
                 else -> Unit
@@ -1565,6 +1605,7 @@ fun WorldScreen(
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
+                        .onSizeChanged { topHudHeightPx = it.height }
                         .padding(start = 8.dp, top = 8.dp, end = 64.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -1834,7 +1875,11 @@ fun WorldScreen(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 64.dp, start = 12.dp, end = 12.dp)
+                        .padding(
+                            top = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
+                            start = 12.dp,
+                            end = 12.dp,
+                        )
                         .widthIn(max = 460.dp)
                         .testTag("world_top_center_banner_slot"),
                     contentAlignment = Alignment.TopCenter,
@@ -2448,9 +2493,7 @@ fun WorldScreen(
                             selected = camControlsExpanded || abs(localHoverHeight) > 0.004f,
                             onClick = {
                                 performHaptic(HapticEffect.CHIP_TAP)
-                                selectedPick = null
-                                activeTool = ActiveWorldTool.NONE
-                                camControlsExpanded = !camControlsExpanded
+                                setCameraControlsExpanded(!camControlsExpanded)
                             },
                             shape = MaterialTheme.shapes.small,
                             leadingIcon = {
@@ -2676,10 +2719,8 @@ fun WorldScreen(
                                 )
                                 ThemedButton(
                                     onClick = {
-                                        selectedPick = banner.first
                                         quickTouchBanner = null
-                                        activeTool = ActiveWorldTool.NONE
-                                        camControlsExpanded = false
+                                        openPick(banner.first)
                                     },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_quick_touch_open_sheet"),
                                     variant = ThemedButtonVariant.TEXT,
@@ -2699,10 +2740,9 @@ fun WorldScreen(
                                 camModeLabel = renderer.cameraRig.mode.label
                             },
                             onOpenBuildStudio = { targetHit, tab ->
-                                selectedPick = null
                                 buildStudioTarget = targetHit to tab
                                 buildMultiSelectedIds = listOf(targetHit.obj.localId)
-                                activeTool = ActiveWorldTool.BUILD_STUDIO
+                                openTool(ActiveWorldTool.BUILD_STUDIO)
                             },
                             onOpenSharedMedia = { targetHit, faceIndex ->
                                 selectedPick = null
@@ -2737,6 +2777,7 @@ fun WorldScreen(
                     cameraYawFlow = renderer.cameraRig.yawFlow,
                     rlvaEnabled = rlvaEnabled,
                     showMinimap = !anyBottomSheetExpanded,
+                    topClearance = hudTopClearance,
                 )
             }
 
@@ -3768,6 +3809,7 @@ private fun BoxScope.WorldMinimapHud(
     cameraYawFlow: StateFlow<Float>,
     rlvaEnabled: Boolean,
     showMinimap: Boolean,
+    topClearance: Dp,
 ) {
     val rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap()
     val rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation()
@@ -3794,7 +3836,7 @@ private fun BoxScope.WorldMinimapHud(
         onClose = { host.setMiniMapVisible(false) },
         modifier = Modifier
             .align(Alignment.TopEnd)
-            .padding(top = 64.dp, end = 10.dp),
+            .padding(top = topClearance, end = 10.dp),
     )
 }
 

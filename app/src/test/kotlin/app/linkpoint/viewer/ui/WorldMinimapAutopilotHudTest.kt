@@ -33,10 +33,10 @@ class WorldMinimapAutopilotHudTest {
             hudFnBody.contains("val cameraYawRad by cameraYawFlow.collectAsState()"),
         )
         assertTrue(
-            "WorldMinimapHud must align TopEnd and auto-hide when any bottom sheet is expanded",
+            "WorldMinimapHud must align TopEnd, use measured topClearance, and auto-hide when any bottom sheet is expanded",
             worldScreen.contains("showMinimap = !anyBottomSheetExpanded") &&
                 hudFnBody.contains(".align(Alignment.TopEnd)") &&
-                hudFnBody.contains(".padding(top = 64.dp, end = 10.dp)") &&
+                hudFnBody.contains(".padding(top = topClearance, end = 10.dp)") &&
                 hudFnBody.contains("WorldMinimapOverlay("),
         )
         assertTrue(
@@ -93,10 +93,10 @@ class WorldMinimapAutopilotHudTest {
 
     @Test
     fun stackedColumnHasZeroOverlapOn360dpAnd412dpPortraitViewports() {
-        val topPaddingDp = 64f
+        val topPaddingDp = 66f
         val endPaddingDp = 10f
         val columnSpacingDp = 8f
-        val minimapWidthDp = 176f
+        val minimapWidthDp = 196f
         val minimapHeightDp = 256f // Header + 160dp canvas + controls + helper text
         val autopilotMinHeightDp = 48f
 
