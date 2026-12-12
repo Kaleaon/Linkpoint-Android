@@ -60,9 +60,17 @@ fun readBoundedBytes(
     return out.toByteArray()
 }
 
-class HttpResponse(val status: Int, val body: ByteArray) {
+class HttpResponse(
+    val status: Int,
+    val body: ByteArray,
+    val headers: Map<String, String> = emptyMap(),
+) {
     val text: String get() = body.toString(Charsets.UTF_8)
     val ok: Boolean get() = status in 200..299
+
+    /** Case-insensitive header lookup. */
+    fun header(name: String): String? =
+        headers[name] ?: headers[name.lowercase()] ?: headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
 }
 
 /** HTTP failure carrying the server status code so callers can distinguish permanent 4xx from transient errors. */
@@ -130,7 +138,9 @@ interface Http {
 }
 
 /** [Http] over java.net, which is available on every Android version without extra dependencies. */
-class UrlConnectionHttp : Http {
+class UrlConnectionHttp @JvmOverloads constructor(
+    private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+) : Http {
     override suspend fun get(
         url: String,
         headers: Map<String, String>,
@@ -177,8 +187,11 @@ class UrlConnectionHttp : Http {
             return@suspendCancellableCoroutine
         }
         val upperMethod = method.uppercase()
-        val u = try {
-            URI(url).toURL()
+        val initialUri: URI
+        val u: URL
+        try {
+            initialUri = URI(url)
+            u = initialUri.toURL()
         } catch (e: URISyntaxException) {
             cont.resumeWith(Result.failure(MalformedURLException(e.message).apply { initCause(e) }))
             return@suspendCancellableCoroutine
@@ -188,6 +201,10 @@ class UrlConnectionHttp : Http {
         }
         if (u.protocol != "https" && u.protocol != "http") {
             cont.resumeWith(Result.failure(IllegalArgumentException("Only http(s) URLs are supported")))
+            return@suspendCancellableCoroutine
+        }
+        if (initialUri.userInfo != null) {
+            cont.resumeWith(Result.failure(IllegalArgumentException("URL must not contain userinfo")))
             return@suspendCancellableCoroutine
         }
         val activeConn = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>(null)
@@ -206,40 +223,84 @@ class UrlConnectionHttp : Http {
         Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext) {
             if (!cont.isActive) return@dispatch
             var conn: HttpURLConnection? = null
+            var currentUri = initialUri
+            var currentUrl = u
+            var currentMethod = upperMethod
+            var currentBody = body
+            var currentContentType = contentType
+            var currentHeaders = headers
+            var redirects = 0
             try {
-                conn = (u.openConnection() as HttpURLConnection).also { activeConn.set(it) }
-                if (!cont.isActive) return@dispatch
-                conn.requestMethod = upperMethod
-                conn.connectTimeout = timeoutMs
-                conn.readTimeout = timeoutMs
-                conn.instanceFollowRedirects = true
-                for ((k, v) in headers) conn.setRequestProperty(k, v)
-                if (body != null) {
-                    conn.doOutput = true
-                    conn.setRequestProperty("Content-Type", contentType ?: "application/octet-stream")
-                    conn.outputStream.use { it.write(body) }
+                while (true) {
+                    if (!cont.isActive) return@dispatch
+                    endpointPolicy.resolveAndValidate(currentUri.host ?: currentUrl.host)
+                    conn = (currentUrl.openConnection() as HttpURLConnection).also { activeConn.set(it) }
+                    if (!cont.isActive) return@dispatch
+                    conn.requestMethod = currentMethod
+                    conn.connectTimeout = timeoutMs
+                    conn.readTimeout = timeoutMs
+                    conn.instanceFollowRedirects = false
+                    for ((k, v) in currentHeaders) conn.setRequestProperty(k, v)
+                    if (currentBody != null) {
+                        conn.doOutput = true
+                        conn.setRequestProperty("Content-Type", currentContentType ?: "application/octet-stream")
+                        conn.outputStream.use { it.write(currentBody) }
+                    }
+                    val status = conn.responseCode
+                    if (status in REDIRECT_STATUSES) {
+                        val location = conn.getHeaderField("Location")
+                        if (!location.isNullOrBlank()) {
+                            if (redirects >= MAX_REDIRECTS) {
+                                throw IOException("Too many HTTP redirects (max $MAX_REDIRECTS)")
+                            }
+                            val (nextUri, _) = endpointPolicy.validateRedirectHop(currentMethod, currentUri, location)
+                            activeConn.set(null)
+                            runCatching { conn.disconnect() }.getOrNull()
+                            conn = null
+                            if (!nextUri.host.equals(currentUri.host, ignoreCase = true)) {
+                                currentHeaders = currentHeaders.filterKeys { k ->
+                                    !k.equals("Authorization", ignoreCase = true) && !k.equals("Cookie", ignoreCase = true)
+                                }
+                            }
+                            if (status == 303 || ((status == 301 || status == 302) && currentMethod == "POST")) {
+                                currentMethod = "GET"
+                                currentBody = null
+                                currentContentType = null
+                            }
+                            currentUri = nextUri
+                            currentUrl = nextUri.toURL()
+                            redirects++
+                            continue
+                        }
+                    }
+                    val effectiveCap = effectiveResponseCap(status, maxResponseBytes)
+                    val declaredLength = conn.contentLengthLong
+                    if (currentMethod != "HEAD" && declaredLength > effectiveCap.toLong()) {
+                        throw IOException("HTTP response body length $declaredLength exceeds limit of $effectiveCap bytes")
+                    }
+                    val stream = if (status >= 400) conn.errorStream else conn.inputStream
+                    val respBytes = stream?.use { readBoundedBytes(it, declaredLength, effectiveCap) } ?: ByteArray(0)
+                    val respHeaders = LinkedHashMap<String, String>()
+                    conn.headerFields?.forEach { (k, values) ->
+                        if (!k.isNullOrBlank() && !values.isNullOrEmpty()) {
+                            respHeaders[k.lowercase()] = values.last()
+                        }
+                    }
+                    val response = HttpResponse(status, respBytes, respHeaders)
+                    if (cont.isActive) cont.resumeWith(Result.success(response))
+                    break
                 }
-                val status = conn.responseCode
-                val effectiveCap = effectiveResponseCap(status, maxResponseBytes)
-                val declaredLength = conn.contentLengthLong
-                if (upperMethod != "HEAD" && declaredLength > effectiveCap.toLong()) {
-                    throw IOException("HTTP response body length $declaredLength exceeds limit of $effectiveCap bytes")
-                }
-                val stream = if (status >= 400) conn.errorStream else conn.inputStream
-                val respBytes = stream?.use { readBoundedBytes(it, declaredLength, effectiveCap) } ?: ByteArray(0)
-                val response = HttpResponse(status, respBytes)
-                if (cont.isActive) cont.resumeWith(Result.success(response))
             } catch (_: ProtocolException) {
                 activeConn.set(null)
                 runCatching { conn?.disconnect() }.getOrNull()
                 if (!cont.isActive) return@dispatch
                 try {
                     val response = rawSocketRequest(
-                        u = u,
-                        method = upperMethod,
-                        body = body,
-                        contentType = contentType,
-                        headers = headers,
+                        u = currentUrl,
+                        method = currentMethod,
+                        body = currentBody,
+                        contentType = currentContentType,
+                        headers = currentHeaders,
                         timeoutMs = timeoutMs,
                         maxResponseBytes = maxResponseBytes,
                         activeSocket = activeSocket,
@@ -274,6 +335,7 @@ class UrlConnectionHttp : Http {
     ): HttpResponse {
         val isHttps = u.protocol.equals("https", ignoreCase = true)
         val port = if (u.port != -1) u.port else if (isHttps) 443 else 80
+        val validatedAddress = endpointPolicy.resolveAndValidate(u.host).first()
         val pathAndQuery = buildString {
             append(u.path.ifEmpty { "/" })
             if (!u.query.isNullOrEmpty()) append('?').append(u.query)
@@ -283,10 +345,13 @@ class UrlConnectionHttp : Http {
         activeSocket?.set(rawSocket)
         try {
             if (!isActive()) throw IOException("Request cancelled")
-            rawSocket.connect(InetSocketAddress(u.host, port), timeoutMs)
+            rawSocket.connect(InetSocketAddress(validatedAddress, port), timeoutMs)
             val socket: Socket = if (isHttps) {
                 ((SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(rawSocket, u.host, port, true) as SSLSocket).apply {
                     soTimeout = timeoutMs
+                    sslParameters = sslParameters.apply {
+                        endpointIdentificationAlgorithm = "HTTPS"
+                    }
                     startHandshake()
                 }
             } else {
@@ -345,7 +410,7 @@ class UrlConnectionHttp : Http {
                     }
                     else -> readBoundedBytes(input, declaredLength = -1L, maxBytes = effectiveCap)
                 }
-                return HttpResponse(status, respBody)
+                return HttpResponse(status, respBody, respHeaders)
             }
         } finally {
             activeSocket?.set(null)
@@ -432,5 +497,10 @@ class UrlConnectionHttp : Http {
             readAsciiLine(input, Http.MAX_HEADER_BYTES)
         }
         return out.toByteArray()
+    }
+
+    private companion object {
+        private const val MAX_REDIRECTS: Int = 5
+        private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
     }
 }

@@ -17,6 +17,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.image.J2kEncodeOptions
+import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.BvhEncodeOptions
@@ -599,7 +602,8 @@ fun AssetUploadScreen(
                     ),
                 ) + receipts.take(9)
                 quoteState = UploadQuoteState.Idle
-                statusNotice = "Uploaded \"${quote.name}\" to $targetFolderName (inventory & L$ balance refreshed)."
+                val resolvedFolderLabel = inventory.folders[result.folderId]?.name ?: targetFolderName
+                statusNotice = "Uploaded \"${quote.name}\" to $resolvedFolderLabel (inventory & L$ balance refreshed)."
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -626,7 +630,17 @@ fun AssetUploadScreen(
                 UploadAssetKind.IMAGE -> (currentInspection as? AssetInspection.Image)?.encodedJ2cBytes
                 UploadAssetKind.ANIMATION -> (currentInspection as? AssetInspection.Animation)?.encodedAnimBytes
                 UploadAssetKind.SOUND -> (currentInspection as? AssetInspection.Sound)?.encodedVorbisBytes
-                UploadAssetKind.MATERIAL, UploadAssetKind.TEXT -> bytes
+                UploadAssetKind.MATERIAL -> bytes
+                UploadAssetKind.TEXT -> {
+                    val textInfo = currentInspection as? AssetInspection.Text
+                    if (bytes == null) {
+                        null
+                    } else if (textInfo?.isLslScript == true) {
+                        bytes
+                    } else {
+                        NotecardParser.ensureLindenNotecard(bytes)
+                    }
+                }
             }
             if (payloadBytes == null || payloadBytes.isEmpty()) {
                 uploadError = "Encoded payload is empty; re-select the asset file."
@@ -661,14 +675,16 @@ fun AssetUploadScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (assetKind in UploadAssetKind.entries) {
                     ThemedHudChip(
                         label = assetKind.shortLabel,
                         icon = iconForKind(assetKind),
-                        active = kind == assetKind,
+                        selected = kind == assetKind,
+                        role = Role.Tab,
                         onClick = {
                             if (kind != assetKind) {
                                 kind = assetKind
@@ -857,12 +873,15 @@ fun AssetUploadScreen(
 
             if (initialFolderId != null) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ThemedHudChip(
                         label = stringResource(R.string.upload_folder_current),
-                        active = useCurrentFolder,
+                        selected = useCurrentFolder,
+                        role = Role.RadioButton,
                         onClick = {
                             useCurrentFolder = true
                             invalidateQuote()
@@ -871,7 +890,8 @@ fun AssetUploadScreen(
                     )
                     ThemedHudChip(
                         label = stringResource(R.string.upload_folder_default, kind.defaultFolderLabel),
-                        active = !useCurrentFolder,
+                        selected = !useCurrentFolder,
+                        role = Role.RadioButton,
                         onClick = {
                             useCurrentFolder = false
                             invalidateQuote()
@@ -919,7 +939,7 @@ fun AssetUploadScreen(
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.upload_perm_modify),
-                    active = permModify,
+                    checked = permModify,
                     onClick = {
                         permModify = !permModify
                         invalidateQuote()
@@ -928,7 +948,7 @@ fun AssetUploadScreen(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.upload_perm_copy),
-                    active = permCopy,
+                    checked = permCopy,
                     onClick = {
                         permCopy = !permCopy
                         if (!permCopy && !permTransfer) permTransfer = true
@@ -938,7 +958,7 @@ fun AssetUploadScreen(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.upload_perm_transfer),
-                    active = permTransfer,
+                    checked = permTransfer,
                     onClick = {
                         permTransfer = !permTransfer
                         if (!permCopy && !permTransfer) permCopy = true

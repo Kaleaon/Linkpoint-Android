@@ -613,7 +613,7 @@ class LoginTest {
 
     @Test fun customGridResolvesOverLoopbackAndLogsIntoMockGrid() = runBlocking {
         app.linkpoint.core.mock.MockGrid().start().use { mock ->
-            val realHttp = app.linkpoint.core.net.UrlConnectionHttp()
+            val realHttp = app.linkpoint.core.net.UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val resolved = LoginClient.resolveCustomGrid(realHttp, mock.loginUrl, "Loopback Sim")
             assertEquals(mock.loginUrl, resolved.loginUrl)
             assertEquals("Loopback Sim", resolved.label)
@@ -626,5 +626,229 @@ class LoginTest {
             assertEquals(mock.agent.toString(), loginResult.agentId)
             assertEquals(mock.circuitCode, loginResult.circuitCode)
         }
+    }
+
+    @Test fun validateLoginRedirectTargetBlocksDowngradesForeignDomainsLocalIpsAndUserinfo() {
+        val agni = "https://login.agni.lindenlab.com/cgi-bin/login.cgi"
+
+        // HTTPS -> HTTP downgrade must fail
+        val downgrade = assertThrows(LoginFailure::class.java) {
+            LoginClient.validateLoginRedirectTarget(
+                initialUrl = agni,
+                candidateUrl = "http://login.agni.lindenlab.com/cgi-bin/login.cgi",
+            )
+        }
+        assertEquals("redirect_blocked", downgrade.code)
+
+        // Public -> loopback/private IP must fail
+        for (localTarget in listOf(
+            "https://127.0.0.1:9000/login",
+            "https://localhost:9000/login",
+            "https://10.0.2.2:9000/login",
+            "https://192.168.1.50:9000/login",
+            "https://[::1]:9000/login",
+        )) {
+            val err = assertThrows("Expected block for $localTarget", LoginFailure::class.java) {
+                LoginClient.validateLoginRedirectTarget(agni, localTarget)
+            }
+            assertEquals("redirect_blocked", err.code)
+        }
+
+        // Foreign registrable domain must fail (including multi-label public suffixes)
+        assertThrows(LoginFailure::class.java) {
+            LoginClient.validateLoginRedirectTarget(agni, "https://evil.example.com/cgi-bin/login.cgi")
+        }
+        assertThrows(LoginFailure::class.java) {
+            LoginClient.validateLoginRedirectTarget(
+                "https://login.example.co.uk/login",
+                "https://evil.co.uk/login",
+            )
+        }
+
+        // URL userinfo must fail
+        assertThrows(LoginFailure::class.java) {
+            LoginClient.validateLoginRedirectTarget(agni, "https://user:pass@login.agni.lindenlab.com/cgi-bin/login.cgi")
+        }
+
+        // Same registrable domain over HTTPS is allowed
+        val sameSite = LoginClient.validateLoginRedirectTarget(
+            initialUrl = "https://login.example.org/cgi-bin/login.cgi",
+            candidateUrl = "https://login2.example.org/cgi-bin/login.cgi",
+        )
+        assertEquals("https://login2.example.org/cgi-bin/login.cgi", sameSite)
+
+        // Loopback -> same loopback host is allowed for local development / tests
+        val localHop = LoginClient.validateLoginRedirectTarget(
+            initialUrl = "http://127.0.0.1:19000/login",
+            candidateUrl = "http://127.0.0.1:19000/login-step2",
+        )
+        assertEquals("http://127.0.0.1:19000/login-step2", localHop)
+    }
+
+    @Test fun loginBlocksUntrustedIndeterminateNextUrlBeforeSecondPostAndLeaksNoSecrets() = runBlocking {
+        for (badNextUrl in listOf(
+            "http://login.agni.lindenlab.com/cgi-bin/login.cgi",
+            "https://attacker.example.com/capture",
+            "https://127.0.0.1:9000/login",
+        )) {
+            val http = FakeHttp { _, _ ->
+                ok(
+                    """<?xml version="1.0"?><methodResponse><params><param><value><struct>
+                        <member><name>login</name><value><string>indeterminate</string></value></member>
+                        <member><name>next_url</name><value><string>$badNextUrl</string></value></member>
+                    </struct></value></param></params></methodResponse>""",
+                )
+            }
+            val secretPassword = "super-secret-password"
+            val secretToken = "998877"
+            val secretMfaHash = "secret-mfa-hash-value"
+            val err = assertThrows("Expected redirect_blocked for $badNextUrl", LoginFailure::class.java) {
+                runBlocking {
+                    LoginClient.login(
+                        http,
+                        LoginRequest(
+                            grid = Grid.AGNI,
+                            username = "Test Resident",
+                            password = secretPassword,
+                            mfaToken = secretToken,
+                            mfaHash = secretMfaHash,
+                            deviceId = "dev-1",
+                        ),
+                    )
+                }
+            }
+            assertEquals("redirect_blocked", err.code)
+            assertEquals("Must not issue a second POST on blocked next_url", 1, http.requests.size)
+            assertFalse(err.message.contains(secretPassword))
+            assertFalse(err.message.contains(LoginClient.hashPassword(secretPassword)))
+            assertFalse(err.message.contains(secretToken))
+            assertFalse(err.message.contains(secretMfaHash))
+        }
+    }
+
+    @Test fun resolveCustomGridRejectsDowngradeAndForeignHostLoginOverride() = runBlocking {
+        val downgradeXml = """
+            <gridinfo>
+                <gridnick>securegrid</gridnick>
+                <gridname>Secure Grid</gridname>
+                <login>http://grid.example.org/login</login>
+            </gridinfo>
+        """.trimIndent()
+        val downgradeHttp = FakeHttp { _, _ -> ok(downgradeXml) }
+        val downgradeErr = assertThrows(LoginFailure::class.java) {
+            runBlocking { LoginClient.resolveCustomGrid(downgradeHttp, "https://grid.example.org") }
+        }
+        assertEquals("redirect_blocked", downgradeErr.code)
+
+        val foreignXml = """
+            <gridinfo>
+                <gridnick>securegrid</gridnick>
+                <gridname>Secure Grid</gridname>
+                <login>https://evil.attacker.example/login</login>
+            </gridinfo>
+        """.trimIndent()
+        val foreignHttp = FakeHttp { _, _ -> ok(foreignXml) }
+        val foreignErr = assertThrows(LoginFailure::class.java) {
+            runBlocking { LoginClient.resolveCustomGrid(foreignHttp, "https://grid.example.org") }
+        }
+        assertEquals("redirect_blocked", foreignErr.code)
+    }
+
+    @Test fun loginRejectsNonLoopbackCleartextHttpBeforeOpeningSocket() {
+        val http = FakeHttp { _, _ -> error("HTTP must not be called for cleartext remote login URL") }
+        val cleartextGrid = Grid(
+            key = "custom-cleartext",
+            label = "Cleartext Grid",
+            loginUrl = "http://login.example.org/",
+        )
+        val secretPassword = "my-cleartext-password"
+        val err = assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                LoginClient.login(
+                    http,
+                    LoginRequest(
+                        grid = cleartextGrid,
+                        username = "Test Resident",
+                        password = secretPassword,
+                        mfaToken = "654321",
+                        deviceId = "dev-1",
+                    ),
+                )
+            }
+        }
+        assertTrue(http.requests.isEmpty())
+        assertFalse(err.message.orEmpty().contains(secretPassword))
+        assertFalse(err.message.orEmpty().contains(LoginClient.hashPassword(secretPassword)))
+        assertFalse(err.message.orEmpty().contains("654321"))
+    }
+
+    @Test fun presetGridAccountUrlsAndOpenSimRecoveryUrlParsingAndSanitization() = runBlocking {
+        // Official Second Life presets populate HTTPS register, password, and help URLs; LOCAL stays blank.
+        for (preset in listOf(Grid.AGNI, Grid.ADITI)) {
+            assertTrue(preset.registerUrl.startsWith("https://"))
+            assertTrue(preset.passwordUrl.startsWith("https://"))
+            assertTrue(preset.helpUrl.startsWith("https://"))
+        }
+        assertEquals("", Grid.LOCAL.registerUrl)
+        assertEquals("", Grid.LOCAL.passwordUrl)
+        assertEquals("", Grid.LOCAL.helpUrl)
+
+        val validXml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <gridinfo>
+                <gridnick>osrecovery</gridnick>
+                <gridname>Recovery Grid</gridname>
+                <login>https://login.recovery.example:8002/</login>
+                <welcome>https://recovery.example/welcome</welcome>
+                <economy>https://recovery.example/economy</economy>
+                <register>https://recovery.example/register</register>
+                <password>https://recovery.example/forgot-password</password>
+                <help>https://recovery.example/help</help>
+            </gridinfo>
+        """.trimIndent()
+        val probed = LoginClient.parseGridInfoXml(validXml)
+        assertNotNull(probed)
+        assertEquals("https://recovery.example/register", probed!!.registerUrl)
+        assertEquals("https://recovery.example/forgot-password", probed.passwordUrl)
+        assertEquals("https://recovery.example/help", probed.helpUrl)
+
+        val http = FakeHttp { _, _ -> ok(validXml) }
+        val resolved = LoginClient.resolveCustomGrid(http, "https://login.recovery.example:8002/")
+        assertEquals("https://recovery.example/register", resolved.registerUrl)
+        assertEquals("https://recovery.example/forgot-password", resolved.passwordUrl)
+        assertEquals("https://recovery.example/help", resolved.helpUrl)
+
+        val liveInfo = GridInfoClient.parseOpenSimGridInfo(validXml, "Fallback")
+        assertEquals("https://recovery.example/welcome", liveInfo.welcomeUrl)
+        assertEquals("https://recovery.example/economy", liveInfo.economyUrl)
+        assertEquals("https://recovery.example/register", liveInfo.registerUrl)
+        assertEquals("https://recovery.example/forgot-password", liveInfo.passwordUrl)
+        assertEquals("https://recovery.example/help", liveInfo.helpUrl)
+
+        // Non-HTTP(S) schemes and credentialed URIs are rejected in both parsers.
+        val unsafeXml = """
+            <gridinfo>
+                <gridnick>unsafe</gridnick>
+                <login>http://unsafe.example:8002/</login>
+                <welcome>javascript:alert(1)</welcome>
+                <economy>file:///etc/passwd</economy>
+                <register>ftp://unsafe.example/register</register>
+                <password>javascript:void(0)</password>
+                <help>https://user:pass@unsafe.example/help</help>
+            </gridinfo>
+        """.trimIndent()
+        val unsafeProbed = LoginClient.parseGridInfoXml(unsafeXml)
+        assertNotNull(unsafeProbed)
+        assertEquals("", unsafeProbed!!.splashUrl)
+        assertEquals("", unsafeProbed.registerUrl)
+        assertEquals("", unsafeProbed.passwordUrl)
+        assertEquals("", unsafeProbed.helpUrl)
+
+        val unsafeLive = GridInfoClient.parseOpenSimGridInfo(unsafeXml, "Unsafe")
+        assertEquals("", unsafeLive.welcomeUrl)
+        assertEquals("", unsafeLive.economyUrl)
+        assertEquals("", unsafeLive.registerUrl)
+        assertEquals("", unsafeLive.passwordUrl)
+        assertEquals("", unsafeLive.helpUrl)
     }
 }

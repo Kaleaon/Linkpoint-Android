@@ -31,6 +31,7 @@ jobs:
           test -x tools/ci/check_pinned_actions.sh
           test -x tools/ci/check_repo_guardrails.sh
           test -x tools/ci/apply_main_ruleset.sh
+          test -x tools/ci/setup_filament_matc.sh
 
       - name: Verify workflow actions are SHA-pinned
         run: ./tools/ci/check_pinned_actions.sh
@@ -38,8 +39,8 @@ jobs:
       - name: Verify Dependabot and branch ruleset guardrails
         run: ./tools/ci/check_repo_guardrails.sh
 
-      # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
-      # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
+      # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
+      # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
@@ -113,6 +114,7 @@ jobs:
           test -x tools/ci/check_pinned_actions.sh
           test -x tools/ci/check_repo_guardrails.sh
           test -x tools/ci/apply_main_ruleset.sh
+          test -x tools/ci/setup_filament_matc.sh
 
       - name: Verify workflow actions are SHA-pinned
         run: ./tools/ci/check_pinned_actions.sh
@@ -120,8 +122,8 @@ jobs:
       - name: Verify Dependabot and branch ruleset guardrails
         run: ./tools/ci/check_repo_guardrails.sh
 
-      # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
-      # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
+      # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
+      # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
@@ -162,29 +164,26 @@ jobs:
             echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
           fi
 
-      - name: Cache Filament 1.81.0 matc toolchain
+      - name: Resolve Filament matc version and checksum
+        id: filament-matc
+        run: ./tools/ci/setup_filament_matc.sh --resolve
+
+      - name: Cache Filament matc toolchain
         id: cache-filament-matc
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
-          path: ${{ runner.temp }}/filament-1.81.0
-          key: filament-matc-linux-1.81.0-ce4ee046
+          path: ${{ steps.filament-matc.outputs.dir }}
+          key: ${{ steps.filament-matc.outputs.cache_key }}
 
-      - name: Download and verify Filament 1.81.0 matc
+      - name: Download and verify Filament matc
         if: steps.cache-filament-matc.outputs.cache-hit != 'true'
-        run: |
-          FILAMENT_DIR="${RUNNER_TEMP}/filament-1.81.0"
-          FILAMENT_TGZ="${FILAMENT_DIR}/filament-v1.81.0-linux.tgz"
-          EXPECTED_SHA256="ce4ee046c9ed7254448bca2a08fd25afce5481ec48d8c457391d19bfddda3a1f"
-          mkdir -p "$FILAMENT_DIR"
-          curl -fsSL -o "$FILAMENT_TGZ" "https://github.com/google/filament/releases/download/v1.81.0/filament-v1.81.0-linux.tgz"
-          echo "${EXPECTED_SHA256}  ${FILAMENT_TGZ}" | sha256sum -c -
-          tar -xzf "$FILAMENT_TGZ" -C "$FILAMENT_DIR"
-          rm -f "$FILAMENT_TGZ"
-          test -x "${FILAMENT_DIR}/filament/bin/matc"
+        run: ./tools/ci/setup_filament_matc.sh
 
       - name: Compile Filament materials and verify .filamat freshness
+        env:
+          MATC: ${{ steps.filament-matc.outputs.dir }}/filament/bin/matc
         run: |
-          MATC="${RUNNER_TEMP}/filament-1.81.0/filament/bin/matc" ./tools/compile_materials.sh
+          ./tools/compile_materials.sh
           git diff --exit-code -- app/src/main/assets/materials
           if [ -n "$(git status --porcelain -- app/src/main/assets/materials)" ]; then
             echo "ERROR: Untracked or modified files detected in app/src/main/assets/materials after matc compilation." >&2

@@ -39,6 +39,7 @@ check_exec_file "tools/compile_materials.sh"
 check_exec_file "tools/ci/check_pinned_actions.sh"
 check_exec_file "tools/ci/check_repo_guardrails.sh"
 check_exec_file "tools/ci/apply_main_ruleset.sh"
+check_exec_file "tools/ci/setup_filament_matc.sh"
 ./tools/ci/check_pinned_actions.sh
 ./tools/ci/check_repo_guardrails.sh
 

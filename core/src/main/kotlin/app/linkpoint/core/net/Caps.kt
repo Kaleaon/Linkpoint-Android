@@ -56,6 +56,8 @@ object Caps {
         "ChatSessionRequest",
         "ReadOfflineMsgs",
         "SimulatorFeatures",
+        "GetDisplayNames",
+        "SetDisplayName",
         "UpdateAvatarAppearance",
         "FetchInventory2",
         "MapLayer",
@@ -97,7 +99,13 @@ object Caps {
 
     const val MAX_CAPABILITY_RESPONSE_BYTES: Int = 1 * 1024 * 1024
 
-    suspend fun fetchWithFeatures(http: Http, seedUrl: String, names: List<String> = WANTED): SeedResult {
+    suspend fun fetchWithFeatures(
+        http: Http,
+        seedUrl: String,
+        names: List<String> = WANTED,
+        endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+    ): SeedResult {
+        endpointPolicy.validateUrl(seedUrl, allowUnresolvedHost = true)
         val r = http.post(
             seedUrl,
             Llsd.toXml(names).toByteArray(),
@@ -109,13 +117,20 @@ object Caps {
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "Seed capability")
         if (!r.ok) throw HttpStatusException(r.status, "Seed capability answered HTTP ${r.status}")
         val map = Llsd.parseXml(r.body).asLlsdMap() ?: return SeedResult(emptyMap(), null)
-        val caps = map.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+        val caps = map.mapNotNull { (k, v) ->
+            (v as? String)?.takeIf { endpointPolicy.isUrlAllowed(it) }?.let { k to it }
+        }.toMap()
         val inlineFeatures = map["SimulatorFeatures"].asLlsdMap()
         return SeedResult(caps, inlineFeatures)
     }
 
-    suspend fun fetch(http: Http, seedUrl: String, names: List<String> = WANTED): Map<String, String> =
-        fetchWithFeatures(http, seedUrl, names).caps
+    suspend fun fetch(
+        http: Http,
+        seedUrl: String,
+        names: List<String> = WANTED,
+        endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+    ): Map<String, String> =
+        fetchWithFeatures(http, seedUrl, names, endpointPolicy).caps
 }
 
 class SimEvent(val message: String, val body: Map<String, Any?>)

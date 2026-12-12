@@ -77,7 +77,8 @@ class LovenseIntegrationTest {
     fun androidManifestRemainsFreeOfBluetoothAndLocationPermissions() {
         val manifest = File(repoRoot(), "app/src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android.permission.INTERNET"))
-        assertTrue(manifest.contains("""android:usesCleartextTraffic="true""""))
+        assertTrue(manifest.contains("""android:networkSecurityConfig="@xml/network_security_config""""))
+        assertFalse(manifest.contains("""android:usesCleartextTraffic="true""""))
         assertFalse("Manifest must not request BLUETOOTH_SCAN", manifest.contains("BLUETOOTH_SCAN"))
         assertFalse("Manifest must not request BLUETOOTH_CONNECT", manifest.contains("BLUETOOTH_CONNECT"))
         assertFalse("Manifest must not request ACCESS_FINE_LOCATION", manifest.contains("ACCESS_FINE_LOCATION"))

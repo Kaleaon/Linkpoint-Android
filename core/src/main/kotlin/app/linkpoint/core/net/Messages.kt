@@ -2,6 +2,7 @@ package app.linkpoint.core.net
 
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarClassifiedSummary
+import app.linkpoint.core.model.AvatarGroupEntry
 import app.linkpoint.core.model.AvatarPickDetail
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.DirClassifiedResult
@@ -102,6 +103,12 @@ sealed class Incoming {
         val flags: Long,
         val flImageId: UUID = Messages.NULL_UUID,
         val flAboutText: String = "",
+    ) : Incoming()
+    /** AvatarGroupsReply (Low 173): public groups displayed on a resident's profile. */
+    data class AvatarGroupsReply(
+        val avatarId: UUID,
+        val groups: List<AvatarGroupEntry>,
+        val listInProfile: Boolean = true,
     ) : Incoming()
     /** AvatarAppearance (Low 158): baked texture entry, visual shape parameters, and hover offset for an avatar. */
     data class AvatarAppearance(
@@ -456,6 +463,37 @@ object Messages {
             true,
         )
 
+    /**
+     * Stream updated surface coordinates while holding/dragging a touched object face
+     * (message_template.msg: ObjectGrabUpdate, Low 118). Used by LSL HUD sliders and
+     * color pickers between [objectGrab] and [objectDeGrab].
+     */
+    fun objectGrabUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        objectId: UUID,
+        faceIndex: Int,
+        position: Vec3,
+        uv: Vec3,
+        st: Vec3,
+        timeSinceLastMs: Long = 0L,
+        grabOffsetInitial: Vec3 = Vec3.ZERO,
+        grabPosition: Vec3 = position,
+    ) = Outgoing(
+        Msg.ObjectGrabUpdate,
+        agentData(agentId, sessionId)
+            .uuid(objectId)
+            .vec3(grabOffsetInitial.x, grabOffsetInitial.y, grabOffsetInitial.z)
+            .vec3(grabPosition.x, grabPosition.y, grabPosition.z)
+            .u32(timeSinceLastMs.coerceAtLeast(0L))
+            .u8(1)
+            .s32(faceIndex).vec3(position.x, position.y, position.z)
+            .vec3(uv.x, uv.y, uv.z).vec3(st.x, st.y, st.z)
+            .vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
+            .toByteArray(),
+        true,
+    )
+
     /** Release a touched object face (message_template.msg: ObjectDeGrab, Low 119). Same SurfaceInfo as the grab. */
     fun objectDeGrab(agentId: UUID, sessionId: UUID, localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3) =
         Outgoing(
@@ -782,15 +820,23 @@ object Messages {
         true,
     )
 
+    /** DeRezObject destination codes (`EDeRezDestination` in `llderez.h`). */
+    const val DEST_TAKE_COPY = 1
+    const val DEST_TAKE_TO_INVENTORY = 4
+    const val DEST_TRASH = 6
+    const val DEST_RETURN_TO_OWNER = 9
+
     /**
      * Take / return / derez objects into inventory (DeRezObject, Low 291).
-     * [destination]: 4 = Take to Inventory, 1 = Save into Objects, 6 = Trash.
+     * [destination]: [DEST_TAKE_TO_INVENTORY] (4) = Take to Inventory,
+     * [DEST_TAKE_COPY] (1) = Take Copy, [DEST_TRASH] (6) = Move to Trash,
+     * [DEST_RETURN_TO_OWNER] (9) = Return to Owner.
      */
     fun deRezObject(
         agentId: UUID,
         sessionId: UUID,
         localIds: List<Long>,
-        destination: Int = 4,
+        destination: Int = DEST_TAKE_TO_INVENTORY,
         destFolderId: UUID = NULL_UUID,
         groupId: UUID = NULL_UUID,
     ): Outgoing {
@@ -851,8 +897,8 @@ object Messages {
             .u32(0) // GroupMask
             .u32(0) // EveryoneMask
             .u32(0) // NextOwnerMask
-            .str1(name.take(254))
-            .str1(description.take(254))
+            .str1(truncateUtf8Bytes(name, 254))
+            .str1(truncateUtf8Bytes(description, 254))
             .toByteArray(),
         true,
     )
@@ -863,6 +909,14 @@ object Messages {
         WireWriter().uuid(agentId).uuid(itemId).toByteArray(),
         true,
     )
+
+    /** Detach worn attachment(s) by local ID without requiring an inventory item UUID (ObjectDetach, Low 113). */
+    fun objectDetach(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 1..255)
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectDetach, w.toByteArray(), true)
+    }
 
     /** Rez an inventory object into the world at [rayEnd] (RezObject, Low 293). */
     fun rezObject(
@@ -892,6 +946,12 @@ object Messages {
         salePrice: Int = 0,
         creationDate: Int = 0,
         crc32: Long = 0L,
+        bypassRaycast: Boolean = true,
+        rezSelected: Boolean = false,
+        removeItem: Boolean = false,
+        rayTargetId: UUID = NULL_UUID,
+        rayEndIsIntersection: Boolean = false,
+        transactionId: UUID = UUID.randomUUID(),
     ): Outgoing {
         val effectiveCreatorId = if (creatorId == NULL_UUID) agentId else creatorId
         val effectiveOwnerId = if (ownerId == NULL_UUID) agentId else ownerId
@@ -925,13 +985,13 @@ object Messages {
                 .uuid(groupId)
                 // RezData
                 .uuid(NULL_UUID) // FromTaskID
-                .u8(1) // BypassRaycast
+                .u8(if (bypassRaycast) 1 else 0) // BypassRaycast
                 .vec3(rayStart.x, rayStart.y, rayStart.z)
                 .vec3(rayEnd.x, rayEnd.y, rayEnd.z)
-                .uuid(NULL_UUID) // RayTargetID
-                .u8(0) // RayEndIsIntersection
-                .u8(1) // RezSelected
-                .u8(0) // RemoveItem
+                .uuid(rayTargetId) // RayTargetID
+                .u8(if (rayEndIsIntersection) 1 else 0) // RayEndIsIntersection
+                .u8(if (rezSelected) 1 else 0) // RezSelected
+                .u8(if (removeItem) 1 else 0) // RemoveItem
                 .u32(flags.toLong() and 0xFFFFFFFFL) // ItemFlags
                 .u32(groupMask and 0xFFFFFFFFL) // GroupMask
                 .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
@@ -948,14 +1008,14 @@ object Messages {
                 .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
                 .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
                 .bool(groupOwned) // GroupOwned
-                .uuid(assetId) // TransactionID
+                .uuid(transactionId) // TransactionID
                 .u8(assetType and 0xFF) // Type
                 .u8(invType and 0xFF) // InvType
                 .u32(flags.toLong() and 0xFFFFFFFFL) // Flags
                 .u8(saleType and 0xFF) // SaleType
                 .s32(salePrice) // SalePrice
-                .str1(name.take(254))
-                .str1(description.take(254))
+                .str1(truncateUtf8Bytes(name, 254))
+                .str1(truncateUtf8Bytes(description, 254))
                 .s32(creationDate) // CreationDate
                 .u32(effectiveCrc) // CRC
                 .toByteArray(),
@@ -997,7 +1057,7 @@ object Messages {
         muteFlags: Long = 0L,
     ): Outgoing = Outgoing(
         Msg.UpdateMuteListEntry,
-        agentData(agentId, sessionId).uuid(muteId).str1(muteName.take(254)).s32(muteType).u32(muteFlags).toByteArray(),
+        agentData(agentId, sessionId).uuid(muteId).str1(truncateUtf8Bytes(muteName, 254)).s32(muteType).u32(muteFlags).toByteArray(),
         true,
     )
 
@@ -1009,14 +1069,14 @@ object Messages {
         muteName: String,
     ): Outgoing = Outgoing(
         Msg.RemoveMuteListEntry,
-        agentData(agentId, sessionId).uuid(muteId).str1(muteName.take(254)).toByteArray(),
+        agentData(agentId, sessionId).uuid(muteId).str1(truncateUtf8Bytes(muteName, 254)).toByteArray(),
         true,
     )
 
     /** Announce an updated mute list Xfer filename (`MuteListUpdate`, Low 318). */
     fun muteListUpdate(agentId: UUID, filename: String): Outgoing = Outgoing(
         Msg.MuteListUpdate,
-        WireWriter().uuid(agentId).str1(filename.take(254)).toByteArray(),
+        WireWriter().uuid(agentId).str1(truncateUtf8Bytes(filename, 254)).toByteArray(),
         true,
     )
 
@@ -1040,7 +1100,7 @@ object Messages {
         Msg.RequestXfer,
         WireWriter()
             .u64(xferId)
-            .str1(filename.take(254))
+            .str1(truncateUtf8Bytes(filename, 254))
             .u8(filePath)
             .bool(deleteOnCompletion)
             .bool(useBigPackets)
@@ -1090,7 +1150,7 @@ object Messages {
 
     /** Offer a teleport to [targetId]: the simulator turns it into a lure instant message for them. */
     fun startLure(agentId: UUID, sessionId: UUID, targetId: UUID, message: String) =
-        Outgoing(Msg.StartLure, agentData(agentId, sessionId).u8(0).str1(message.take(254)).u8(1).uuid(targetId).toByteArray(), true)
+        Outgoing(Msg.StartLure, agentData(agentId, sessionId).u8(0).str1(truncateUtf8Bytes(message, 254)).u8(1).uuid(targetId).toByteArray(), true)
 
     fun teleportLureRequest(agentId: UUID, sessionId: UUID, lureId: UUID, flags: Long = 0) =
         Outgoing(Msg.TeleportLureRequest, agentData(agentId, sessionId).uuid(lureId).u32(flags).toByteArray(), true)
@@ -1126,7 +1186,7 @@ object Messages {
     ): Outgoing = Outgoing(
         Msg.SetStartLocationRequest,
         agentData(agentId, sessionId)
-            .str1(simName.take(254))
+            .str1(truncateUtf8Bytes(simName, 254))
             .u32(locationId)
             .vec3(position.x, position.y, position.z)
             .vec3(lookAt.x, lookAt.y, lookAt.z)
@@ -1157,8 +1217,8 @@ object Messages {
             .u8(assetType and 0xFF)
             .u8(invType and 0xFF)
             .u8(wearableType and 0xFF)
-            .str1(name.take(254))
-            .str1(description.take(254))
+            .str1(truncateUtf8Bytes(name, 254))
+            .str1(truncateUtf8Bytes(description, 254))
             .toByteArray(),
         true,
     )
@@ -1929,8 +1989,8 @@ object Messages {
             .uuid(oldItemId)
             .u8(assetType and 0xFF)
             .u8(invType and 0xFF)
-            .str1(name.take(254))
-            .str1(description.take(254))
+            .str1(truncateUtf8Bytes(name, 254))
+            .str1(truncateUtf8Bytes(description, 254))
             .toByteArray(),
         true,
     )
@@ -1940,25 +2000,6 @@ object Messages {
         agentData(agentId, sessionId).toByteArray(),
         true,
     )
-
-    /** Outbound `AgentWearablesUpdate` (Low 382, NotTrusted, Zerocoded): report active wearable slots to the simulator. */
-    fun agentWearablesUpdate(
-        agentId: UUID,
-        sessionId: UUID,
-        serialNum: Long,
-        wearables: List<WornWearable>,
-    ): Outgoing {
-        val list = wearables.take(255)
-        val w = agentData(agentId, sessionId)
-            .u32(serialNum)
-            .u8(list.size)
-        for (entry in list) {
-            w.uuid(entry.itemId)
-                .uuid(entry.assetId)
-                .u8(entry.wearableType.code and 0xFF)
-        }
-        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
-    }
 
     fun agentCachedTexture(
         agentId: UUID,
@@ -2488,6 +2529,32 @@ object Messages {
                 val image = r.uuid(); val flImage = r.uuid(); val partner = r.uuid()
                 val about = r.str2(); val flAbout = r.str1(); val born = r.str1(); val url = r.str1(); r.bin1()
                 Incoming.AvatarProperties(avatar, image, partner, about, born, url, r.u32(), flImage, flAbout)
+            }
+            Msg.AvatarGroupsReply -> {
+                r.uuid() // AgentID
+                val avatar = r.uuid()
+                val count = r.u8()
+                val entries = ArrayList<AvatarGroupEntry>(count)
+                repeat(count) {
+                    val powers = r.u64()
+                    val acceptNotices = r.bool()
+                    val groupTitle = r.str1()
+                    val groupId = r.uuid()
+                    val groupName = r.str1()
+                    val insignia = r.uuid()
+                    if (groupId != NULL_UUID) {
+                        entries += AvatarGroupEntry(
+                            groupId = groupId,
+                            groupName = groupName,
+                            groupTitle = groupTitle,
+                            insigniaId = insignia.takeUnless { it == NULL_UUID },
+                            groupPowers = powers,
+                            acceptNotices = acceptNotices,
+                        )
+                    }
+                }
+                val listInProfile = if (r.remaining >= 1) r.bool() else true
+                Incoming.AvatarGroupsReply(avatar, entries, listInProfile)
             }
             Msg.AvatarAppearance -> {
                 val avatar = r.uuid()

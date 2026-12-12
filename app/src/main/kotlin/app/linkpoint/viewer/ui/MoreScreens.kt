@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,6 +64,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.linkpoint.core.ViewerIdentity
+import app.linkpoint.core.model.DisplayNameFormat
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
@@ -639,6 +641,7 @@ fun MoreScreen(
             MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
                 host = host,
                 onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
+                onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, pushCurrent = true) },
             )
             MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
             MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
@@ -702,7 +705,7 @@ internal fun ContactsScreen(host: ViewerHost) {
             Row(Modifier.padding(start = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (l in c.links.filter { it.url != null }) ThemedChip(onClick = {
                     // Only validated http(s) links are ever stored, so this cannot open anything else.
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, checkNotNull(l.url).toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }, label = { Text(l.label) })
             }
         }
@@ -910,6 +913,36 @@ internal fun SettingsScreen(
                 )
                 if (showAppearanceStudio) {
                     AppearanceBottomSheet(host = host, onDismiss = { showAppearanceStudio = false })
+                }
+            }
+            item(key = "settings_display_name_panel") {
+                val displayNameFormat by host.session.displayNameFormat.collectAsState()
+                val currentFormatLabel = stringResource(
+                    when (displayNameFormat) {
+                        DisplayNameFormat.DISPLAY_NAME_ONLY -> R.string.social_display_name_format_display_only
+                        DisplayNameFormat.DISPLAY_NAME_WITH_USERNAME -> R.string.social_display_name_format_display_and_username
+                        DisplayNameFormat.LEGACY_ONLY -> R.string.social_display_name_format_legacy_only
+                    },
+                )
+                ThemedToolPanel(
+                    title = stringResource(R.string.social_display_name_format_title),
+                    subtitle = currentFormatLabel,
+                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
+                    modifier = Modifier.testTag("settings_display_name_panel"),
+                ) {
+                    val options = listOf(
+                        DisplayNameFormat.DISPLAY_NAME_WITH_USERNAME to R.string.social_display_name_format_display_and_username,
+                        DisplayNameFormat.DISPLAY_NAME_ONLY to R.string.social_display_name_format_display_only,
+                        DisplayNameFormat.LEGACY_ONLY to R.string.social_display_name_format_legacy_only,
+                    )
+                    for ((fmt, labelRes) in options) {
+                        ThemedRadioRow(
+                            title = stringResource(labelRes),
+                            selected = displayNameFormat == fmt,
+                            onClick = { host.setDisplayNameFormat(fmt) },
+                            modifier = Modifier.testTag("settings_display_name_format_${fmt.name.lowercase()}"),
+                        )
+                    }
                 }
             }
             item(key = "settings_graphics_panel") {

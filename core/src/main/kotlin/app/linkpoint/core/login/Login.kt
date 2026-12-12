@@ -2,9 +2,12 @@ package app.linkpoint.core.login
 
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.util.XmlSupport
+import java.net.InetAddress
 import java.net.URI
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -17,6 +20,9 @@ data class ProbedGridInfo(
     val loginUrl: String = "",
     val splashUrl: String = "",
     val destinationsUrl: String = "",
+    val registerUrl: String = "",
+    val passwordUrl: String = "",
+    val helpUrl: String = "",
 )
 
 /** A grid a resident can log in to, including its official splash, destinations, and info endpoints. */
@@ -35,6 +41,12 @@ data class Grid(
     val buyCurrencyUrl: String = "",
     /** HTTPS web portal URL for viewing account L$ transaction history, or empty when unsupported. */
     val transactionHistoryUrl: String = "",
+    /** HTTP(S) URL for creating a new account on this grid, or empty when unpublished. */
+    val registerUrl: String = "",
+    /** HTTP(S) URL for resetting a forgotten password on this grid, or empty when unpublished. */
+    val passwordUrl: String = "",
+    /** HTTP(S) URL for login support or help documentation on this grid, or empty when unpublished. */
+    val helpUrl: String = "",
 ) {
     val isCustom: Boolean get() = key !in PRESET_KEYS
 
@@ -53,6 +65,9 @@ data class Grid(
             termsUrl = "https://lindenlab.com/legal/second-life-terms-and-conditions",
             buyCurrencyUrl = "https://secondlife.com/my/lindex/buy.php",
             transactionHistoryUrl = "https://secondlife.com/my/account/transactions.php",
+            registerUrl = "https://join.secondlife.com/",
+            passwordUrl = "https://secondlife.com/my/account/request.php",
+            helpUrl = "https://secondlife.com/support",
         )
         val ADITI = Grid(
             key = "aditi",
@@ -64,22 +79,25 @@ data class Grid(
             termsUrl = "https://lindenlab.com/legal/second-life-terms-and-conditions",
             buyCurrencyUrl = "https://secondlife.com/my/lindex/buy.php",
             transactionHistoryUrl = "https://secondlife.com/my/account/transactions.php",
+            registerUrl = "https://join.secondlife.com/",
+            passwordUrl = "https://secondlife.com/my/account/request.php",
+            helpUrl = "https://secondlife.com/support",
         )
         val OSGRID = Grid(
             key = "osgrid",
             label = "OSgrid (OpenSim)",
-            loginUrl = "http://login.osgrid.org/",
-            splashUrl = "http://www.osgrid.org/index.php/welcome",
+            loginUrl = "https://login.osgrid.org/",
+            splashUrl = "https://www.osgrid.org/index.php/welcome",
             destinationsUrl = "https://www.osgrid.org/index.php/destinations",
-            gridInfoUrl = "http://login.osgrid.org/get_grid_info",
+            gridInfoUrl = "https://login.osgrid.org/get_grid_info",
         )
         val KITELY = Grid(
             key = "kitely",
             label = "Kitely (OpenSim)",
-            loginUrl = "http://login.kitely.com/",
+            loginUrl = "https://login.kitely.com/",
             splashUrl = "https://www.kitely.com/virtual-world-news",
             destinationsUrl = "https://www.kitely.com/search",
-            gridInfoUrl = "http://login.kitely.com/get_grid_info",
+            gridInfoUrl = "https://login.kitely.com/get_grid_info",
         )
         val LOCAL = Grid(
             key = "local",
@@ -127,6 +145,9 @@ data class Grid(
                     termsUrl = LoginClient.sanitizeOptionalHttpUrl(g.termsUrl),
                     buyCurrencyUrl = LoginClient.sanitizeOptionalHttpsUrl(g.buyCurrencyUrl),
                     transactionHistoryUrl = LoginClient.sanitizeOptionalHttpsUrl(g.transactionHistoryUrl),
+                    registerUrl = LoginClient.sanitizeOptionalHttpUrl(g.registerUrl),
+                    passwordUrl = LoginClient.sanitizeOptionalHttpUrl(g.passwordUrl),
+                    helpUrl = LoginClient.sanitizeOptionalHttpUrl(g.helpUrl),
                 )
             }.take(MAX_CUSTOM_GRIDS)
         }
@@ -330,6 +351,109 @@ object LoginClient {
     private const val MAX_XMLRPC_RESPONSE_BYTES: Int = 1 * 1024 * 1024
     private const val MAX_GRID_INFO_RESPONSE_BYTES: Int = 1 * 1024 * 1024
 
+    private val MULTI_LABEL_PUBLIC_SUFFIXES = setOf(
+        "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk",
+        "com.au", "net.au", "org.au", "edu.au", "gov.au",
+        "co.nz", "org.nz", "net.nz",
+        "co.jp", "or.jp", "ne.jp", "ac.jp", "go.jp",
+        "com.br", "org.br", "net.br", "gov.br",
+        "com.mx", "org.mx", "com.cn", "org.cn", "net.cn",
+        "co.kr", "co.in", "org.in", "net.in", "co.za", "com.sg", "com.hk", "com.tw",
+    )
+
+    private fun registrableDomain(rawHost: String): String {
+        val host = rawHost.trim().lowercase().trimEnd('.').removeSurrounding("[", "]")
+        if (EndpointPolicy.isIpLiteral(host) || '.' !in host) return host
+        val labels = host.split('.')
+        if (labels.size <= 2) return host
+        val lastTwo = "${labels[labels.size - 2]}.${labels[labels.size - 1]}"
+        return if (lastTwo in MULTI_LABEL_PUBLIC_SUFFIXES && labels.size >= 3) {
+            "${labels[labels.size - 3]}.$lastTwo"
+        } else {
+            lastTwo
+        }
+    }
+
+    private fun isLocalHostTarget(rawHost: String): Boolean {
+        val host = rawHost.trim().lowercase().removeSurrounding("[", "]")
+        if (EndpointPolicy.isLoopbackHost(host)) return true
+        if (EndpointPolicy.isIpLiteral(host)) {
+            val addr = runCatching { InetAddress.getByName(host) }.getOrNull() ?: return false
+            return EndpointPolicy.isDisallowedPublicAddress(addr)
+        }
+        return false
+    }
+
+    /**
+     * Validates a login redirect (`indeterminate` `next_url`) or `/get_grid_info` `<login>`
+     * override against [initialUrl].
+     *
+     * Blocks malformed URIs, URL userinfo, `https` -> `http` downgrades, cross-site registrable
+     * domain changes, and private/loopback/link-local IP targets (unless [initialUrl] already
+     * targets that local host). Throws [LoginFailure] with code `"redirect_blocked"` on violation
+     * without including any credentials.
+     */
+    fun validateLoginRedirectTarget(initialUrl: String, candidateUrl: String): String {
+        fun blocked(detail: String): Nothing =
+            throw LoginFailure("redirect_blocked", "redirect_blocked", false, detail)
+
+        val initialUri = try {
+            EndpointPolicy.parseHttpUri(initialUrl)
+        } catch (_: Exception) {
+            blocked("Initial login URL is invalid")
+        }
+        val candidateUri = try {
+            EndpointPolicy.parseHttpUri(candidateUrl)
+        } catch (_: Exception) {
+            blocked("Blocked invalid login redirect target")
+        }
+
+        val initialScheme = initialUri.scheme.lowercase()
+        val candidateScheme = candidateUri.scheme.lowercase()
+        if (initialScheme == "https" && candidateScheme != "https") {
+            blocked("Blocked login redirect downgrading HTTPS to HTTP")
+        }
+
+        val initialHost = initialUri.host.lowercase().removeSurrounding("[", "]")
+        val candidateHost = candidateUri.host.lowercase().removeSurrounding("[", "]")
+        val initialIsLocal = isLocalHostTarget(initialHost)
+
+        val sameSite = if (initialHost == candidateHost) {
+            true
+        } else if (EndpointPolicy.isIpLiteral(initialHost) || EndpointPolicy.isIpLiteral(candidateHost)) {
+            false
+        } else {
+            registrableDomain(initialHost) == registrableDomain(candidateHost)
+        }
+        if (!sameSite) {
+            blocked("Blocked cross-domain login redirect to '$candidateHost'")
+        }
+
+        if (!initialIsLocal) {
+            if (EndpointPolicy.isLoopbackHost(candidateHost) || EndpointPolicy.isIpv4MappedIpv6Literal(candidateHost)) {
+                blocked("Blocked login redirect to disallowed local host '$candidateHost'")
+            }
+            if (EndpointPolicy.isIpLiteral(candidateHost)) {
+                val addr = runCatching { InetAddress.getByName(candidateHost) }.getOrNull()
+                    ?: blocked("Blocked login redirect to invalid IP '$candidateHost'")
+                if (EndpointPolicy.isDisallowedPublicAddress(addr)) {
+                    blocked("Blocked login redirect to non-public IP '$candidateHost'")
+                }
+            } else {
+                val resolved = try {
+                    InetAddress.getAllByName(candidateHost)
+                } catch (_: UnknownHostException) {
+                    null
+                }
+                if (resolved != null && resolved.any { EndpointPolicy.isDisallowedPublicAddress(it) }) {
+                    blocked("Blocked login redirect resolving to a non-public address")
+                }
+            }
+        }
+
+        return candidateUri.toASCIIString()
+    }
+
     /** Log in. Throws [LoginFailure] when the grid refuses, or another exception for transport problems. */
     suspend fun login(
         http: Http,
@@ -337,8 +461,9 @@ object LoginClient {
         stepTimeoutMs: Int = DEFAULT_STEP_TIMEOUT_MS,
         overallTimeoutMs: Long = DEFAULT_OVERALL_TIMEOUT_MS,
     ): LoginResult = try {
+        val initialUrl = EndpointPolicy.requireHttpsOrLoopback(req.grid.loginUrl).toASCIIString()
         kotlinx.coroutines.withTimeout(overallTimeoutMs) {
-            var url = req.grid.loginUrl
+            var url = initialUrl
             var params = buildParams(req)
             repeat(4) {
                 val body = XmlRpc.methodCall("login_to_simulator", params).toByteArray(Charsets.UTF_8)
@@ -363,7 +488,7 @@ object LoginClient {
                     "indeterminate" -> {
                         // The grid redirects the login to another service, with extra options to request.
                         val next = map["next_url"]?.toString() ?: throw describeFailure(map)
-                        url = next
+                        url = validateLoginRedirectTarget(initialUrl, next)
                         val extra = (map["next_options"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
                         params = params + ("options" to extra.ifEmpty { OPTIONS })
                     }
@@ -479,7 +604,8 @@ object LoginClient {
         return URI(uri.scheme, null, uri.host, uri.port, infoPath, null, null).toASCIIString()
     }
 
-    internal fun sanitizeOptionalHttpUrl(raw: String): String {
+    /** Validate an optional HTTP(S) URL, rejecting non-HTTP(S) schemes, userInfo, or blank hosts. */
+    fun sanitizeOptionalHttpUrl(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ""
         val uri = runCatching { URI(trimmed) }.getOrNull() ?: return ""
@@ -538,12 +664,18 @@ object LoginClient {
         val destinations = sanitizeOptionalHttpUrl(
             fields["destination"]?.takeIf { it.isNotBlank() } ?: fields["destinations"].orEmpty(),
         )
+        val register = sanitizeOptionalHttpUrl(fields["register"].orEmpty())
+        val password = sanitizeOptionalHttpUrl(fields["password"].orEmpty())
+        val help = sanitizeOptionalHttpUrl(fields["help"].orEmpty())
         return ProbedGridInfo(
             gridNick = fields["gridnick"].orEmpty(),
             gridName = fields["gridname"].orEmpty(),
             loginUrl = validLogin,
             splashUrl = welcome,
             destinationsUrl = destinations,
+            registerUrl = register,
+            passwordUrl = password,
+            helpUrl = help,
         )
     }
 
@@ -563,7 +695,9 @@ object LoginClient {
             )
             if (response.ok) parseGridInfoXml(response.text) else null
         }.getOrNull()
-        val resolvedLoginUrl = probed?.loginUrl?.takeIf { it.isNotEmpty() } ?: fallbackLoginUrl
+        val resolvedLoginUrl = probed?.loginUrl?.takeIf { it.isNotEmpty() }?.let { candidate ->
+            validateLoginRedirectTarget(fallbackLoginUrl, candidate)
+        } ?: fallbackLoginUrl
         val label = customLabel.trim()
             .ifEmpty { probed?.gridName.orEmpty() }
             .ifEmpty { probed?.gridNick.orEmpty() }
@@ -577,6 +711,9 @@ object LoginClient {
             splashUrl = probed?.splashUrl.orEmpty(),
             destinationsUrl = probed?.destinationsUrl.orEmpty(),
             gridInfoUrl = if (probed != null) probeUrl else "",
+            registerUrl = probed?.registerUrl.orEmpty(),
+            passwordUrl = probed?.passwordUrl.orEmpty(),
+            helpUrl = probed?.helpUrl.orEmpty(),
         )
     }
 }
