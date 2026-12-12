@@ -2,18 +2,24 @@ package app.linkpoint.core.image
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Random
 
 class J2kEncoderTest {
     @Test
-    fun targetPowerOfTwoDimensionsRoundsAndClampsTo1024() {
-        assertEquals(1 to 1, J2kEncoder.targetPowerOfTwoDimensions(1, 1))
-        assertEquals(64 to 128, J2kEncoder.targetPowerOfTwoDimensions(64, 128))
-        assertEquals(256 to 512, J2kEncoder.targetPowerOfTwoDimensions(300, 480))
-        assertEquals(1024 to 1024, J2kEncoder.targetPowerOfTwoDimensions(4032, 3024))
-        assertEquals(512 to 1024, J2kEncoder.targetPowerOfTwoDimensions(512, 1200))
+    fun computeTargetDimensionsRoundsAndClampsToSlMaxDimension() {
+        assertEquals(1024, J2kEncoder.SL_MAX_TEXTURE_DIMENSION)
+        assertEquals(4 to 4, J2kEncoder.computeTargetDimensions(1, 1))
+        assertEquals(1 to 1, J2kEncoder.computeTargetDimensions(1, 1, resizeToPowerOfTwo = false))
+        assertEquals(64 to 128, J2kEncoder.computeTargetDimensions(64, 128))
+        assertEquals(256 to 512, J2kEncoder.computeTargetDimensions(300, 480))
+        assertEquals(
+            J2kEncoder.SL_MAX_TEXTURE_DIMENSION to J2kEncoder.SL_MAX_TEXTURE_DIMENSION,
+            J2kEncoder.computeTargetDimensions(4032, 3024),
+        )
+        assertEquals(512 to J2kEncoder.SL_MAX_TEXTURE_DIMENSION, J2kEncoder.computeTargetDimensions(512, 1200))
     }
 
     @Test
@@ -50,8 +56,10 @@ class J2kEncoderTest {
         val rgba = ByteArray(w * h * 4)
         rnd.nextBytes(rgba)
 
-        val j2k = J2kEncoder.encodeRgba(rgba, w, h, stripOpaqueAlpha = false)
-        val decoded = J2kDecoder.decode(j2k)
+        val encoded = J2kEncoder.encode(w, h, components = 4, pixels = rgba)
+        assertTrue(encoded.hasAlpha)
+        assertFalse(encoded.resized)
+        val decoded = J2kDecoder.decode(encoded.bytes)
         assertEquals(w, decoded.width)
         assertEquals(h, decoded.height)
         assertEquals(4, decoded.components)
@@ -59,7 +67,7 @@ class J2kEncoderTest {
     }
 
     @Test
-    fun encodeRgbaStripsOpaqueAlphaWhenRequested() {
+    fun encodeReportsNoAlphaForOpaqueRgbaAndSupportsRgb() {
         val w = 32
         val h = 32
         val rgba = ByteArray(w * h * 4)
@@ -76,17 +84,39 @@ class J2kEncoderTest {
             expectedRgb[i * 3 + 1] = g
             expectedRgb[i * 3 + 2] = b
         }
-        val j2k = J2kEncoder.encodeRgba(rgba, w, h, stripOpaqueAlpha = true)
-        val decoded = J2kDecoder.decode(j2k)
-        assertEquals(3, decoded.components)
-        assertArrayEquals(expectedRgb, decoded.data)
+
+        val encodedOpaqueRgba = J2kEncoder.encode(w, h, components = 4, pixels = rgba)
+        assertFalse(encodedOpaqueRgba.hasAlpha)
+        assertEquals(4, encodedOpaqueRgba.components)
+        val decodedOpaqueRgba = J2kDecoder.decode(encodedOpaqueRgba.bytes)
+        assertEquals(4, decodedOpaqueRgba.components)
+        assertArrayEquals(rgba, decodedOpaqueRgba.data)
+
+        val encodedRgb = J2kEncoder.encode(w, h, components = 3, pixels = expectedRgb)
+        assertFalse(encodedRgb.hasAlpha)
+        assertEquals(3, encodedRgb.components)
+        val decodedRgb = J2kDecoder.decode(encodedRgb.bytes)
+        assertEquals(3, decodedRgb.components)
+        assertArrayEquals(expectedRgb, decodedRgb.data)
     }
 
     @Test
     fun supportsTinyAndMultiCodeBlockImagesAndReducedResolutionDecode() {
         // 1x1 edge case
         val onePx = byteArrayOf(12, 34, 56, 78)
-        val decoded1x1 = J2kDecoder.decode(J2kEncoder.encodeRgba(onePx, 1, 1))
+        val encoded1x1 =
+            J2kEncoder.encode(
+                width = 1,
+                height = 1,
+                components = 4,
+                pixels = onePx,
+                options = J2kEncodeOptions(resizeToPowerOfTwo = false),
+            )
+        assertEquals(1, encoded1x1.width)
+        assertEquals(1, encoded1x1.height)
+        assertFalse(encoded1x1.resized)
+        assertTrue(encoded1x1.hasAlpha)
+        val decoded1x1 = J2kDecoder.decode(encoded1x1.bytes)
         assertEquals(1, decoded1x1.width)
         assertEquals(1, decoded1x1.height)
         assertArrayEquals(onePx, decoded1x1.data)
