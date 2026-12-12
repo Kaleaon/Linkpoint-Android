@@ -6891,6 +6891,9 @@ class ViewerSession(
         return postBake(refreshedVersion).first
     }
 
+    private fun InventoryItem.isDeletableCofLink(): Boolean =
+        isLink && assetId != null && assetId != id
+
     /**
      * Resolve the canonical lowercase RLVa attachment point name (e.g. `"neck"`, `"chest"`,
      * `"right hand"`, `"hud center"`) for an attached inventory [itemId] (or COF link), using
@@ -6948,7 +6951,7 @@ class ViewerSession(
         description: String = "",
     ): CofLinkCreationOutcome {
         val repo = buildInventoryRepository()
-        val result = runCatching {
+        val result = try {
             repo.createLinkWithVersions(
                 folderId = folderId.toString(),
                 targetId = targetId.toString(),
@@ -6957,13 +6960,17 @@ class ViewerSession(
                 name = name,
                 description = description,
             )
-        }.getOrNull()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
         val versions = result?.categoryVersions?.let(::parseCategoryVersionUuids).orEmpty()
         if (versions.isNotEmpty()) {
             applyCategoryVersions(versions)
         }
         val parsed = result?.value?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-        val linkId = parsed?.takeIf { it != Messages.NULL_UUID && it != targetId }
+        val linkId = parsed?.takeUnless { it == targetId || it == folderId || it == Messages.NULL_UUID }
         return CofLinkCreationOutcome(
             linkId = linkId,
             categoryVersions = versions,
@@ -7131,7 +7138,9 @@ class ViewerSession(
         }
         val cofId = currentOutfitFolderId()
         val cofItem = cofId?.let { inv.items[it] }?.firstOrNull {
-            it.id == itemId || (it.assetType == AT_LINK && (it.assetId == itemId || it.assetId == unwrappedId))
+            it.assetType == AT_LINK &&
+                it.isDeletableCofLink() &&
+                (it.id == itemId || it.assetId == itemId || it.assetId == unwrappedId)
         }
         if (cofItem != null) {
             if (isBodyPartItem(cofItem, inv)) {

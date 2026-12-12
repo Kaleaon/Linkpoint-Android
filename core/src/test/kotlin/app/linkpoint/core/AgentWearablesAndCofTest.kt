@@ -479,7 +479,7 @@ class AgentWearablesAndCofTest {
                 assertNotNull(session.wornWearables.value[WearableType.HAIR])
                 assertNotNull(session.wornWearables.value[WearableType.EYES])
 
-                // Clothing can be removed, sending updated AgentIsNowWearing (with NULL_UUID for Shirt) & removing COF link.
+                // Clothing can be removed, sending updated AgentIsNowWearing (with NULL_UUID for Shirt) & removing the server COF link (never the original item).
                 val prevWearing = sim.nowWearing.size
                 val shirtLinkId = sim.createdLinkIds[shirt.id]
                 assertNotNull("Expected server-assigned link ID for shirt", shirtLinkId)
